@@ -1,0 +1,92 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Правила агента (стек, архитектура, безопасность, TDD, запрет пуша без подтверждения):
+
+@AGENTS.md
+
+## Документация
+
+Подробности не дублируются здесь — читай нужный файл. Цифры в доках (миграции, таблицы, тесты) могут отставать от кода.
+
+| Файл | Что внутри |
+| --- | --- |
+| [README.md](README.md) | Обзор продукта, модули, запуск, прод-сервер |
+| [docs/README.md](docs/README.md) | Стек, сборка, переменные окружения, карта документации |
+| [docs/architecture.md](docs/architecture.md) | Clean Architecture / DDD, диаграммы, ERD, алгоритмы |
+| [docs/api_and_interfaces.md](docs/api_and_interfaces.md) | Контракты REST API, DTO, Zod, коды ошибок |
+| [docs/database.md](docs/database.md) | Таблицы, индексы, миграции |
+| [docs/frontend.md](docs/frontend.md) | Flutter и admin-web: экраны, провайдеры, дизайн-система |
+| [docs/features.md](docs/features.md) | Реестр фич и roadmap |
+| [docs/file_catalog.md](docs/file_catalog.md) | Пофайловый реестр |
+| [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md), [docs/SERVER_UPDATE_GUIDE.md](docs/SERVER_UPDATE_GUIDE.md) | VPS, Docker, обновление, бэкапы |
+| [docs/mobile_admin_architecture_and_design.md](docs/mobile_admin_architecture_and_design.md) | Концепция мобильной админки |
+| [.docs/](.docs/README.md) | Внутренние аудиты экранов |
+
+## Команды
+
+### Backend (`backend/`)
+
+```bash
+npm run dev                                  # ts-node-dev с --transpile-only: типы НЕ проверяются
+npm run build                                # tsc + копирование .sql миграций в dist
+npm test                                     # все Jest-тесты, БД не нужна
+npx jest tests/unit/Boarding.test.ts         # один файл
+npx jest tests/api/grades.test.ts -t "имя"   # один тест
+npx tsc --noEmit -p tsconfig.test.json       # проверка типов src + tests
+npx ts-node scripts/migrate.ts               # миграции вручную
+docker compose -f docker-compose.dev.yml up -d db
+```
+
+- Скрипта `npm run migrate` нет, хотя корневой README его упоминает. Миграции накатываются при старте сервера.
+- Креды БД в `docker-compose.dev.yml` (`primakov` / `primakovapp`) не совпадают с `.env.example` — поправь `.env`.
+- Jest ищет тесты только в `backend/tests/{unit,integration,api}`. Линтера на бэкенде нет.
+
+### Flutter (`flutter/`)
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter test test/offline_cache_test.dart --plain-name "имя"
+flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
+```
+
+Без `--dart-define` приложение ходит на удалённый сервер (`lib/config/api_config.dart`), а не на localhost.
+
+### Admin Web (`admin-web/`)
+
+```bash
+npm run dev     # http://localhost:5173
+npm run build   # tsc -b + vite build
+npm run lint    # oxlint
+```
+
+## Архитектура
+
+Три клиента/сервиса: `backend` (REST API), `flutter` (мобильное приложение), `admin-web` (React-панель).
+
+### Backend
+
+- **DI вручную, без контейнера.** `src/main.ts` создаёт пул, прогоняет миграции, создаёт все Postgres-репозитории и передаёт их в фабрики роутов (`gradeRoutes(gradeRepository, userRepository)`). Новый репозиторий или модуль нужно подключить там.
+- Путь фичи: интерфейс в `domain/repositories` → use case в `application/<модуль>` (возвращает `Result` из `shared/Result.ts`) → контроллер и роут в `presentation` → реализация в `infrastructure/database/postgres` и in-memory мок.
+- RBAC: `authMiddleware` плюс проверки ролей в роутах; ошибки передаются через `next(...)` в `errorHandlerMiddleware`.
+- Фоновые воркеры (дедлайны, SLA заявок, комендантский час пансиона) запускаются из `main.ts` и останавливаются там же в `shutdown`.
+- Уведомления пока на моках: `MockPushNotificationService`, `MockNotificationPreferencesRepository`.
+- Если есть `admin-web/dist`, бэкенд сам раздаёт панель на том же порту.
+
+### Миграции
+
+SQL-файлы в `src/infrastructure/database/migrations/`, выполняются в лексикографическом порядке, каждый в своей транзакции; применённые записываются в таблицу `migrations` по имени файла. Поэтому изменения схемы — только новым файлом со следующим номером. `backend/scripts/migrations/` — старый набор, сервер его не читает.
+
+Многочисленные `check-*.js`, `seed-*.js` и т.п. в корне `backend/` — разовые служебные скрипты, не часть приложения.
+
+### Тесты
+
+API-тесты не поднимают `main.ts`: они собирают собственный Express из фабрики роутов, мок-репозиториев и `errorHandlerMiddleware` (пример — `tests/api/grades.test.ts`). Моки лежат в двух каталогах — `infrastructure/database/memory` и `infrastructure/database/mock`; оба используются, поэтому при изменении интерфейса репозитория проверяй оба. SQL в Postgres-репозиториях тестами не покрыт.
+
+### Клиенты
+
+- Flutter: `screens` → Riverpod `providers` → `services/api` (общий singleton Dio из `ApiConfig`, 401 вызывает logout) плюс `services/cache` для офлайна. Модели — в `models/api_models.dart`, строки RU/EN — в `config/app_localizations.dart`.
+- Admin Web: единый axios-клиент `src/api/client.ts`; URL API берётся из `localStorage` (`primakov_api_url`), затем `VITE_API_URL`, затем `/api` на порту 3000 или `localhost:3000/api`.
