@@ -114,7 +114,7 @@
    ```
 
 #### 3.1.2. Запуск через Docker Compose (Production на сервере)
-Сервер развернут на VPS по адресу `185.221.198.242` с использованием Docker Compose:
+Сервер развернут на VPS по адресу `152.234.214.123` с использованием Docker Compose:
 ```bash
 cd backend
 docker compose -f docker-compose.prod.yml up -d --build
@@ -126,7 +126,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 Подробная инструкция, параметры окружения и регламент бэкапов описаны в [docs/DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 
 #### 3.1.3. Проверка работоспособности (Healthcheck)
-- Эндпоинт проверки здоровья: `http://185.221.198.242:3000/health` (или локально `http://localhost:3000/health`).
+- Эндпоинт проверки здоровья: `http://152.234.214.123:3000/health` (или локально `http://localhost:3000/health`).
 - Возвращает JSON: `{ "status": "ok", "uptime": 120, "database": "connected", "version": "0.2.0" }`.
 
 ---
@@ -147,7 +147,7 @@ docker compose -f docker-compose.prod.yml up -d --build
    ```
 4. Сборка релизного APK (Android):
    ```bash
-   flutter build apk --release --dart-define=API_BASE_URL=http://185.221.198.242:3000/api
+   flutter build apk --release --dart-define=API_BASE_URL=http://152.234.214.123:3000/api
    ```
    *Результат:* `flutter/build/app/outputs/flutter-apk/app-release.apk`
 5. Сборка для iOS:
@@ -155,7 +155,7 @@ docker compose -f docker-compose.prod.yml up -d --build
    - Настройте `Signing & Capabilities` (Team, Bundle Identifier).
    - Выполните сборку через Cmd+R или команду:
    ```bash
-   flutter build ios --release --no-codesign --dart-define=API_BASE_URL=http://185.221.198.242:3000/api
+   flutter build ios --release --no-codesign --dart-define=API_BASE_URL=http://152.234.214.123:3000/api
    ```
 
 ---
@@ -212,7 +212,7 @@ Primakov_App/
 | :--- | :--- | :--- |
 | [docs/README.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/README.md) | Назначение, стек технологий, инструкции сборки и развертывания, алгоритм навигации LLM | Разработчики, DevOps, LLM |
 | [docs/SERVER_UPDATE_GUIDE.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/SERVER_UPDATE_GUIDE.md) | Пошаговое руководство по обновлению сервера (v0.5.8), накат миграций 028/029, сидинг данных и проверка воркеров | DevOps, Backend Devs, QA |
-| [docs/DEPLOYMENT_GUIDE.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/DEPLOYMENT_GUIDE.md) | Инфраструктура VPS (185.221.198.242), Docker Compose, бэкапы, порты и SSL | DevOps, SysAdmins, LLM |
+| [docs/DEPLOYMENT_GUIDE.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/DEPLOYMENT_GUIDE.md) | Инфраструктура VPS (152.234.214.123), Docker Compose, бэкапы, порты и SSL | DevOps, SysAdmins, LLM |
 | [docs/features.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/features.md) | Полный реестр готовых и планируемых фич, матрицы MoSCoW и RICE, релизная дорожная карта | Product Managers, Заказчик, LLM |
 | [docs/architecture.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/architecture.md) | Чистая архитектура (DDD), схемы взаимодействия, Mermaid C4/Sequence диаграммы, ERD базы данных, 13 Bounded Contexts, алгоритмические решения | Архитекторы, Senior Devs, LLM |
 | [docs/frontend.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/frontend.md) | Полная декомпозиция Flutter и Web Admin: 21 экран, 14 Riverpod-провайдеров, 10 кастомных виджетов, дизайн-система, полный веб-админ центр | Flutter Developers, UI/UX, LLM |

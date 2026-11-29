@@ -6,11 +6,11 @@
 
 ## 📋 Параметры сервера и сетевая конфигурация
 
-- **IP-адрес сервера**: `185.221.198.242`
+- **IP-адрес сервера**: `152.234.214.123`
 - **ОС**: Ubuntu 22.04 LTS (Jammy)
 - **Порт Backend API**: `3000` (напрямую доступен из интернета)
-- **Базовый URL для клиентов (Flutter Web / Android / iOS)**: `http://185.221.198.242:3000/api`
-- **Эндпоинт проверки здоровья (Healthcheck)**: `http://185.221.198.242:3000/health`
+- **Базовый URL для клиентов (Flutter Web / Android / iOS)**: `http://152.234.214.123:3000/api`
+- **Эндпоинт проверки здоровья (Healthcheck)**: `http://152.234.214.123:3000/health`
 - **СУБД**: PostgreSQL 15 (в изолированном Docker-контейнере с постоянным volume `primakov_postgres_data`)
 
 > [!NOTE]
@@ -29,7 +29,7 @@ flowchart TD
         MOBILE["Flutter Mobile (Android APK / iOS)"]
     end
 
-    subgraph Host["Сервер (185.221.198.242)"]
+    subgraph Host["Сервер (152.234.214.123)"]
         PORT["Порт 3000 (Внешний)"]
         
         subgraph DockerNet["Docker Network: primakov_network"]
@@ -76,7 +76,7 @@ git push origin main
 ### 2. На сервере (обновление в 1 команду):
 Подключитесь по SSH и запустите готовый скрипт:
 ```bash
-ssh root@185.221.198.242
+ssh root@152.234.214.123
 cd ~/Primakov_App/backend
 ./scripts/server/deploy.sh
 ```
@@ -104,7 +104,7 @@ cd admin-web
 npm install
 npm run dev
 ```
-Панель откроется на `http://localhost:5173` и будет напрямую работать с живой базой данных и API на сервере `http://185.221.198.242:3000`.
+Панель откроется на `http://localhost:5173` и будет напрямую работать с живой базой данных и API на сервере `http://152.234.214.123:3000`.
 
 ### Развертывание статики на сервере (Production Web):
 Если требуется открывать админ-панель прямо по веб-адресу без локального Node.js:
@@ -119,7 +119,7 @@ npm run build
 
 ## 💻 Локальный запуск Flutter с подключением к серверу
 
-В коде `flutter/lib/config/api_config.dart` по умолчанию настроен URL сервера: `http://185.221.198.242:3000/api`.
+В коде `flutter/lib/config/api_config.dart` по умолчанию настроен URL сервера: `http://152.234.214.123:3000/api`.
 
 ### Запуск в браузере Chrome:
 ```powershell

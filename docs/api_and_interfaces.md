@@ -7,7 +7,7 @@
 ## 1. Общие конвенции API
 
 ### 1.1. Базовые URL и протоколы
-- **Production Server**: `http://185.221.198.242:3000/api`
+- **Production Server**: `http://152.234.214.123:3000/api`
 - **Local Dev Server**: `http://localhost:3000/api`
 - **Протокол**: HTTP/1.1 (JSON over HTTP), кодировка `UTF-8`.
 - **Заголовки по умолчанию**:

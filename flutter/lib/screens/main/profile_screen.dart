@@ -1250,7 +1250,7 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                       title: loc.translate('adminPanel'),
                       subtitle: loc.translate('adminPanelSubtitle'),
                       onTap: () async {
-                        final uri = Uri.parse('http://185.221.198.242:3000');
+                        final uri = Uri.parse('http://152.234.214.123:3000');
                         try {
                           await launchUrl(uri, mode: LaunchMode.externalApplication);
                         } catch (e) {

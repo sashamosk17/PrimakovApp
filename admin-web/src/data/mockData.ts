@@ -437,7 +437,7 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
       change: "Назначена замена: Соколова Е. -> Виноградов М.",
       room: "Кабинет 302",
     },
-    ipAddress: "185.221.198.242",
+    ipAddress: "152.234.214.123",
     createdAt: "2026-11-04T07:45:12Z",
   },
   {
@@ -453,7 +453,7 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
       status: "IN_PROGRESS",
       assignee: "Иван Иванов (IT)",
     },
-    ipAddress: "185.221.198.242",
+    ipAddress: "152.234.214.123",
     createdAt: "2026-11-04T08:15:30Z",
   },
   {
@@ -468,7 +468,7 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
       title: "День открытых дверей и олимпиада Primakov Digital",
       category: "Кампус",
     },
-    ipAddress: "185.221.198.242",
+    ipAddress: "152.234.214.123",
     createdAt: "2026-11-04T09:00:00Z",
   },
   {
@@ -500,7 +500,7 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
       gradesCount: 340,
       studentsCount: 85,
     },
-    ipAddress: "185.221.198.242",
+    ipAddress: "152.234.214.123",
     createdAt: "2026-11-04T11:10:00Z",
   },
 ];

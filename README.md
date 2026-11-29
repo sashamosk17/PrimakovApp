@@ -231,7 +231,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 ### Building Android APK
 ```bash
 cd flutter
-flutter build apk --dart-define=API_BASE_URL=http://185.221.198.242:3000/api
+flutter build apk --dart-define=API_BASE_URL=http://152.234.214.123:3000/api
 ```
 The output file will be generated at:
 ```
@@ -249,8 +249,8 @@ flutter/build/app/outputs/flutter-apk/app-release.apk
 ## 🌐 Production Server & Live Deployment
 
 The production backend is hosted on a secure VPS in Docker containers:
-- **API Base URL**: `http://185.221.198.242:3000/api`
-- **Healthcheck**: `http://185.221.198.242:3000/health`
+- **API Base URL**: `http://152.234.214.123:3000/api`
+- **Healthcheck**: `http://152.234.214.123:3000/health`
 - **Container Topology**:
   - `primakov-backend`: Node.js 20 production container
   - `primakov-postgres`: PostgreSQL 15 database container

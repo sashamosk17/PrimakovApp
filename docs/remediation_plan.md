@@ -79,7 +79,7 @@ flowchart TD
 2. В [`backend/nginx/conf.d/app.conf:5-47`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/nginx/conf.d/app.conf#L5-L47) на 80 порту отсутствует 301 редирект на HTTPS: трафик проксируется в открытом виде.
 3. В [`flutter/lib/config/api_config.dart:9`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/api_config.dart#L9) по умолчанию задан незашифрованный `http://primakov.ddns.net:3000/api`.
 4. В [`backend/src/infrastructure/config/cors.ts:46, 64`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/cors.ts#L46-L64) разрешен wildcard `*` в сочетании с `credentials: true` (также указано в `.env.server.example:15`).
-5. В [`admin-web/src/components/LoginModal.tsx:72, 83`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/components/LoginModal.tsx#L72-L83) жестко прописаны кнопки выбора сервера с прямым `http://185.221.198.242:3000/api`.
+5. В [`admin-web/src/components/LoginModal.tsx:72, 83`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/components/LoginModal.tsx#L72-L83) жестко прописаны кнопки выбора сервера с прямым `http://152.234.214.123:3000/api`.
 
 ### План действий:
 1. **Изолировать бэкенд в Docker:**
@@ -97,7 +97,7 @@ flowchart TD
    * В [`backend/src/infrastructure/config/cors.ts`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/cors.ts): явно выбрасывать ошибку конфигурации, если в проде в `ALLOWED_ORIGINS` передан символ `*` при включенном `credentials: true`.
    * В [`backend/.env.server.example`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/.env.server.example#L15): удалить `*` и `http://localhost:3000` из продакшн-шаблона.
 5. **Очистить сетевой селектор в веб-админке:**
-   * В [`admin-web/src/components/LoginModal.tsx`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/components/LoginModal.tsx): удалить селектор переключения серверов и текст ошибки с IP `185.221.198.242`. Использовать `import.meta.env.VITE_API_URL || '/api'`.
+   * В [`admin-web/src/components/LoginModal.tsx`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/components/LoginModal.tsx): удалить селектор переключения серверов и текст ошибки с IP `152.234.214.123`. Использовать `import.meta.env.VITE_API_URL || '/api'`.
 
 ---
 
@@ -266,7 +266,7 @@ flowchart TD
    * В [`flutter/lib/services/api/auth_service.dart:17, 27, 60, 70`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/services/api/auth_service.dart#L17): логируются email, токены и ответы авторизации в открытый лог.
    * В сервисах `deadline_service.dart`, `schedule_service.dart`, `story_service.dart`, `canteen_service.dart`: нефильтрованный вывод `response.data`.
 4. **18 уязвимых скриптов в корне бэкенда:**
-   * Файлы `backend/quick-seed.js`, `check-auth.js`, `apply-canteen-seed.js`, `seed-canteen-simple.js`, `check-locks.js`, `kill-locks.js` и др. содержат хардкод IP `185.221.198.242`, логин и пароль БД `primakov`.
+   * Файлы `backend/quick-seed.js`, `check-auth.js`, `apply-canteen-seed.js`, `seed-canteen-simple.js`, `check-locks.js`, `kill-locks.js` и др. содержат хардкод IP `152.234.214.123`, логин и пароль БД `primakov`.
 
 ### План действий:
 1. **Замена моков бэкенда на персистентную реализацию:**

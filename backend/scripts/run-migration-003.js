@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const pool = new Pool({
-  host: '185.221.198.242',
+  host: '152.234.214.123',
   port: 5432,
   database: 'primakovapp',
   user: 'primakov',

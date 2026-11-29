@@ -31,8 +31,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLogin, onDemoLogin }) 
       if (err?.code === "ERR_NETWORK" || err?.message?.includes("Network Error")) {
         setError(
           language === "en"
-            ? `Network error: Server unavailable at ${serverUrl}. Start the local backend (npm run dev in backend directory) or switch to VPS (185.221.198.242:3000).`
-            : `Ошибка сети: сервер недоступен по адресу ${serverUrl}. Запустите локальный бэкенд (npm run dev в папке backend) или переключитесь на VPS (185.221.198.242:3000).`
+            ? `Network error: Server unavailable at ${serverUrl}. Start the local backend (npm run dev in backend directory) or switch to VPS (152.234.214.123:3000).`
+            : `Ошибка сети: сервер недоступен по адресу ${serverUrl}. Запустите локальный бэкенд (npm run dev в папке backend) или переключитесь на VPS (152.234.214.123:3000).`
         );
       } else {
         setError(
@@ -80,9 +80,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLogin, onDemoLogin }) 
             </button>
             <button
               type="button"
-              onClick={() => handleServerChange("http://185.221.198.242:3000/api")}
+              onClick={() => handleServerChange("http://152.234.214.123:3000/api")}
               className={`py-1.5 px-2 text-[11px] font-bold rounded-xl transition-all cursor-pointer ${
-                serverUrl.includes("185.221.198.242")
+                serverUrl.includes("152.234.214.123")
                   ? "bg-primary text-white shadow-sm"
                   : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200"
               }`}
