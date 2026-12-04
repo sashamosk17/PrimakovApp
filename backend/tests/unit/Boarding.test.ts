@@ -10,6 +10,14 @@ import { User } from "../../src/domain/entities/User";
 import { Email } from "../../src/domain/value-objects/Email";
 import { Password } from "../../src/domain/value-objects/Password";
 
+// Статус отметки зависит от часа (после 22:00 — LATE), поэтому фиксируем время, подделывая только Date.
+const freezeTime = (iso: string) =>
+  jest.useFakeTimers({
+    now: new Date(iso),
+    doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setTimeout", "clearTimeout",
+      "setInterval", "clearInterval", "queueMicrotask", "hrtime", "performance"],
+  });
+afterEach(() => jest.useRealTimers());
 describe("Boarding Life Domain & Use Cases", () => {
   let boardingRepo: MockBoardingRepository;
   let userRepo: MockUserRepository;
@@ -77,7 +85,15 @@ describe("Boarding Life Domain & Use Cases", () => {
   });
 
   describe("BoardingCheckInUseCase", () => {
+    it("should mark check-in after 22:00 as LATE", async () => {
+      freezeTime("2026-11-02T22:30:00");
+      const useCase = new BoardingCheckInUseCase(boardingRepo);
+      const result = await useCase.execute({ studentId: boardingStudent.id });
+      expect(result.value.status).toBe("LATE");
+    });
+
     it("should register evening check-in and return success", async () => {
+      freezeTime("2026-11-02T20:00:00");
       const useCase = new BoardingCheckInUseCase(boardingRepo);
 
       const result = await useCase.execute({
