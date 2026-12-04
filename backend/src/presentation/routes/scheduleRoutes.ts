@@ -6,6 +6,7 @@ import { GetScheduleByUserIdUseCase } from "../../application/schedule/GetSchedu
 import { ScheduleService } from "../../domain/services/ScheduleService";
 import type { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { authMiddleware } from "../middleware/authMiddleware";
 
 export const scheduleRoutes = (repository: IScheduleRepository, userRepository: IUserRepository) => {
   const router = Router();
@@ -13,10 +14,12 @@ export const scheduleRoutes = (repository: IScheduleRepository, userRepository: 
   const controller = new ScheduleController(
     new GetScheduleUseCase(service),
     new GetScheduleByDateUseCase(service),
-    new GetScheduleByUserIdUseCase(service),
+    new GetScheduleByUserIdUseCase(service, userRepository),
     userRepository
   );
 
+  // Любой маршрут расписания — только для авторизованных; доступ к персональному решает use case (VIS-01)
+  router.use(authMiddleware);
   router.get("/user/:userId/:date", controller.getScheduleByUserId);
   router.get("/:groupId", controller.getSchedule);
   router.get("/:groupId/:date", controller.getScheduleByDate);

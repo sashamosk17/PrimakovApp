@@ -1,7 +1,11 @@
 import { Request, Response, NextFunction } from "express";
 import { GetScheduleUseCase } from "../../application/schedule/GetScheduleUseCase";
 import { GetScheduleByDateUseCase } from "../../application/schedule/GetScheduleByDateUseCase";
-import { GetScheduleByUserIdUseCase } from "../../application/schedule/GetScheduleByUserIdUseCase";
+import {
+  GetScheduleByUserIdUseCase,
+  SCHEDULE_FORBIDDEN,
+} from "../../application/schedule/GetScheduleByUserIdUseCase";
+import { AuthenticatedRequest } from "../types";
 import { Schedule } from "../../domain/entities/Schedule";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 
@@ -90,13 +94,14 @@ export class ScheduleController {
     }
   };
 
-  public getScheduleByUserId = async (req: Request, res: Response, next: NextFunction) => {
+  public getScheduleByUserId = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { userId, date } = req.params;
-      const result = await this.getScheduleByUserIdUseCase.execute(userId, new Date(date));
+      const requester = { userId: req.user!.userId, role: req.user!.role };
+      const result = await this.getScheduleByUserIdUseCase.execute(userId, new Date(date), requester);
 
       if (result.isFailure) {
-        return res.status(400).json({
+        return res.status(result.error === SCHEDULE_FORBIDDEN ? 403 : 400).json({
           status: "error",
           error: { message: result.error }
         });
