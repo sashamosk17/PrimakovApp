@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ВРЕМЕННО (до перевода сервера на HTTPS, задача SEC-01): HTTP разрешён только для
+  хостов прод-сервера. Весь остальной трафик — только HTTPS.
+  После включения HTTPS удалить domain-config и оставить cleartextTrafficPermitted="false".
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">primakov.ddns.net</domain>
+        <domain includeSubdomains="false">152.234.214.123</domain>
+    </domain-config>
+</network-security-config>
