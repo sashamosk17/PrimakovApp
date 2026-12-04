@@ -9,7 +9,7 @@ import { MarkStoryAsViewedUseCase } from "../../application/story/MarkStoryAsVie
 import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
-import { authMiddleware, optionalAuthMiddleware } from "../middleware/authMiddleware";
+import { authMiddleware } from "../middleware/authMiddleware";
 import { AuthenticatedRequest } from "../types";
 import { AuthorizationError } from "../../shared/errors/AuthorizationError";
 import type { IStoryRepository } from "../../domain/repositories/IStoryRepository";
@@ -40,7 +40,7 @@ export const storyRoutes = (storyRepository: IStoryRepository) => {
 
   // Public/Student routes
   router.get("/", controller.getStories);
-  router.post("/:storyId/view", optionalAuthMiddleware, controller.markAsViewed);
+  router.post("/:storyId/view", authMiddleware, controller.markAsViewed);
 
   // Admin/Teacher management routes
   router.post("/", authMiddleware, staffOnly, controller.createStory);

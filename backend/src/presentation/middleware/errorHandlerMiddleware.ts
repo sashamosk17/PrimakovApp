@@ -17,11 +17,13 @@ export const errorHandlerMiddleware = (
     });
   }
 
+  // Текст внутренней ошибки (SQL, пути, секреты) клиенту не отдаём — только в серверный лог
+  console.error("Unhandled error:", err);
   return res.status(500).json({
     status: "error",
     error: {
       code: "INTERNAL_ERROR",
-      message: err.message
+      message: "Internal server error"
     }
   });
 };

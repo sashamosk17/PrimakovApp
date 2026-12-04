@@ -4,6 +4,7 @@
  */
 
 import { Request, Response, NextFunction } from "express";
+import { AuthenticatedRequest } from "../types";
 import { GetStoriesUseCase } from "../../application/story/GetStoriesUseCase";
 import { MarkStoryAsViewedUseCase } from "../../application/story/MarkStoryAsViewedUseCase";
 import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
@@ -34,7 +35,8 @@ export class StoryController {
   public markAsViewed = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { storyId } = req.params;
-      const userId = (req as any).user?.userId || (req as any).user?.id || (req as any).userId || req.body?.userId || "user-1";
+      // Роут за authMiddleware: просмотр записывается только на владельца токена
+      const userId = (req as AuthenticatedRequest).user!.userId;
       const result = await this.markStoryAsViewedUseCase.execute(storyId, userId);
       if (result.isFailure) {
         return res.status(400).json({ status: "error", error: { message: result.error } });

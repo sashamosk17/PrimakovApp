@@ -53,13 +53,21 @@ const ModerateRatingSchema = z.object({
   status: z.enum(["APPROVED", "HIDDEN", "PENDING"]),
 });
 
+/** Ссылки на изображения — только https (никаких javascript:, data:, http:). */
+const httpsUrl = z
+  .string()
+  .url()
+  .refine((value) => value.startsWith("https://"), { message: "Only https URLs are allowed" });
+
 const AdminCreateAnnouncementSchema = z.object({
   title: z.string().min(1),
   category: z.string().min(1),
   content: z.string().min(1),
   description: z.string().optional(),
-  imageUrl: z.string().optional(),
+  imageUrl: httpsUrl.optional(),
 });
+
+const AdminUpdateAnnouncementSchema = AdminCreateAnnouncementSchema.partial();
 
 const CreateSubjectSchema = z.object({
   name: z.string().min(1),
@@ -112,7 +120,7 @@ const AddCanteenMenuItemSchema = z.object({
   fat: z.number().optional(),
   weight: z.number().optional(),
   price: z.number().optional(),
-  imageUrl: z.string().optional(),
+  imageUrl: httpsUrl.optional(),
   isVegetarian: z.boolean().optional(),
   isVegan: z.boolean().optional(),
   allergens: z.array(z.string()).optional(),
@@ -130,7 +138,7 @@ const UpdateCanteenMenuItemSchema = z.object({
   fat: z.number().optional(),
   weight: z.number().optional(),
   price: z.number().optional(),
-  imageUrl: z.string().optional(),
+  imageUrl: httpsUrl.optional(),
   isVegetarian: z.boolean().optional(),
   isVegan: z.boolean().optional(),
   allergens: z.array(z.string()).optional(),
@@ -230,7 +238,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     validate(AdminCreateAnnouncementSchema),
     controller.createAnnouncement
   );
-  router.put("/announcements/:id", controller.updateAnnouncement);
+  router.put("/announcements/:id", validate(AdminUpdateAnnouncementSchema), controller.updateAnnouncement);
   router.delete("/announcements/:id", controller.deleteAnnouncement);
 
   // Canteen Menu Management (Sprint 2 - ADM-01)

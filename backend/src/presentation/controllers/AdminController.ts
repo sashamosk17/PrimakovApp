@@ -771,9 +771,10 @@ export class AdminController {
   updateCanteenMenuItem = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
+      // id берётся из URL: id в теле не должен переадресовать изменение на другое блюдо
       const result = await this.adminUpdateMenuItemUseCase.execute({
-        id,
         ...req.body,
+        id,
       });
       if (result.isFailure) {
         return res.status(400).json({ status: "error", error: { message: result.error } });

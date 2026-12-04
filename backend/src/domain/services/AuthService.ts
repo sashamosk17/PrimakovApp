@@ -17,6 +17,10 @@ export class AuthService {
     if (!user.verify(password)) {
       return Result.fail("Invalid credentials");
     }
+    // Заблокированной учётке токен не выдаётся (о блокировке сообщаем только при верном пароле)
+    if (!user.isActive) {
+      return Result.fail("Account is disabled");
+    }
 
     user.updateLastLogin();
 

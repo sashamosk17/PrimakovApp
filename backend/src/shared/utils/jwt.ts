@@ -1,7 +1,16 @@
 import jwt from "jsonwebtoken";
 import { AuthPayload } from "../types";
 
-const getSecret = (): string => process.env.JWT_SECRET || "default_test_jwt_secret_key_primakov_school_12345";
+// Запасной секрет допустим только в тестах (Jest выставляет NODE_ENV=test);
+// в любом другом окружении без JWT_SECRET подпись и проверка токенов падают.
+const TEST_ONLY_SECRET = "test_only_jwt_secret_primakov_school_0123456789";
+
+const getSecret = (): string => {
+  const secret = process.env.JWT_SECRET;
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "test") return TEST_ONLY_SECRET;
+  throw new Error("JWT_SECRET is not configured");
+};
 
 export const signToken = (payload: AuthPayload): string => {
   return jwt.sign(payload, getSecret(), { expiresIn: "7d" });
