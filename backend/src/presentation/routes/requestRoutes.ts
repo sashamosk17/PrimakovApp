@@ -2,19 +2,24 @@ import { Router } from "express";
 import { IRequestRepository } from "../../domain/repositories/IRequestRepository";
 import { RequestController } from "../controllers/RequestController";
 import { authMiddleware } from "../middleware/authMiddleware";
+import { requireRoles } from "../middleware/rbacMiddleware";
+import { validate } from "../middleware/validationMiddleware";
+import { createRequestSchema, updateRequestStatusSchema } from "../../domain/validation/requestSchemas";
 
 export function requestRoutes(repository: IRequestRepository): Router {
   const router = Router();
   const controller = new RequestController(repository);
+  const managersOnly = requireRoles("ADMIN", "SUPERADMIN");
 
   router.use(authMiddleware);
 
-  router.post("/", controller.create);
+  router.post("/", validate(createRequestSchema), controller.create);
   router.get("/", controller.getUserRequests);
   router.get("/assigned", controller.getAssignedRequests);
-  router.patch("/:id/status", controller.updateStatus);
-  router.get("/active", controller.getActive);
-  router.get("/type/:type", controller.getByType);
+  // Права (администратор или назначенный исполнитель) проверяет use case — нужен сам объект заявки
+  router.patch("/:id/status", validate(updateRequestStatusSchema), controller.updateStatus);
+  router.get("/active", managersOnly, controller.getActive);
+  router.get("/type/:type", managersOnly, controller.getByType);
 
   return router;
 }

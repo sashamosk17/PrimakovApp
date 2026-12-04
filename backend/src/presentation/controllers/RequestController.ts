@@ -1,31 +1,41 @@
 import { randomUUID } from "crypto";
 import { Request, Response } from "express";
-import { IRequestRepository, RequestType } from "../../domain/repositories/IRequestRepository";
+import {
+  IRequestRepository,
+  RequestType,
+  Request as SupportRequest,
+} from "../../domain/repositories/IRequestRepository";
+import { AuthenticatedRequest } from "../types";
+import { CreateRequestInput, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
 import { CreateRequestUseCase } from "../../application/request/CreateRequestUseCase";
 import { GetUserRequestsUseCase } from "../../application/request/GetUserRequestsUseCase";
 import { GetAssignedRequestsUseCase } from "../../application/request/GetAssignedRequestsUseCase";
-import { UpdateRequestStatusUseCase } from "../../application/request/UpdateRequestStatusUseCase";
+import {
+  UpdateRequestStatusUseCase,
+  REQUEST_NOT_FOUND,
+  REQUEST_FORBIDDEN,
+} from "../../application/request/UpdateRequestStatusUseCase";
 import { GetActiveRequestsUseCase } from "../../application/request/GetActiveRequestsUseCase";
 import { GetRequestsByTypeUseCase } from "../../application/request/GetRequestsByTypeUseCase";
 
 export class RequestController {
   constructor(private repository: IRequestRepository) {}
 
-  create = async (req: Request, res: Response) => {
-    const userId = (req as any).user?.userId || (req as any).user?.id || req.body.creatorId || "user-1";
-    const requestData = {
-      id: req.body.id || randomUUID(),
-      type: req.body.type,
-      title: req.body.title,
-      description: req.body.description || "",
-      status: req.body.status || "PENDING",
-      priority: req.body.priority || "MEDIUM",
-      creatorId: userId,
-      assigneeId: req.body.assigneeId,
-      roomId: req.body.roomId,
+  create = async (req: AuthenticatedRequest, res: Response) => {
+    // Тело проверено createRequestSchema; id, status, assigneeId и создатель клиентом не задаются
+    const body = req.body as CreateRequestInput;
+    const requestData: SupportRequest = {
+      id: randomUUID(),
+      type: body.type,
+      title: body.title,
+      description: body.description ?? "",
+      status: "PENDING",
+      priority: body.priority ?? "MEDIUM",
+      creatorId: req.user!.userId,
+      roomId: body.roomId,
       createdAt: new Date(),
       updatedAt: new Date(),
-      notes: req.body.notes,
+      notes: body.notes,
     };
 
     const useCase = new CreateRequestUseCase(this.repository);
@@ -101,15 +111,21 @@ export class RequestController {
     });
   };
 
-  updateStatus = async (req: Request, res: Response) => {
-    const { id } = req.params;
-    const requestData = req.body;
+  updateStatus = async (req: AuthenticatedRequest, res: Response) => {
+    const { status, notes } = req.body as UpdateRequestStatusInput;
 
     const useCase = new UpdateRequestStatusUseCase(this.repository);
-    const result = await useCase.execute({ ...requestData, id });
+    const result = await useCase.execute({
+      id: req.params.id,
+      status,
+      notes,
+      actorId: req.user!.userId,
+      actorRole: req.user!.role,
+    });
 
     if (result.isFailure) {
-      return res.status(400).json({
+      const code = result.error === REQUEST_NOT_FOUND ? 404 : result.error === REQUEST_FORBIDDEN ? 403 : 400;
+      return res.status(code).json({
         status: "error",
         error: { message: result.error },
       });
