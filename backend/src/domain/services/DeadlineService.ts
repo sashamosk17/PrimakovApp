@@ -3,6 +3,8 @@ import { Deadline } from "../entities/Deadline";
 import { DeadlineStatus } from "../value-objects/DeadlineStatus";
 import { Result } from "../../shared/Result";
 
+export const DEADLINE_NOT_FOUND = "Deadline not found";
+
 export class DeadlineService {
   constructor(private readonly deadlineRepository: IDeadlineRepository) {}
 
@@ -22,7 +24,7 @@ export class DeadlineService {
   public async toggleComplete(deadlineId: string, ownerId: string): Promise<Result<Deadline>> {
     const deadline = await this.deadlineRepository.findById(deadlineId);
     if (!deadline || deadline.userId !== ownerId) {
-      return Result.fail("Deadline not found");
+      return Result.fail(DEADLINE_NOT_FOUND);
     }
 
     const toggleResult =

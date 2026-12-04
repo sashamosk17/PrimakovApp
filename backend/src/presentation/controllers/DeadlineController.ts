@@ -8,6 +8,7 @@ import { ProcessDeadlineNotificationsUseCase } from "../../application/deadline/
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { Deadline } from "../../domain/entities/Deadline";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
+import { DEADLINE_NOT_FOUND } from "../../domain/services/DeadlineService";
 
 export class DeadlineController {
   constructor(
@@ -60,8 +61,8 @@ export class DeadlineController {
       const { deadlineId } = req.params;
       const result = await this.completeDeadlineUseCase.executeById(deadlineId, req.user!.userId);
       if (result.isFailure) {
-        if (result.error === "Deadline not found") {
-          return res.status(404).json({ status: "error", error: { message: "Deadline not found" } });
+        if (result.error === DEADLINE_NOT_FOUND) {
+          return res.status(404).json({ status: "error", error: { message: DEADLINE_NOT_FOUND } });
         }
         return res.status(400).json({ status: "error", error: { message: result.error } });
       }
