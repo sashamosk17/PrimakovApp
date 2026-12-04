@@ -96,73 +96,31 @@ describe("POST /api/auth/login", () => {
 });
 
 // ───────────────────────────────────────────
-// POST /api/auth/register
+// POST /api/auth/register — самостоятельная регистрация закрыта (ACC-01):
+// аккаунты с корпоративной почтой выдаёт администрация гимназии.
 // ───────────────────────────────────────────
 describe("POST /api/auth/register", () => {
-  // Каждый тест получает чистый app с пустым репозиторием
-  it("201 + токен при регистрации нового пользователя", async () => {
-    const res = await request(createApp())
-      .post("/api/auth/register")
-      .send({ email: "brand.new@primakov.school", password: "password123" });
+  it.each([
+    [{ email: "brand.new@primakov.school", password: "password123" }],
+    [{ email: "admin.wannabe@primakov.school", password: "password123", role: "ADMIN" }],
+    [{}],
+  ])("403 REGISTRATION_DISABLED для %j", async (body) => {
+    const res = await request(createApp()).post("/api/auth/register").send(body);
 
-    expect(res.status).toBe(201);
-    expect(res.body.status).toBe("success");
-    expect(typeof res.body.data.token).toBe("string");
-  });
-
-  it("новый пользователь имеет роль STUDENT", async () => {
-    const res = await request(createApp())
-      .post("/api/auth/register")
-      .send({ email: "student.new@primakov.school", password: "password123" });
-
-    expect(res.status).toBe(201);
-    expect(res.body.data.user.role).toBe("STUDENT");
-  });
-
-  it("400 при регистрации с уже занятым email", async () => {
-    const res = await request(createApp())
-      .post("/api/auth/register")
-      .send({ email: "ivan.petrov@primakov.school", password: "password123" });
-
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(403);
     expect(res.body.status).toBe("error");
-    expect(res.body.error.message).toBe("User already exists");
+    expect(res.body.error.code).toBe("REGISTRATION_DISABLED");
+    expect(res.body.data).toBeUndefined();
   });
 
-  it("400 при невалидном email", async () => {
-    const res = await request(createApp())
-      .post("/api/auth/register")
-      .send({ email: "bad-email", password: "password123" });
-
-    expect(res.status).toBe(400);
-    expect(res.body.status).toBe("error");
-  });
-
-  it("после регистрации можно войти с теми же данными", async () => {
+  it("попытка регистрации не создаёт пользователя: вход с этими данными невозможен", async () => {
     const app = createApp();
-    const email = "register.then.login@school.ru";
+    const email = "register.then.login@primakov.school";
     const password = "testpassword456";
 
-    const registerRes = await request(app)
-      .post("/api/auth/register")
-      .send({ email, password });
-    expect(registerRes.status).toBe(201);
+    await request(app).post("/api/auth/register").send({ email, password });
+    const loginRes = await request(app).post("/api/auth/login").send({ email, password });
 
-    const loginRes = await request(app)
-      .post("/api/auth/login")
-      .send({ email, password });
-    expect(loginRes.status).toBe(200);
-    expect(loginRes.body.data.user.email).toBe(email);
-  });
-
-  it("повторная регистрация того же email даёт 400", async () => {
-    const app = createApp();
-    const email = "twice@primakov.school";
-
-    await request(app).post("/api/auth/register").send({ email, password: "pass1" });
-    const res2 = await request(app).post("/api/auth/register").send({ email, password: "pass2" });
-
-    expect(res2.status).toBe(400);
-    expect(res2.body.error.message).toBe("User already exists");
+    expect(loginRes.status).toBe(401);
   });
 });

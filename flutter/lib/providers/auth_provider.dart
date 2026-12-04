@@ -170,28 +170,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> register(String email, String password) async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      final response = await _authService.register(email, password);
-      // Set token in global Dio instance
-      ApiConfig.setToken(response.token);
-      // Save to persistent storage
-      await _saveAuth(response.token, response.user.id, response.user.role);
-      await _saveUserCache(response.user);
-      state = state.copyWith(
-        userId: response.user.id,
-        token: response.token,
-        userRole: response.user.role,
-        currentUser: response.user,
-        isLoading: false,
-      );
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
-      rethrow;
-    }
-  }
-
   /// Manually refresh current user profile
   Future<void> fetchCurrentUser() async {
     try {

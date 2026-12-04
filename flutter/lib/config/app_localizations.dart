@@ -22,6 +22,7 @@ class AppLocalizations {
       'delete': 'Удалить',
       'close': 'Закрыть',
       'retry': 'Повторить',
+      'accountIssuedBySchool': 'Нет аккаунта? Его выдаёт гимназия — обратитесь к классному руководителю или в IT-службу.',
       'loadFailed': 'Не удалось загрузить данные. Проверьте подключение и повторите.',
       'error': 'Ошибка',
       'success': 'Успешно',
@@ -270,6 +271,7 @@ class AppLocalizations {
       'delete': 'Delete',
       'close': 'Close',
       'retry': 'Retry',
+      'accountIssuedBySchool': 'No account yet? The school issues accounts — contact your homeroom teacher or IT support.',
       'loadFailed': 'Could not load data. Check your connection and try again.',
       'error': 'Error',
       'success': 'Success',
@@ -526,6 +528,7 @@ class AppLocalizations {
   String get delete => translate('delete');
   String get close => translate('close');
   String get retry => translate('retry');
+  String get accountIssuedBySchool => translate('accountIssuedBySchool');
   String get loadFailed => translate('loadFailed');
   String get error => translate('error');
   String get success => translate('success');
