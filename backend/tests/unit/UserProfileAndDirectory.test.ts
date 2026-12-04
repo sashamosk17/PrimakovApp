@@ -9,11 +9,26 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
   let getUserProfileUseCase: GetUserProfileUseCase;
   let searchDirectoryUseCase: SearchUsersDirectoryUseCase;
 
+  // MockScheduleRepository генерирует расписание на окно недель вокруг «сейчас»,
+  // поэтому фиксируем системную дату (подделываем только Date, таймеры остаются настоящими).
+  const FIXED_NOW = new Date("2026-11-02T09:00:00");
+
   beforeEach(() => {
+    jest.useFakeTimers({
+      now: FIXED_NOW,
+      doNotFake: [
+        "nextTick", "setImmediate", "clearImmediate", "setTimeout", "clearTimeout",
+        "setInterval", "clearInterval", "queueMicrotask", "hrtime", "performance",
+      ],
+    });
     userRepo = new MockUserRepository();
     scheduleRepo = new MockScheduleRepository();
     getUserProfileUseCase = new GetUserProfileUseCase(userRepo, scheduleRepo);
     searchDirectoryUseCase = new SearchUsersDirectoryUseCase(userRepo);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   describe("GetUserProfileUseCase", () => {
