@@ -18,9 +18,10 @@ export class DeadlineService {
     return this.deadlineRepository.update(deadline);
   }
 
-  public async toggleComplete(deadlineId: string): Promise<Result<Deadline>> {
+  /** Переключает статус; чужой дедлайн неотличим от несуществующего (не раскрываем факт существования). */
+  public async toggleComplete(deadlineId: string, ownerId: string): Promise<Result<Deadline>> {
     const deadline = await this.deadlineRepository.findById(deadlineId);
-    if (!deadline) {
+    if (!deadline || deadline.userId !== ownerId) {
       return Result.fail("Deadline not found");
     }
 

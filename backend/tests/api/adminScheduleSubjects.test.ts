@@ -260,6 +260,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
 
       const res = await request(app)
         .post("/api/deadlines/check-alerts")
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({ referenceTime: now.toISOString() });
 
       expect(res.status).toBe(200);

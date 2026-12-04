@@ -9,7 +9,7 @@ export class CompleteDeadlineUseCase {
     return this.deadlineService.complete(deadline);
   }
 
-  public async executeById(deadlineId: string): Promise<Result<Deadline>> {
-    return this.deadlineService.toggleComplete(deadlineId);
+  public async executeById(deadlineId: string, requesterId: string): Promise<Result<Deadline>> {
+    return this.deadlineService.toggleComplete(deadlineId, requesterId);
   }
 }

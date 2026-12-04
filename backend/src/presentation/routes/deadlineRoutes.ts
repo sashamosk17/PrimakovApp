@@ -9,7 +9,8 @@ import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRep
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { validate } from "../middleware/validationMiddleware";
 import { createDeadlineSchema } from "../../domain/validation/deadlineSchemas";
-import { optionalAuthMiddleware } from "../middleware/authMiddleware";
+import { authMiddleware } from "../middleware/authMiddleware";
+import { requireRoles } from "../middleware/rbacMiddleware";
 
 export const deadlineRoutes = (
   repository: IDeadlineRepository,
@@ -25,10 +26,10 @@ export const deadlineRoutes = (
     processDeadlineNotificationsUseCase
   );
 
-  router.get("/", optionalAuthMiddleware, controller.getDeadlines);
-  router.post("/", optionalAuthMiddleware, writeRateLimiter, validate(createDeadlineSchema), controller.createDeadline);
-  router.post("/check-alerts", optionalAuthMiddleware, controller.checkAlerts);
-  router.patch("/:deadlineId/complete", optionalAuthMiddleware, writeRateLimiter, controller.completeDeadline);
+  router.get("/", authMiddleware, controller.getDeadlines);
+  router.post("/", authMiddleware, writeRateLimiter, validate(createDeadlineSchema), controller.createDeadline);
+  router.post("/check-alerts", authMiddleware, requireRoles("ADMIN", "SUPERADMIN"), controller.checkAlerts);
+  router.patch("/:deadlineId/complete", authMiddleware, writeRateLimiter, controller.completeDeadline);
 
   return router;
 };

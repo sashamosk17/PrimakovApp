@@ -36,42 +36,52 @@ async function getToken(
   return res.body.data.token as string;
 }
 
+type TestRole = "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN";
+const OWNER = "user-1"; // владелец тестовых дедлайнов в MockDeadlineRepository
+const auth = (userId: string, role: TestRole = "STUDENT") => ({
+  Authorization: `Bearer ${signToken({ userId, email: `${userId}@primakov.school`, role, permissions: [] })}`,
+});
+const inDays = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString();
+
 // ───────────────────────────────────────────
 // GET /api/deadlines
 // ───────────────────────────────────────────
 describe("GET /api/deadlines", () => {
-  it("200 и массив дедлайнов (fallback userId=user-1 без токена)", async () => {
+  it("401 без токена (нет fallback на user-1)", async () => {
     const { app } = createApp();
     const res = await request(app).get("/api/deadlines");
+    expect(res.status).toBe(401);
+  });
+
+  it("200 и дедлайны владельца токена с обязательными полями", async () => {
+    const { app } = createApp();
+    const res = await request(app).get("/api/deadlines").set(auth(OWNER));
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
-    expect(Array.isArray(res.body.data)).toBe(true);
     expect(res.body.data.length).toBeGreaterThan(0);
-  });
-
-  it("у каждого дедлайна есть обязательные поля", async () => {
-    const { app } = createApp();
-    const res = await request(app).get("/api/deadlines");
-
     res.body.data.forEach((d: any) => {
       expect(d.id).toBeDefined();
       expect(d.title).toBeDefined();
       expect(d.dueDate).toBeDefined();
       expect(d.status).toBeDefined();
+      expect(d.userId).toBe(OWNER);
     });
   });
 
-  it("с токеном возвращает дедлайны авторизованного пользователя", async () => {
+  it("токен, полученный через /auth/login, принимается", async () => {
     const { app } = createApp();
     const token = await getToken(app);
+    const res = await request(app).get("/api/deadlines").set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+  });
 
-    const res = await request(app)
-      .get("/api/deadlines")
-      .set("Authorization", `Bearer ${token}`);
+  it("IDOR: ?userId чужого пользователя игнорируется", async () => {
+    const { app } = createApp();
+    const res = await request(app).get(`/api/deadlines?userId=${OWNER}`).set(auth("intruder-1"));
 
     expect(res.status).toBe(200);
-    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(res.body.data).toEqual([]);
   });
 });
 
@@ -79,58 +89,43 @@ describe("GET /api/deadlines", () => {
 // POST /api/deadlines
 // ───────────────────────────────────────────
 describe("POST /api/deadlines", () => {
-  it("201 при создании корректного дедлайна", async () => {
+  it("401 без токена", async () => {
     const { app } = createApp();
-    const dueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-
     const res = await request(app)
       .post("/api/deadlines")
-      .send({
-        title: "Новый тестовый дедлайн",
-        description: "Описание",
-        dueDate,
-        subject: "Физика",
-      });
+      .send({ title: "Дедлайн", description: "Описание", dueDate: inDays(3) });
+    expect(res.status).toBe(401);
+  });
+
+  it("201, статус PENDING, предмет сохранён, владелец — из токена", async () => {
+    const { app } = createApp();
+    const res = await request(app)
+      .post("/api/deadlines")
+      .set(auth(OWNER))
+      .send({ title: "Новый тестовый дедлайн", description: "Описание", dueDate: inDays(7), subject: "Химия" });
 
     expect(res.status).toBe(201);
-    expect(res.body.status).toBe("success");
     expect(res.body.data.title).toBe("Новый тестовый дедлайн");
-  });
-
-  it("созданный дедлайн имеет статус PENDING", async () => {
-    const { app } = createApp();
-    const dueDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
-
-    const res = await request(app)
-      .post("/api/deadlines")
-      .send({ title: "Дедлайн", description: "Описание", dueDate });
-
     expect(res.body.data.status).toBe("PENDING");
+    expect(res.body.data.subject).toBe("Химия");
+    expect(res.body.data.userId).toBe(OWNER);
+
+    const list = await request(app).get("/api/deadlines").set(auth(OWNER));
+    expect(list.body.data.map((d: any) => d.title)).toContain("Новый тестовый дедлайн");
   });
 
-  it("созданный дедлайн содержит переданный предмет", async () => {
+  it("IDOR: userId в теле не позволяет создать дедлайн другому пользователю", async () => {
     const { app } = createApp();
-    const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
-
+    const title = "Подброшенный дедлайн";
     const res = await request(app)
       .post("/api/deadlines")
-      .send({ title: "Тест", description: "Описание", dueDate, subject: "Химия" });
+      .set(auth("intruder-1"))
+      .send({ title, description: "описание", dueDate: inDays(3), userId: OWNER });
 
-    expect(res.body.data.subject).toBe("Химия");
-  });
-
-  it("после создания дедлайн появляется в GET /api/deadlines", async () => {
-    const { app } = createApp();
-    const dueDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
-    const title = "Уникальный заголовок XYZ";
-
-    await request(app)
-      .post("/api/deadlines")
-      .send({ title, description: "описание", dueDate, userId: "user-1" });
-
-    const getRes = await request(app).get("/api/deadlines");
-    const titles = getRes.body.data.map((d: any) => d.title);
-    expect(titles).toContain(title);
+    expect(res.status).toBe(201);
+    expect(res.body.data.userId).toBe("intruder-1");
+    const ownerList = await request(app).get("/api/deadlines").set(auth(OWNER));
+    expect(ownerList.body.data.map((d: any) => d.title)).not.toContain(title);
   });
 });
 
@@ -138,46 +133,68 @@ describe("POST /api/deadlines", () => {
 // PATCH /api/deadlines/:id/complete
 // ───────────────────────────────────────────
 describe("PATCH /api/deadlines/:deadlineId/complete", () => {
-  it("200 и статус COMPLETED после завершения дедлайна", async () => {
-    const { app, deadlineRepo } = createApp();
-    // Берём первый дедлайн из тестовых данных (userId = user-1, статус PENDING)
-    const allResult = await deadlineRepo.getByUser("user-1");
-    const pending = allResult.value?.find((d: any) => d.status === "PENDING");
+  async function pendingOf(deadlineRepo: MockDeadlineRepository) {
+    const all = await deadlineRepo.getByUser(OWNER);
+    const pending = all.value?.find((d: any) => d.status === "PENDING");
     if (!pending) throw new Error("Нет pending дедлайна в тестовых данных");
+    return pending;
+  }
 
-    const res = await request(app)
-      .patch(`/api/deadlines/${pending.id}/complete`);
-
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe("success");
-    expect(res.body.data.status).toBe("COMPLETED");
+  it("401 без токена", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+    const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`);
+    expect(res.status).toBe(401);
   });
 
-  it("повторный PATCH меняет статус обратно на PENDING (toggle)", async () => {
+  it("владелец: COMPLETED, повторно — снова PENDING (toggle)", async () => {
     const { app, deadlineRepo } = createApp();
-    const allResult = await deadlineRepo.getByUser("user-1");
-    const pending = allResult.value?.find((d: any) => d.status === "PENDING");
-    if (!pending) throw new Error("Нет pending дедлайна");
+    const pending = await pendingOf(deadlineRepo);
 
-    // Завершаем
-    await request(app).patch(`/api/deadlines/${pending.id}/complete`);
+    const first = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
+    expect(first.status).toBe(200);
+    expect(first.body.data.status).toBe("COMPLETED");
 
-    // Снова нажимаем — uncomplete
-    const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`);
+    const second = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
+    expect(second.status).toBe(200);
+    expect(second.body.data.status).toBe("PENDING");
+  });
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.status).toBe("PENDING");
+  it("IDOR: чужой пользователь получает 404, статус не меняется", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+
+    const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth("intruder-1"));
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe("Deadline not found");
+    expect((await deadlineRepo.findById(pending.id))?.status).toBe("PENDING");
   });
 
   it("404 для несуществующего deadlineId", async () => {
     const { app } = createApp();
-
-    const res = await request(app)
-      .patch("/api/deadlines/non-existent-id/complete");
+    const res = await request(app).patch("/api/deadlines/non-existent-id/complete").set(auth(OWNER));
 
     expect(res.status).toBe(404);
     expect(res.body.status).toBe("error");
     expect(res.body.error.message).toBe("Deadline not found");
+  });
+});
+
+// ───────────────────────────────────────────
+// POST /api/deadlines/check-alerts
+// ───────────────────────────────────────────
+describe("POST /api/deadlines/check-alerts", () => {
+  it("401 без токена", async () => {
+    const { app } = createApp();
+    const res = await request(app).post("/api/deadlines/check-alerts");
+    expect(res.status).toBe(401);
+  });
+
+  it.each(["STUDENT", "TEACHER"] as const)("403 для роли %s", async (role) => {
+    const { app } = createApp();
+    const res = await request(app).post("/api/deadlines/check-alerts").set(auth("u-x", role));
+    expect(res.status).toBe(403);
   });
 });
 

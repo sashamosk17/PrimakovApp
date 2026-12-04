@@ -20,8 +20,8 @@ export class DeadlineController {
 
   public getDeadlines = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      // Получаем userId либо из токена, либо из query параметров
-      const userId = req.user?.userId || (req.query.userId as string) || "user-1";
+      // Идентичность — только из JWT (роут защищён authMiddleware)
+      const userId = req.user!.userId;
       const result = await this.getUserDeadlinesUseCase.execute(userId);
       return res.json({ status: "success", data: result.value });
     } catch (error) {
@@ -31,7 +31,7 @@ export class DeadlineController {
 
   public createDeadline = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const userId = req.user?.userId || (req.body.userId as string) || "user-1";
+      const userId = req.user!.userId;
       const { title, description, dueDate, subject } = req.body;
       const deadline = new Deadline(
         randomUUID(),
@@ -58,7 +58,7 @@ export class DeadlineController {
   public completeDeadline = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { deadlineId } = req.params;
-      const result = await this.completeDeadlineUseCase.executeById(deadlineId);
+      const result = await this.completeDeadlineUseCase.executeById(deadlineId, req.user!.userId);
       if (result.isFailure) {
         if (result.error === "Deadline not found") {
           return res.status(404).json({ status: "error", error: { message: "Deadline not found" } });
