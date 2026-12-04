@@ -69,3 +69,20 @@ coverage/
 
 *.tmp
 *.temp
+
+# Build artifacts
+*.apk
+*.aab
+
+# Claude Code: personal local settings
+.claude/settings.local.json
+
+# Presentation materials (kept locally, not part of the product)
+/index.html
+/slide_screenshots/
+/primakov_school.jpg
+/er_diagram.png
+/product_architecture.png
+/generate_arch_image.js
+/generate_er_image.js
+/verify_slides.js
