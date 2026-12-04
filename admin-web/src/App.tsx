@@ -572,12 +572,7 @@ export function App() {
       setAnnouncements((prev) => [newAnn, ...prev]);
       return;
     }
-    await apiClient.post("/announcements", {
-      title,
-      category,
-      content,
-      publishedAt: new Date().toISOString(),
-    });
+    await apiClient.post("/admin/announcements", { title, category, content });
     loadDashboardData();
   };
 
