@@ -6,6 +6,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
+## Регламент Claude Code (`.claude/`)
+
+**Цикл любой задачи: Декомпозиция и план → TDD → Проверка → Ревью → Документация → Git.** Задача не готова, пока документация не синхронизирована с кодом. Единая точка входа — `/dev <задача>`. Детали цикла, контроль контекста и правила качества — в `.claude/rules/common.md` (грузится всегда); стековые правила подгружаются по путям `backend/`, `flutter/`, `admin-web/`. Источник `.agents/` (ECC для Antigravity) Claude Code не читает — правь `.claude/`.
+
+| Когда | Что вызывать |
+| --- | --- |
+| Любая задача | `/dev` (алиасы: `/feature-dev`, `/fix-defect`) |
+| Планирование | `code-explorer`, `planner`/`code-architect`; auth/роли/эндпоинты/ПДн → `threat-modeler`; критерии приёмки → `qa-engineer` |
+| Тесты | `tdd-guide`; тесты на злоупотребления (IDOR, эскалация, mass assignment) → `abuse-case-tester` |
+| Перед «готово» | `/quality-gate`, `qa-engineer` (приёмка), затем `/review-changes` |
+| Ревью по зонам | `security-reviewer` (auth, RBAC, SQL), `privacy-reviewer` (ПДн), `database-reviewer` (миграции, запросы), `dependency-auditor` (зависимости) |
+| Ошибки сборки | `build-error-resolver` (backend), `dart-build-resolver`, `react-build-resolver` |
+| Изменились API, схема, экраны | `doc-updater` или `/update-docs` |
+| Перед деплоем или релизом APK | `release-manager` |
+| Периодический аудит | `/security-scan`, скиллы `production-audit`, `click-path-audit` |
+
+Хуки: `guard-migrations.js` блокирует правку закоммиченных SQL-миграций; `docs-reminder.js` при остановке напоминает обновить docs, если изменены роуты, миграции или экраны. `git push` всегда спрашивает подтверждение, force-push запрещён.
+
 ## Документация
 
 Подробности не дублируются здесь — читай нужный файл. Цифры в доках (миграции, таблицы, тесты) могут отставать от кода.
