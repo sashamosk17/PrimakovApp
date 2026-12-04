@@ -49,6 +49,7 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { MockAuditRepository } from "../../infrastructure/database/memory/MockAuditRepository";
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Role } from "../../shared/types";
+import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
 
 export class AdminController {
   private getDashboardStatsUseCase: AdminGetDashboardStatsUseCase;
@@ -219,9 +220,9 @@ export class AdminController {
 
   createUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const result = await this.createUserUseCase.execute(req.body);
+      const result = await this.createUserUseCase.execute({ ...req.body, actor: actorOf(req) });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
       }
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
@@ -241,9 +242,9 @@ export class AdminController {
         });
       }
 
-      const result = await this.updateUserStatusUseCase.execute(id, isActive);
+      const result = await this.updateUserStatusUseCase.execute(id, isActive, actorOf(req));
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -255,9 +256,9 @@ export class AdminController {
   deleteUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const result = await this.deleteUserUseCase.execute(id);
+      const result = await this.deleteUserUseCase.execute(id, actorOf(req));
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
       }
 
       return res.status(200).json({
@@ -286,10 +287,11 @@ export class AdminController {
         birthDate,
         phone,
         telegram,
+        actor: actorOf(req),
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
       }
 
       const u = result.value;
@@ -346,7 +348,7 @@ export class AdminController {
         });
       }
 
-      const result = await this.batchImportUsersUseCase.execute(users);
+      const result = await this.batchImportUsersUseCase.execute(users, actorOf(req));
       if (result.isFailure || !result.value) {
         return res.status(400).json({ status: "error", error: { message: result.error } });
       }
@@ -915,4 +917,15 @@ export class AdminController {
       next(error);
     }
   };
+}
+
+/** Роуты админки стоят за authMiddleware и проверкой роли, поэтому req.user определён. */
+function actorOf(req: AuthenticatedRequest): Actor {
+  return { userId: req.user!.userId, role: req.user!.role };
+}
+
+function userErrorStatus(error: string | undefined): number {
+  if (error === ACCOUNT_MANAGEMENT_FORBIDDEN) return 403;
+  if (error === "User not found") return 404;
+  return 400;
 }

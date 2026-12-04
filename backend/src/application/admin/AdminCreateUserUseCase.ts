@@ -5,6 +5,7 @@ import { Password } from "../../domain/value-objects/Password";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
+import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole } from "./userManagementPolicy";
 
 export interface CreateUserInput {
   email: string;
@@ -13,12 +14,17 @@ export interface CreateUserInput {
   lastName: string;
   role: Role;
   isActive?: boolean;
+  /** Кто создаёт учётку — определяет, какие роли можно выдать. */
+  actor: Actor;
 }
 
 export class AdminCreateUserUseCase {
   constructor(private readonly userRepo: IUserRepository) {}
 
   async execute(input: CreateUserInput): Promise<Result<User>> {
+    if (!canAssignRole(input.actor, input.role)) {
+      return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
+    }
     const emailResult = Email.create(input.email);
     if (emailResult.isFailure) {
       return Result.fail(emailResult.error || "Invalid email");

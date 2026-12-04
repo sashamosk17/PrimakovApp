@@ -1,0 +1,129 @@
+/**
+ * C1: защита от эскалации привилегий в управлении пользователями.
+ * Учётки ADMIN и SUPERADMIN создаёт, повышает, блокирует и удаляет только SUPERADMIN.
+ */
+import request from "supertest";
+import express from "express";
+import { adminRoutes } from "../../src/presentation/routes/adminRoutes";
+import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
+import { MockRequestRepository } from "../../src/infrastructure/database/memory/MockRequestRepository";
+import { MockRatingRepository } from "../../src/infrastructure/database/memory/MockRatingRepository";
+import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
+import { signToken } from "../../src/shared/utils/jwt";
+import { Role } from "../../src/shared/types";
+import { ROLE_PERMISSIONS } from "../../src/shared/constants";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
+import { Password } from "../../src/domain/value-objects/Password";
+
+async function createApp() {
+  const userRepo = new MockUserRepository();
+  await userRepo.save(
+    new User("admin-2", Email.create("admin2@primakov.school").value!, Password.fromHash("x"), "Второй", "Админ", "ADMIN", new Date())
+  );
+  const app = express();
+  app.use(express.json());
+  app.use("/api/admin", adminRoutes({
+    userRepository: userRepo,
+    requestRepository: new MockRequestRepository(),
+    ratingRepository: new MockRatingRepository(),
+  }));
+  app.use(errorHandlerMiddleware);
+  return { app, userRepo };
+}
+
+const as = (role: Role, userId = role === "SUPERADMIN" ? "root-1" : "admin-1") => ({
+  Authorization: `Bearer ${signToken({ userId, email: `${userId}@primakov.school`, role, permissions: ROLE_PERMISSIONS[role] || [] })}`,
+});
+const newUser = (role: Role, email = `new.${role.toLowerCase()}@primakov.school`) => ({
+  email, password: "Str0ngPassw0rd", firstName: "Имя", lastName: "Фамилия", role,
+});
+
+describe("POST /api/admin/users — роли создаваемой учётки", () => {
+  it.each(["STUDENT", "TEACHER"] as const)("ADMIN создаёт %s", async (role) => {
+    const { app } = await createApp();
+    const res = await request(app).post("/api/admin/users").set(as("ADMIN")).send(newUser(role));
+    expect(res.status).toBe(201);
+  });
+
+  it.each(["ADMIN", "SUPERADMIN"] as const)("403: ADMIN не может создать %s", async (role) => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).post("/api/admin/users").set(as("ADMIN")).send(newUser(role));
+
+    expect(res.status).toBe(403);
+    expect((await userRepo.findByEmail(newUser(role).email)).value).toBeFalsy();
+  });
+
+  it("SUPERADMIN создаёт ADMIN", async () => {
+    const { app } = await createApp();
+    const res = await request(app).post("/api/admin/users").set(as("SUPERADMIN")).send(newUser("ADMIN"));
+    expect(res.status).toBe(201);
+  });
+});
+
+describe("Изменение существующих учёток", () => {
+  it("403: ADMIN не может повысить ученика до SUPERADMIN", async () => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).patch("/api/admin/users/user-1").set(as("ADMIN")).send({ role: "SUPERADMIN" });
+
+    expect(res.status).toBe(403);
+    expect((await userRepo.findById("user-1")).value?.role).toBe("STUDENT");
+  });
+
+  it("ADMIN может перевести ученика в учителя", async () => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).patch("/api/admin/users/user-1").set(as("ADMIN")).send({ role: "TEACHER" });
+
+    expect(res.status).toBe(200);
+    expect((await userRepo.findById("user-1")).value?.role).toBe("TEACHER");
+  });
+
+  it("403: ADMIN не может менять данные другого администратора", async () => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).patch("/api/admin/users/admin-2").set(as("ADMIN")).send({ firstName: "Взлом", newPassword: "Hacked12345" });
+
+    expect(res.status).toBe(403);
+    expect((await userRepo.findById("admin-2")).value?.firstName).toBe("Второй");
+  });
+
+  it("ADMIN может менять собственное имя, но не собственную роль", async () => {
+    const { app } = await createApp();
+    const rename = await request(app).patch("/api/admin/users/admin-1").set(as("ADMIN")).send({ firstName: "Новое" });
+    const promote = await request(app).patch("/api/admin/users/admin-1").set(as("ADMIN")).send({ role: "SUPERADMIN" });
+
+    expect(rename.status).toBe(200);
+    expect(promote.status).toBe(403);
+  });
+
+  it("403: ADMIN не может заблокировать другого администратора", async () => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).patch("/api/admin/users/admin-2/status").set(as("ADMIN")).send({ isActive: false });
+
+    expect(res.status).toBe(403);
+    expect((await userRepo.findById("admin-2")).value?.isActive).toBe(true);
+  });
+
+  it("403: ADMIN не может удалить другого администратора, SUPERADMIN — может", async () => {
+    const { app, userRepo } = await createApp();
+    const denied = await request(app).delete("/api/admin/users/admin-2").set(as("ADMIN"));
+    expect(denied.status).toBe(403);
+    expect((await userRepo.findById("admin-2")).value).toBeTruthy();
+
+    const allowed = await request(app).delete("/api/admin/users/admin-2").set(as("SUPERADMIN"));
+    expect(allowed.status).toBeLessThan(300);
+  });
+});
+
+describe("POST /api/admin/users/import — роли в CSV", () => {
+  it("ADMIN: строки с привилегированными ролями отклоняются, остальные импортируются", async () => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app)
+      .post("/api/admin/users/import")
+      .set(as("ADMIN"))
+      .send({ users: [newUser("STUDENT", "csv.student@primakov.school"), newUser("SUPERADMIN", "csv.root@primakov.school")] });
+
+    expect(res.status).toBe(200);
+    expect((await userRepo.findByEmail("csv.student@primakov.school")).value).toBeTruthy();
+    expect((await userRepo.findByEmail("csv.root@primakov.school")).value).toBeFalsy();
+  });
+});

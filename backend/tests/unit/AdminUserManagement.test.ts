@@ -2,6 +2,8 @@ import { MockUserRepository } from "../../src/infrastructure/database/memory/Moc
 import { AdminUpdateUserUseCase } from "../../src/application/admin/AdminUpdateUserUseCase";
 import { Password } from "../../src/domain/value-objects/Password";
 
+const actor = { userId: "admin-1", role: "ADMIN" as const };
+
 describe("AdminUpdateUserUseCase", () => {
   let userRepo: MockUserRepository;
   let useCase: AdminUpdateUserUseCase;
@@ -13,6 +15,7 @@ describe("AdminUpdateUserUseCase", () => {
 
   it("should successfully update user personal details and class (groupName)", async () => {
     const result = await useCase.execute({
+      actor,
       userId: "user-1",
       firstName: "Иван-Обновленный",
       lastName: "Петров-Смирнов",
@@ -34,6 +37,7 @@ describe("AdminUpdateUserUseCase", () => {
 
   it("should reset user password when newPassword is provided", async () => {
     const result = await useCase.execute({
+      actor,
       userId: "user-1",
       newPassword: "NewSecurePassword123!",
     });
@@ -46,6 +50,7 @@ describe("AdminUpdateUserUseCase", () => {
 
   it("should fail if user is not found", async () => {
     const result = await useCase.execute({
+      actor,
       userId: "non-existent-id",
       firstName: "Тест",
     });
@@ -56,6 +61,7 @@ describe("AdminUpdateUserUseCase", () => {
 
   it("should fail if invalid email is provided", async () => {
     const result = await useCase.execute({
+      actor,
       userId: "user-1",
       email: "invalid-email-address",
     });
@@ -66,6 +72,7 @@ describe("AdminUpdateUserUseCase", () => {
 
   it("should successfully update user birthDate, phone, and telegram", async () => {
     const result = await useCase.execute({
+      actor,
       userId: "user-1",
       birthDate: "2008-09-12",
       phone: "+7 (999) 777-66-55",

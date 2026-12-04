@@ -4,6 +4,7 @@ import { Result } from "../../shared/Result";
 import { Email } from "../../domain/value-objects/Email";
 import { Password } from "../../domain/value-objects/Password";
 import { Role } from "../../shared/types";
+import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole, canManageAccount } from "./userManagementPolicy";
 
 export interface AdminUpdateUserInput {
   userId: string;
@@ -17,6 +18,7 @@ export interface AdminUpdateUserInput {
   birthDate?: string;
   phone?: string;
   telegram?: string;
+  actor: Actor;
 }
 
 export class AdminUpdateUserUseCase {
@@ -29,6 +31,9 @@ export class AdminUpdateUserUseCase {
     }
 
     const user = userRes.value;
+    if (!this.isAllowed(input, user)) {
+      return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
+    }
 
     if (input.email) {
       const emailResult = Email.create(input.email);
@@ -83,5 +88,18 @@ export class AdminUpdateUserUseCase {
     }
 
     return Result.ok(user);
+  }
+
+  /**
+   * Учётки ADMIN/SUPERADMIN меняет только SUPERADMIN; администратор может править свои данные,
+   * но не свою роль. Новая роль должна быть разрешена для выдачи.
+   */
+  private isAllowed(input: AdminUpdateUserInput, target: User): boolean {
+    const changesRole = input.role !== undefined && input.role !== target.role;
+    if (changesRole) {
+      return canManageAccount(input.actor, target.role) && canAssignRole(input.actor, input.role as Role);
+    }
+    const isSelf = input.actor.userId === target.id;
+    return isSelf || canManageAccount(input.actor, target.role);
   }
 }
