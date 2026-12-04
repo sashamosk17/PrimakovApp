@@ -93,23 +93,4 @@ class RequestService {
       throw Exception(e.response?.data?['error']?['message'] ?? e.message);
     }
   }
-
-  Future<List<SupportRequest>> getActiveRequests() async {
-    try {
-      final response = await _dio.get('/requests/active');
-      final apiResponse = ApiResponse<List<dynamic>>.fromJson(
-        response.data,
-        (data) => data as List<dynamic>,
-      );
-
-      if (apiResponse.isSuccess && apiResponse.data != null) {
-        return apiResponse.data!
-            .map((json) => SupportRequest.fromJson(json as Map<String, dynamic>))
-            .toList();
-      }
-      throw Exception(apiResponse.error?['message'] ?? 'Failed to load active requests');
-    } on DioException catch (e) {
-      throw Exception(e.response?.data?['error']?['message'] ?? e.message);
-    }
-  }
 }

@@ -2,11 +2,11 @@
 /// Search all gymnasium students, teachers, and staff, view contacts, birthdays, and schedules
 
 import 'package:flutter/material.dart';
-import '../../config/app_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
 import 'user_profile_detail_screen.dart';

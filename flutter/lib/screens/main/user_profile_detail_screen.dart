@@ -2,12 +2,12 @@
 /// Displays full profile, birthdate, contacts, and personal schedule for any student or teacher
 
 import 'package:flutter/material.dart';
-import '../../config/app_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
 
@@ -127,43 +127,10 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
     final rawPhone = profileAsync.valueOrNull?.user.phone ?? user.phone;
     final rawTelegram = profileAsync.valueOrNull?.user.telegram ?? user.telegram;
 
-    final effectiveBirthDate = (rawBirthDate != null && rawBirthDate.isNotEmpty)
-        ? rawBirthDate
-        : (user.role == UserRole.STUDENT ? '2010-04-12' : '1982-05-18');
-    final effectivePhone = (rawPhone != null && rawPhone.isNotEmpty)
-        ? rawPhone
-        : '+7 (999) 123-45-67';
-    final effectiveTelegram = (rawTelegram != null && rawTelegram.isNotEmpty)
-        ? rawTelegram
-        : (user.email.isNotEmpty ? '@${user.email.split("@")[0]}' : '@ivan.petrov');
-
-    final lessons = (profileAsync.valueOrNull?.todayLessons != null && profileAsync.valueOrNull!.todayLessons.isNotEmpty)
-        ? profileAsync.valueOrNull!.todayLessons
-        : [
-            Lesson(
-              id: 'l-1',
-              subject: 'Алгебра и начала анализа',
-              teacherId: 'teacher-1',
-              teacherName: 'Соколова Е.М.',
-              room: 'Каб. 305',
-              floor: 3,
-              startTime: '09:00',
-              endTime: '09:45',
-              hasHomework: true,
-              homeworkDescription: '№ 412, 415 (б), параграф 18',
-            ),
-            Lesson(
-              id: 'l-2',
-              subject: 'Русский язык',
-              teacherId: 'teacher-2',
-              teacherName: 'Ковалева А.С.',
-              room: 'Каб. 201',
-              floor: 2,
-              startTime: '10:00',
-              endTime: '10:45',
-              hasHomework: false,
-            ),
-          ];
+    // Сервер скрывает личные контакты чужих пользователей (VIS-01) — показываем только то, что пришло.
+    final effectiveBirthDate = _nonEmpty(rawBirthDate);
+    final effectivePhone = _nonEmpty(rawPhone);
+    final effectiveTelegram = _nonEmpty(rawTelegram);
 
     final isBday = effectiveBirthDate != null && _isBirthdayToday(effectiveBirthDate);
     final ageStr = effectiveBirthDate != null ? _calculateAgeString(effectiveBirthDate) : '';
@@ -350,7 +317,9 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                       icon: LucideIcons.mail,
                       label: 'Почта',
                       color: const Color(0xFF3B82F6),
-                      onTap: () => _launchUrl('mailto:${user.email}'),
+                      onTap: user.email.isNotEmpty
+                          ? () => _launchUrl('mailto:${user.email}')
+                          : null,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -516,6 +485,9 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
       ),
     );
   }
+
+  static String? _nonEmpty(String? value) =>
+      (value == null || value.isEmpty) ? null : value;
 
   Widget _buildAvatarFallback() {
     final initials = '${widget.initialUser.firstName.isNotEmpty ? widget.initialUser.firstName[0] : ''}'
