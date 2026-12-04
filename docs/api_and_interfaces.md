@@ -53,7 +53,7 @@
 
 | Метод | Путь | Auth | Ограничение (Rate Limit) | Назначение |
 | :--- | :--- | :---: | :--- | :--- |
-| `POST` | `/api/auth/login` | Нет | 5 запр / мин | Аутентификация пользователя по email и паролю |
+| `POST` | `/api/auth/login` | Нет | 5 запр / мин | Аутентификация пользователя по email и паролю. Заблокированная учётка (`isActive=false`) получает `401 Account is disabled` (только при верном пароле) |
 | `POST` | `/api/auth/register` | Нет | 5 запр / мин | Самостоятельная регистрация закрыта: всегда `403` с `error.code: "REGISTRATION_DISABLED"` (аккаунты выдаёт школа; эндпоинт оставлен для старых версий приложения) |
 
 #### `POST /api/auth/login`
@@ -305,7 +305,7 @@
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/stories` | Нет | Получение активных историй гимназии |
-| `POST` | `/api/stories/:storyId/view` | Нет/Да | Отметка истории как просмотренной пользователем |
+| `POST` | `/api/stories/:storyId/view` | Да | Отметка истории как просмотренной владельцем токена (`userId` из тела игнорируется) |
 | `POST` | `/api/stories` | Да (Staff/Admin) | Создание новой истории (title, description, imageUrl, linkUrl, linkText, expiresInDays) |
 | `PUT` | `/api/stories/:storyId` | Да (Staff/Admin) | Редактирование существующей истории |
 | `DELETE`| `/api/stories/:storyId` | Да (Staff/Admin) | Удаление истории (мягкое удаление `deleted_at`) |
@@ -402,11 +402,11 @@
 | `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии, график недельной активности, заявки и анонсы |
 | `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page`, `limit`), фильтром по `role` и `search` |
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
-| `POST` | `/api/admin/users` | Да (Admin) | Создание учетной записи сотрудника или учащегося вручную |
-| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс) |
-| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетный импорт пользователей из CSV/Excel |
-| `PATCH`| `/api/admin/users/:id/status`| Да (Admin) | Переключение статуса активности (`isActive: boolean`) |
-| `DELETE`| `/api/admin/users/:id` | Да (Admin) | Мягкое удаление пользователя (`deleted_at`) |
+| `POST` | `/api/admin/users` | Да (Admin) | Создание учетной записи сотрудника или учащегося вручную. Роли `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`) |
+| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не свою роль (`403`) |
+| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетный импорт пользователей из CSV/Excel. Строки с ролями, которые актор не может выдать, попадают в `errors` |
+| `PATCH`| `/api/admin/users/:id/status`| Да (Admin) | Переключение статуса активности (`isActive: boolean`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
+| `DELETE`| `/api/admin/users/:id` | Да (Admin) | Мягкое удаление пользователя (`deleted_at`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `GET` | `/api/admin/requests` | Да (Admin) | Реестр всех сервисных заявок гимназии с данными заявителей |
 | `PATCH`| `/api/admin/requests/:id` | Да (Admin) | Модерация заявки (смена статуса, назначение исполнителя, заметки) |
 | `GET` | `/api/admin/ratings` | Да (Admin) | Модерация отзывов учеников о преподавателях (с раскрытием ID авторов для администрации) |
@@ -429,7 +429,7 @@
 | `POST` | `/api/admin/canteen/copy-week` | Да (Admin) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
 | `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |
-| `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления |
+| `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании) |
 | `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Удаление объявления |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
 | `GET` | `/api/boarding/admin/roster` | Да (Admin/Staff) | Полная ведомость вечерней переклички пансиона |
@@ -584,5 +584,5 @@ export interface IRatingRepository {
 | **`404 Not Found`** | Запрошен несуществующий ресурс (аудитория, расписание на выходной день) | Возвращает `error.code: "NOT_FOUND"` | Отображает плейсхолдер «Расписание на этот день отсутствует» |
 | **`409 Conflict`** | Коллизия версий OCC при рейтинге преподавателя | Откат транзакции, ответ `error.code: "CONCURRENCY_CONFLICT"` | Повторный тихий запрос актуальных данных и предложение обновить оценку |
 | **`429 Too Many Requests`** | Превышен лимит запросов Rate Limiter (брутфорс авторизации, спам заявками) | Заголовок `Retry-After: 60`, сообщение о превышении лимита | Блокирует кнопку отправки на указанное время с таймером |
-| **`500 Internal Error`** | Падение пула соединений БД или необработанное исключение | Логирование в консоль/файл, ответ без утечки stack trace | Отображает экран «Ошибка связи с сервером гимназии. Попробуйте позже» |
+| **`500 Internal Error`** | Падение пула соединений БД или необработанное исключение | Логирование в консоль/файл; клиенту — `{ code: "INTERNAL_ERROR", message: "Internal server error" }` без текста исключения | Отображает экран «Ошибка связи с сервером гимназии. Попробуйте позже» |
 | **Сеть недоступна** | Отсутствие интернета у клиента | Запрос не доходит | `DioException.connectionTimeout`: Flutter показывает offline-баннер |
