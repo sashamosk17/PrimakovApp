@@ -1,6 +1,6 @@
 /**
  * API тесты для /api/ratings.
- * GET — публичный, POST — требует JWT (authMiddleware).
+ * GET и POST требуют JWT. Автор оценки (studentId) не раскрывается никому — до FB-01 (docs/features.md §3.5).
  */
 import request from "supertest";
 import express from "express";
@@ -22,6 +22,9 @@ function createApp() {
   return app;
 }
 
+const authAs = (userId: string, role: "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN") =>
+  `Bearer ${signToken({ userId, email: `${userId}@primakov.school`, role, permissions: [] })}`;
+
 function studentToken(): string {
   return signToken({ userId: "user-1", email: "ivan.petrov@primakov.school", role: "STUDENT", permissions: ["rating:create"] });
 }
@@ -30,9 +33,34 @@ function studentToken(): string {
 // GET /api/ratings
 // ───────────────────────────────────────────
 describe("GET /api/ratings", () => {
+  it("401 без токена", async () => {
+    const res = await request(createApp()).get("/api/ratings").query({ teacherId: "teacher-1" });
+    expect(res.status).toBe(401);
+  });
+
+  it.each([
+    ["user-1", "STUDENT"],
+    ["teacher-1", "TEACHER"],
+    ["admin-1", "ADMIN"],
+    ["root-1", "SUPERADMIN"],
+  ] as const)("автор оценки скрыт от %s (%s)", async (userId, role) => {
+    const res = await request(createApp())
+      .get("/api/ratings")
+      .set("Authorization", authAs(userId, role))
+      .query({ teacherId: "teacher-1" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.length).toBeGreaterThan(0);
+    res.body.data.forEach((r: any) => {
+      expect(r).not.toHaveProperty("studentId");
+      expect(r).not.toHaveProperty("userId");
+    });
+  });
+
   it("200 и массив оценок для существующего учителя", async () => {
     const res = await request(createApp())
       .get("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
       .query({ teacherId: "teacher-1" });
 
     expect(res.status).toBe(200);
@@ -41,14 +69,14 @@ describe("GET /api/ratings", () => {
     expect(res.body.data.length).toBeGreaterThan(0);
   });
 
-  it("у каждой оценки есть teacherId, studentId, rate", async () => {
+  it("у каждой оценки есть teacherId и rate", async () => {
     const res = await request(createApp())
       .get("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
       .query({ teacherId: "teacher-1" });
 
     res.body.data.forEach((r: any) => {
       expect(r.teacherId).toBe("teacher-1");
-      expect(r.studentId).toBeDefined();
       expect(typeof r.rate).toBe("number");
     });
   });
@@ -56,6 +84,7 @@ describe("GET /api/ratings", () => {
   it("200 и пустой массив для учителя без оценок", async () => {
     const res = await request(createApp())
       .get("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
       .query({ teacherId: "teacher-without-ratings" });
 
     expect(res.status).toBe(200);
@@ -63,7 +92,7 @@ describe("GET /api/ratings", () => {
   });
 
   it("400 если teacherId не передан", async () => {
-    const res = await request(createApp()).get("/api/ratings");
+    const res = await request(createApp()).get("/api/ratings").set("Authorization", `Bearer ${studentToken()}`);
 
     expect(res.status).toBe(400);
     expect(res.body.status).toBe("error");
@@ -93,6 +122,7 @@ describe("POST /api/ratings", () => {
     expect(res.body.status).toBe("success");
     expect(res.body.data.teacherId).toBe("teacher-1");
     expect(res.body.data.rate).toBe(8);
+    expect(res.body.data).not.toHaveProperty("studentId");
   });
 
   it("ответ содержит переданный комментарий", async () => {
@@ -153,6 +183,7 @@ describe("POST /api/ratings", () => {
 
     const getRes = await request(app)
       .get("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
       .query({ teacherId });
 
     expect(getRes.body.data.length).toBe(1);

@@ -43,7 +43,6 @@ export class RatingController {
         data: {
           id: rating.id,
           teacherId: rating.teacherId,
-          studentId: rating.userId,
           rate: rating.value,
           comment: rating.comment,
           createdAt: rating.createdAt.toISOString()
@@ -67,14 +66,10 @@ export class RatingController {
         return res.status(400).json({ status: "error", error: { message: result.error } });
       }
 
-      // Проверяем, является ли пользователь админом
-      const isAdmin = req.user?.role === "ADMIN" || req.user?.role === "SUPERADMIN";
-
-      // Map to Flutter-compatible format
+      // Автор оценки не раскрывается никому (анонимность отзывов, до FB-01 — docs/features.md §3.5)
       const ratings = result.value?.map(r => ({
         id: r.id,
         teacherId: r.teacherId,
-        studentId: r.userId,
         rate: r.value,
         comment: r.comment,
         createdAt: r.createdAt.toISOString(),
