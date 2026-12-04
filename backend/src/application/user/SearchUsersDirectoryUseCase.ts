@@ -1,6 +1,16 @@
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
+import { Viewer, applyContactVisibility } from "./contactVisibility";
+
+export const DIRECTORY_DEFAULT_LIMIT = 50;
+export const DIRECTORY_MAX_LIMIT = 100;
+
+/** Целое в [min, max]; NaN, дроби и мусор заменяются значением по умолчанию. */
+function clampInt(value: number | undefined, min: number, max: number, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(value)));
+}
 
 export interface SearchDirectoryInput {
   query?: string;
@@ -8,6 +18,7 @@ export interface SearchDirectoryInput {
   groupName?: string;
   page?: number;
   limit?: number;
+  viewer: Viewer;
 }
 
 export interface DirectoryUserDTO {
@@ -47,8 +58,8 @@ export class SearchUsersDirectoryUseCase {
         search: input.query,
         role: input.role,
         groupName: input.groupName,
-        page: input.page || 1,
-        limit: input.limit || 50,
+        page: clampInt(input.page, 1, Number.MAX_SAFE_INTEGER, 1),
+        limit: clampInt(input.limit, 1, DIRECTORY_MAX_LIMIT, DIRECTORY_DEFAULT_LIMIT),
         isActive: true,
       });
 
@@ -75,7 +86,7 @@ export class SearchUsersDirectoryUseCase {
           }
         }
 
-        return {
+        const dto: DirectoryUserDTO = {
           id: u.id,
           email: u.email.value,
           firstName: u.firstName,
@@ -90,6 +101,7 @@ export class SearchUsersDirectoryUseCase {
           isActive: u.isActive,
           isBirthdayToday,
         };
+        return applyContactVisibility(dto, input.viewer, u.id) as DirectoryUserDTO;
       });
 
       return Result.ok({

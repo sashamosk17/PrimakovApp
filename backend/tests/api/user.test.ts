@@ -276,3 +276,124 @@ describe("GET /api/users/me/stats", () => {
   });
 });
 
+
+// ───────────────────────────────────────────
+// Видимость ПДн (VIS-01, docs/features.md §3.5):
+// телефон, Telegram, VK и дату рождения видят только сам пользователь и администрация.
+// MockUserRepository: user-1 — Иван Петров, user-2 — Мария Соколова (STUDENT, 10-А), teacher-1 — TEACHER.
+// ───────────────────────────────────────────
+const PRIVATE_FIELDS = ["phone", "telegram", "vkId", "birthDate"] as const;
+const authAs = (userId: string, role: "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN") =>
+  `Bearer ${signToken({ userId, email: `${userId}@primakov.school`, role, permissions: [] })}`;
+
+function expectNoPrivate(u: Record<string, unknown>) {
+  PRIVATE_FIELDS.forEach((f) => expect(u).not.toHaveProperty(f));
+}
+
+describe("GET /api/users/directory — видимость контактов", () => {
+  async function directoryAs(userId: string, role: "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN", query = "") {
+    const { app } = createApp();
+    return request(app).get(`/api/users/directory${query}`).set("Authorization", authAs(userId, role));
+  }
+  const find = (res: request.Response, id: string) => res.body.data.users.find((u: any) => u.id === id);
+
+  it("401 без токена", async () => {
+    const { app } = createApp();
+    const res = await request(app).get("/api/users/directory");
+    expect(res.status).toBe(401);
+  });
+
+  it.each([
+    ["user-1", "STUDENT"],
+    ["teacher-1", "TEACHER"],
+  ] as const)("%s (%s) видит публичные поля другого ученика, но не его контакты", async (userId, role) => {
+    const res = await directoryAs(userId, role, "?groupName=10-А");
+
+    expect(res.status).toBe(200);
+    const other = find(res, "user-2");
+    expect(other).toBeDefined();
+    expect(other.fullName).toBe("Соколова Мария");
+    expect(other.email).toBeDefined();
+    expect(other.groupName).toBe("10-А");
+    expectNoPrivate(other);
+  });
+
+  it("ученик не видит контакты учителя", async () => {
+    const res = await directoryAs("user-1", "STUDENT", "?role=TEACHER");
+    const teacher = find(res, "teacher-1");
+    expect(teacher).toBeDefined();
+    expectNoPrivate(teacher);
+  });
+
+  it("пользователь видит собственные контакты", async () => {
+    const res = await directoryAs("user-2", "STUDENT", "?groupName=10-А");
+    expect(find(res, "user-2").phone).toBe("+7 (999) 222-33-44");
+  });
+
+  it.each(["ADMIN", "SUPERADMIN"] as const)("%s видит контакты учеников", async (role) => {
+    const res = await directoryAs("admin-1", role, "?groupName=10-А");
+    const other = find(res, "user-2");
+    expect(other.phone).toBe("+7 (999) 222-33-44");
+    expect(other.birthDate).toBe("2010-07-25");
+  });
+
+  it("limit ограничен 100", async () => {
+    const res = await directoryAs("user-1", "STUDENT", "?limit=100000");
+    expect(res.status).toBe(200);
+    expect(res.body.data.limit).toBe(100);
+  });
+
+  it.each(["?limit=-5&page=-3", "?limit=abc&page=xyz", "?limit=0&page=0"])("некорректные page/limit нормализуются: %s", async (q) => {
+    const res = await directoryAs("user-1", "STUDENT", q);
+    expect(res.status).toBe(200);
+    expect(res.body.data.page).toBeGreaterThanOrEqual(1);
+    expect(res.body.data.limit).toBeGreaterThanOrEqual(1);
+    expect(res.body.data.limit).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("GET /api/users/:id/profile — видимость контактов", () => {
+  async function profileAs(targetId: string, userId: string, role: "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN") {
+    const { app } = createApp();
+    return request(app).get(`/api/users/${targetId}/profile`).set("Authorization", authAs(userId, role));
+  }
+
+  it("401 без токена", async () => {
+    const { app } = createApp();
+    const res = await request(app).get("/api/users/user-2/profile");
+    expect(res.status).toBe(401);
+  });
+
+  it("ученик видит профиль одноклассника без контактов и даты рождения", async () => {
+    const res = await profileAs("user-2", "user-1", "STUDENT");
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.fullName).toBe("Соколова Мария");
+    expect(res.body.data.groupName).toBe("10-А");
+    expectNoPrivate(res.body.data);
+  });
+
+  it("ученик видит профиль учителя без личных контактов", async () => {
+    const res = await profileAs("teacher-1", "user-1", "STUDENT");
+    expect(res.status).toBe(200);
+    expect(res.body.data.email).toBeDefined();
+    expectNoPrivate(res.body.data);
+  });
+
+  it("учитель не видит контакты ученика (до назначения классных руководителей, ROLE-01)", async () => {
+    const res = await profileAs("user-2", "teacher-1", "TEACHER");
+    expectNoPrivate(res.body.data);
+  });
+
+  it("собственный профиль — с контактами", async () => {
+    const res = await profileAs("user-2", "user-2", "STUDENT");
+    expect(res.body.data.phone).toBe("+7 (999) 222-33-44");
+    expect(res.body.data.telegram).toBe("@maria_sokolova_gym");
+    expect(res.body.data.birthDate).toBe("2010-07-25");
+  });
+
+  it("администратор видит контакты", async () => {
+    const res = await profileAs("user-2", "admin-1", "ADMIN");
+    expect(res.body.data.phone).toBe("+7 (999) 222-33-44");
+  });
+});

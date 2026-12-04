@@ -2,6 +2,7 @@
 /// Search all gymnasium students, teachers, and staff, view contacts, birthdays, and schedules
 
 import 'package:flutter/material.dart';
+import '../../config/app_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -178,7 +179,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
           Expanded(
             child: usersAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => _buildFallbackList(isDark),
+              error: (err, stack) => _buildLoadError(isDark, () => ref.invalidate(directorySearchProvider(searchParams))),
               data: (users) {
                 if (users.isEmpty) {
                   return Center(
@@ -396,67 +397,26 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
     );
   }
 
-  Widget _buildFallbackList(bool isDark) {
-    // Graceful offline test data
-    final fallbackUsers = [
-      User(
-        id: 'user-1',
-        email: 'ivan.petrov@primakov.school',
-        firstName: 'Иван',
-        lastName: 'Петров',
-        role: UserRole.STUDENT,
-        isActive: true,
-        groupName: '10-А',
-        birthDate: '2010-04-12',
-        phone: '+7 (999) 111-22-33',
-        telegram: '@ivan_petrov_gym',
+  Widget _buildLoadError(bool isDark, VoidCallback onRetry) {
+    final loc = AppLocalizations.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.wifiOff, size: 44, color: isDark ? Colors.white24 : const Color(0xFFCBD5E1)),
+            const SizedBox(height: 12),
+            Text(
+              loc.loadFailed,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, color: isDark ? Colors.white70 : const Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 12),
+            TextButton(onPressed: onRetry, child: Text(loc.retry)),
+          ],
+        ),
       ),
-      User(
-        id: 'user-2',
-        email: 'maria.sokolova@primakov.school',
-        firstName: 'Мария',
-        lastName: 'Соколова',
-        role: UserRole.STUDENT,
-        isActive: true,
-        groupName: '10-А',
-        birthDate: '2010-07-25',
-        phone: '+7 (999) 222-33-44',
-        telegram: '@maria_sokolova_gym',
-      ),
-      User(
-        id: 'teacher-1',
-        email: 'teacher.ivanov@primakov.school',
-        firstName: 'Иван',
-        lastName: 'Иванов',
-        role: UserRole.TEACHER,
-        isActive: true,
-        groupName: 'Кафедра математики',
-        birthDate: '1980-05-18',
-        phone: '+7 (916) 123-45-67',
-        telegram: '@ivanov_math',
-      ),
-      User(
-        id: 'teacher-2',
-        email: 'teacher.sidorov@primakov.school',
-        firstName: 'Виктор',
-        lastName: 'Сидоров',
-        role: UserRole.TEACHER,
-        isActive: true,
-        groupName: 'Кафедра словесности',
-        birthDate: '1976-12-03',
-        phone: '+7 (916) 234-56-78',
-        telegram: '@sidorov_lit',
-      ),
-    ];
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: fallbackUsers.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        return _buildUserTile(fallbackUsers[index], isDark);
-      },
     );
   }
 }
-

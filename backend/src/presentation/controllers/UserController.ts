@@ -295,6 +295,7 @@ export class UserController {
         groupName: groupName ? String(groupName) : undefined,
         page: page ? parseInt(String(page), 10) : undefined,
         limit: limit ? parseInt(String(limit), 10) : undefined,
+        viewer: { userId: req.user!.userId, role: req.user!.role },
       });
 
       if (result.isFailure) {
@@ -320,6 +321,7 @@ export class UserController {
       const result = await this.getUserProfileUseCase.execute({
         targetUserId,
         date: date ? String(date) : undefined,
+        viewer: { userId: req.user!.userId, role: req.user!.role },
       });
 
       if (result.isFailure) {

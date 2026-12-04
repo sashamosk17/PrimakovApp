@@ -2,6 +2,7 @@
 /// Displays full profile, birthdate, contacts, and personal schedule for any student or teacher
 
 import 'package:flutter/material.dart';
+import '../../config/app_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -495,7 +496,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(child: CircularProgressIndicator()),
                       ),
-                      error: (_, __) => _buildFallbackLessons(user, isDark),
+                      error: (_, __) => _buildLessonsError(isDark, () => ref.invalidate(userProfileProvider(user.id))),
                       data: (profileData) {
                         final schedLessons = profileData.todayLessons;
                         if (schedLessons.isEmpty) {
@@ -743,31 +744,18 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
     );
   }
 
-  Widget _buildFallbackLessons(User user, bool isDark) {
-    // Graceful offline fallback
-    final mockLessons = [
-      Lesson(
-        id: '1',
-        subject: user.role == UserRole.TEACHER ? 'Математика' : 'Алгебра',
-        teacherId: user.id,
-        startTime: '09:00',
-        endTime: '09:45',
-        room: '305',
-        floor: 3,
-        hasHomework: true,
-      ),
-      Lesson(
-        id: '2',
-        subject: user.role == UserRole.TEACHER ? 'Геометрия' : 'Русский язык',
-        teacherId: user.id,
-        startTime: '10:00',
-        endTime: '10:45',
-        room: '201',
-        floor: 2,
-        hasHomework: false,
-      ),
-    ];
-    return _buildLessonList(mockLessons, isDark);
+  Widget _buildLessonsError(bool isDark, VoidCallback onRetry) {
+    final loc = AppLocalizations.of(context);
+    return Column(
+      children: [
+        Text(
+          loc.loadFailed,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: isDark ? Colors.white70 : const Color(0xFF64748B)),
+        ),
+        TextButton(onPressed: onRetry, child: Text(loc.retry)),
+      ],
+    );
   }
 }
 

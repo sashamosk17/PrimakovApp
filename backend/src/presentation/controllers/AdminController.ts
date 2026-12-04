@@ -323,6 +323,7 @@ export class AdminController {
       const result = await this.getUserProfileUseCase.execute({
         targetUserId,
         date: date ? String(date) : undefined,
+        viewer: { userId: req.user!.userId, role: req.user!.role },
       });
 
       if (result.isFailure) {

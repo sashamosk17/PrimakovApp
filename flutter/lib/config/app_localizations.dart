@@ -22,6 +22,7 @@ class AppLocalizations {
       'delete': 'Удалить',
       'close': 'Закрыть',
       'retry': 'Повторить',
+      'loadFailed': 'Не удалось загрузить данные. Проверьте подключение и повторите.',
       'error': 'Ошибка',
       'success': 'Успешно',
       'loading': 'Загрузка...',
@@ -269,6 +270,7 @@ class AppLocalizations {
       'delete': 'Delete',
       'close': 'Close',
       'retry': 'Retry',
+      'loadFailed': 'Could not load data. Check your connection and try again.',
       'error': 'Error',
       'success': 'Success',
       'loading': 'Loading...',
@@ -524,6 +526,7 @@ class AppLocalizations {
   String get delete => translate('delete');
   String get close => translate('close');
   String get retry => translate('retry');
+  String get loadFailed => translate('loadFailed');
   String get error => translate('error');
   String get success => translate('success');
   String get loading => translate('loading');

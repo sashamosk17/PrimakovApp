@@ -2,9 +2,11 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
+import { Viewer, applyContactVisibility } from "./contactVisibility";
 
 export interface GetUserProfileInput {
   targetUserId: string;
+  viewer: Viewer;
   date?: string;
 }
 
@@ -46,6 +48,7 @@ export class GetUserProfileUseCase {
     private readonly scheduleRepository: IScheduleRepository
   ) {}
 
+  /** Профиль пользователя; личные контакты — только самому пользователю и администрации (VIS-01). */
   public async execute(input: GetUserProfileInput): Promise<Result<UserProfileDTO>> {
     try {
       if (!input.targetUserId) {
@@ -153,7 +156,7 @@ export class GetUserProfileUseCase {
         todayLessons,
       };
 
-      return Result.ok(profile);
+      return Result.ok(applyContactVisibility(profile, input.viewer, user.id) as UserProfileDTO);
     } catch (error) {
       console.error("Error in GetUserProfileUseCase:", error);
       return Result.fail(error instanceof Error ? error.message : "Failed to get user profile");

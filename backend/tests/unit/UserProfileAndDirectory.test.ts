@@ -12,6 +12,8 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
   // MockScheduleRepository генерирует расписание на окно недель вокруг «сейчас»,
   // поэтому фиксируем системную дату (подделываем только Date, таймеры остаются настоящими).
   const FIXED_NOW = new Date("2026-11-02T09:00:00");
+  // Администратор видит все поля профиля (правила видимости проверяются в tests/api/user.test.ts)
+  const viewer = { userId: "admin-1", role: "ADMIN" as const };
 
   beforeEach(() => {
     jest.useFakeTimers({
@@ -35,6 +37,7 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
     it("should return detailed student profile with birthDate, contacts, and today lessons", async () => {
       const result = await getUserProfileUseCase.execute({
         targetUserId: "user-1",
+        viewer,
         date: "2026-11-02", // Monday
       });
 
@@ -56,6 +59,7 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
     it("should return teacher profile with department and teacher schedule", async () => {
       const result = await getUserProfileUseCase.execute({
         targetUserId: "teacher-1",
+        viewer,
         date: "2026-11-02",
       });
 
@@ -72,6 +76,7 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
     it("should fail gracefully if user is not found", async () => {
       const result = await getUserProfileUseCase.execute({
         targetUserId: "non-existent-user",
+        viewer,
       });
 
       expect(result.isFailure).toBe(true);
@@ -83,6 +88,7 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
     it("should search users by name query", async () => {
       const result = await searchDirectoryUseCase.execute({
         query: "Иван",
+        viewer,
       });
 
       expect(result.isSuccess).toBe(true);
@@ -94,6 +100,7 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
     it("should filter directory by role", async () => {
       const result = await searchDirectoryUseCase.execute({
         role: "TEACHER",
+        viewer,
       });
 
       expect(result.isSuccess).toBe(true);
@@ -105,6 +112,7 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
     it("should filter directory by class / groupName", async () => {
       const result = await searchDirectoryUseCase.execute({
         groupName: "10-А",
+        viewer,
       });
 
       expect(result.isSuccess).toBe(true);
