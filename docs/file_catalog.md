@@ -51,6 +51,7 @@
 | `domain/services/DeadlineService.ts` | Доменный сервис управления жизненным циклом дедлайнов. | `class DeadlineService` |
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
+| `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`). | `createRequestSchema`, `updateRequestStatusSchema` |
 | `domain/validation/deadlineSchemas.ts` | Zod-схема валидации создания дедлайна. | `createDeadlineSchema` |
 
 ### 1.3. Слой сценариев (Application Layer / Use Cases)
@@ -59,12 +60,13 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | `application/auth/LoginUseCase.ts` | Сценарий входа пользователя: проверка email, пароля, выдача токена. | `class LoginUseCase` |
-| `application/auth/RegisterUseCase.ts` | Сценарий регистрации нового аккаунта. | `class RegisterUseCase` |
+| `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
 | `application/user/ChangePasswordUseCase.ts` | Сценарий смены пароля с валидацией старого пароля. | `class ChangePasswordUseCase` |
 | `application/user/GetTeachersUseCase.ts` | Сценарий выборки всех преподавателей для рейтинга. | `class GetTeachersUseCase` |
-| `application/schedule/GetScheduleByUserIdUseCase.ts` | Сценарий выборки персонального расписания ученика на дату. | `class GetScheduleByUserIdUseCase` |
+| `application/schedule/GetScheduleByUserIdUseCase.ts` | Сценарий выборки персонального расписания ученика на дату (с проверкой доступа). | `class GetScheduleByUserIdUseCase` |
+| `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к расписанию (VIS-01): своё, классов и учителей — всем; персональное расписание ученика — ему, учителям и администрации. | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `SCHEDULE_FORBIDDEN` |
 | `application/schedule/GetScheduleUseCase.ts` | Сценарий выборки расписания группы. | `class GetScheduleUseCase` |
 | `application/schedule/GetScheduleByDateUseCase.ts` | Сценарий выборки расписания группы на конкретный день. | `class GetScheduleByDateUseCase` |
 | `application/deadline/CreateDeadlineUseCase.ts` | Сценарий создания нового дедлайна. | `class CreateDeadlineUseCase` |
@@ -114,7 +116,7 @@
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
-| `presentation/routes/authRoutes.ts` | Роуты аутентификации (`/api/auth/login`, `/register`). | `authRoutes()` |
+| `presentation/routes/authRoutes.ts` | Роуты аутентификации (`/api/auth/login`; `/register` всегда отвечает `403 REGISTRATION_DISABLED`). | `authRoutes()` |
 | `presentation/routes/userRoutes.ts` | Роуты профиля и учителей (`/api/users/me`, `/teachers`). | `userRoutes()` |
 | `presentation/routes/scheduleRoutes.ts` | Роуты расписания (`/api/schedule/user/:userId/:date`, `/:groupId`). | `scheduleRoutes()` |
 | `presentation/routes/deadlineRoutes.ts` | Роуты дедлайнов (`/api/deadlines`, `/:id/complete`). | `deadlineRoutes()` |
@@ -143,7 +145,7 @@
 | `presentation/controllers/BoardingController.ts` | Контроллер вечерних чек-инов, заявок на выезд и ростера пансиона. | `class BoardingController` |
 | `presentation/controllers/AdminController.ts` | Контроллер админ-панели (дашборд, пользователи, CSV-импорт, тикеты). | `class AdminController` |
 | `presentation/middleware/authMiddleware.ts` | Проверка валидности Bearer JWT токена в заголовке запроса. | `authMiddleware` |
-| `presentation/middleware/rbacMiddleware.ts` | Проверка прав доступа пользователя по списку `Permission`. | `requirePermission` |
+| `presentation/middleware/rbacMiddleware.ts` | Проверка прав доступа пользователя по списку `Permission`. | `requirePermission`, `requireRoles` |
 | `presentation/middleware/validationMiddleware.ts` | Валидация тела запроса против схемы Zod. | `validate` |
 | `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций). | `sanitizeInput` |
 | `presentation/middleware/errorHandlerMiddleware.ts` | Глобальный перехватчик исключений с форматированием в envelope. | `errorHandlerMiddleware` |
@@ -193,7 +195,7 @@
 
 | Файл | Описание и ответственность |
 | :--- | :--- |
-| `auth_service.dart` | HTTP-клиент для входа (`/api/auth/login`) и регистрации (`/register`). |
+| `auth_service.dart` | HTTP-клиент для входа (`/api/auth/login`). |
 | `schedule_service.dart` | HTTP-клиент для получения расписания по `userId` и `groupId`. |
 | `deadline_service.dart` | HTTP-клиент для создания, чтения и завершения дедлайнов. |
 | `rating_service.dart` | HTTP-клиент для отправки оценки преподавателю и чтения рейтинга. |
@@ -232,8 +234,7 @@
 
 | Файл | Описание и ответственность |
 | :--- | :--- |
-| `auth/login_screen.dart` | Экран входа с валидацией, переключателем видимости пароля и кнопкой входа. |
-| `auth/register_screen.dart` | Экран создания учетной записи ученика/преподавателя. |
+| `auth/login_screen.dart` | Экран входа с валидацией, переключателем видимости пароля, кнопкой входа и подсказкой, что аккаунт выдаёт гимназия. |
 | `main/home_screen.dart` | Главный дашборд Bento Grid: лента Stories, карточка успеваемости, Лига Домов, расписание, баланс, дедлайны. |
 | `main/schedule_screen.dart` | Календарное расписание уроков с временными слотами, аудиториями и ДЗ. |
 | `main/lesson_detail_screen.dart` | Детальный экран урока: полное задание, кабинет, кнопка оценки учителя. |
