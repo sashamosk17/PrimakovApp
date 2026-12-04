@@ -418,3 +418,14 @@ describe("Ревью приватности: косвенные утечки", (
     expect(asAdmin.status).toBe(200);
   });
 });
+
+describe("Профиль: уроки чужого ученика не раскрываются", () => {
+  // Групповой поиск расписания в Postgres возвращает персональное расписание какого-то ученика класса,
+  // поэтому чужому ученику уроки профиля не показываются.
+  it("ученик видит профиль одноклассника без todayLessons", async () => {
+    const { app } = createApp();
+    const res = await request(app).get("/api/users/user-2/profile?date=2026-11-02").set("Authorization", authAs("user-1", "STUDENT"));
+    expect(res.status).toBe(200);
+    expect(res.body.data.todayLessons).toEqual([]);
+  });
+});

@@ -56,13 +56,13 @@ export class ScheduleController {
   ) {}
 
   public getSchedule = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
-    this.respond(res, next, this.getScheduleUseCase.execute(req.params.groupId, requesterOf(req)));
+    this.respond(res, next, this.getScheduleUseCase.execute(req.params.groupId));
 
   public getScheduleByDate = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
     this.respond(
       res,
       next,
-      this.getScheduleByDateUseCase.execute(req.params.groupId, new Date(req.params.date), requesterOf(req))
+      this.getScheduleByDateUseCase.execute(req.params.groupId, new Date(req.params.date))
     );
 
   public getScheduleByUserId = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>

@@ -70,7 +70,10 @@ export class GetUserProfileUseCase {
       let todayLessons: LessonProfileDTO[] = [];
 
       try {
-        if (user.isStudent() && user.groupName) {
+        if (user.isStudent() && !canViewAnyScheduleOf(input.viewer, user.id)) {
+          // Уроки чужого ученика не раскрываются: групповой поиск может вернуть персональное расписание (VIS-01)
+          todayLessons = [];
+        } else if (user.isStudent() && user.groupName) {
           // Normalise group name (e.g. "10-А" -> "10A" or match directly)
           const normGroup = user.groupName.replace("-", "").toUpperCase();
           const scheduleResult = await this.scheduleRepository.getScheduleByDate(normGroup, targetDate);
@@ -88,7 +91,7 @@ export class GetUserProfileUseCase {
               hasHomework: l.hasHomework,
               homeworkDescription: l.homeworkDescription,
             }));
-          } else if (canViewAnyScheduleOf(input.viewer, user.id)) {
+          } else {
             // Персональное расписание ученика — только ему, учителям и администрации (VIS-01)
             const userSchedResult = await this.scheduleRepository.getScheduleByUserId(user.id, targetDate);
             if (userSchedResult.isSuccess && userSchedResult.value) {

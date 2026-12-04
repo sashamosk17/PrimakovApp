@@ -66,7 +66,7 @@
 | `application/user/ChangePasswordUseCase.ts` | Сценарий смены пароля с валидацией старого пароля. | `class ChangePasswordUseCase` |
 | `application/user/GetTeachersUseCase.ts` | Сценарий выборки всех преподавателей для рейтинга. | `class GetTeachersUseCase` |
 | `application/schedule/GetScheduleByUserIdUseCase.ts` | Сценарий выборки персонального расписания ученика на дату (с проверкой доступа). | `class GetScheduleByUserIdUseCase` |
-| `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к расписанию (VIS-01): своё, классов и учителей — всем; персональное расписание ученика — ему, учителям и администрации. | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `SCHEDULE_FORBIDDEN` |
+| `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к персональному расписанию (VIS-01): своё и учителей — всем; расписание ученика — ему, учителям и администрации. | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `SCHEDULE_FORBIDDEN` |
 | `application/schedule/GetScheduleUseCase.ts` | Сценарий выборки расписания группы. | `class GetScheduleUseCase` |
 | `application/schedule/GetScheduleByDateUseCase.ts` | Сценарий выборки расписания группы на конкретный день. | `class GetScheduleByDateUseCase` |
 | `application/deadline/CreateDeadlineUseCase.ts` | Сценарий создания нового дедлайна. | `class CreateDeadlineUseCase` |

@@ -8,14 +8,15 @@ import { ScheduleService } from "../../domain/services/ScheduleService";
 import type { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
+import { requireRoles } from "../middleware/rbacMiddleware";
 
 export const scheduleRoutes = (repository: IScheduleRepository, userRepository: IUserRepository) => {
   const router = Router();
   const service = new ScheduleService(repository);
   const accessPolicy = new ScheduleAccessPolicy(userRepository);
   const controller = new ScheduleController(
-    new GetScheduleUseCase(service, accessPolicy),
-    new GetScheduleByDateUseCase(service, accessPolicy),
+    new GetScheduleUseCase(service),
+    new GetScheduleByDateUseCase(service),
     new GetScheduleByUserIdUseCase(service, accessPolicy),
     userRepository
   );
@@ -23,8 +24,11 @@ export const scheduleRoutes = (repository: IScheduleRepository, userRepository: 
   // Любой маршрут расписания — только для авторизованных; доступ к персональному решает use case (VIS-01)
   router.use(authMiddleware);
   router.get("/user/:userId/:date", controller.getScheduleByUserId);
-  router.get("/:groupId", controller.getSchedule);
-  router.get("/:groupId/:date", controller.getScheduleByDate);
+  // Групповые маршруты: в схеме нет строк «класса», поиск по классу вернул бы персональное расписание
+  // какого-то ученика — поэтому только учителя и администрация (до приведения схемы, задача E)
+  const staffOnly = requireRoles("TEACHER", "ADMIN", "SUPERADMIN");
+  router.get("/:groupId", staffOnly, controller.getSchedule);
+  router.get("/:groupId/:date", staffOnly, controller.getScheduleByDate);
 
   return router;
 };
