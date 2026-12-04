@@ -38,11 +38,11 @@ export class ScheduleAccessPolicy {
   async canViewKey(key: string, requester: ScheduleRequester): Promise<boolean> {
     if (canViewAnyScheduleOf(requester, key)) return true;
     const found = await this.userRepository.findById(key);
-    if (found.isFailure) {
-      // Postgres не сравнит не-UUID с uuid-колонкой — такой ключ точно группа; для UUID — закрываем доступ
-      return !UUID_RE.test(key);
+    if (found.isSuccess && found.value) {
+      return found.value.role === "TEACHER";
     }
-    if (!found.value) return true;
-    return found.value.role === "TEACHER";
+    // Активный пользователь не найден (или ошибка БД). users.id — UUID, поэтому UUID-ключ может быть
+    // удалённым пользователем (findById скрывает deleted_at) — закрываем; не-UUID ключ — название группы.
+    return !UUID_RE.test(key);
   }
 }

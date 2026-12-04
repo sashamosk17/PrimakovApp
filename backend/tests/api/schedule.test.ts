@@ -119,3 +119,21 @@ describe("Групповые маршруты с id пользователя в�
     expect(res.status).toBe(200);
   });
 });
+
+// Автоматическое ревью: UUID-ключ, не принадлежащий активному учителю (удалённый или неизвестный
+// пользователь), не должен считаться «группой» — иначе открывается расписание удалённого ученика.
+describe("Групповой маршрут с UUID, не принадлежащим активному пользователю", () => {
+  const UNKNOWN_UUID = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
+
+  it.each([`/api/schedule/${UNKNOWN_UUID}`, `/api/schedule/${UNKNOWN_UUID}/${DATE}`])("403 для ученика: %s", async (url) => {
+    const { app } = createApp();
+    const res = await request(app).get(url).set(auth("user-1"));
+    expect(res.status).toBe(403);
+  });
+
+  it("200 для администратора", async () => {
+    const { app } = createApp();
+    const res = await request(app).get(`/api/schedule/${UNKNOWN_UUID}`).set(auth("admin-1", "ADMIN"));
+    expect(res.status).toBe(200);
+  });
+});
