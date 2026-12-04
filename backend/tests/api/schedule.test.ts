@@ -97,3 +97,25 @@ describe("GET /api/schedule/user/:userId/:date (персональное рас�
     expect(res.status).toBe(200);
   });
 });
+
+// Ревью безопасности (H1): в schedules.user_id хранятся и id групп, и id пользователей,
+// поэтому групповой маршрут с id ученика не должен обходить правило VIS-01.
+describe("Групповые маршруты с id пользователя вместо группы", () => {
+  it.each(["/api/schedule/user-2", `/api/schedule/user-2/${DATE}`])("403: ученик не получает чужое расписание через %s", async (url) => {
+    const { app } = createApp();
+    const res = await request(app).get(url).set(auth("user-1"));
+    expect(res.status).toBe(403);
+  });
+
+  it.each(["/api/schedule/teacher-1", `/api/schedule/user-1/${DATE}`])("200: своё и учительское расписание доступны: %s", async (url) => {
+    const { app } = createApp();
+    const res = await request(app).get(url).set(auth("user-1"));
+    expect(res.status).toBe(200);
+  });
+
+  it("200: администратор видит расписание ученика через групповой маршрут", async () => {
+    const { app } = createApp();
+    const res = await request(app).get(`/api/schedule/user-2/${DATE}`).set(auth("admin-1", "ADMIN"));
+    expect(res.status).toBe(200);
+  });
+});

@@ -1,10 +1,9 @@
 import { Request, Response, NextFunction } from "express";
 import { GetScheduleUseCase } from "../../application/schedule/GetScheduleUseCase";
 import { GetScheduleByDateUseCase } from "../../application/schedule/GetScheduleByDateUseCase";
-import {
-  GetScheduleByUserIdUseCase,
-  SCHEDULE_FORBIDDEN,
-} from "../../application/schedule/GetScheduleByUserIdUseCase";
+import { GetScheduleByUserIdUseCase } from "../../application/schedule/GetScheduleByUserIdUseCase";
+import { SCHEDULE_FORBIDDEN, ScheduleRequester } from "../../application/schedule/scheduleAccessPolicy";
+import { Result } from "../../shared/Result";
 import { AuthenticatedRequest } from "../types";
 import { Schedule } from "../../domain/entities/Schedule";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
@@ -56,61 +55,41 @@ export class ScheduleController {
     private readonly userRepository: IUserRepository
   ) {}
 
-  public getSchedule = async (req: Request, res: Response, next: NextFunction) => {
+  public getSchedule = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+    this.respond(res, next, this.getScheduleUseCase.execute(req.params.groupId, requesterOf(req)));
+
+  public getScheduleByDate = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+    this.respond(
+      res,
+      next,
+      this.getScheduleByDateUseCase.execute(req.params.groupId, new Date(req.params.date), requesterOf(req))
+    );
+
+  public getScheduleByUserId = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+    this.respond(
+      res,
+      next,
+      this.getScheduleByUserIdUseCase.execute(req.params.userId, new Date(req.params.date), requesterOf(req))
+    );
+
+  private async respond(res: Response, next: NextFunction, pending: Promise<Result<Schedule | null>>) {
     try {
-      const { groupId } = req.params;
-      const result = await this.getScheduleUseCase.execute(groupId);
-
-      if (result.isFailure) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: result.error }
-        });
-      }
-
-      const serialized = await serializeSchedule(result.value, this.userRepository);
-      return res.json({ status: "success", data: serialized });
-    } catch (error) {
-      return next(error);
-    }
-  };
-
-  public getScheduleByDate = async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { groupId, date } = req.params;
-      const result = await this.getScheduleByDateUseCase.execute(groupId, new Date(date));
-
-      if (result.isFailure) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: result.error }
-        });
-      }
-
-      const serialized = await serializeSchedule(result.value, this.userRepository);
-      return res.json({ status: "success", data: serialized });
-    } catch (error) {
-      return next(error);
-    }
-  };
-
-  public getScheduleByUserId = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    try {
-      const { userId, date } = req.params;
-      const requester = { userId: req.user!.userId, role: req.user!.role };
-      const result = await this.getScheduleByUserIdUseCase.execute(userId, new Date(date), requester);
-
+      const result = await pending;
       if (result.isFailure) {
         return res.status(result.error === SCHEDULE_FORBIDDEN ? 403 : 400).json({
           status: "error",
-          error: { message: result.error }
+          error: { message: result.error },
         });
       }
-
       const serialized = await serializeSchedule(result.value, this.userRepository);
       return res.json({ status: "success", data: serialized });
     } catch (error) {
       return next(error);
     }
-  };
+  }
+}
+
+/** Роуты расписания стоят за authMiddleware, поэтому req.user определён. */
+function requesterOf(req: AuthenticatedRequest): ScheduleRequester {
+  return { userId: req.user!.userId, role: req.user!.role };
 }

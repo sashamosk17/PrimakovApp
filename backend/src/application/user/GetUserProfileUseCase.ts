@@ -2,7 +2,10 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
-import { Viewer, applyContactVisibility } from "./contactVisibility";
+import { Viewer, applyContactVisibility, isPrivilegedViewer } from "./contactVisibility";
+import { canViewAnyScheduleOf } from "../schedule/scheduleAccessPolicy";
+
+export const USER_NOT_FOUND = "Пользователь не найден (User not found)";
 
 export interface GetUserProfileInput {
   targetUserId: string;
@@ -56,11 +59,11 @@ export class GetUserProfileUseCase {
       }
 
       const userResult = await this.userRepository.findById(input.targetUserId);
-      if (userResult.isFailure || !userResult.value) {
-        return Result.fail("Пользователь не найден (User not found)");
+      const user = userResult.isSuccess ? userResult.value : null;
+      // Деактивированных пользователей видит только администрация (в справочнике их тоже нет)
+      if (!user || (!user.isActive && !isPrivilegedViewer(input.viewer))) {
+        return Result.fail(USER_NOT_FOUND);
       }
-
-      const user = userResult.value;
       const targetDate = input.date ? new Date(input.date) : new Date();
 
       // Retrieve lessons for this user on the target date
@@ -85,8 +88,8 @@ export class GetUserProfileUseCase {
               hasHomework: l.hasHomework,
               homeworkDescription: l.homeworkDescription,
             }));
-          } else {
-            // Fallback via userId
+          } else if (canViewAnyScheduleOf(input.viewer, user.id)) {
+            // Персональное расписание ученика — только ему, учителям и администрации (VIS-01)
             const userSchedResult = await this.scheduleRepository.getScheduleByUserId(user.id, targetDate);
             if (userSchedResult.isSuccess && userSchedResult.value) {
               todayLessons = userSchedResult.value.lessons.map((l) => ({

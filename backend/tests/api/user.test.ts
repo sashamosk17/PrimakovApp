@@ -397,3 +397,24 @@ describe("GET /api/users/:id/profile — видимость контактов",
     expect(res.body.data.phone).toBe("+7 (999) 222-33-44");
   });
 });
+
+describe("Ревью приватности: косвенные утечки", () => {
+  it("isBirthdayToday не отдаётся чужим пользователям (иначе за год восстанавливается дата рождения)", async () => {
+    const { app } = createApp();
+    const res = await request(app).get("/api/users/directory?groupName=10-А").set("Authorization", authAs("user-1", "STUDENT"));
+    const other = res.body.data.users.find((u: any) => u.id === "user-2");
+    expect(other).not.toHaveProperty("isBirthdayToday");
+  });
+
+  it("профиль деактивированного пользователя не виден ученику, но виден администратору", async () => {
+    const { app, repo } = createApp();
+    const target = (await repo.findById("user-2")).value!;
+    target.isActive = false;
+
+    const asStudent = await request(app).get("/api/users/user-2/profile").set("Authorization", authAs("user-1", "STUDENT"));
+    const asAdmin = await request(app).get("/api/users/user-2/profile").set("Authorization", authAs("admin-1", "ADMIN"));
+
+    expect(asStudent.status).toBe(404);
+    expect(asAdmin.status).toBe(200);
+  });
+});
