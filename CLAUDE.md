@@ -38,6 +38,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | [docs/frontend.md](docs/frontend.md) | Flutter и admin-web: экраны, провайдеры, дизайн-система |
 | [docs/features.md](docs/features.md) | Реестр фич и roadmap |
 | [docs/file_catalog.md](docs/file_catalog.md) | Пофайловый реестр |
+| [docs/development_plan.md](docs/development_plan.md) | План развития, P0-блокеры, порядок работ (следующие задачи) |
+| [docs/verification_c1_c2.md](docs/verification_c1_c2.md) | Как проверить C1/C2 (ACC-01) и карта файлов по фичам |
 | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md), [docs/SERVER_UPDATE_GUIDE.md](docs/SERVER_UPDATE_GUIDE.md) | VPS, Docker, обновление, бэкапы |
 | [docs/mobile_admin_architecture_and_design.md](docs/mobile_admin_architecture_and_design.md) | Концепция мобильной админки |
 | [.docs/](.docs/README.md) | Внутренние аудиты экранов |

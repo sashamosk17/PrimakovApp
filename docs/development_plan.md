@@ -6,12 +6,14 @@
 
 | Проверка | Результат |
 | --- | --- |
-| Backend `npm test` | 50 наборов, 504/504 (до исправлений ревью C2); покрытие: statements 84,8%, branches **59,7%**, lines 85,3%; Postgres-репозитории и `main.ts` из покрытия исключены |
-| Flutter `flutter test` | 75/75 |
+| Backend `npm test` | 522/522 после исправлений ревью C2; покрытие (замер на 504 тестах): statements 84,8%, branches **59,7%**, lines 85,3%; Postgres-репозитории и `main.ts` из покрытия исключены |
+| Flutter `flutter test` | 79/79 |
 | `npm audit --omit=dev` backend | 8 уязвимостей: 1 critical (`proxy-addr`), 4 high (`body-parser`, `ip-address`, `path-to-regexp`, `zod`), 3 moderate — закрываются `npm audit fix` (задача C4) |
 | `npm audit --omit=dev` admin-web | 0 |
 
-Сделано: A (Android-сеть), B (авторизация и видимость данных), C1 (эскалация админов, JWT, маскирование 500), C2 / ACC-01 (временные пароли, обязательная смена, `sessionGuard`, политика паролей, async bcrypt).
+Сделано: A (Android-сеть), B (авторизация и видимость данных), C1 (эскалация админов, JWT, маскирование 500), C2 / ACC-01 (временные пароли, обязательная смена, `sessionGuard`, политика паролей, async bcrypt, отзыв сессии при смене роли). Всё запушено в `main`. Как проверить C1 и C2 и какие файлы за что отвечают — [verification_c1_c2.md](verification_c1_c2.md).
+
+**Следующий шаг:** C3 ROLE-01 (STAFF, единый `requireRoles`) и C4 (`npm audit fix`, порт 3000 только на `127.0.0.1`) — см. раздел 6.
 
 ## 2. Блокеры перед реальным использованием в гимназии (P0)
 
