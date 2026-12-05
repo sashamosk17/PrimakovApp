@@ -97,7 +97,7 @@ describe("PUT /api/users/me/password", () => {
     const { app } = createApp();
     const res = await request(app).put("/api/users/me/password").send({
       currentPassword: "password123",
-      newPassword: "newpassword123",
+      newPassword: "NewPassword2026",
     });
 
     expect(res.status).toBe(401);
@@ -121,7 +121,7 @@ describe("PUT /api/users/me/password", () => {
       .set("Authorization", `Bearer ${makeToken("user-1")}`)
       .send({
         currentPassword: "WRONG_PASSWORD",
-        newPassword: "newpassword123",
+        newPassword: "NewPassword2026",
       });
 
     expect(res.status).toBe(400);
@@ -136,11 +136,12 @@ describe("PUT /api/users/me/password", () => {
       .set("Authorization", `Bearer ${makeToken("user-1")}`)
       .send({
         currentPassword: "password123",
-        newPassword: "newpassword123",
+        newPassword: "NewPassword2026",
       });
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
+    expect(typeof res.body.data.token).toBe("string");
   });
 });
 

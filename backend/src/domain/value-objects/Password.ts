@@ -1,4 +1,6 @@
-import { hashSync, compareSync } from "bcrypt";
+import { hash, compare } from "bcrypt";
+
+const BCRYPT_ROUNDS = 10;
 
 export class Password {
   private constructor(private readonly _hash: string) {}
@@ -7,13 +9,13 @@ export class Password {
     return this._hash;
   }
 
-  public compare(plainText: string): boolean {
-    return compareSync(plainText, this._hash);
+  /** Асинхронное сравнение — не блокирует event loop на время bcrypt. */
+  public compare(plainText: string): Promise<boolean> {
+    return compare(plainText, this._hash);
   }
 
-  public static create(plainText: string): Password {
-    const hashed = hashSync(plainText, 10);
-    return new Password(hashed);
+  public static async create(plainText: string): Promise<Password> {
+    return new Password(await hash(plainText, BCRYPT_ROUNDS));
   }
 
   public static fromHash(hash: string): Password {

@@ -12,6 +12,9 @@ import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase"
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
+import { validate } from "../middleware/validationMiddleware";
+import { changePasswordSchema } from "../../domain/validation/authSchemas";
+import { authRateLimiter } from "../../infrastructure/config/rateLimiter";
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
 import type { ISessionRepository } from "../../domain/repositories/ISessionRepository";
 import type { INotificationRepository } from "../../domain/repositories/INotificationRepository";
@@ -51,7 +54,7 @@ export const userRoutes = (
   // Защищённые — работа с профилем текущего пользователя
   router.get("/me",                        authMiddleware, controller.getMe);
   router.put("/me",                        authMiddleware, controller.updateProfile);
-  router.put("/me/password",                 authMiddleware, controller.changePassword);
+  router.put("/me/password", authRateLimiter, authMiddleware, validate(changePasswordSchema), controller.changePassword);
   router.get("/me/sessions",                 authMiddleware, controller.getSessions);
   router.delete("/me/sessions/:sessionId",   authMiddleware, controller.revokeSession);
   router.get("/me/notifications",            authMiddleware, controller.getNotificationSettings);

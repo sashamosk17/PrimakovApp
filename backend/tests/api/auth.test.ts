@@ -68,12 +68,12 @@ describe("POST /api/auth/login", () => {
     expect(res.body.status).toBe("error");
   });
 
-  it("401 для невалидного формата email", async () => {
+  it("400 для невалидного формата email (проверка схемы до обращения к БД)", async () => {
     const res = await request(app)
       .post("/api/auth/login")
       .send({ email: "notanemail", password: "password123" });
 
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
   });
 
   it("200 для учителя с ролью TEACHER", async () => {

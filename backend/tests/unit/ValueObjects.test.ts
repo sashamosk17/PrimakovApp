@@ -98,29 +98,29 @@ describe("Email Value Object", () => {
 // ───────────────────────────────────────────
 describe("Password Value Object", () => {
   describe("create()", () => {
-    it("должен создать Password из открытого текста", () => {
-      const password = Password.create("mypassword");
+    it("должен создать Password из открытого текста", async () => {
+      const password = await Password.create("mypassword");
       expect(password).toBeDefined();
       expect(password.hash).toBeDefined();
       expect(password.hash.length).toBeGreaterThan(0);
     });
 
-    it("хеш должен отличаться от исходного пароля", () => {
-      const password = Password.create("password123");
+    it("хеш должен отличаться от исходного пароля", async () => {
+      const password = await Password.create("password123");
       expect(password.hash).not.toBe("password123");
     });
 
-    it("два разных вызова create() дают разные хеши (bcrypt salt)", () => {
-      const p1 = Password.create("samepassword");
-      const p2 = Password.create("samepassword");
+    it("два разных вызова create() дают разные хеши (bcrypt salt)", async () => {
+      const p1 = await Password.create("samepassword");
+      const p2 = await Password.create("samepassword");
       // bcrypt всегда добавляет случайный salt
       expect(p1.hash).not.toBe(p2.hash);
     });
   });
 
   describe("fromHash()", () => {
-    it("должен восстановить Password из хеша", () => {
-      const original = Password.create("testpassword");
+    it("должен восстановить Password из хеша", async () => {
+      const original = await Password.create("testpassword");
       const fromHash = Password.fromHash(original.hash);
 
       expect(fromHash.hash).toBe(original.hash);
@@ -128,33 +128,33 @@ describe("Password Value Object", () => {
   });
 
   describe("compare()", () => {
-    it("должен вернуть true для правильного пароля", () => {
-      const password = Password.create("correctpassword");
-      expect(password.compare("correctpassword")).toBe(true);
+    it("должен вернуть true для правильного пароля", async () => {
+      const password = await Password.create("correctpassword");
+      expect(await password.compare("correctpassword")).toBe(true);
     });
 
-    it("должен вернуть false для неправильного пароля", () => {
-      const password = Password.create("correctpassword");
-      expect(password.compare("wrongpassword")).toBe(false);
+    it("должен вернуть false для неправильного пароля", async () => {
+      const password = await Password.create("correctpassword");
+      expect(await password.compare("wrongpassword")).toBe(false);
     });
 
-    it("должен быть чувствителен к регистру", () => {
-      const password = Password.create("Password123");
-      expect(password.compare("password123")).toBe(false);
-      expect(password.compare("Password123")).toBe(true);
+    it("должен быть чувствителен к регистру", async () => {
+      const password = await Password.create("Password123");
+      expect(await password.compare("password123")).toBe(false);
+      expect(await password.compare("Password123")).toBe(true);
     });
 
-    it("должен вернуть false для пустой строки", () => {
-      const password = Password.create("anypassword");
-      expect(password.compare("")).toBe(false);
+    it("должен вернуть false для пустой строки", async () => {
+      const password = await Password.create("anypassword");
+      expect(await password.compare("")).toBe(false);
     });
 
-    it("compare() через fromHash() должен работать корректно", () => {
-      const original = Password.create("mypassword");
+    it("compare() через fromHash() должен работать корректно", async () => {
+      const original = await Password.create("mypassword");
       const restored = Password.fromHash(original.hash);
 
-      expect(restored.compare("mypassword")).toBe(true);
-      expect(restored.compare("wrongpassword")).toBe(false);
+      expect(await restored.compare("mypassword")).toBe(true);
+      expect(await restored.compare("wrongpassword")).toBe(false);
     });
   });
 });

@@ -30,13 +30,17 @@ export interface AdminRoutesDependencies {
   auditRepository?: IAuditRepository;
 }
 
+// Пароль не принимается: сервер генерирует временный и требует смены при первом входе (ACC-01)
 const CreateUserSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8),
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
+  firstName: z.string().min(1).max(100),
+  lastName: z.string().min(1).max(100),
   role: z.enum(["STUDENT", "TEACHER", "ADMIN", "SUPERADMIN"]),
   isActive: z.boolean().optional(),
+});
+
+const ImportUsersSchema = z.object({
+  users: z.array(CreateUserSchema).min(1).max(1000),
 });
 
 const UpdateUserSchema = z.object({
@@ -46,7 +50,6 @@ const UpdateUserSchema = z.object({
   role: z.enum(["STUDENT", "TEACHER", "ADMIN", "SUPERADMIN"]).optional(),
   groupName: z.string().optional(),
   isActive: z.boolean().optional(),
-  newPassword: z.string().min(6).optional(),
 });
 
 const ModerateRatingSchema = z.object({
@@ -195,7 +198,8 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.patch("/users/:id", validate(UpdateUserSchema), controller.updateUser);
   router.patch("/users/:id/status", controller.updateUserStatus);
   router.delete("/users/:id", controller.deleteUser);
-  router.post("/users/import", controller.importUsers);
+  router.post("/users/import", validate(ImportUsersSchema), controller.importUsers);
+  router.post("/users/:id/reset-password", controller.resetUserPassword);
 
   // Service Requests
   router.get("/requests", controller.getRequests);

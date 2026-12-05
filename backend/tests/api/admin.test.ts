@@ -121,7 +121,6 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
     const { app } = createAdminApp();
     const newUser = {
       email: "new.student@primakov.school",
-      password: "SecurePassword123!",
       firstName: "Даниил",
       lastName: "Волков",
       role: "STUDENT",
@@ -134,12 +133,14 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.status).toBe("success");
-    expect(res.body.data).toHaveProperty("id");
-    expect(res.body.data.email).toBe("new.student@primakov.school");
-    expect(res.body.data.firstName).toBe("Даниил");
-    expect(res.body.data.role).toBe("STUDENT");
-    expect(res.body.data).not.toHaveProperty("password");
-    expect(res.body.data).not.toHaveProperty("passwordHash");
+    expect(res.body.data.user).toHaveProperty("id");
+    expect(res.body.data.user.email).toBe("new.student@primakov.school");
+    expect(res.body.data.user.firstName).toBe("Даниил");
+    expect(res.body.data.user.role).toBe("STUDENT");
+    expect(res.body.data.user).not.toHaveProperty("password");
+    expect(res.body.data.user.mustChangePassword).toBe(true);
+    expect(typeof res.body.data.temporaryPassword).toBe("string");
+    expect(res.body.data.user).not.toHaveProperty("passwordHash");
   });
 
   it("POST /api/admin/users returns 400 when email format is invalid", async () => {
@@ -149,7 +150,6 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
         email: "not-an-email",
-        password: "Pass",
         firstName: "",
         lastName: "",
         role: "STUDENT",
@@ -186,14 +186,12 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
     const usersToImport = [
       {
         email: "batch1@primakov.school",
-        password: "Password123!",
         firstName: "Петр",
         lastName: "Григорьев",
         role: "STUDENT",
       },
       {
         email: "batch2@primakov.school",
-        password: "Password123!",
         firstName: "Ольга",
         lastName: "Николаева",
         role: "TEACHER",

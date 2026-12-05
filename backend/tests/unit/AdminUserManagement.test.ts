@@ -35,19 +35,6 @@ describe("AdminUpdateUserUseCase", () => {
     expect(fetched.value?.groupName).toBe("11-Б");
   });
 
-  it("should reset user password when newPassword is provided", async () => {
-    const result = await useCase.execute({
-      actor,
-      userId: "user-1",
-      newPassword: "NewSecurePassword123!",
-    });
-
-    expect(result.isSuccess).toBe(true);
-
-    const fetched = await userRepo.findById("user-1");
-    expect(fetched.value?.verify("NewSecurePassword123!")).toBe(true);
-  });
-
   it("should fail if user is not found", async () => {
     const result = await useCase.execute({
       actor,

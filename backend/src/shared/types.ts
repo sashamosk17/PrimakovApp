@@ -22,4 +22,8 @@ export interface AuthPayload {
   email: string;
   role: Role;
   permissions: Permission[];
+  /** Версия пароля (ms времени последней смены), см. sessionGuard. */
+  pv?: number;
+  /** Выставляется jsonwebtoken при подписи. */
+  iat?: number;
 }

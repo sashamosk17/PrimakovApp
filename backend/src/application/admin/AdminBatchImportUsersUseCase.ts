@@ -3,10 +3,18 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
 import { Actor } from "./userManagementPolicy";
 
+export interface ImportedCredentials {
+  email: string;
+  temporaryPassword: string;
+  temporaryPasswordExpiresAt: Date;
+}
+
 export interface BatchImportResult {
   importedCount: number;
   failedCount: number;
   errors: Array<{ email: string; error: string }>;
+  /** Временные пароли созданных учёток — показываются администратору один раз. */
+  credentials: ImportedCredentials[];
 }
 
 export class AdminBatchImportUsersUseCase {
@@ -17,28 +25,24 @@ export class AdminBatchImportUsersUseCase {
   }
 
   async execute(users: Omit<CreateUserInput, "actor">[], actor: Actor): Promise<Result<BatchImportResult>> {
-    let importedCount = 0;
-    let failedCount = 0;
-    const errors: Array<{ email: string; error: string }> = [];
+    const errors: BatchImportResult["errors"] = [];
+    const credentials: ImportedCredentials[] = [];
 
     for (const u of users) {
       const res = await this.createUserUseCase.execute({ ...u, actor });
-      if (res.isSuccess) {
-        importedCount++;
+      if (res.isSuccess && res.value) {
+        const { user, temporaryPassword, temporaryPasswordExpiresAt } = res.value;
+        credentials.push({ email: user.email.value, temporaryPassword, temporaryPasswordExpiresAt });
       } else {
-        failedCount++;
-        errors.push({
-          email: u.email,
-          error: res.error || "Failed to create user",
-        });
+        errors.push({ email: u.email, error: res.error || "Failed to create user" });
       }
     }
 
     return Result.ok({
-      importedCount,
-      failedCount,
+      importedCount: credentials.length,
+      failedCount: errors.length,
       errors,
+      credentials,
     });
   }
 }
-

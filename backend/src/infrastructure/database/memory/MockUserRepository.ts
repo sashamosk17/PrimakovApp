@@ -5,6 +5,9 @@ import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 
+// bcrypt-хеш "password123" — посчитан заранее, чтобы мок не хешировал при каждом создании
+const SEED_PASSWORD_HASH = "$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWevjoa3tnC";
+
 export class MockUserRepository implements IUserRepository {
   private users: User[] = [];
 
@@ -14,7 +17,7 @@ export class MockUserRepository implements IUserRepository {
 
   private initializeTestData(): void {
     const student1Email = Email.create("ivan.petrov@primakov.school").value;
-    const student1Pass = Password.create("password123");
+    const student1Pass = Password.fromHash(SEED_PASSWORD_HASH);
     this.users.push(
       new User(
         "user-1",
@@ -38,7 +41,7 @@ export class MockUserRepository implements IUserRepository {
     );
 
     const student2Email = Email.create("maria.sokolova@primakov.school").value;
-    const student2Pass = Password.create("password123");
+    const student2Pass = Password.fromHash(SEED_PASSWORD_HASH);
     this.users.push(
       new User(
         "user-2",
@@ -62,7 +65,7 @@ export class MockUserRepository implements IUserRepository {
     );
 
     const student3Email = Email.create("aleksei.smirnov@primakov.school").value;
-    const student3Pass = Password.create("password123");
+    const student3Pass = Password.fromHash(SEED_PASSWORD_HASH);
     this.users.push(
       new User(
         "user-3",
@@ -87,7 +90,7 @@ export class MockUserRepository implements IUserRepository {
 
     // Test teachers
     const teacher1Email = Email.create("teacher.ivanov@primakov.school").value;
-    const teacher1Pass = Password.create("password123");
+    const teacher1Pass = Password.fromHash(SEED_PASSWORD_HASH);
     this.users.push(
       new User(
         "teacher-1",
@@ -111,7 +114,7 @@ export class MockUserRepository implements IUserRepository {
     );
 
     const teacher2Email = Email.create("teacher.sidorov@primakov.school").value;
-    const teacher2Pass = Password.create("password123");
+    const teacher2Pass = Password.fromHash(SEED_PASSWORD_HASH);
     this.users.push(
       new User(
         "teacher-2",
@@ -136,7 +139,7 @@ export class MockUserRepository implements IUserRepository {
 
     // Admin
     const adminEmail = Email.create("admin@primakov.school").value;
-    const adminPass = Password.create("password123");
+    const adminPass = Password.fromHash(SEED_PASSWORD_HASH);
     this.users.push(
       new User(
         "admin-1",

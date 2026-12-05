@@ -1,5 +1,12 @@
 import { Request, Response, NextFunction } from "express";
 import { LoginUseCase } from "../../application/auth/LoginUseCase";
+import { ACCOUNT_DISABLED, TEMPORARY_PASSWORD_EXPIRED } from "../../domain/services/AuthService";
+
+/** Машиночитаемые коды ошибок входа — клиенты показывают по ним понятный текст. */
+const LOGIN_ERROR_CODES: Record<string, string> = {
+  [ACCOUNT_DISABLED]: "ACCOUNT_DISABLED",
+  [TEMPORARY_PASSWORD_EXPIRED]: "TEMPORARY_PASSWORD_EXPIRED",
+};
 
 export class AuthController {
   constructor(private readonly loginUseCase: LoginUseCase) {}
@@ -9,7 +16,8 @@ export class AuthController {
       const { email, password } = req.body;
       const result = await this.loginUseCase.execute(email, password);
       if (result.isFailure) {
-        return res.status(401).json({ status: "error", error: { message: result.error } });
+        const code = LOGIN_ERROR_CODES[result.error as string] ?? "INVALID_CREDENTIALS";
+        return res.status(401).json({ status: "error", error: { code, message: result.error } });
       }
       return res.json({ status: "success", data: result.value });
     } catch (error) {

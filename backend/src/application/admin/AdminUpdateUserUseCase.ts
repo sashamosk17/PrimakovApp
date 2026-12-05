@@ -2,7 +2,6 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
 import { Result } from "../../shared/Result";
 import { Email } from "../../domain/value-objects/Email";
-import { Password } from "../../domain/value-objects/Password";
 import { Role } from "../../shared/types";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole, canManageAccount } from "./userManagementPolicy";
 
@@ -14,7 +13,6 @@ export interface AdminUpdateUserInput {
   role?: Role;
   groupName?: string;
   isActive?: boolean;
-  newPassword?: string;
   birthDate?: string;
   phone?: string;
   telegram?: string;
@@ -73,11 +71,6 @@ export class AdminUpdateUserUseCase {
 
     if (input.telegram !== undefined) {
       user.telegram = input.telegram;
-    }
-
-    if (input.newPassword) {
-      const pass = Password.create(input.newPassword);
-      user.changePassword(pass);
     }
 
     user.updatedAt = new Date();

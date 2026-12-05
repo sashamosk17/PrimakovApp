@@ -1,9 +1,8 @@
-import { loginSchema, registerSchema } from '../../src/domain/validation/authSchemas';
+import { loginSchema, changePasswordSchema } from '../../src/domain/validation/authSchemas';
 
-// it.failing — известный разрыв: текущие схемы не проверяют формат email при входе
-// и политику паролей при регистрации (SEC-04, задача «учётки и секреты»).
-// Когда политика будет реализована, эти тесты станут «неожиданно проходящими» —
-// тогда замени it.failing на it.
+// Самостоятельная регистрация закрыта (ACC-01), поэтому registerSchema удалена.
+// Политика паролей проверяется в PasswordLifecycle.test.ts; при входе длину пароля не проверяем —
+// неверный пароль любой длины даёт одинаковый ответ 401.
 
 describe('Auth Validation Schemas', () => {
   describe('loginSchema', () => {
@@ -15,7 +14,7 @@ describe('Auth Validation Schemas', () => {
       expect(result.success).toBe(true);
     });
 
-    it.failing('should reject invalid email', () => {
+    it('should reject invalid email', () => {
       const result = loginSchema.safeParse({
         email: 'not-an-email',
         password: 'password123',
@@ -23,17 +22,6 @@ describe('Auth Validation Schemas', () => {
       expect(result.success).toBe(false);
       if (!result.success) {
         expect(result.error.issues[0].message).toContain('Invalid email format');
-      }
-    });
-
-    it.failing('should reject short password', () => {
-      const result = loginSchema.safeParse({
-        email: 'test@example.com',
-        password: '12345',
-      });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.issues[0].message).toContain('at least 6 characters');
       }
     });
 
@@ -52,106 +40,30 @@ describe('Auth Validation Schemas', () => {
     });
   });
 
-  describe('registerSchema', () => {
-    it('should accept strong password with all requirements', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'StrongPass123',
-        name: 'Test User',
-        group: '10A',
+  describe('changePasswordSchema', () => {
+    it('should accept a strong new password', () => {
+      const result = changePasswordSchema.safeParse({
+        currentPassword: 'TempPass2026',
+        newPassword: 'StrongPass123',
       });
       expect(result.success).toBe(true);
     });
 
-    it.failing('should reject password without uppercase', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'weakpass123',
-        name: 'Test User',
-        group: '10A',
-      });
+    it.each([
+      ['weakpass123', 'uppercase'],
+      ['WEAKPASS123', 'lowercase'],
+      ['WeakPassword', 'number'],
+      ['Pass1', '10 characters'],
+    ])('should reject new password %s (%s)', (newPassword, message) => {
+      const result = changePasswordSchema.safeParse({ currentPassword: 'TempPass2026', newPassword });
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.issues.some((e) => e.message.includes('uppercase'))).toBe(true);
+        expect(result.error.issues.some((e) => e.message.includes(message))).toBe(true);
       }
     });
 
-    it.failing('should reject password without lowercase', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'WEAKPASS123',
-        name: 'Test User',
-        group: '10A',
-      });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.issues.some((e) => e.message.includes('lowercase'))).toBe(true);
-      }
-    });
-
-    it.failing('should reject password without number', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'WeakPassword',
-        name: 'Test User',
-        group: '10A',
-      });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.issues.some((e) => e.message.includes('number'))).toBe(true);
-      }
-    });
-
-    it.failing('should reject password shorter than 8 characters', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'Pass1',
-        name: 'Test User',
-        group: '10A',
-      });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.issues.some((e) => e.message.includes('8 characters'))).toBe(true);
-      }
-    });
-
-    it.failing('should reject missing name', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'StrongPass123',
-        group: '10A',
-      });
-      expect(result.success).toBe(false);
-    });
-
-    it.failing('should reject missing group', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'StrongPass123',
-        name: 'Test User',
-      });
-      expect(result.success).toBe(false);
-    });
-
-    it('should accept optional role field', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'StrongPass123',
-        name: 'Test User',
-        group: '10A',
-        role: 'student',
-      });
-      expect(result.success).toBe(true);
-    });
-
-    it('should reject invalid role', () => {
-      const result = registerSchema.safeParse({
-        email: 'test@example.com',
-        password: 'StrongPass123',
-        name: 'Test User',
-        group: '10A',
-        role: 'invalid_role',
-      });
+    it('should reject missing current password', () => {
+      const result = changePasswordSchema.safeParse({ newPassword: 'StrongPass123' });
       expect(result.success).toBe(false);
     });
   });

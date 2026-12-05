@@ -107,14 +107,8 @@ export class UserController {
   public changePassword = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const userId = req.user!.userId;
+      // Тело уже проверено changePasswordSchema в роуте
       const { currentPassword, newPassword } = req.body;
-
-      if (!currentPassword || !newPassword) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: "currentPassword and newPassword are required" }
-        });
-      }
 
       const result = await this.changePasswordUseCase.execute({
         userId,
@@ -131,7 +125,7 @@ export class UserController {
 
       return res.json({
         status: "success",
-        data: { message: "Password changed successfully" }
+        data: { message: "Password changed successfully", token: result.value!.token }
       });
     } catch (error) {
       return next(error);

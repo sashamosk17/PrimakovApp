@@ -1,3 +1,4 @@
+import { hashSync } from "bcrypt";
 import { User } from "../../src/domain/entities/User";
 import { Email } from "../../src/domain/value-objects/Email";
 import { Password } from "../../src/domain/value-objects/Password";
@@ -9,7 +10,7 @@ function makeUser(overrides: Partial<{
   isActive: boolean;
 }> = {}): User {
   const email = Email.create("test@primakov.school").value;
-  const password = Password.create("password123");
+  const password = Password.fromHash(hashSync("password123", 4));
 
   return new User(
     "user-test-1",
@@ -81,19 +82,19 @@ describe("User Entity", () => {
   });
 
   describe("verify()", () => {
-    it("должен вернуть true для правильного пароля", () => {
+    it("должен вернуть true для правильного пароля", async () => {
       const user = makeUser();
-      expect(user.verify("password123")).toBe(true);
+      expect(await user.verify("password123")).toBe(true);
     });
 
-    it("должен вернуть false для неправильного пароля", () => {
+    it("должен вернуть false для неправильного пароля", async () => {
       const user = makeUser();
-      expect(user.verify("wrongpassword")).toBe(false);
+      expect(await user.verify("wrongpassword")).toBe(false);
     });
 
-    it("должен быть чувствителен к регистру", () => {
+    it("должен быть чувствителен к регистру", async () => {
       const user = makeUser();
-      expect(user.verify("Password123")).toBe(false);
+      expect(await user.verify("Password123")).toBe(false);
     });
   });
 

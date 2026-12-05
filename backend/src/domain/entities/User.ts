@@ -5,6 +5,12 @@ import { ROLE_PERMISSIONS } from "../../shared/constants";
 
 export class User {
   public updatedAt: Date;
+  /** Пароль выдан администрацией и должен быть сменён при первом входе (ACC-01). */
+  public mustChangePassword = false;
+  /** Когда пароль последний раз менялся или сбрасывался; токены, выданные до этого, недействительны. */
+  public passwordChangedAt?: Date;
+  /** До какого момента действует временный пароль. */
+  public tempPasswordExpiresAt?: Date;
 
   constructor(
     public readonly id: string,
@@ -47,8 +53,26 @@ export class User {
     return ROLE_PERMISSIONS[this.role]?.includes(permission as never) ?? false;
   }
 
-  public verify(password: string): boolean {
+  public verify(password: string): Promise<boolean> {
     return this.password.compare(password);
+  }
+
+  /** Версия пароля для токенов: меняется при каждой смене или сбросе пароля. */
+  public get passwordVersion(): number {
+    return this.passwordChangedAt?.getTime() ?? 0;
+  }
+
+  /** Временный пароль от администрации: требует смены при входе и отзывает выданные токены. */
+  public issueTemporaryPassword(password: Password, expiresAt: Date, now: Date = new Date()): void {
+    this.password = password;
+    this.mustChangePassword = true;
+    this.tempPasswordExpiresAt = expiresAt;
+    this.passwordChangedAt = now;
+    this.updatedAt = now;
+  }
+
+  public isTemporaryPasswordExpired(now: Date = new Date()): boolean {
+    return this.mustChangePassword && !!this.tempPasswordExpiresAt && now.getTime() > this.tempPasswordExpiresAt.getTime();
   }
 
   public updateLastLogin(): void {
@@ -80,9 +104,13 @@ export class User {
     this.updatedAt = new Date();
   }
 
-  public changePassword(newPassword: Password): void {
+  /** Пароль, выбранный самим пользователем: снимает требование смены и отзывает остальные токены. */
+  public changePassword(newPassword: Password, now: Date = new Date()): void {
     this.password = newPassword;
-    this.updatedAt = new Date();
+    this.mustChangePassword = false;
+    this.tempPasswordExpiresAt = undefined;
+    this.passwordChangedAt = now;
+    this.updatedAt = now;
   }
 
   public softDelete(): void {
@@ -117,6 +145,7 @@ export class User {
       house: this.house || null,
       isBoarding: this.isBoarding ?? false,
       roomNumber: this.roomNumber || null,
+      mustChangePassword: this.mustChangePassword,
     };
   }
 }

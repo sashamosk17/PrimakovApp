@@ -25,6 +25,7 @@ import { gradeRoutes } from "./presentation/routes/gradeRoutes";
 import { houseRoutes } from "./presentation/routes/houseRoutes";
 import { boardingRoutes } from "./presentation/routes/boardingRoutes";
 import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMiddleware";
+import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
@@ -151,6 +152,9 @@ async function startServer() {
     };
     app.get('/health', healthHandler);
     app.get('/api/health', healthHandler);
+
+    // Проверка сессии по актуальному состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01)
+    app.use("/api", sessionGuard(userRepository));
 
     // Routes - using PostgreSQL repositories
     app.use("/api/auth", authRoutes(userRepository));

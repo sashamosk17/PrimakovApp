@@ -4,33 +4,43 @@ import { User } from "../entities/User";
 import { signToken } from "../../shared/utils/jwt";
 import { ROLE_PERMISSIONS } from "../../shared/constants";
 
+export const INVALID_CREDENTIALS = "Invalid credentials";
+export const ACCOUNT_DISABLED = "Account is disabled";
+export const TEMPORARY_PASSWORD_EXPIRED = "Temporary password has expired. Ask the administration to reset it.";
+
+/** Токен несёт версию пароля: после смены или сброса пароля старые токены перестают приниматься. */
+export function issueAuthToken(user: User): string {
+  return signToken({
+    userId: user.id,
+    email: user.email.value,
+    role: user.role,
+    permissions: ROLE_PERMISSIONS[user.role],
+    pv: user.passwordVersion,
+  });
+}
+
 export class AuthService {
   constructor(private readonly userRepository: IUserRepository) {}
 
   public async login(email: string, password: string): Promise<Result<{ user: User; token: string }>> {
     const userResult = await this.userRepository.findByEmail(email);
     if (userResult.isFailure || !userResult.value) {
-      return Result.fail("Invalid credentials");
+      return Result.fail(INVALID_CREDENTIALS);
     }
 
     const user = userResult.value;
-    if (!user.verify(password)) {
-      return Result.fail("Invalid credentials");
+    if (!(await user.verify(password))) {
+      return Result.fail(INVALID_CREDENTIALS);
     }
-    // Заблокированной учётке токен не выдаётся (о блокировке сообщаем только при верном пароле)
+    // О блокировке и истёкшем временном пароле сообщаем только при верном пароле
     if (!user.isActive) {
-      return Result.fail("Account is disabled");
+      return Result.fail(ACCOUNT_DISABLED);
+    }
+    if (user.isTemporaryPasswordExpired()) {
+      return Result.fail(TEMPORARY_PASSWORD_EXPIRED);
     }
 
     user.updateLastLogin();
-
-    const token = signToken({
-      userId: user.id,
-      email: user.email.value,
-      role: user.role,
-      permissions: ROLE_PERMISSIONS[user.role]
-    });
-
-    return Result.ok({ user, token });
+    return Result.ok({ user, token: issueAuthToken(user) });
   }
 }

@@ -36,7 +36,7 @@ const as = (role: Role, userId = role === "SUPERADMIN" ? "root-1" : "admin-1") =
   Authorization: `Bearer ${signToken({ userId, email: `${userId}@primakov.school`, role, permissions: ROLE_PERMISSIONS[role] || [] })}`,
 });
 const newUser = (role: Role, email = `new.${role.toLowerCase()}@primakov.school`) => ({
-  email, password: "Str0ngPassw0rd", firstName: "Имя", lastName: "Фамилия", role,
+  email, firstName: "Имя", lastName: "Фамилия", role,
 });
 
 describe("POST /api/admin/users — роли создаваемой учётки", () => {

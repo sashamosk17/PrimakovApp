@@ -1,17 +1,16 @@
 import { z } from 'zod';
+import { passwordPolicySchema } from './passwordPolicy';
 
+// Длину пароля при входе не проверяем: неверный пароль любой длины даёт одинаковый ответ 401
 export const loginSchema = z.object({
-  email: z.string().min(1, 'Email is required'),
+  email: z.string().min(1, 'Email is required').email('Invalid email format'),
   password: z.string().min(1, 'Password is required'),
 });
 
-export const registerSchema = z.object({
-  email: z.string().email('Invalid email format').min(1, 'Email is required'),
-  password: z.string().min(1, 'Password is required'),
-  name: z.string().max(100, 'Name too long').optional(),
-  group: z.string().max(50, 'Group too long').optional(),
-  role: z.enum(['student', 'teacher', 'admin', 'STUDENT', 'TEACHER', 'ADMIN']).optional(),
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: passwordPolicySchema,
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
-export type RegisterInput = z.infer<typeof registerSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

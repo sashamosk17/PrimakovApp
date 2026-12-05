@@ -6,6 +6,7 @@ import { AdminCreateUserUseCase } from "../../application/admin/AdminCreateUserU
 import { AdminUpdateUserStatusUseCase } from "../../application/admin/AdminUpdateUserStatusUseCase";
 import { AdminDeleteUserUseCase } from "../../application/admin/AdminDeleteUserUseCase";
 import { AdminBatchImportUsersUseCase } from "../../application/admin/AdminBatchImportUsersUseCase";
+import { AdminResetPasswordUseCase, USER_NOT_FOUND } from "../../application/admin/AdminResetPasswordUseCase";
 import { GetSubjectsUseCase } from "../../application/admin/GetSubjectsUseCase";
 import { CreateSubjectUseCase } from "../../application/admin/CreateSubjectUseCase";
 import { DeleteSubjectUseCase } from "../../application/admin/DeleteSubjectUseCase";
@@ -58,6 +59,7 @@ export class AdminController {
   private updateUserStatusUseCase: AdminUpdateUserStatusUseCase;
   private deleteUserUseCase: AdminDeleteUserUseCase;
   private batchImportUsersUseCase: AdminBatchImportUsersUseCase;
+  private resetPasswordUseCase: AdminResetPasswordUseCase;
   private getUserProfileUseCase: GetUserProfileUseCase;
 
   // Sprint 1 (v0.4.0) Features
@@ -129,6 +131,7 @@ export class AdminController {
     this.updateUserStatusUseCase = new AdminUpdateUserStatusUseCase(userRepo);
     this.deleteUserUseCase = new AdminDeleteUserUseCase(userRepo);
     this.batchImportUsersUseCase = new AdminBatchImportUsersUseCase(userRepo);
+    this.resetPasswordUseCase = new AdminResetPasswordUseCase(userRepo);
 
     this.getSubjectsUseCase = new GetSubjectsUseCase(this.subjectRepo);
     this.createSubjectUseCase = new CreateSubjectUseCase(this.subjectRepo);
@@ -220,10 +223,13 @@ export class AdminController {
 
   createUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const result = await this.createUserUseCase.execute({ ...req.body, actor: actorOf(req) });
-      if (result.isFailure) {
+      // Поля выбираются явно: пароль из тела не принимается — его генерирует сервер (ACC-01)
+      const { email, firstName, lastName, role, isActive } = req.body;
+      const result = await this.createUserUseCase.execute({ email, firstName, lastName, role, isActive, actor: actorOf(req) });
+      if (result.isFailure || !result.value) {
         return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
       }
+      // Временный пароль отдаётся один раз — повторно его получить нельзя, только сбросить
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -273,7 +279,7 @@ export class AdminController {
   updateUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { firstName, lastName, email, role, groupName, isActive, newPassword, birthDate, phone, telegram } = req.body;
+      const { firstName, lastName, email, role, groupName, isActive, birthDate, phone, telegram } = req.body;
 
       const result = await this.updateUserUseCase.execute({
         userId: id,
@@ -283,7 +289,6 @@ export class AdminController {
         role,
         groupName,
         isActive,
-        newPassword,
         birthDate,
         phone,
         telegram,
@@ -338,15 +343,28 @@ export class AdminController {
     }
   };
 
+  resetUserPassword = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.resetPasswordUseCase.execute(req.params.id, actorOf(req));
+      if (result.isFailure) {
+        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+      }
+      return res.status(200).json({ status: "success", data: result.value });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   importUsers = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const { users } = req.body;
-      if (!Array.isArray(users)) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: "Invalid payload: users must be an array" },
-        });
-      }
+      // Тело проверено ImportUsersSchema в роуте; поля строк выбираются явно
+      const users = (req.body.users as Array<Record<string, unknown>>).map((u) => ({
+        email: u.email as string,
+        firstName: u.firstName as string,
+        lastName: u.lastName as string,
+        role: u.role as Role,
+        isActive: u.isActive as boolean | undefined,
+      }));
 
       const result = await this.batchImportUsersUseCase.execute(users, actorOf(req));
       if (result.isFailure || !result.value) {
@@ -927,6 +945,6 @@ function actorOf(req: AuthenticatedRequest): Actor {
 
 function userErrorStatus(error: string | undefined): number {
   if (error === ACCOUNT_MANAGEMENT_FORBIDDEN) return 403;
-  if (error === "User not found") return 404;
+  if (error === USER_NOT_FOUND) return 404;
   return 400;
 }

@@ -212,7 +212,7 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
       const s1 = new User(
         "student-1",
         Email.create("st1@primakov.school").value,
-        Password.create("pass123"),
+        Password.fromHash("unused-hash"),
         "Иван",
         "Иванов",
         "STUDENT",
@@ -228,7 +228,7 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
       const s2 = new User(
         "student-2",
         Email.create("st2@primakov.school").value,
-        Password.create("pass123"),
+        Password.fromHash("unused-hash"),
         "Анна",
         "Петрова",
         "STUDENT",
@@ -245,7 +245,7 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
       const s3 = new User(
         "student-3",
         Email.create("st3@primakov.school").value,
-        Password.create("pass123"),
+        Password.fromHash("unused-hash"),
         "Олег",
         "Сидоров",
         "STUDENT",

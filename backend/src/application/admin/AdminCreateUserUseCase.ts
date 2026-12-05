@@ -6,10 +6,11 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole } from "./userManagementPolicy";
+import { assignTemporaryPassword, TemporaryCredentials } from "./temporaryCredentials";
 
+/** Пароль администратор не задаёт: сервер генерирует временный (ACC-01). */
 export interface CreateUserInput {
   email: string;
-  password: string;
   firstName: string;
   lastName: string;
   role: Role;
@@ -18,10 +19,14 @@ export interface CreateUserInput {
   actor: Actor;
 }
 
+export interface CreatedUser extends TemporaryCredentials {
+  user: User;
+}
+
 export class AdminCreateUserUseCase {
   constructor(private readonly userRepo: IUserRepository) {}
 
-  async execute(input: CreateUserInput): Promise<Result<User>> {
+  async execute(input: CreateUserInput): Promise<Result<CreatedUser>> {
     if (!canAssignRole(input.actor, input.role)) {
       return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
     }
@@ -30,37 +35,31 @@ export class AdminCreateUserUseCase {
       return Result.fail(emailResult.error || "Invalid email");
     }
 
-    // Check if user already exists
     const existing = await this.userRepo.findByEmail(input.email);
     if (existing.isSuccess && existing.value) {
       return Result.fail("User with this email already exists");
     }
 
-    let passwordObj: Password;
-    try {
-      passwordObj = Password.create(input.password);
-    } catch (err: any) {
-      return Result.fail(err?.message || "Invalid password");
-    }
-
-    const id = crypto.randomUUID();
+    const now = new Date();
     const user = new User(
-      id,
+      crypto.randomUUID(),
       emailResult.value!,
-      passwordObj,
+      // Заменяется временным паролем ниже; пустой хеш не совпадает ни с одним паролем
+      Password.fromHash(""),
       input.firstName,
       input.lastName,
       input.role,
-      new Date(),
-      new Date(),
+      now,
+      now,
       input.isActive !== undefined ? input.isActive : true
     );
+    const credentials = await assignTemporaryPassword(user, now);
 
     const saveResult = await this.userRepo.save(user);
     if (saveResult.isFailure) {
       return Result.fail(saveResult.error || "Failed to save user");
     }
 
-    return Result.ok(user);
+    return Result.ok({ user, ...credentials });
   }
 }

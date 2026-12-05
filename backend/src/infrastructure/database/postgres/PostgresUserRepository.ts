@@ -21,6 +21,7 @@ export class PostgresUserRepository implements IUserRepository {
       const query = `
         SELECT id, email, password_hash, first_name, last_name, role, group_name,
                birth_date, phone, telegram,
+               must_change_password, password_changed_at, temp_password_expires_at,
                is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
         FROM users
         WHERE id = $1 AND deleted_at IS NULL
@@ -60,6 +61,7 @@ export class PostgresUserRepository implements IUserRepository {
       const query = `
         SELECT id, email, password_hash, first_name, last_name, role, group_name,
                birth_date, phone, telegram,
+               must_change_password, password_changed_at, temp_password_expires_at,
                is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
         FROM users
         WHERE email = $1 AND deleted_at IS NULL
@@ -99,6 +101,7 @@ export class PostgresUserRepository implements IUserRepository {
       const query = `
         SELECT id, email, password_hash, first_name, last_name, role, group_name,
                birth_date, phone, telegram,
+               must_change_password, password_changed_at, temp_password_expires_at,
                is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
         FROM users
         WHERE role = $1 AND is_active = true AND deleted_at IS NULL
@@ -154,6 +157,9 @@ export class PostgresUserRepository implements IUserRepository {
               vk_id = $12,
               avatar_url = $13,
               two_factor_enabled = $14,
+              must_change_password = $15,
+              password_changed_at = $16,
+              temp_password_expires_at = $17,
               updated_at = NOW()
           WHERE id = $1
         `;
@@ -173,12 +179,16 @@ export class PostgresUserRepository implements IUserRepository {
           user.vkId || null,
           user.avatarUrl || null,
           user.twoFactorEnabled ?? false,
+          user.mustChangePassword,
+          user.passwordChangedAt ?? null,
+          user.tempPasswordExpiresAt ?? null,
         ]);
       } else {
         // Insert new user
         const insertQuery = `
-          INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, birth_date, phone, telegram, is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+          INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, birth_date, phone, telegram, is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at,
+                             must_change_password, password_changed_at, temp_password_expires_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
         `;
 
         await this.pool.query(insertQuery, [
@@ -198,6 +208,9 @@ export class PostgresUserRepository implements IUserRepository {
           user.twoFactorEnabled ?? false,
           user.createdAt,
           user.updatedAt,
+          user.mustChangePassword,
+          user.passwordChangedAt ?? null,
+          user.tempPasswordExpiresAt ?? null,
         ]);
       }
 
@@ -250,6 +263,7 @@ export class PostgresUserRepository implements IUserRepository {
       const dataQuery = `
         SELECT id, email, password_hash, first_name, last_name, role, group_name,
                birth_date, phone, telegram,
+               must_change_password, password_changed_at, temp_password_expires_at,
                is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
         FROM users
         ${whereClause}
@@ -328,7 +342,7 @@ export class PostgresUserRepository implements IUserRepository {
 
     const password = Password.fromHash(row.password_hash);
 
-    return new User(
+    const user = new User(
       row.id,
       emailResult.value,
       password,
@@ -350,5 +364,9 @@ export class PostgresUserRepository implements IUserRepository {
       row.is_boarding ?? false,
       row.room_number || undefined
     );
+    user.mustChangePassword = row.must_change_password ?? false;
+    user.passwordChangedAt = row.password_changed_at ? new Date(row.password_changed_at) : undefined;
+    user.tempPasswordExpiresAt = row.temp_password_expires_at ? new Date(row.temp_password_expires_at) : undefined;
+    return user;
   }
 }
