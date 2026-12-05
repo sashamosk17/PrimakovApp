@@ -17,6 +17,8 @@ interface UsersViewProps {
   onToggleStatus: (id: string, isActive: boolean) => void;
   onDeleteUser: (id: string) => void;
   onUpdateUser?: (id: string, updatedData: any) => Promise<void>;
+  /** Сброс пароля на сервере: новый временный пароль показывает App (ACC-01). */
+  onResetPassword?: (user: User) => Promise<void>;
   onOpenAddModal: () => void;
   onOpenImportModal: () => void;
   onOpenImportMeshModal?: () => void;
@@ -34,6 +36,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
   onToggleStatus,
   onDeleteUser,
   onUpdateUser,
+  onResetPassword,
   onOpenAddModal,
   onOpenImportModal,
   onOpenImportMeshModal,
@@ -84,12 +87,13 @@ export const UsersView: React.FC<UsersViewProps> = ({
   };
 
   const handleQuickPasswordReset = async (u: User) => {
-    const tempPass = `Primakov${Math.floor(1000 + Math.random() * 9000)}!`;
-    if (confirm(`Сбросить пароль для ${u.firstName} ${u.lastName}?\nНовый временный пароль: ${tempPass}`)) {
-      if (onUpdateUser) {
-        await onUpdateUser(u.id, { newPassword: tempPass });
-        showToast(`Пароль для ${u.firstName} сброшен на: ${tempPass}`, "success");
-      }
+    if (!onResetPassword) return;
+    const question = `Сбросить пароль для ${u.firstName} ${u.lastName}?\nСервер выдаст новый временный пароль, все сессии пользователя завершатся, при входе пароль нужно будет сменить.`;
+    if (!confirm(question)) return;
+    try {
+      await onResetPassword(u);
+    } catch (err: any) {
+      showToast(err?.response?.data?.error?.message || "Не удалось сбросить пароль", "error");
     }
   };
 

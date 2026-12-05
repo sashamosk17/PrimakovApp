@@ -10,7 +10,7 @@ interface LoginModalProps {
 export const LoginModal: React.FC<LoginModalProps> = ({ onLogin, onDemoLogin }) => {
   const { t, language } = useLanguage();
   const [email, setEmail] = useState("admin@primakov.school");
-  const [password, setPassword] = useState("password123");
+  const [password, setPassword] = useState("");
   const [serverUrl, setServerUrlState] = useState(getApiBaseUrl());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

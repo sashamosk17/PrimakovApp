@@ -26,7 +26,6 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
   const [birthDate, setBirthDate] = useState("");
   const [phone, setPhone] = useState("");
   const [telegram, setTelegram] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,7 +40,6 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
       setBirthDate(user.birthDate ? user.birthDate.split("T")[0] : "");
       setPhone(user.phone || "");
       setTelegram(user.telegram || "");
-      setNewPassword("");
       setError(null);
     }
   }, [user]);
@@ -68,9 +66,6 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
         phone: phone ? phone : null,
         telegram: telegram ? telegram : null,
       };
-      if (newPassword && newPassword.trim().length >= 6) {
-        payload.newPassword = newPassword.trim();
-      }
       await onSubmit(user.id, payload);
       onClose();
     } catch (err: any) {
@@ -78,15 +73,6 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const generateRandomPassword = () => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#";
-    let pass = "";
-    for (let i = 0; i < 10; i++) {
-      pass += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    setNewPassword(pass);
   };
 
   return (
@@ -231,29 +217,6 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-mono text-slate-700"
               />
             </div>
-          </div>
-
-          {/* Password Reset Section */}
-          <div className="pt-2 border-t border-slate-100">
-            <div className="flex justify-between items-center mb-1.5">
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px]">
-                {language === "en" ? "Password Reset (leave empty to keep unchanged)" : "Сброс пароля (оставьте пустым, если не меняется)"}
-              </label>
-              <button
-                type="button"
-                onClick={generateRandomPassword}
-                className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
-              >
-                {language === "en" ? "Generate secure" : "Сгенерировать надежный"}
-              </button>
-            </div>
-            <input
-              type="text"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder={language === "en" ? "New temporary password (min. 6 chars)" : "Новый временный пароль (мин. 6 символов)"}
-              className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-mono text-xs"
-            />
           </div>
 
           <div className="flex items-center justify-between pt-2">

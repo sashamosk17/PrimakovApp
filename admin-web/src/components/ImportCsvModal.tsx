@@ -14,7 +14,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const [csvText, setCsvText] = useState(
-    `email,password,firstName,lastName,role\nandrey.orlov@primakov.school,Password123!,Андрей,Орлов,STUDENT\nalena.vasileva@primakov.school,Password123!,Алена,Васильева,STUDENT`
+    `email,firstName,lastName,role\nandrey.orlov@primakov.school,Андрей,Орлов,STUDENT\nalena.vasileva@primakov.school,Алена,Васильева,STUDENT`
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,20 +32,29 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
         throw new Error(language === "en" ? "CSV must contain a header and at least one user record" : "CSV должен содержать заголовок и хотя бы одну строку");
       }
 
-      const users = [];
-      // skip header
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        const [email, password, firstName, lastName, role] = line.split(",").map((s) => s.trim().replace(/^"|"$/g, ""));
-        if (!email || !firstName || !lastName) continue;
-        users.push({
-          email,
-          password: password || "Password123!",
-          firstName,
-          lastName,
-          role: role || "STUDENT",
-        });
+      // Колонки ищутся по заголовку; колонка password из старых шаблонов игнорируется —
+      // временные пароли генерирует сервер (ACC-01)
+      const cells = (line: string) => line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+      const header = cells(lines[0]).map((h) => h.toLowerCase());
+      const col = (name: string) => header.indexOf(name.toLowerCase());
+      const [emailCol, firstNameCol, lastNameCol, roleCol] = ["email", "firstName", "lastName", "role"].map(col);
+      if (emailCol < 0 || firstNameCol < 0 || lastNameCol < 0) {
+        throw new Error(language === "en" ? "Header must contain email, firstName, lastName" : "Заголовок должен содержать email, firstName, lastName");
+      }
+
+      const users = lines.slice(1)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map(cells)
+        .filter((row) => row[emailCol] && row[firstNameCol] && row[lastNameCol])
+        .map((row) => ({
+          email: row[emailCol],
+          firstName: row[firstNameCol],
+          lastName: row[lastNameCol],
+          role: roleCol >= 0 && row[roleCol] ? row[roleCol].toUpperCase() : "STUDENT",
+        }));
+      if (users.length === 0) {
+        throw new Error(language === "en" ? "No valid rows found" : "Не найдено ни одной корректной строки");
       }
 
       await onImport(users);
@@ -70,7 +79,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
         </div>
 
         <p className="text-xs text-secondary mb-4 leading-relaxed">
-          {language === "en" ? "Paste rows in CSV format:" : "Вставьте строки в формате:"} <code className="bg-slate-100 px-1 py-0.5 rounded text-primary">email,password,firstName,lastName,role</code>
+          {language === "en" ? "Paste rows in CSV format:" : "Вставьте строки в формате:"} <code className="bg-slate-100 px-1 py-0.5 rounded text-primary">email,firstName,lastName,role</code>
         </p>
 
         {error && (

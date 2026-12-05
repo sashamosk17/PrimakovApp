@@ -16,6 +16,9 @@ import { AuditLogView } from "./pages/AuditLogView";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AddUserModal } from "./components/AddUserModal";
 import { ImportCsvModal } from "./components/ImportCsvModal";
+import { TemporaryPasswordModal } from "./components/TemporaryPasswordModal";
+import { ForcedPasswordChange } from "./components/ForcedPasswordChange";
+import type { IssuedCredential, ImportFailure } from "./components/TemporaryPasswordModal";
 import { ImportMeshGradesModal } from "./components/ImportMeshGradesModal";
 import { LoginModal } from "./components/LoginModal";
 import {
@@ -133,7 +136,22 @@ export function App() {
   // Modals
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  // Временные пароли от сервера (ACC-01) — показываются один раз
+  const [issuedCredentials, setIssuedCredentials] = useState<{ credentials: IssuedCredential[]; failures: ImportFailure[] } | null>(null);
   const [isImportMeshGradesOpen, setIsImportMeshGradesOpen] = useState(false);
+
+  // Вход по временному паролю: до смены пароля панель не открывается (ACC-01)
+  const [pendingPasswordChange, setPendingPasswordChange] = useState<{ currentPassword: string; loginToken: string; user: any } | null>(null);
+
+  const completeLogin = (tokenVal: string, user: any) => {
+    localStorage.setItem("primakov_admin_token", tokenVal);
+    localStorage.setItem("primakov_admin_user", JSON.stringify(user));
+    localStorage.removeItem("primakov_demo_mode");
+    setIsDemoMode(false);
+    setServerUnavailableWarning(null);
+    setToken(tokenVal);
+    setCurrentUser(user);
+  };
 
   // Login handler
   const handleLogin = async (email: string, pass: string) => {
@@ -143,13 +161,11 @@ export function App() {
       throw new Error("Доступ разрешен только для администраторов");
     }
     const tokenVal = res.data.data.token;
-    localStorage.setItem("primakov_admin_token", tokenVal);
-    localStorage.setItem("primakov_admin_user", JSON.stringify(user));
-    localStorage.removeItem("primakov_demo_mode");
-    setIsDemoMode(false);
-    setServerUnavailableWarning(null);
-    setToken(tokenVal);
-    setCurrentUser(user);
+    if (user.mustChangePassword) {
+      setPendingPasswordChange({ currentPassword: pass, loginToken: tokenVal, user });
+      return;
+    }
+    completeLogin(tokenVal, user);
   };
 
   const handleDemoLogin = () => {
@@ -462,9 +478,24 @@ export function App() {
       setTotalUsers((prev) => prev + 1);
       return;
     }
-    await apiClient.post("/admin/users", data);
+    const res = await apiClient.post("/admin/users", data);
+    const created = res.data.data;
+    setIssuedCredentials({
+      credentials: [{
+        email: created.user.email,
+        temporaryPassword: created.temporaryPassword,
+        temporaryPasswordExpiresAt: created.temporaryPasswordExpiresAt,
+      }],
+      failures: [],
+    });
     loadUsersData(currentPage, selectedRole, searchQuery);
     loadDashboardData();
+  };
+
+  const handleResetPassword = async (user: User) => {
+    const res = await apiClient.post(`/admin/users/${user.id}/reset-password`);
+    setIssuedCredentials({ credentials: [{ email: user.email, ...res.data.data }], failures: [] });
+    loadUsersData(currentPage, selectedRole, searchQuery);
   };
 
   const handleImportUsers = async (usersList: any[]) => {
@@ -483,7 +514,8 @@ export function App() {
       setTotalUsers((prev) => prev + imported.length);
       return;
     }
-    await apiClient.post("/admin/users/import", { users: usersList });
+    const res = await apiClient.post("/admin/users/import", { users: usersList });
+    setIssuedCredentials({ credentials: res.data.data.credentials ?? [], failures: res.data.data.errors ?? [] });
     loadUsersData(1, selectedRole);
     loadDashboardData();
   };
@@ -884,6 +916,20 @@ export function App() {
     };
   };
 
+  if (!token && pendingPasswordChange) {
+    return (
+      <ForcedPasswordChange
+        currentPassword={pendingPasswordChange.currentPassword}
+        loginToken={pendingPasswordChange.loginToken}
+        onChanged={(newToken) => {
+          completeLogin(newToken, { ...pendingPasswordChange.user, mustChangePassword: false });
+          setPendingPasswordChange(null);
+        }}
+        onCancel={() => setPendingPasswordChange(null)}
+      />
+    );
+  }
+
   // If not authenticated, show Login View
   if (!token) {
     return <LoginModal onLogin={handleLogin} onDemoLogin={handleDemoLogin} />;
@@ -991,6 +1037,7 @@ export function App() {
                 onToggleStatus={handleToggleUserStatus}
                 onDeleteUser={handleDeleteUser}
                 onUpdateUser={handleUpdateUser}
+                onResetPassword={handleResetPassword}
                 onOpenAddModal={() => setIsAddUserOpen(true)}
                 onOpenImportModal={() => setIsImportOpen(true)}
                 onOpenImportMeshModal={() => setIsImportMeshGradesOpen(true)}
@@ -1085,6 +1132,14 @@ export function App() {
       </main>
 
       {/* Modals */}
+      {issuedCredentials && (
+        <TemporaryPasswordModal
+          credentials={issuedCredentials.credentials}
+          failures={issuedCredentials.failures}
+          onClose={() => setIssuedCredentials(null)}
+        />
+      )}
+
       <AddUserModal
         isOpen={isAddUserOpen}
         onClose={() => setIsAddUserOpen(false)}
