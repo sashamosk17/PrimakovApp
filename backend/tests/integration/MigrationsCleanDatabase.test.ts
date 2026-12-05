@@ -83,6 +83,30 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(result.value!.lessons.length).toBeGreaterThan(0);
   });
 
+  it("расписание ученика читается по его id через класс (users.group_name)", async () => {
+    const { rows } = await pool.query(
+      `SELECT u.id, to_char(s.date, 'YYYY-MM-DD') AS day
+       FROM users u JOIN schedules s ON s.group_id = u.group_name
+       WHERE u.role = 'STUDENT' AND u.group_name = '10-А' ORDER BY s.date LIMIT 1`
+    );
+    const repo = new PostgresScheduleRepository(pool);
+
+    const result = await repo.getScheduleByUserId(rows[0].id, new Date(`${rows[0].day}T00:00:00Z`));
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.value?.groupId).toBe("10-А");
+    expect(result.value!.lessons.length).toBeGreaterThan(0);
+  });
+
+  it("у пользователя без класса расписания нет", async () => {
+    const repo = new PostgresScheduleRepository(pool);
+
+    const result = await repo.getScheduleByUserId("00000000-0000-4000-8000-000000000000", new Date("2030-01-15T00:00:00Z"));
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.value).toBeNull();
+  });
+
   it("save() и повторное чтение расписания по классу", async () => {
     const repo = new PostgresScheduleRepository(pool);
     const date = new Date("2030-01-15T00:00:00Z");

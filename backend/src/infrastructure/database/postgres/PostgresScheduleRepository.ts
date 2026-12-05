@@ -89,8 +89,23 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     }
   }
 
+  /** Расписание хранится по классу (schedules.group_id), поэтому сначала находим класс пользователя. */
   async getScheduleByUserId(userId: string, date: Date): Promise<Result<Schedule | null>> {
-    return this.getScheduleByDate(userId, date);
+    let groupName: string | null;
+    try {
+      const { rows } = await this.pool.query(
+        "SELECT group_name FROM users WHERE id::text = $1 AND deleted_at IS NULL",
+        [userId]
+      );
+      groupName = rows[0]?.group_name ?? null;
+    } catch (error) {
+      console.error("Error resolving user group for schedule:", error);
+      return Result.fail("Failed to get schedule");
+    }
+    if (!groupName) {
+      return Result.ok(null);
+    }
+    return this.getScheduleByDate(groupName, date);
   }
 
   async findById(id: string): Promise<Schedule | undefined> {
