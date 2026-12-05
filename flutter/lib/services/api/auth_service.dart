@@ -14,7 +14,6 @@ class AuthService {
 
   Future<AuthResponse> login(String email, String password) async {
     try {
-      print('Attempting login with email: $email');
       final response = await _dio.post(
         '/auth/login',
         data: {
@@ -22,9 +21,6 @@ class AuthService {
           'password': password,
         },
       );
-
-      print('Login response status: ${response.statusCode}');
-      print('Login response data: ${response.data}');
 
       // Parse the response directly
       final responseData = response.data as Map<String, dynamic>;
@@ -39,8 +35,6 @@ class AuthService {
       
       return authResponse;
     } on DioException catch (e) {
-      print('DioException: ${e.message}');
-      print('Error response: ${e.response?.data}');
       String errorMessage = 'Login failed';
       if (e.response?.data is Map) {
         final errData = e.response!.data as Map<String, dynamic>;
@@ -50,7 +44,6 @@ class AuthService {
       }
       throw Exception(errorMessage);
     } catch (e) {
-      print('Error: $e');
       throw Exception(e.toString().replaceAll('Exception: ', ''));
     }
   }

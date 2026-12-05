@@ -24,6 +24,23 @@ class AppLocalizations {
       'retry': 'Повторить',
       'accountIssuedBySchool': 'Нет аккаунта? Его выдаёт гимназия — обратитесь к классному руководителю или в IT-службу.',
       'loadFailed': 'Не удалось загрузить данные. Проверьте подключение и повторите.',
+      'forcedPasswordChangeTitle': 'Задайте свой пароль',
+      'forcedPasswordChangeHint': 'Вы вошли по временному паролю от гимназии. Чтобы продолжить, придумайте новый пароль — его будете знать только вы.',
+      'changePasswordTitle': 'Смена пароля',
+      'changePasswordHint': 'Введите текущий пароль и новый дважды для подтверждения.',
+      'currentPassword': 'Текущий пароль',
+      'newPassword': 'Новый пароль',
+      'confirmNewPassword': 'Повторите новый пароль',
+      'enterCurrentPassword': 'Введите текущий пароль',
+      'passwordRules': 'Не короче 10 символов, заглавная и строчная латинские буквы и цифра.',
+      'passwordTooShort': 'Пароль должен быть не короче 10 символов',
+      'passwordTooLong': 'Пароль должен быть не длиннее 72 символов',
+      'passwordNeedsUppercase': 'Добавьте заглавную латинскую букву',
+      'passwordNeedsLowercase': 'Добавьте строчную латинскую букву',
+      'passwordNeedsDigit': 'Добавьте цифру',
+      'passwordChanged': 'Пароль изменён',
+      'saveAndContinue': 'Сохранить и продолжить',
+      'temporaryPasswordExpired': 'Срок временного пароля истёк. Обратитесь в IT-службу гимназии за новым.',
       'error': 'Ошибка',
       'success': 'Успешно',
       'loading': 'Загрузка...',
@@ -273,6 +290,23 @@ class AppLocalizations {
       'retry': 'Retry',
       'accountIssuedBySchool': 'No account yet? The school issues accounts — contact your homeroom teacher or IT support.',
       'loadFailed': 'Could not load data. Check your connection and try again.',
+      'forcedPasswordChangeTitle': 'Set your own password',
+      'forcedPasswordChangeHint': 'You signed in with a temporary password issued by the school. Choose a new password to continue — only you will know it.',
+      'changePasswordTitle': 'Change password',
+      'changePasswordHint': 'Enter your current password and the new one twice to confirm.',
+      'currentPassword': 'Current password',
+      'newPassword': 'New password',
+      'confirmNewPassword': 'Repeat new password',
+      'enterCurrentPassword': 'Enter your current password',
+      'passwordRules': 'At least 10 characters, upper and lower case Latin letters and a number.',
+      'passwordTooShort': 'Password must be at least 10 characters',
+      'passwordTooLong': 'Password must be at most 72 characters',
+      'passwordNeedsUppercase': 'Add an uppercase Latin letter',
+      'passwordNeedsLowercase': 'Add a lowercase Latin letter',
+      'passwordNeedsDigit': 'Add a number',
+      'passwordChanged': 'Password changed',
+      'saveAndContinue': 'Save and continue',
+      'temporaryPasswordExpired': 'Your temporary password has expired. Ask the school IT support for a new one.',
       'error': 'Error',
       'success': 'Success',
       'loading': 'Loading...',
@@ -530,6 +564,24 @@ class AppLocalizations {
   String get retry => translate('retry');
   String get accountIssuedBySchool => translate('accountIssuedBySchool');
   String get loadFailed => translate('loadFailed');
+  String get forcedPasswordChangeTitle => translate('forcedPasswordChangeTitle');
+  String get forcedPasswordChangeHint => translate('forcedPasswordChangeHint');
+  String get changePasswordTitle => translate('changePasswordTitle');
+  String get changePasswordHint => translate('changePasswordHint');
+  String get currentPassword => translate('currentPassword');
+  String get newPassword => translate('newPassword');
+  String get confirmNewPassword => translate('confirmNewPassword');
+  String get enterCurrentPassword => translate('enterCurrentPassword');
+  String get passwordRules => translate('passwordRules');
+  String get passwordTooShort => translate('passwordTooShort');
+  String get passwordTooLong => translate('passwordTooLong');
+  String get passwordNeedsUppercase => translate('passwordNeedsUppercase');
+  String get passwordNeedsLowercase => translate('passwordNeedsLowercase');
+  String get passwordNeedsDigit => translate('passwordNeedsDigit');
+  String get passwordsDoNotMatch => translate('passwordsDoNotMatch');
+  String get passwordChanged => translate('passwordChanged');
+  String get saveAndContinue => translate('saveAndContinue');
+  String get temporaryPasswordExpired => translate('temporaryPasswordExpired');
   String get error => translate('error');
   String get success => translate('success');
   String get loading => translate('loading');

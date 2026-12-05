@@ -50,6 +50,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (message.startsWith('Exception: ')) {
         message = message.substring(11);
       }
+      if (!mounted) return;
+      if (message.contains('Temporary password has expired')) {
+        message = AppLocalizations.of(context).temporaryPasswordExpired;
+      }
       setState(() {
         _error = message;
       });

@@ -190,7 +190,8 @@ class UserService {
   }
 
   // НОВЫЙ: PUT /api/users/me/password
-  Future<void> changePassword({
+  /// Меняет пароль и возвращает новый токен: сервер отзывает токены, выданные до смены пароля.
+  Future<String> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
@@ -204,12 +205,13 @@ class UserService {
       );
 
       final responseData = response.data as Map<String, dynamic>;
-
-      if (responseData['status'] == 'error') {
-        throw Exception(responseData['error']?['message'] ?? 'Failed to change password');
+      final token = (responseData['data'] as Map<String, dynamic>?)?['token'] as String?;
+      if (responseData['status'] == 'error' || token == null) {
+        throw Exception(_errorMessage(responseData, 'Failed to change password'));
       }
+      return token;
     } on DioException catch (e) {
-      throw Exception('Failed to change password: ${e.message}');
+      throw Exception(_dioErrorMessage(e, 'Failed to change password'));
     }
   }
 
@@ -265,6 +267,11 @@ class UserService {
 
   static String _errorMessage(Map<String, dynamic> body, String fallback) {
     final error = body['error'];
+    // Ошибка валидации: конкретная причина лежит в details
+    final details = error is Map ? error['details'] : null;
+    if (details is List && details.isNotEmpty && details.first is Map && details.first['message'] is String) {
+      return details.first['message'] as String;
+    }
     if (error is Map && error['message'] is String) return error['message'] as String;
     return fallback;
   }

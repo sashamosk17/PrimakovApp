@@ -115,11 +115,12 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      await _userService.changePassword(
+      final newToken = await _userService.changePassword(
         currentPassword: currentPassword,
         newPassword: newPassword,
       );
-      
+      await _authNotifier.applyPasswordChange(newToken);
+
       state = state.copyWith(isLoading: false);
     } catch (e) {
       state = state.copyWith(

@@ -22,6 +22,9 @@ class User {
   final String? house;
   final bool isBoarding;
 
+  /// Пароль выдан гимназией и должен быть сменён до работы с приложением (ACC-01).
+  final bool mustChangePassword;
+
   User({
     required this.id,
     required this.email,
@@ -39,6 +42,7 @@ class User {
     this.isBirthdayToday = false,
     this.house,
     this.isBoarding = false,
+    this.mustChangePassword = false,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -67,6 +71,7 @@ class User {
       isBirthdayToday: json['isBirthdayToday'] as bool? ?? false,
       house: json['house'] as String?,
       isBoarding: json['isBoarding'] as bool? ?? false,
+      mustChangePassword: json['mustChangePassword'] as bool? ?? false,
     );
   }
 
@@ -87,6 +92,7 @@ class User {
     'isBirthdayToday': isBirthdayToday,
     'house': house,
     'isBoarding': isBoarding,
+    'mustChangePassword': mustChangePassword,
   };
 
   User copyWith({
@@ -106,6 +112,7 @@ class User {
     bool? isBirthdayToday,
     String? house,
     bool? isBoarding,
+    bool? mustChangePassword,
   }) {
     return User(
       id: id ?? this.id,
@@ -124,6 +131,7 @@ class User {
       isBirthdayToday: isBirthdayToday ?? this.isBirthdayToday,
       house: house ?? this.house,
       isBoarding: isBoarding ?? this.isBoarding,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     );
   }
 

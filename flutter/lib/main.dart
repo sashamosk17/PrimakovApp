@@ -14,6 +14,7 @@ import 'screens/main/home_screen.dart';
 import 'screens/main/schedule_screen.dart';
 import 'screens/main/services_screen.dart';
 import 'screens/main/profile_screen.dart';
+import 'screens/main/change_password_screen.dart';
 import 'providers/auth_provider.dart';
 import 'providers/ui_provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -39,6 +40,8 @@ class PrimakovApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isAuthenticated = ref.watch(isAuthenticatedProvider);
+    final mustChangePassword = ref.watch(authProvider.select((s) => s.mustChangePassword));
+    final temporaryPassword = ref.watch(authProvider.select((s) => s.temporaryPassword));
     final isDarkMode = ref.watch(isDarkModeProvider);
     final currentLocale = ref.watch(localeProvider);
 
@@ -64,9 +67,12 @@ class PrimakovApp extends ConsumerWidget {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: isAuthenticated
-          ? const MainNavigator()
-          : const AuthNavigator(),
+      home: !isAuthenticated
+          ? const AuthNavigator()
+          // Временный пароль от гимназии: до смены сервер открывает только профиль и смену пароля (ACC-01)
+          : mustChangePassword
+              ? ChangePasswordScreen(forced: true, temporaryPassword: temporaryPassword)
+              : const MainNavigator(),
     );
   }
 }

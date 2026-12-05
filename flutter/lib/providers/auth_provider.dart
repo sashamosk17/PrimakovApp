@@ -16,6 +16,9 @@ class AuthState {
   final User? currentUser;   // ← НОВОЕ ПОЛЕ
   final bool isLoading;
   final String? error;
+  /// Временный пароль, которым только что вошли: экран обязательной смены не спрашивает его повторно.
+  /// Хранится только в памяти и стирается после смены пароля или выхода.
+  final String? temporaryPassword;
 
   const AuthState({
     this.userId,
@@ -24,6 +27,7 @@ class AuthState {
     this.currentUser,          // ← добавить в конструктор
     this.isLoading = false,
     this.error,
+    this.temporaryPassword,
   });
 
   AuthState copyWith({
@@ -34,6 +38,8 @@ class AuthState {
     bool? isLoading,
     String? error,
     bool clearError = false,
+    String? temporaryPassword,
+    bool clearTemporaryPassword = false,
   }) {
     return AuthState(
       userId: userId ?? this.userId,
@@ -42,10 +48,13 @@ class AuthState {
       currentUser: currentUser ?? this.currentUser,  // ← добавить
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      temporaryPassword: clearTemporaryPassword ? null : (temporaryPassword ?? this.temporaryPassword),
     );
   }
 
   bool get isAuthenticated => token != null && userId != null;
+  /// До смены временного пароля сервер открывает только профиль и смену пароля (ACC-01).
+  bool get mustChangePassword => currentUser?.mustChangePassword ?? false;
   bool get isAdmin => userRole == UserRole.ADMIN;
   String? get role => userRole?.name;
 }
@@ -163,6 +172,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         userRole: response.user.role,
         currentUser: response.user,
         isLoading: false,
+        temporaryPassword: response.user.mustChangePassword ? password : null,
+        clearTemporaryPassword: !response.user.mustChangePassword,
       );
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -182,6 +193,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await logout();
       }
     }
+  }
+
+  /// Пароль сменён: сервер отозвал прежние токены и выдал новый — сохраняем его.
+  Future<void> applyPasswordChange(String newToken) async {
+    ApiConfig.setToken(newToken);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, newToken);
+    state = state.copyWith(
+      token: newToken,
+      currentUser: state.currentUser?.copyWith(mustChangePassword: false),
+      clearTemporaryPassword: true,
+    );
   }
 
   /// Вызывается из ProfileNotifier после успешного updateProfile
