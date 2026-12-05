@@ -68,11 +68,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
   static const String _userRoleKey = 'user_role';
   static const String _userNameKey = 'user_name';
   static const String _userEmailKey = 'user_email';
+  /// Флаг обязательной смены пароля кэшируется, чтобы перезапуск приложения не открывал главный экран.
+  static const String _mustChangePasswordKey = 'user_must_change_password';
 
   AuthNotifier(this._authService, this._userService) : super(const AuthState()) {
     // Automatically logout if any backend call returns 401 (e.g. token expired)
     ApiConfig.onUnauthorized = () {
       logout();
+    };
+    // Сервер требует сменить временный пароль (403 PASSWORD_CHANGE_REQUIRED)
+    ApiConfig.onPasswordChangeRequired = () {
+      markPasswordChangeRequired();
     };
     _loadSavedAuth();
   }
@@ -85,6 +91,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final roleString = prefs.getString(_userRoleKey);
       final cachedName = prefs.getString(_userNameKey);
       final cachedEmail = prefs.getString(_userEmailKey);
+      final cachedMustChangePassword = prefs.getBool(_mustChangePasswordKey) ?? false;
 
       if (token != null && userId != null && roleString != null) {
         ApiConfig.setToken(token);
@@ -104,6 +111,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
             firstName: parts.isNotEmpty ? parts[0] : '',
             lastName: parts.length > 1 ? parts.sublist(1).join(' ') : '',
             isActive: true,
+            mustChangePassword: cachedMustChangePassword,
+          );
+        } else if (cachedMustChangePassword) {
+          initialUser = User(
+            id: userId,
+            email: cachedEmail ?? '',
+            role: role,
+            firstName: '',
+            lastName: '',
+            isActive: true,
+            mustChangePassword: true,
           );
         }
 
@@ -138,6 +156,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_userNameKey, user.fullName);
       await prefs.setString(_userEmailKey, user.email);
+      await prefs.setBool(_mustChangePasswordKey, user.mustChangePassword);
     } catch (_) {}
   }
 
@@ -155,6 +174,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await prefs.remove(_userRoleKey);
     await prefs.remove(_userNameKey);
     await prefs.remove(_userEmailKey);
+    await prefs.remove(_mustChangePasswordKey);
   }
 
   Future<void> login(String email, String password) async {
@@ -200,10 +220,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
     ApiConfig.setToken(newToken);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, newToken);
+    await prefs.setBool(_mustChangePasswordKey, false);
     state = state.copyWith(
       token: newToken,
       currentUser: state.currentUser?.copyWith(mustChangePassword: false),
       clearTemporaryPassword: true,
+    );
+  }
+
+  /// Сервер ответил 403 PASSWORD_CHANGE_REQUIRED: показываем экран обязательной смены пароля.
+  Future<void> markPasswordChangeRequired() async {
+    final current = state.currentUser;
+    final userId = state.userId;
+    if (current == null && userId == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_mustChangePasswordKey, true);
+    state = state.copyWith(
+      currentUser: current?.copyWith(mustChangePassword: true) ??
+          User(
+            id: userId!,
+            email: '',
+            role: state.userRole ?? UserRole.STUDENT,
+            firstName: '',
+            lastName: '',
+            isActive: true,
+            mustChangePassword: true,
+          ),
     );
   }
 

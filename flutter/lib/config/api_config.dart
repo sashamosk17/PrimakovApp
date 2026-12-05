@@ -13,6 +13,9 @@ class ApiConfig {
   /// Callback executed when backend returns 401 Unauthorized (e.g. token expired)
   static void Function()? onUnauthorized;
 
+  /// Callback для 403 PASSWORD_CHANGE_REQUIRED (ACC-01): показать экран обязательной смены пароля.
+  static void Function()? onPasswordChangeRequired;
+
   // Singleton Dio instance
   static final Dio _dio = _createDio();
 
@@ -46,6 +49,14 @@ class ApiConfig {
           // Handle 401 and logout automatically
           if (error.response?.statusCode == 401) {
             onUnauthorized?.call();
+          }
+          // Учётка с временным паролем: до смены пароля сервер открывает только профиль и смену пароля
+          final body = error.response?.data;
+          if (error.response?.statusCode == 403 &&
+              body is Map &&
+              body['error'] is Map &&
+              body['error']['code'] == 'PASSWORD_CHANGE_REQUIRED') {
+            onPasswordChangeRequired?.call();
           }
           return handler.next(error);
         },
