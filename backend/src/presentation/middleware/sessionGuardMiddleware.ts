@@ -48,6 +48,10 @@ export const sessionGuard = (userRepository: IUserRepository): RequestHandler =>
       if (!user || !user.isActive) {
         return next(new AuthenticationError("Session is no longer valid", "SESSION_REVOKED"));
       }
+      // Роль в токене должна совпадать с текущей: после понижения старый токен не даёт прежних прав
+      if (payload.role !== user.role) {
+        return next(new AuthenticationError("Role was changed, please sign in again", "SESSION_REVOKED"));
+      }
       if ((payload.pv ?? 0) !== user.passwordVersion) {
         return next(new AuthenticationError("Password was changed, please sign in again", "SESSION_REVOKED"));
       }

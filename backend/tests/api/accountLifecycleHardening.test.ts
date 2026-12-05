@@ -152,3 +152,17 @@ it("логин находит пользователя и после этого 
   const res = await request(app).post("/api/auth/login").send({ email: STUDENT, password: "password123" });
   expect(res.status).toBe(200);
 });
+
+describe("sessionGuard: смена роли", () => {
+  it("401: токен с прежней ролью после понижения администратора не принимается", async () => {
+    const { app, userRepo } = createApp();
+    const staleAdminToken = tokenFor("admin-1", 0, "ADMIN");
+    const admin = (await userRepo.findById("admin-1")).value!;
+    admin.role = "TEACHER";
+
+    const res = await request(app).get("/api/admin/users").set(bearer(staleAdminToken));
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("SESSION_REVOKED");
+  });
+});
