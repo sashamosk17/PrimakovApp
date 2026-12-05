@@ -16,7 +16,11 @@ type Props = {
   onClose: () => void;
 };
 
-const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+// Ячейка, начинающаяся с = + - @ или табуляции, в Excel исполняется как формула — экранируем апострофом
+const csvCell = (value: string) => {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
 
 function downloadCsv(credentials: IssuedCredential[]) {
   const header = "email,temporaryPassword,expiresAt";

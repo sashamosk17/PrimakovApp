@@ -4,7 +4,8 @@ import { useLanguage } from "../context/LanguageContext";
 
 /** Требования к паролю — те же, что проверяет сервер (passwordPolicy.ts). */
 const RULES = [
-  { test: (p: string) => p.length >= 10 && p.length <= 72, ru: "от 10 до 72 символов", en: "10–72 characters" },
+  // bcrypt учитывает 72 байта UTF-8 — как на сервере
+  { test: (p: string) => p.length >= 10 && new TextEncoder().encode(p).length <= 72, ru: "от 10 символов (до 72 байт)", en: "10+ characters (up to 72 bytes)" },
   { test: (p: string) => /[A-Z]/.test(p), ru: "заглавная латинская буква", en: "an uppercase letter" },
   { test: (p: string) => /[a-z]/.test(p), ru: "строчная латинская буква", en: "a lowercase letter" },
   { test: (p: string) => /[0-9]/.test(p), ru: "цифра", en: "a number" },

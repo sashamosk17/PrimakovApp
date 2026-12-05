@@ -33,7 +33,8 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use((config) => {
   config.baseURL = getApiBaseUrl();
   const token = localStorage.getItem("primakov_admin_token");
-  if (token) {
+  // Явно переданный заголовок (вход с временным паролем) не перезаписываем сохранённым токеном
+  if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
