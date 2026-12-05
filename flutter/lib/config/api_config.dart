@@ -2,6 +2,7 @@
 /// Converted from axiosInstance.ts
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 class ApiConfig {
   static const String baseUrl = String.fromEnvironment(
@@ -29,18 +30,18 @@ class ApiConfig {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          print('🌐 Request: ${options.method} ${options.uri}');
-          print('🔑 Headers: ${options.headers}');
+          // Заголовки (Authorization с JWT) и тела в лог не пишем; в релизе логов нет совсем
+          if (kDebugMode) debugPrint('Request: ${options.method} ${options.uri.path}');
           return handler.next(options);
         },
         onResponse: (response, handler) {
-          print('✅ Response: ${response.statusCode} from ${response.requestOptions.uri}');
+          if (kDebugMode) debugPrint('Response: ${response.statusCode} ${response.requestOptions.uri.path}');
           return handler.next(response);
         },
         onError: (DioException error, handler) {
-          print('❌ DioError type: ${error.type}');
-          print('❌ DioError message: ${error.message}');
-          print('❌ DioError response: ${error.response}');
+          if (kDebugMode) {
+            debugPrint('DioError: ${error.type} ${error.response?.statusCode} ${error.requestOptions.uri.path}');
+          }
 
           // Handle 401 and logout automatically
           if (error.response?.statusCode == 401) {
