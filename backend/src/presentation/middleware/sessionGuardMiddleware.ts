@@ -4,14 +4,10 @@ import { verifyToken } from "../../shared/utils/jwt";
 import { AuthPayload } from "../../shared/types";
 import { AuthenticationError } from "../../shared/errors/AuthenticationError";
 import { AuthorizationError } from "../../shared/errors/AuthorizationError";
+import { extractBearerToken } from "./bearerToken";
 
 /** Пока пароль не сменён, доступны только свой профиль и смена пароля (ACC-01). */
 const ALLOWED_DURING_PASSWORD_CHANGE = new Set(["GET /users/me", "PUT /users/me/password"]);
-
-function bearerToken(req: Request): string | undefined {
-  const [scheme, token] = (req.headers.authorization ?? "").split(" ");
-  return scheme === "Bearer" && token ? token : undefined;
-}
 
 function decode(token: string): AuthPayload | undefined {
   try {
@@ -37,7 +33,7 @@ export const sessionGuard = (userRepository: IUserRepository): RequestHandler =>
     // Вход не зависит от старой сессии: клиент может прислать устаревший токен
     if (req.path.startsWith("/auth/")) return next();
 
-    const token = bearerToken(req);
+    const token = extractBearerToken(req.headers.authorization);
     const payload = token ? decode(token) : undefined;
     if (!payload) return next();
 

@@ -3,6 +3,7 @@ import { JsonWebTokenError, TokenExpiredError } from "jsonwebtoken";
 import { verifyToken } from "../../shared/utils/jwt";
 import { AuthenticationError } from "../../shared/errors/AuthenticationError";
 import { AuthenticatedRequest } from "../types";
+import { extractBearerToken } from "./bearerToken";
 
 export const authMiddleware = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
   try {
@@ -10,7 +11,7 @@ export const authMiddleware = (req: AuthenticatedRequest, _res: Response, next: 
     if (!header) {
       throw new AuthenticationError("Missing token");
     }
-    const token = header.split(" ")[1];
+    const token = extractBearerToken(header);
     if (!token) {
       throw new AuthenticationError("Invalid token");
     }
@@ -29,11 +30,7 @@ export const authMiddleware = (req: AuthenticatedRequest, _res: Response, next: 
 
 export const optionalAuthMiddleware = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
   try {
-    const header = req.headers.authorization;
-    if (!header) {
-      return next();
-    }
-    const token = header.split(" ")[1];
+    const token = extractBearerToken(req.headers.authorization);
     if (!token) {
       return next();
     }

@@ -291,3 +291,27 @@ describe("Сессии заблокированной учётки", () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("Разбор заголовка Authorization (регрессия: обход проверки сессии)", () => {
+  it.each(["bearer", "Token", "Basic"])("401: отозванный токен со схемой «%s» не проходит", async (scheme) => {
+    const { app } = await createApp();
+    const admin = await tokenOf(app, ADMIN);
+    const studentToken = await tokenOf(app, STUDENT);
+    await request(app).post("/api/admin/users/user-1/reset-password").set(bearer(admin));
+
+    const res = await request(app).get("/api/users/me").set("Authorization", `${scheme} ${studentToken}`);
+
+    expect(res.status).toBe(401);
+  });
+
+  it("403: до смены пароля схема в нижнем регистре не обходит ограничение", async () => {
+    const { app } = await createApp();
+    const admin = await tokenOf(app, ADMIN);
+    const reset = await request(app).post("/api/admin/users/user-1/reset-password").set(bearer(admin));
+    const token = await tokenOf(app, STUDENT, reset.body.data.temporaryPassword);
+
+    const res = await request(app).get("/api/users/directory").set("Authorization", `bearer ${token}`);
+
+    expect(res.status).toBe(403);
+  });
+});
