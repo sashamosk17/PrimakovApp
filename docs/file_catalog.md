@@ -36,7 +36,8 @@
 | `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (геолокация, статус, комната). | `class BoardingCheckIn` |
 | `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED). | `class WeekendLeaveRequest` |
 | `domain/value-objects/Email.ts` | Value Object валидного адреса электронной почты с нормализацией. | `class Email` |
-| `domain/value-objects/Password.ts` | Value Object безопасного пароля: валидация сложности и хеширование bcrypt. | `class Password` |
+| `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
+| `domain/validation/passwordPolicy.ts` | Политика паролей ACC-01: 10–72 символа, заглавная, строчная, цифра. | `passwordPolicySchema` |
 | `domain/repositories/IUserRepository.ts` | Контракт интерфейса репозитория пользователей. | `interface IUserRepository` |
 | `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний. | `interface IScheduleRepository` |
 | `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов. | `interface IDeadlineRepository` |
@@ -63,7 +64,7 @@
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
-| `application/user/ChangePasswordUseCase.ts` | Сценарий смены пароля с валидацией старого пароля. | `class ChangePasswordUseCase` |
+| `application/user/ChangePasswordUseCase.ts` | Смена пароля: проверка текущего, политика, снятие `mustChangePassword`, новый токен. | `class ChangePasswordUseCase` |
 | `application/user/GetTeachersUseCase.ts` | Сценарий выборки всех преподавателей для рейтинга. | `class GetTeachersUseCase` |
 | `application/schedule/GetScheduleByUserIdUseCase.ts` | Сценарий выборки персонального расписания ученика на дату (с проверкой доступа). | `class GetScheduleByUserIdUseCase` |
 | `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к персональному расписанию (VIS-01): своё и учителей — всем; расписание ученика — ему, учителям и администрации. | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `SCHEDULE_FORBIDDEN` |
@@ -93,7 +94,9 @@
 | `application/boarding/UpdateLeaveRequestStatusUseCase.ts` | Сценарий согласования или отклонения заявления на выезд воспитателем. | `class UpdateLeaveRequestStatusUseCase` |
 | `application/admin/AdminGetDashboardStatsUseCase.ts` | Сценарий вычисления сводных метрик дашборда администратора. | `class AdminGetDashboardStatsUseCase` |
 | `application/admin/AdminGetUsersUseCase.ts` | Сценарий выборки пользователей с пагинацией, поиском и фильтром ролей. | `class AdminGetUsersUseCase` |
-| `application/admin/AdminCreateUserUseCase.ts` | Сценарий ручного создания аккаунта администратором. | `class AdminCreateUserUseCase` |
+| `application/admin/AdminCreateUserUseCase.ts` | Создание учётки администратором с временным паролем от сервера. | `class AdminCreateUserUseCase` |
+| `application/admin/AdminResetPasswordUseCase.ts` | Сброс пароля: новый временный пароль, завершение сессий. | `class AdminResetPasswordUseCase` |
+| `application/admin/temporaryCredentials.ts` | Выдача временного пароля (TTL 7 дней). | `assignTemporaryPassword` |
 | `application/admin/AdminUpdateUserStatusUseCase.ts` | Сценарий активации/деактивации учетной записи пользователя. | `class AdminUpdateUserStatusUseCase` |
 | `application/admin/AdminDeleteUserUseCase.ts` | Сценарий мягкого удаления пользователя (`softDelete`). | `class AdminDeleteUserUseCase` |
 | `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel. | `class AdminBatchImportUsersUseCase` |
@@ -145,6 +148,9 @@
 | `presentation/controllers/BoardingController.ts` | Контроллер вечерних чек-инов, заявок на выезд и ростера пансиона. | `class BoardingController` |
 | `presentation/controllers/AdminController.ts` | Контроллер админ-панели (дашборд, пользователи, CSV-импорт, тикеты). | `class AdminController` |
 | `presentation/middleware/authMiddleware.ts` | Проверка валидности Bearer JWT токена в заголовке запроса. | `authMiddleware` |
+| `presentation/middleware/bearerToken.ts` | Единый разбор заголовка `Authorization` (только схема Bearer). | `extractBearerToken` |
+| `presentation/middleware/sessionGuardMiddleware.ts` | Проверка сессии по учётке: блокировка, версия пароля, обязательная смена. | `sessionGuard` |
+| `shared/utils/temporaryPassword.ts` | Криптостойкий генератор временных паролей без похожих символов. | `generateTemporaryPassword` |
 | `presentation/middleware/rbacMiddleware.ts` | Проверка прав доступа пользователя по списку `Permission`. | `requirePermission`, `requireRoles` |
 | `presentation/middleware/validationMiddleware.ts` | Валидация тела запроса против схемы Zod. | `validate` |
 | `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций). | `sanitizeInput` |
@@ -244,7 +250,8 @@
 | `main/services_screen.dart` | Плиточный каталог сервисов гимназии (Успеваемость, Дома, Пансион, Меню, Заявки, Рейтинги, Справочник). |
 | `main/profile_screen.dart` | Профиль учащегося: роль, класс, Дом, переход к настройкам, редактированию и выходу. |
 | `main/edit_profile_screen.dart` | Форма изменения имени и фамилии. |
-| `main/change_password_screen.dart`| Форма безопасной смены пароля. |
+| `main/change_password_screen.dart`| Смена пароля; режим обязательной смены временного пароля (ACC-01). |
+| `utils/password_policy.dart`| Политика паролей (как на сервере), ключи ошибок для локализации. |
 | `main/settings_screen.dart` | Экран управления темой (светлая/темная) и триггерами уведомлений. |
 | `main/notification_center_screen.dart` | Экран In-App Центра уведомлений с фильтрацией (срочные, дедлайны 24ч, расписание) и статусами прочтения. |
 | `grades_screen.dart` | Экран оценок и GPA Simulator: средний балл, веса работ (1/1.5/2), интерактивный симулятор прогноза оценок. |
@@ -294,8 +301,10 @@
 | `src/components/EmptyState.tsx` | Переиспользуемый компонент аккуратного пустого состояния для всех разделов. | `EmptyState` |
 | `src/components/ErrorBoundary.tsx` | Предохранитель падений React-компонентов с возможностью перезагрузки упавшего экрана. | `ErrorBoundary` |
 | `src/components/LoginModal.tsx` | Окно входа: форма логина, селектор адреса API, кнопка мгновенного входа в демо-режим. | `LoginModal` |
-| `src/components/AddUserModal.tsx` | Модальное окно создания нового пользователя с валидацией. | `AddUserModal` |
-| `src/components/ImportCsvModal.tsx` | Модальное окно пакетного парсинга и загрузки CSV/Excel списка пользователей. | `ImportCsvModal` |
+| `src/components/AddUserModal.tsx` | Создание пользователя без ручного пароля (временный выдаёт сервер). | `AddUserModal` |
+| `src/components/ImportCsvModal.tsx` | Пакетная выдача учёток из CSV `email,firstName,lastName,role` (колонки по заголовку). | `ImportCsvModal` |
+| `src/components/TemporaryPasswordModal.tsx` | Однократный показ временных паролей, копирование и выгрузка CSV. | `TemporaryPasswordModal` |
+| `src/components/ForcedPasswordChange.tsx` | Обязательная смена временного пароля администратора при входе. | `ForcedPasswordChange` |
 | `src/components/ImportMeshGradesModal.tsx` | Модальное окно Drag-and-Drop парсинга ведомостей оценок МЭШ и пакетной загрузки. | `ImportMeshGradesModal` |
 | `src/pages/DashboardView.tsx` | Главный экран: бенто-сетка метрик, график недельной активности, заявки и анонсы. | `DashboardView` |
 | `src/pages/UsersView.tsx` | Управление пользователями: фильтры ролей, таблица, переключатели активности, пагинация. | `UsersView` |

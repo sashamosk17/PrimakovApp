@@ -53,7 +53,7 @@
 
 | Метод | Путь | Auth | Ограничение (Rate Limit) | Назначение |
 | :--- | :--- | :---: | :--- | :--- |
-| `POST` | `/api/auth/login` | Нет | 5 запр / мин | Аутентификация пользователя по email и паролю. Заблокированная учётка (`isActive=false`) получает `401 Account is disabled` (только при верном пароле) |
+| `POST` | `/api/auth/login` | Нет | 5 запр / мин | Аутентификация пользователя по email и паролю. При верном пароле: заблокированная учётка → `401` `ACCOUNT_DISABLED`, истёкший временный пароль → `401` `TEMPORARY_PASSWORD_EXPIRED`. В ответе `user.mustChangePassword` — нужна ли обязательная смена пароля (ACC-01) |
 | `POST` | `/api/auth/register` | Нет | 5 запр / мин | Самостоятельная регистрация закрыта: всегда `403` с `error.code: "REGISTRATION_DISABLED"` (аккаунты выдаёт школа; эндпоинт оставлен для старых версий приложения) |
 
 #### `POST /api/auth/login`
@@ -76,13 +76,22 @@
         "lastName": "Морозов",
         "role": "STUDENT",
         "isActive": true,
-        "vkId": null
+        "vkId": null,
+        "mustChangePassword": false
       },
       "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
     }
   }
   ```
-- **Ошибки**: `400 Bad Request` (ошибка валидации Zod), `401 Unauthorized` (неверный логин/пароль), `429 Too Many Requests`.
+- **Ошибки**: `400 Bad Request` (ошибка валидации Zod, в том числе неверный формат email), `401 Unauthorized` с `error.code`: `INVALID_CREDENTIALS` (неверный логин/пароль), `ACCOUNT_DISABLED`, `TEMPORARY_PASSWORD_EXPIRED`; `429 Too Many Requests`.
+- **Токен** (JWT, 7 дней) содержит `userId`, `email`, `role`, `permissions` и `pv` — версию пароля (время последней смены/сброса в мс). Токен с устаревшей версией отклоняется.
+
+#### Проверка сессии (`sessionGuard`, ACC-01)
+Middleware смонтирован на `/api` до всех роутов (кроме `/api/auth/*` и `/api/health`). Для запросов с валидным `Authorization: Bearer <token>` он загружает учётку и:
+- `401` `SESSION_REVOKED` — учётка удалена или заблокирована, либо пароль сменён/сброшен после выдачи токена (`pv` не совпадает);
+- `403` `PASSWORD_CHANGE_REQUIRED` — учётка с временным паролем: до смены доступны только `GET /api/users/me` и `PUT /api/users/me/password`.
+
+Заголовок `Authorization` разбирается одинаково в `sessionGuard` и `authMiddleware`: принимается только схема `Bearer` (регистр не важен).
 
 ---
 
@@ -195,11 +204,13 @@
 - **Запрос Body**:
   ```json
   {
-    "oldPassword": "SecurePassword123!",
-    "newPassword": "NewStrongPassword456!"
+    "currentPassword": "TempPass2026",
+    "newPassword": "NewStrongPassword456"
   }
   ```
-- **Ошибки**: `400 Bad Request` (неверный текущий пароль или слабый новый пароль).
+- **Политика пароля** (`passwordPolicy.ts`): 10–72 символа, заглавная и строчная латинские буквы, цифра; новый пароль должен отличаться от текущего. Rate limit — как у входа.
+- **Успешный ответ (HTTP 200)**: `{ "status": "success", "data": { "message": "Password changed successfully", "token": "<новый JWT>" } }`. Все прежние токены пользователя (на других устройствах) отзываются — клиент обязан сохранить новый токен. Снимает флаг `mustChangePassword`.
+- **Ошибки**: `400 Bad Request` (`VALIDATION_ERROR` с `details` — нарушение политики; неверный текущий пароль; совпадает с текущим).
 
 ---
 
@@ -402,9 +413,10 @@
 | `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии, график недельной активности, заявки и анонсы |
 | `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page`, `limit`), фильтром по `role` и `search` |
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
-| `POST` | `/api/admin/users` | Да (Admin) | Создание учетной записи сотрудника или учащегося вручную. Роли `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`) |
-| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не свою роль (`403`) |
-| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетный импорт пользователей из CSV/Excel. Строки с ролями, которые актор не может выдать, попадают в `errors` |
+| `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive? }`, пароль не принимается. Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`) |
+| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). Пароль здесь не меняется — только через сброс. Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не свою роль (`403`) |
+| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетная выдача учёток: `{ users: [{ email, firstName, lastName, role, isActive? }] }` (1–1000 строк, проверка Zod → `400`). Ответ: `importedCount`, `failedCount`, `errors[]` (дубликаты, роли, которые актор не может выдать) и `credentials[]` — `{ email, temporaryPassword, temporaryPasswordExpiresAt }` для созданных учёток (показываются один раз) |
+| `POST` | `/api/admin/users/:id/reset-password` | Да (Admin) | Сброс пароля: новый временный пароль `data: { temporaryPassword, temporaryPasswordExpiresAt }`, обязательная смена при входе, все сессии пользователя завершаются. Пароли `ADMIN`/`SUPERADMIN` сбрасывает только `SUPERADMIN` (`403`), неизвестный id → `404` |
 | `PATCH`| `/api/admin/users/:id/status`| Да (Admin) | Переключение статуса активности (`isActive: boolean`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `DELETE`| `/api/admin/users/:id` | Да (Admin) | Мягкое удаление пользователя (`deleted_at`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `GET` | `/api/admin/requests` | Да (Admin) | Реестр всех сервисных заявок гимназии с данными заявителей |

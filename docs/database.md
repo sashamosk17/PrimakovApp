@@ -26,6 +26,9 @@
 | `id` | `UUID` | Нет | `PRIMARY KEY` | Уникальный идентификатор пользователя |
 | `email` | `VARCHAR(255)` | Нет | `UNIQUE` | Корпоративный или персональный email |
 | `password_hash`| `VARCHAR(255)` | Нет | — | Хеш пароля (bcrypt, 10 раундов) |
+| `must_change_password` | `BOOLEAN` | Нет | `FALSE` | Пароль выдан администрацией, при входе его нужно сменить (ACC-01, миграция 030) |
+| `password_changed_at` | `TIMESTAMPTZ` | Да | — | Последняя смена или сброс пароля; токены с более старой версией пароля (`pv`) отклоняются |
+| `temp_password_expires_at` | `TIMESTAMPTZ` | Да | — | Срок действия временного пароля (7 дней с выдачи) |
 | `first_name` | `VARCHAR(100)` | Нет | — | Имя пользователя |
 | `last_name` | `VARCHAR(100)` | Нет | — | Фамилия пользователя |
 | `role` | `VARCHAR(20)` | Нет | `CHECK in ('STUDENT', 'TEACHER', 'ADMIN', 'SUPERADMIN')` | Роль в системе для RBAC |
@@ -462,3 +465,4 @@
 | `027` | `027_CreateHouseAndBoardingTables.sql` | Создание таблиц `house_point_transactions`, `boarding_checkins`, `weekend_leave_requests` и добавление колонок `house`, `is_boarding`, `room_number` в `users`. |
 | `028` | `028_CreateServiceRequestsTable.sql` | Создание таблицы `requests` для заявок Service Desk со статусами, приоритетами, исполнителями и SLA-контролем. Каскадный сброс старых VIEW, перевод `room_id` в `VARCHAR(100)` и пересоздание `active_requests` и `service_requests`. |
 | `029` | `029_SeedComprehensiveSyntheticData.sql` | Комплексный сидинг реалистичных данных: 14 дней расписаний с ДЗ и аудиториями, триместровые оценки, транзакции Домов, меню столовой с КБЖУ, заявки Helpdesk, отзывы учителей, пансион. Включает самовосстанавливающийся DDL (`DROP VIEW CASCADE`, `DROP NOT NULL`, динамические FK и идемпотентные вставки). |
+| `030` | `030_AddPasswordLifecycleToUsers.sql` | ACC-01: колонки `users.must_change_password` (`BOOLEAN NOT NULL DEFAULT FALSE`), `password_changed_at`, `temp_password_expires_at` (`TIMESTAMPTZ`). Существующие учётки не меняются — режим обязательной смены включается сбросом пароля в админке. |
