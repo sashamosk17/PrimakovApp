@@ -14,7 +14,7 @@
 - **СУБД**: PostgreSQL 15 (в изолированном Docker-контейнере с постоянным volume `primakov_postgres_data`)
 
 > [!NOTE]
-> **Особенности портов 80 и 443**: Порт 443 на данном VPS фильтруется внешней защитой хостинга (Akamai EdgeSuite / Cloudflare proxy), возвращая ошибку `Invalid URL` для незарегистрированных доменов. Поэтому прямое подключение на порт `3000` является наиболее надежным, стабильным и быстрым решением без посредников.
+> **Особенности портов 80 и 443**: порт 443 на прод-сервере занят процессом `xray` (VPN), поэтому Nginx не может его занять. Порты Nginx на хосте задаются в `backend/.env`: `NGINX_HTTP_PORT` (по умолчанию 80) и `NGINX_HTTPS_PORT` (по умолчанию 443). На прод-сервере нужно `NGINX_HTTPS_PORT=8443`, тогда HTTPS доступен как `https://primakov.ddns.net:8443/`. Прямой порт `3000` работает всегда.
 
 ---
 
@@ -115,7 +115,7 @@ npm run dev
 Собранная админка ходит на относительный `/api` (тот же хост), dev-сервер `vite` — на `http://localhost:3000/api`; адрес можно переопределить `VITE_API_URL` или в `localStorage` (`primakov_api_url`).
 
 ### Nginx и HTTPS
-`backend/nginx/conf.d/app.conf` содержит только HTTP (порт 80). HTTPS-блок лежит в `backend/nginx/ssl/app-ssl.conf` и включается скриптом `scripts/server/init-ssl.sh` после получения сертификата Let's Encrypt (скрипт копирует его в `conf.d/app-ssl.conf`, файл в `.gitignore`). Раньше HTTPS-блок был в `conf.d` всегда, и без сертификата Nginx не стартовал вовсе — переставал отвечать и порт 80. `deploy.sh` при каждом деплое сам включает HTTPS-блок, если сертификат уже выпущен (`/etc/letsencrypt/renewal/primakov.ddns.net.conf`), и проверяет `:3000/`, `:80/` и `https://`. Nginx раз в 6 часов делает `nginx -s reload`, чтобы подхватить продлённый certbot сертификат.
+`backend/nginx/conf.d/app.conf` содержит только HTTP (порт 80). HTTPS-блок лежит в `backend/nginx/ssl/app-ssl.conf` и включается скриптом `scripts/server/init-ssl.sh` после получения сертификата Let's Encrypt (скрипт копирует его в `conf.d/app-ssl.conf`, файл в `.gitignore`). Раньше HTTPS-блок был в `conf.d` всегда, и без сертификата Nginx не стартовал вовсе — переставал отвечать и порт 80. `deploy.sh` при каждом деплое сам включает HTTPS-блок, если сертификат уже выпущен (`/etc/letsencrypt/renewal/primakov.ddns.net.conf`), и проверяет `:3000/`, `:80/` и `https://` на порту `NGINX_HTTPS_PORT`. Let’s Encrypt проверяет домен только по порту 80, поэтому нестандартный HTTPS-порт выпуску сертификата не мешает. Nginx раз в 6 часов делает `nginx -s reload`, чтобы подхватить продлённый certbot сертификат.
 
 ---
 

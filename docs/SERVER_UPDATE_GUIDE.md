@@ -126,16 +126,19 @@ ss -tulpn | grep :443
 # или
 lsof -i :443
 
-# 2. Если порт занят нативным системным Nginx или Apache — останавливаем и отключаем:
+# 2. Если 443 держит xray (VPN) или другой нужный сервис — не останавливаем его, а переносим HTTPS Nginx на другой порт:
+echo NGINX_HTTPS_PORT=8443 >> .env
+
+# 3. Если порт занят нативным системным Nginx или Apache — останавливаем и отключаем:
 systemctl stop nginx 2>/dev/null || true
 systemctl disable nginx 2>/dev/null || true
 systemctl stop apache2 2>/dev/null || true
 systemctl disable apache2 2>/dev/null || true
 
-# 3. Если порт держит зависший docker-proxy:
+# 4. Если порт держит зависший docker-proxy:
 systemctl restart docker
 
-# 4. Перезапустить контейнеры:
+# 5. Перезапустить контейнеры:
 cd /root/Primakov_App/backend
 docker compose -f docker-compose.prod.yml up -d
 ```

@@ -6,6 +6,9 @@ set -e
 # ==============================================================================
 
 COMPOSE_FILE="docker-compose.prod.yml"
+# Порт HTTPS на хосте (NGINX_HTTPS_PORT в .env, по умолчанию 443)
+HTTPS_PORT=$(grep -E "^NGINX_HTTPS_PORT=" .env 2>/dev/null | tail -n1 | cut -d= -f2 | tr -d "\r\"' ")
+HTTPS_PORT=${HTTPS_PORT:-443}
 
 echo "=== Запуск развертывания PrimakovApp ==="
 
@@ -68,8 +71,8 @@ if [ $HEALTH_OK -eq 1 ]; then
   CODE_NGINX=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/ || true)
   echo "    GET :3000/ -> $CODE_ADMIN (ожидается 200), GET :80/ -> $CODE_NGINX (ожидается 200)"
   if [ -f nginx/conf.d/app-ssl.conf ]; then
-    CODE_HTTPS=$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1/ || true)
-    echo "    GET https://127.0.0.1/ -> $CODE_HTTPS (ожидается 200)"
+    CODE_HTTPS=$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:$HTTPS_PORT/ || true)
+    echo "    GET https://127.0.0.1:$HTTPS_PORT/ -> $CODE_HTTPS (ожидается 200)"
   fi
   if [ "$CODE_NGINX" != "200" ]; then
     echo "    ⚠ Nginx не отвечает: docker compose -f $COMPOSE_FILE logs --tail=30 nginx"
