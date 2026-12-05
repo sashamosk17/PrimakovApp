@@ -89,6 +89,8 @@
 #### Проверка сессии (`sessionGuard`, ACC-01)
 Middleware смонтирован на `/api` до всех роутов (кроме `/api/auth/*` и `/api/health`). Для запросов с валидным `Authorization: Bearer <token>` он загружает учётку и:
 - `401` `SESSION_REVOKED` — учётка удалена или заблокирована, либо пароль сменён/сброшен после выдачи токена (`pv` не совпадает);
+- `401` `TEMPORARY_PASSWORD_EXPIRED` — срок временного пароля истёк (в том числе уже после входа);
+- `500` — учётку не удалось загрузить из БД (запрос не пропускается без проверки);
 - `403` `PASSWORD_CHANGE_REQUIRED` — учётка с временным паролем: до смены доступны только `GET /api/users/me` и `PUT /api/users/me/password`.
 
 Заголовок `Authorization` разбирается одинаково в `sessionGuard` и `authMiddleware`: принимается только схема `Bearer` (регистр не важен).
@@ -208,7 +210,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
     "newPassword": "NewStrongPassword456"
   }
   ```
-- **Политика пароля** (`passwordPolicy.ts`): 10–72 символа, заглавная и строчная латинские буквы, цифра; новый пароль должен отличаться от текущего. Rate limit — как у входа.
+- **Политика пароля** (`passwordPolicy.ts`): не короче 10 символов и не длиннее 72 байт UTF-8 (предел bcrypt), заглавная и строчная латинские буквы, цифра; новый пароль должен отличаться от текущего. Rate limit — как у входа.
 - **Успешный ответ (HTTP 200)**: `{ "status": "success", "data": { "message": "Password changed successfully", "token": "<новый JWT>" } }`. Все прежние токены пользователя (на других устройствах) отзываются — клиент обязан сохранить новый токен. Снимает флаг `mustChangePassword`.
 - **Ошибки**: `400 Bad Request` (`VALIDATION_ERROR` с `details` — нарушение политики; неверный текущий пароль; совпадает с текущим).
 
@@ -415,8 +417,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
 | `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive? }`, пароль не принимается. Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`) |
 | `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). Пароль здесь не меняется — только через сброс. Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не свою роль (`403`) |
-| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетная выдача учёток: `{ users: [{ email, firstName, lastName, role, isActive? }] }` (1–1000 строк, проверка Zod → `400`). Ответ: `importedCount`, `failedCount`, `errors[]` (дубликаты, роли, которые актор не может выдать) и `credentials[]` — `{ email, temporaryPassword, temporaryPasswordExpiresAt }` для созданных учёток (показываются один раз) |
-| `POST` | `/api/admin/users/:id/reset-password` | Да (Admin) | Сброс пароля: новый временный пароль `data: { temporaryPassword, temporaryPasswordExpiresAt }`, обязательная смена при входе, все сессии пользователя завершаются. Пароли `ADMIN`/`SUPERADMIN` сбрасывает только `SUPERADMIN` (`403`), неизвестный id → `404` |
+| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетная выдача учёток: `{ users: [{ email, firstName, lastName, role, isActive? }] }`, 1–200 строк (иначе `400` — чтобы импорт с bcrypt успел до таймаута nginx и пароли не потерялись). Каждая строка проверяется отдельно: неверные поля, дубликаты в пакете и в БД, роли, которые актор не может выдать, попадают в `errors[]`, остальные создаются. Ответ: `importedCount`, `failedCount`, `errors[]` и `credentials[]` — `{ email, temporaryPassword, temporaryPasswordExpiresAt }` (показываются один раз) |
+| `POST` | `/api/admin/users/:id/reset-password` | Да (Admin) | Сброс пароля: новый временный пароль `data: { temporaryPassword, temporaryPasswordExpiresAt }`, обязательная смена при входе, все сессии пользователя завершаются. Пароли `ADMIN`/`SUPERADMIN` сбрасывает только `SUPERADMIN` (`403`), неизвестный id → `404`. Rate limit 30/мин; в аудите — действие `RESET_USER_PASSWORD` с id пользователя |
 | `PATCH`| `/api/admin/users/:id/status`| Да (Admin) | Переключение статуса активности (`isActive: boolean`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `DELETE`| `/api/admin/users/:id` | Да (Admin) | Мягкое удаление пользователя (`deleted_at`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `GET` | `/api/admin/requests` | Да (Admin) | Реестр всех сервисных заявок гимназии с данными заявителей |
