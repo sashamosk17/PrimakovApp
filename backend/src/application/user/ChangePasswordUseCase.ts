@@ -1,7 +1,7 @@
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Password } from "../../domain/value-objects/Password";
 import { passwordPolicySchema } from "../../domain/validation/passwordPolicy";
-import { issueAuthToken } from "../../domain/services/AuthService";
+import { issueAuthToken, TEMPORARY_PASSWORD_EXPIRED } from "../../domain/services/AuthService";
 import { Result } from "../../shared/Result";
 
 export interface ChangePasswordInput {
@@ -35,6 +35,9 @@ export class ChangePasswordUseCase {
       return Result.fail("User not found");
     }
 
+    if (user.isTemporaryPasswordExpired()) {
+      return Result.fail(TEMPORARY_PASSWORD_EXPIRED);
+    }
     if (!(await user.verify(currentPassword))) {
       return Result.fail("Current password is incorrect");
     }
@@ -44,7 +47,7 @@ export class ChangePasswordUseCase {
 
     user.changePassword(await Password.create(newPassword));
 
-    const saveResult = await this.userRepository.save(user);
+    const saveResult = await this.userRepository.updatePassword(user);
     if (saveResult.isFailure) {
       return Result.fail(saveResult.error as string);
     }

@@ -357,16 +357,8 @@ export class AdminController {
 
   importUsers = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      // Тело проверено ImportUsersSchema в роуте; поля строк выбираются явно
-      const users = (req.body.users as Array<Record<string, unknown>>).map((u) => ({
-        email: u.email as string,
-        firstName: u.firstName as string,
-        lastName: u.lastName as string,
-        role: u.role as Role,
-        isActive: u.isActive as boolean | undefined,
-      }));
-
-      const result = await this.batchImportUsersUseCase.execute(users, actorOf(req));
+      // Размер пакета проверен importUsersSchema; каждую строку проверяет use case (ошибки — в errors[])
+      const result = await this.batchImportUsersUseCase.execute(req.body.users as unknown[], actorOf(req));
       if (result.isFailure || !result.value) {
         return res.status(400).json({ status: "error", error: { message: result.error } });
       }

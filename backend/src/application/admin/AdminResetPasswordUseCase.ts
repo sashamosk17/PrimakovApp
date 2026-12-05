@@ -26,7 +26,7 @@ export class AdminResetPasswordUseCase {
     }
 
     const credentials = await assignTemporaryPassword(user);
-    const saved = await this.userRepo.save(user);
+    const saved = await this.userRepo.updatePassword(user);
     if (saved.isFailure) {
       return Result.fail(saved.error || "Failed to reset password");
     }

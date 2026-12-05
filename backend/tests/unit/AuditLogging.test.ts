@@ -107,3 +107,44 @@ describe("Audit Logging & Control System", () => {
   });
 });
 
+
+describe("Аудит сброса пароля и IP-адреса (ACC-01, ревью безопасности)", () => {
+  async function recordOf(req: any, statusCode = 200) {
+    const auditRepo = new MockAuditRepository();
+    const res: any = new EventEmitter();
+    res.statusCode = statusCode;
+    createAuditMiddleware(auditRepo)(req, res, jest.fn());
+    res.emit("finish");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return (await auditRepo.getRecent()).value[0];
+  }
+
+  it("сброс пароля пишется отдельным действием с id пользователя, а не как создание", async () => {
+    const log = await recordOf({
+      method: "POST",
+      path: "/users/user-42/reset-password",
+      params: {},
+      body: {},
+      ip: "203.0.113.7",
+      headers: {},
+      user: { userId: "admin-1", email: "admin@primakov.school" },
+    });
+
+    expect(log.action).toBe("RESET_USER_PASSWORD");
+    expect(log.entityId).toBe("user-42");
+  });
+
+  it("IP берётся из req.ip (с учётом trust proxy), а не из подделываемого X-Forwarded-For", async () => {
+    const log = await recordOf({
+      method: "PATCH",
+      path: "/users/user-42/status",
+      params: {},
+      body: { isActive: false },
+      ip: "203.0.113.7",
+      headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.7" },
+      user: { userId: "admin-1", email: "admin@primakov.school" },
+    });
+
+    expect(log.ipAddress).toBe("203.0.113.7");
+  });
+});

@@ -188,6 +188,23 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
+  async updatePassword(user: User): Promise<Result<void>> {
+    const stored = this.users.find((u) => u.id === user.id);
+    if (!stored) return Result.fail("User not found");
+    stored.password = user.password;
+    stored.mustChangePassword = user.mustChangePassword;
+    stored.passwordChangedAt = user.passwordChangedAt;
+    stored.tempPasswordExpiresAt = user.tempPasswordExpiresAt;
+    return Result.ok();
+  }
+
+  async setActive(id: string, isActive: boolean): Promise<Result<void>> {
+    const stored = this.users.find((u) => u.id === id);
+    if (!stored) return Result.fail("User not found");
+    stored.isActive = isActive;
+    return Result.ok();
+  }
+
   async findAll(filter?: UserFilter): Promise<Result<PaginatedUsers>> {
     let filtered = this.users.filter((u) => !u.deletedAt);
 

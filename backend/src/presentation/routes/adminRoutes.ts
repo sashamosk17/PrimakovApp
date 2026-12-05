@@ -1,5 +1,7 @@
 import { Router, Response, NextFunction } from "express";
 import { z } from "zod";
+import { createUserSchema, importUsersSchema } from "../../domain/validation/adminUserSchemas";
+import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IRequestRepository } from "../../domain/repositories/IRequestRepository";
@@ -30,18 +32,6 @@ export interface AdminRoutesDependencies {
   auditRepository?: IAuditRepository;
 }
 
-// Пароль не принимается: сервер генерирует временный и требует смены при первом входе (ACC-01)
-const CreateUserSchema = z.object({
-  email: z.string().email(),
-  firstName: z.string().min(1).max(100),
-  lastName: z.string().min(1).max(100),
-  role: z.enum(["STUDENT", "TEACHER", "ADMIN", "SUPERADMIN"]),
-  isActive: z.boolean().optional(),
-});
-
-const ImportUsersSchema = z.object({
-  users: z.array(CreateUserSchema).min(1).max(1000),
-});
 
 const UpdateUserSchema = z.object({
   email: z.string().email().optional(),
@@ -193,13 +183,13 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   // Users Management
   router.get("/users", controller.getUsers);
   router.get("/users/:id/profile", controller.getUserProfile);
-  router.post("/users", validate(CreateUserSchema), controller.createUser);
+  router.post("/users", validate(createUserSchema), controller.createUser);
   router.put("/users/:id", validate(UpdateUserSchema), controller.updateUser);
   router.patch("/users/:id", validate(UpdateUserSchema), controller.updateUser);
   router.patch("/users/:id/status", controller.updateUserStatus);
   router.delete("/users/:id", controller.deleteUser);
-  router.post("/users/import", validate(ImportUsersSchema), controller.importUsers);
-  router.post("/users/:id/reset-password", controller.resetUserPassword);
+  router.post("/users/import", validate(importUsersSchema), controller.importUsers);
+  router.post("/users/:id/reset-password", writeRateLimiter, controller.resetUserPassword);
 
   // Service Requests
   router.get("/requests", controller.getRequests);

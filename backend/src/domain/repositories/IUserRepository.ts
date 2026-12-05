@@ -23,7 +23,12 @@ export interface IUserRepository {
   findById(id: string): Promise<Result<User | null>>;
   findByEmail(email: string): Promise<Result<User | null>>;
   findByRole(role: Role): Promise<Result<User[]>>;
+  /** Создание или обновление профиля. Для существующей учётки пароль и статус НЕ пишутся — см. updatePassword/setActive. */
   save(user: User): Promise<Result<void>>;
+  /** Атомарно записывает только состояние пароля (хеш, обязательная смена, версия, срок временного пароля). */
+  updatePassword(user: User): Promise<Result<void>>;
+  /** Атомарно меняет только статус активности учётки. */
+  setActive(id: string, isActive: boolean): Promise<Result<void>>;
   findAll?(filter?: UserFilter): Promise<Result<PaginatedUsers>>;
   delete?(id: string): Promise<Result<void>>;
   countByRole?(): Promise<Result<Record<Role, number>>>;

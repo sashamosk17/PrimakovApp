@@ -105,7 +105,9 @@ async function startServer() {
     const app = express();
 
     // Trust proxy - required for rate limiting behind Nginx
-    app.set('trust proxy', true);
+    // Доверяем только одному прокси (nginx): иначе req.ip берётся из подделываемого X-Forwarded-For
+    // и rate limit на вход и смену пароля обходится
+    app.set('trust proxy', 1);
 
     // Security headers
     app.use(helmet({

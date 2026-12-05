@@ -30,7 +30,11 @@ function resolveEntityFromPath(path: string): string {
   return "SYSTEM";
 }
 
+const RESET_PASSWORD_PATH = /\/users\/([^/]+)\/reset-password\/?$/;
+
 function resolveActionName(method: string, path: string): string {
+  // Сброс пароля даёт администратору временный пароль чужой учётки — отдельное действие в журнале
+  if (method.toUpperCase() === "POST" && RESET_PASSWORD_PATH.test(path)) return "RESET_USER_PASSWORD";
   const entity = resolveEntityFromPath(path);
   const prefix = method.toUpperCase();
   if (prefix === "POST") return `CREATE_${entity}`;
@@ -49,8 +53,8 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
     // Capture request context
     const method = req.method;
     const path = req.path || req.originalUrl || "";
-    const ipAddress =
-      (req.headers?.["x-forwarded-for"] as string) || req.socket?.remoteAddress || req.ip || undefined;
+    // req.ip учитывает настройку trust proxy; сырой X-Forwarded-For подделывается клиентом
+    const ipAddress = req.ip || req.socket?.remoteAddress || undefined;
     const sanitizedBody = sanitizeAuditPayload(req.body);
 
     res.on("finish", () => {
@@ -60,7 +64,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
         const userEmail = req.user?.email || undefined;
         const entity = resolveEntityFromPath(path);
         const action = resolveActionName(method, path);
-        const entityId = (req.params?.id as string) || req.body?.id || undefined;
+        const entityId = (req.params?.id as string) || path.match(RESET_PASSWORD_PATH)?.[1] || req.body?.id || undefined;
 
         auditRepository.record({
           userId,

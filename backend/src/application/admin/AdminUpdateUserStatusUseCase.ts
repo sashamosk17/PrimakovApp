@@ -16,12 +16,12 @@ export class AdminUpdateUserStatusUseCase {
     if (!canManageAccount(actor, user.role)) {
       return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
     }
-    user.toggleActive(isActive);
-
-    const saveRes = await this.userRepo.save(user);
+    // Атомарно меняем только статус: блокировку не откатит параллельное обновление профиля
+    const saveRes = await this.userRepo.setActive(user.id, isActive);
     if (saveRes.isFailure) {
       return Result.fail(saveRes.error || "Failed to update user");
     }
+    user.toggleActive(isActive);
 
     return Result.ok(user);
   }

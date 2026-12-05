@@ -1,12 +1,16 @@
 import { IUserRepository } from "../repositories/IUserRepository";
 import { Result } from "../../shared/Result";
 import { User } from "../entities/User";
+import { Password } from "../value-objects/Password";
 import { signToken } from "../../shared/utils/jwt";
 import { ROLE_PERMISSIONS } from "../../shared/constants";
 
 export const INVALID_CREDENTIALS = "Invalid credentials";
 export const ACCOUNT_DISABLED = "Account is disabled";
 export const TEMPORARY_PASSWORD_EXPIRED = "Temporary password has expired. Ask the administration to reset it.";
+
+/** bcrypt-хеш случайной строки: для неизвестного email сверяем с ним, чтобы время ответа не выдавало, есть ли учётка. */
+const DUMMY_PASSWORD = Password.fromHash("$2b$10$8Iw3TDnb8eAVWgAd1pp69OejBLJj5feLTL514FK4uA3mgmmx4GiSy");
 
 /** Токен несёт версию пароля: после смены или сброса пароля старые токены перестают приниматься. */
 export function issueAuthToken(user: User): string {
@@ -25,6 +29,7 @@ export class AuthService {
   public async login(email: string, password: string): Promise<Result<{ user: User; token: string }>> {
     const userResult = await this.userRepository.findByEmail(email);
     if (userResult.isFailure || !userResult.value) {
+      await DUMMY_PASSWORD.compare(password);
       return Result.fail(INVALID_CREDENTIALS);
     }
 

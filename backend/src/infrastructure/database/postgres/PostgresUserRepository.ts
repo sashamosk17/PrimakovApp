@@ -36,21 +36,6 @@ export class PostgresUserRepository implements IUserRepository {
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
     } catch (error: any) {
-      if (error && (error.code === '42703' || /column.*does not exist/i.test(String(error.message)))) {
-        try {
-          const fallbackQuery = `
-            SELECT id, email, password_hash, first_name, last_name, role, group_name,
-                   is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
-            FROM users
-            WHERE id = $1 AND deleted_at IS NULL
-          `;
-          const fallbackRes = await this.pool.query(fallbackQuery, [id]);
-          if (fallbackRes.rows.length === 0) return Result.ok(null);
-          return Result.ok(this.mapRowToUser(fallbackRes.rows[0]));
-        } catch (innerErr) {
-          console.error("Error finding user by id (fallback):", innerErr);
-        }
-      }
       console.error("Error finding user by id:", error);
       return Result.fail("Failed to find user");
     }
@@ -76,21 +61,6 @@ export class PostgresUserRepository implements IUserRepository {
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
     } catch (error: any) {
-      if (error && (error.code === '42703' || /column.*does not exist/i.test(String(error.message)))) {
-        try {
-          const fallbackQuery = `
-            SELECT id, email, password_hash, first_name, last_name, role, group_name,
-                   is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
-            FROM users
-            WHERE email = $1 AND deleted_at IS NULL
-          `;
-          const fallbackRes = await this.pool.query(fallbackQuery, [email.toLowerCase()]);
-          if (fallbackRes.rows.length === 0) return Result.ok(null);
-          return Result.ok(this.mapRowToUser(fallbackRes.rows[0]));
-        } catch (innerErr) {
-          console.error("Error finding user by email (fallback):", innerErr);
-        }
-      }
       console.error("Error finding user by email:", error);
       return Result.fail("Failed to find user");
     }
@@ -113,22 +83,6 @@ export class PostgresUserRepository implements IUserRepository {
 
       return Result.ok(users);
     } catch (error: any) {
-      if (error && (error.code === '42703' || /column.*does not exist/i.test(String(error.message)))) {
-        try {
-          const fallbackQuery = `
-            SELECT id, email, password_hash, first_name, last_name, role, group_name,
-                   is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
-            FROM users
-            WHERE role = $1 AND is_active = true AND deleted_at IS NULL
-            ORDER BY last_name, first_name
-          `;
-          const fallbackResult = await this.pool.query(fallbackQuery, [role]);
-          const users = fallbackResult.rows.map(row => this.mapRowToUser(row));
-          return Result.ok(users);
-        } catch (innerErr) {
-          console.error("Error finding users by role (fallback):", innerErr);
-        }
-      }
       console.error("Error finding users by role:", error);
       return Result.fail("Failed to find users by role");
     }
@@ -145,21 +99,16 @@ export class PostgresUserRepository implements IUserRepository {
         const updateQuery = `
           UPDATE users
           SET email = $2,
-              password_hash = $3,
-              first_name = $4,
-              last_name = $5,
-              role = $6,
-              group_name = $7,
-              birth_date = $8,
-              phone = $9,
-              telegram = $10,
-              is_active = $11,
-              vk_id = $12,
-              avatar_url = $13,
-              two_factor_enabled = $14,
-              must_change_password = $15,
-              password_changed_at = $16,
-              temp_password_expires_at = $17,
+              first_name = $3,
+              last_name = $4,
+              role = $5,
+              group_name = $6,
+              birth_date = $7,
+              phone = $8,
+              telegram = $9,
+              vk_id = $10,
+              avatar_url = $11,
+              two_factor_enabled = $12,
               updated_at = NOW()
           WHERE id = $1
         `;
@@ -167,7 +116,6 @@ export class PostgresUserRepository implements IUserRepository {
         await this.pool.query(updateQuery, [
           user.id,
           user.email.value,
-          user.password.hash,
           user.firstName,
           user.lastName,
           user.role,
@@ -175,13 +123,9 @@ export class PostgresUserRepository implements IUserRepository {
           user.birthDate || null,
           user.phone || null,
           user.telegram || null,
-          user.isActive,
           user.vkId || null,
           user.avatarUrl || null,
           user.twoFactorEnabled ?? false,
-          user.mustChangePassword,
-          user.passwordChangedAt ?? null,
-          user.tempPasswordExpiresAt ?? null,
         ]);
       } else {
         // Insert new user
@@ -218,6 +162,39 @@ export class PostgresUserRepository implements IUserRepository {
     } catch (error) {
       console.error("Error saving user:", error);
       return Result.fail("Failed to save user");
+    }
+  }
+
+  /**
+   * Пароль и статус пишутся отдельными точечными UPDATE, а не через save(): иначе параллельное
+   * обновление профиля (read-modify-write) могло бы откатить сброс пароля или блокировку.
+   */
+  async updatePassword(user: User): Promise<Result<void>> {
+    try {
+      const result = await this.pool.query(
+        `UPDATE users
+         SET password_hash = $2, must_change_password = $3, password_changed_at = $4,
+             temp_password_expires_at = $5, updated_at = NOW()
+         WHERE id = $1 AND deleted_at IS NULL`,
+        [user.id, user.password.hash, user.mustChangePassword, user.passwordChangedAt ?? null, user.tempPasswordExpiresAt ?? null]
+      );
+      return result.rowCount === 0 ? Result.fail("User not found") : Result.ok();
+    } catch (error) {
+      console.error("Error updating user password:", error);
+      return Result.fail("Failed to update password");
+    }
+  }
+
+  async setActive(id: string, isActive: boolean): Promise<Result<void>> {
+    try {
+      const result = await this.pool.query(
+        `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+        [id, isActive]
+      );
+      return result.rowCount === 0 ? Result.fail("User not found") : Result.ok();
+    } catch (error) {
+      console.error("Error updating user status:", error);
+      return Result.fail("Failed to update user status");
     }
   }
 

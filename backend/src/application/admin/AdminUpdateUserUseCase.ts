@@ -57,10 +57,6 @@ export class AdminUpdateUserUseCase {
       user.groupName = input.groupName;
     }
 
-    if (input.isActive !== undefined) {
-      user.isActive = input.isActive;
-    }
-
     if (input.birthDate !== undefined) {
       user.birthDate = input.birthDate;
     }
@@ -78,6 +74,15 @@ export class AdminUpdateUserUseCase {
     const saveRes = await this.userRepo.save(user);
     if (saveRes.isFailure) {
       return Result.fail(saveRes.error || "Failed to update user");
+    }
+
+    // Статус пишется отдельным атомарным запросом (save() его не трогает)
+    if (input.isActive !== undefined && input.isActive !== user.isActive) {
+      const statusRes = await this.userRepo.setActive(user.id, input.isActive);
+      if (statusRes.isFailure) {
+        return Result.fail(statusRes.error || "Failed to update user status");
+      }
+      user.toggleActive(input.isActive);
     }
 
     return Result.ok(user);

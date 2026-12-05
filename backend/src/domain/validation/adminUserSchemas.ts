@@ -1,0 +1,21 @@
+import { z } from "zod";
+
+/** Учётка, выдаваемая администрацией. Пароль не принимается — временный генерирует сервер (ACC-01). */
+export const createUserSchema = z.object({
+  email: z.string().email().max(254),
+  firstName: z.string().trim().min(1).max(100),
+  lastName: z.string().trim().min(1).max(100),
+  role: z.enum(["STUDENT", "TEACHER", "ADMIN", "SUPERADMIN"]),
+  isActive: z.boolean().optional(),
+});
+
+/**
+ * Пакетная выдача: строки проверяются по одной в use case (ошибки — в errors[]).
+ * Лимит 200 строк — чтобы импорт с bcrypt успел до таймаута прокси и пароли не потерялись.
+ */
+export const IMPORT_MAX_ROWS = 200;
+export const importUsersSchema = z.object({
+  users: z.array(z.unknown()).min(1).max(IMPORT_MAX_ROWS),
+});
+
+export type CreateUserRow = z.infer<typeof createUserSchema>;

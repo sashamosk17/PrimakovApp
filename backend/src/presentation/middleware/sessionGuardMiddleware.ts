@@ -5,6 +5,7 @@ import { AuthPayload } from "../../shared/types";
 import { AuthenticationError } from "../../shared/errors/AuthenticationError";
 import { AuthorizationError } from "../../shared/errors/AuthorizationError";
 import { extractBearerToken } from "./bearerToken";
+import { TEMPORARY_PASSWORD_EXPIRED } from "../../domain/services/AuthService";
 
 /** Пока пароль не сменён, доступны только свой профиль и смена пароля (ACC-01). */
 const ALLOWED_DURING_PASSWORD_CHANGE = new Set(["GET /users/me", "PUT /users/me/password"]);
@@ -49,6 +50,10 @@ export const sessionGuard = (userRepository: IUserRepository): RequestHandler =>
       }
       if ((payload.pv ?? 0) !== user.passwordVersion) {
         return next(new AuthenticationError("Password was changed, please sign in again", "SESSION_REVOKED"));
+      }
+      // Срок временного пароля действует и после входа: токен с ним не продлевает доступ
+      if (user.isTemporaryPasswordExpired()) {
+        return next(new AuthenticationError(TEMPORARY_PASSWORD_EXPIRED, "TEMPORARY_PASSWORD_EXPIRED"));
       }
       if (user.mustChangePassword && !ALLOWED_DURING_PASSWORD_CHANGE.has(routeKey(req))) {
         return next(new AuthorizationError("Password change required", "PASSWORD_CHANGE_REQUIRED"));

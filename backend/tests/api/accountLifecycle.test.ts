@@ -128,12 +128,24 @@ describe("POST /api/admin/users/import — пакетная выдача учё�
     }
   });
 
-  it("400: строка без обязательных полей", async () => {
+  it("строка без обязательных полей попадает в errors, а не отменяет импорт", async () => {
     const { app } = await createApp();
     const admin = await tokenOf(app, ADMIN);
 
     const res = await request(app).post("/api/admin/users/import").set(bearer(admin))
       .send({ users: [{ email: "x@primakov.school", role: "STUDENT" }] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.importedCount).toBe(0);
+    expect(res.body.data.errors[0].email).toBe("x@primakov.school");
+    expect((await login(app, "x@primakov.school", "anything")).status).toBe(401);
+  });
+
+  it("400: пустой список", async () => {
+    const { app } = await createApp();
+    const admin = await tokenOf(app, ADMIN);
+
+    const res = await request(app).post("/api/admin/users/import").set(bearer(admin)).send({ users: [] });
 
     expect(res.status).toBe(400);
   });
