@@ -127,7 +127,7 @@ ss -tulpn | grep :443
 lsof -i :443
 
 # 2. Если 443 держит xray (VPN) или другой нужный сервис — не останавливаем его, а переносим HTTPS Nginx на другой порт:
-echo NGINX_HTTPS_PORT=8443 >> .env
+echo NGINX_HTTPS_PORT=9443 >> .env   # 8443 снаружи недоступен (сеть хостинга не пропускает)
 
 # 3. Если порт занят нативным системным Nginx или Apache — останавливаем и отключаем:
 systemctl stop nginx 2>/dev/null || true
