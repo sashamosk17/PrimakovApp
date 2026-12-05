@@ -9,12 +9,13 @@ export function getApiBaseUrl(): string {
     return import.meta.env.VITE_API_URL;
   }
 
-  // If running in browser and port is 3000 or on server domain, use relative /api
-  if (typeof window !== "undefined" && window.location.port === "3000") {
-    return "/api";
+  // vite dev-сервер (5173) ходит на локальный backend; собранную админку раздаёт сам backend
+  // (:3000) или nginx (:80/:443) — тогда API на том же хосте
+  if (import.meta.env.DEV) {
+    return "http://localhost:3000/api";
   }
 
-  return "http://localhost:3000/api";
+  return "/api";
 }
 
 export function setApiBaseUrl(url: string) {

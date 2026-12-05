@@ -1,0 +1,17 @@
+# Контекст docker build — корень репозитория; в образ нужны только backend/ и admin-web/
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+flutter
+docs
+.docs
+.claude
+.agents
+*.apk
+*.png
+*.jpg
+backend/*.log
+backend/tests

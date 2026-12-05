@@ -1,8 +1,9 @@
 services:
   backend:
     build:
-      context: .
-      dockerfile: Dockerfile
+      # корень репозитория: в образ собирается и admin-web/dist
+      context: ..
+      dockerfile: backend/Dockerfile
       target: production
     container_name: primakovapp-backend
     restart: always

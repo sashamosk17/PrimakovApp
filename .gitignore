@@ -86,3 +86,6 @@ coverage/
 /generate_arch_image.js
 /generate_er_image.js
 /verify_slides.js
+
+# nginx: HTTPS-блок копирует на сервере scripts/server/init-ssl.sh
+backend/nginx/conf.d/app-ssl.conf

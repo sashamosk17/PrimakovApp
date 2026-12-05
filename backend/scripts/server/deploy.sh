@@ -20,7 +20,20 @@ fi
 # 2. Пересобираем и запускаем контейнеры
 echo "--> 2. Сборка и запуск контейнеров..."
 docker compose -f $COMPOSE_FILE build backend
+
+# HTTPS-блок nginx включаем, только если есть настоящий сертификат (иначе nginx не стартует).
+# Первичное получение сертификата — scripts/server/init-ssl.sh
+if docker compose -f $COMPOSE_FILE run --rm --entrypoint "sh -c 'test -f /etc/letsencrypt/renewal/primakov.ddns.net.conf'" certbot > /dev/null 2>&1; then
+  cp nginx/ssl/app-ssl.conf nginx/conf.d/app-ssl.conf
+  echo "    HTTPS включён (сертификат найден)"
+else
+  rm -f nginx/conf.d/app-ssl.conf
+  echo "    ⚠ Сертификата нет: работает только HTTP. Для HTTPS запустите scripts/server/init-ssl.sh"
+fi
+
 docker compose -f $COMPOSE_FILE up -d --remove-orphans
+# nginx перечитывает conf.d только при reload/рестарте
+docker compose -f $COMPOSE_FILE exec -T nginx nginx -s reload > /dev/null 2>&1 || true
 
 # 3. Очищаем старые неиспользуемые Docker-образы
 echo "--> 3. Очистка устаревших Docker-образов..."
@@ -50,6 +63,17 @@ if [ $HEALTH_OK -eq 1 ]; then
   echo "✓ Бэкенд успешно запущен и отвечает на /health!"
   docker compose -f $COMPOSE_FILE exec -T backend wget -qO- http://127.0.0.1:3000/health
   echo ""
+  echo "--> 6. Проверка админки (:3000) и Nginx (:80)..."
+  CODE_ADMIN=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/ || true)
+  CODE_NGINX=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/ || true)
+  echo "    GET :3000/ -> $CODE_ADMIN (ожидается 200), GET :80/ -> $CODE_NGINX (ожидается 200)"
+  if [ -f nginx/conf.d/app-ssl.conf ]; then
+    CODE_HTTPS=$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1/ || true)
+    echo "    GET https://127.0.0.1/ -> $CODE_HTTPS (ожидается 200)"
+  fi
+  if [ "$CODE_NGINX" != "200" ]; then
+    echo "    ⚠ Nginx не отвечает: docker compose -f $COMPOSE_FILE logs --tail=30 nginx"
+  fi
   echo "=== Развертывание успешно завершено! ==="
 else
   echo "❌ Ошибка: бэкенд не ответил на /health за 30 секунд. Последние логи:"
