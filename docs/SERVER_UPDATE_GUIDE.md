@@ -103,13 +103,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U primakov -d prim
 
 ## 🌐 Обновление веб-админки (Admin Web)
 
-Если вы запускаете веб-панель прямо на сервере:
-```bash
-cd /root/Primakov_App/admin-web
-npm install
-npm run build
-```
-После сборки бэкенд на Express автоматически раздает статику из папки `admin-web/dist`.
+На сервере отдельная сборка не нужна: `deploy.sh` (`docker compose -f docker-compose.prod.yml build backend`) собирает `admin-web` внутри образа бэкенда, и админка открывается на `http://primakov.ddns.net:3000/` и через Nginx на `http://primakov.ddns.net/`. В конце `deploy.sh` проверяет, что оба адреса отвечают `200`.
 
 Если вы запускаете веб-панель локально:
 ```bash

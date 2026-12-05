@@ -436,6 +436,7 @@
 | :---: | :--- | :--- |
 | `001` | `001_CreateUsersTable.sql` | Создание базовой таблицы `users` со столбцами аутентификации и ролями. |
 | `001a`| `001a_AddGroupNameToUsers.sql` | Добавление столбца `group_name` для поддержки привязки к школьным классам. |
+| `001b`| `001b_AlignLegacySchedules.sql` | Для БД из старого `init.sql`: добавляет `schedules.group_id` (класс берётся из `users.group_name`) и снимает `NOT NULL` с `user_id`, иначе падала `002`. На чистой БД ничего не делает. |
 | `002` | `002_CreateSchedulesTable.sql` | Создание таблицы `schedules` с поддержкой `user_id` и `group_id`. |
 | `002a`| `002a_CreateLessonsTable.sql` | Создание таблицы `lessons` с внешними ключами на расписание, учителя и аудиторию. |
 | `003` | `003_CreateDeadlinesTable.sql` | Создание таблицы `deadlines` с индексами по пользователю и статусу задачи. |
@@ -446,6 +447,7 @@
 | `008` | `008_AddDeletedAtToUsers.sql` | Внедрение столбца `deleted_at` для мягкого удаления пользователей. |
 | `009` | `009_CreateCanteenMenuTables.sql` | Создание связанных таблиц `canteen_menu` и `menu_items` с КБЖУ и аллергенами. |
 | `010` | `010_SeedCanteenMenu.sql` | Сидирование недельного рациона столовой гимназии. |
+| `010a`| `010a_AlignLegacySchemaForSeeds.sql` | Идемпотентно добавляет колонки, которые ждут сиды `011`+ и репозитории: `stories.author_id/content/deleted_at/updated_at` (и `author` без `NOT NULL`), `announcements.published_at/deleted_at`, `lessons.floor/updated_at` (`room_floor` без `NOT NULL`). |
 | `011` | `011_SeedStories.sql` | Сидирование стартовых школьных новостей в формате сторис. |
 | `012` | `012_CreateStoryViewsTable.sql` | Создание таблицы `story_views` с уникальным индексом `(story_id, user_id)`. |
 | `013` | `013_AddCommentToRatings.sql` | Добавление текстового столбца `comment` в таблицу `ratings`. |
@@ -466,3 +468,5 @@
 | `028` | `028_CreateServiceRequestsTable.sql` | Создание таблицы `requests` для заявок Service Desk со статусами, приоритетами, исполнителями и SLA-контролем. Каскадный сброс старых VIEW, перевод `room_id` в `VARCHAR(100)` и пересоздание `active_requests` и `service_requests`. |
 | `029` | `029_SeedComprehensiveSyntheticData.sql` | Комплексный сидинг реалистичных данных: 14 дней расписаний с ДЗ и аудиториями, триместровые оценки, транзакции Домов, меню столовой с КБЖУ, заявки Helpdesk, отзывы учителей, пансион. Включает самовосстанавливающийся DDL (`DROP VIEW CASCADE`, `DROP NOT NULL`, динамические FK и идемпотентные вставки). |
 | `030` | `030_AddPasswordLifecycleToUsers.sql` | ACC-01: колонки `users.must_change_password` (`BOOLEAN NOT NULL DEFAULT FALSE`), `password_changed_at`, `temp_password_expires_at` (`TIMESTAMPTZ`). Существующие учётки не меняются — режим обязательной смены включается сбросом пароля в админке. |
+| `031` | `031_AlignRoomsAndSchedules.sql` | Справочник `rooms` (`CREATE TABLE IF NOT EXISTS`, индексы, 7 базовых аудиторий, если таблица пуста). `schedules.group_id` становится `NOT NULL` (строки без класса помечаются `__unassigned__`), у старых строк обнуляется `user_id`, чтобы удаление ученика не стирало расписание класса. |
+| `032` | `032_FixMalformedSeedEmail.sql` | Исправляет адрес `marina.cher nova@…` из сида `023` (пробел ронял `GET /api/admin/users`). |

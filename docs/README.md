@@ -88,7 +88,7 @@
    PORT=3000
    NODE_ENV=development
    DB_HOST=localhost
-   DB_PORT=5432
+   DB_PORT=5433   # docker-compose.dev.yml публикует Postgres на 5433 (5432 на Windows часто занят локальным Postgres)
    DB_NAME=primakov_app
    DB_USER=postgres
    DB_PASSWORD=your_password

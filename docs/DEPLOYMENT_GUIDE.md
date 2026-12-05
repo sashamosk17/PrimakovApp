@@ -106,14 +106,16 @@ npm run dev
 ```
 Панель откроется на `http://localhost:5173` и будет напрямую работать с живой базой данных и API на сервере `http://152.234.214.123:3000`.
 
-### Развертывание статики на сервере (Production Web):
-Если требуется открывать админ-панель прямо по веб-адресу без локального Node.js:
-```bash
-cd ~/Primakov_App/admin-web
-npm install
-npm run build
-```
-Бэкенд на Express (`backend/src/main.ts`) автоматически раздает собранную папку `admin-web/dist` в качестве статических файлов.
+### Админка на сервере (Production Web):
+Собирать `admin-web` на сервере вручную не нужно: `backend/Dockerfile` собирает её отдельной стадией и кладёт в образ (`/admin-web/dist`), а бэкенд раздаёт её на том же порту. Поэтому сборка идёт с контекстом корня репозитория (`context: ..`, `dockerfile: backend/Dockerfile` в `docker-compose*.yml`, исключения — в корневом `.dockerignore`).
+
+- `http://primakov.ddns.net:3000/` — админка напрямую с бэкенда;
+- `http://primakov.ddns.net/` — через Nginx (порт 80).
+
+Собранная админка ходит на относительный `/api` (тот же хост), dev-сервер `vite` — на `http://localhost:3000/api`; адрес можно переопределить `VITE_API_URL` или в `localStorage` (`primakov_api_url`).
+
+### Nginx и HTTPS
+`backend/nginx/conf.d/app.conf` содержит только HTTP (порт 80). HTTPS-блок лежит в `backend/nginx/ssl/app-ssl.conf` и включается скриптом `scripts/server/init-ssl.sh` после получения сертификата Let's Encrypt (скрипт копирует его в `conf.d/app-ssl.conf`, файл в `.gitignore`). Раньше HTTPS-блок был в `conf.d` всегда, и без сертификата Nginx не стартовал вовсе — переставал отвечать и порт 80. `deploy.sh` при каждом деплое сам включает HTTPS-блок, если сертификат уже выпущен (`/etc/letsencrypt/renewal/primakov.ddns.net.conf`), и проверяет `:3000/`, `:80/` и `https://`. Nginx раз в 6 часов делает `nginx -s reload`, чтобы подхватить продлённый certbot сертификат.
 
 ---
 
