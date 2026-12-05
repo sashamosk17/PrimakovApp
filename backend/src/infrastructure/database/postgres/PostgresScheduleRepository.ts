@@ -19,12 +19,10 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   async getScheduleByGroup(groupId: string): Promise<Result<Schedule | null>> {
     try {
       const scheduleQuery = `
-        SELECT s.id, s.user_id, s.date, s.created_at, s.updated_at,
-               COALESCE(u.group_name, s.user_id::text) AS group_name
+        SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
         FROM schedules s
-        LEFT JOIN users u ON s.user_id = u.id
-        WHERE s.user_id::text = $1 OR u.group_name = $1
-        ORDER BY s.date DESC
+        WHERE s.group_id = $1
+        ORDER BY s.date DESC, s.updated_at DESC, s.id
         LIMIT 1
       `;
 
@@ -39,7 +37,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
 
       const schedule = new Schedule(
         scheduleRow.id,
-        scheduleRow.group_name || scheduleRow.user_id,
+        scheduleRow.group_name,
         new Date(scheduleRow.date),
         lessons,
         new Date(scheduleRow.created_at),
@@ -59,11 +57,11 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       const dateString = date.toISOString().split("T")[0];
 
       const scheduleQuery = `
-        SELECT s.id, s.user_id, s.date, s.created_at, s.updated_at,
-               COALESCE(u.group_name, s.user_id::text) AS group_name
+        SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
         FROM schedules s
-        LEFT JOIN users u ON s.user_id = u.id
-        WHERE (s.user_id::text = $1 OR u.group_name = $1) AND s.date = $2
+        WHERE s.group_id = $1 AND s.date = $2
+        ORDER BY s.updated_at DESC, s.id
+        LIMIT 1
       `;
 
       const scheduleResult = await this.pool.query(scheduleQuery, [groupId, dateString]);
@@ -77,7 +75,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
 
       const schedule = new Schedule(
         scheduleRow.id,
-        scheduleRow.group_name || scheduleRow.user_id,
+        scheduleRow.group_name,
         new Date(scheduleRow.date),
         lessons,
         new Date(scheduleRow.created_at),
@@ -98,10 +96,8 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   async findById(id: string): Promise<Schedule | undefined> {
     try {
       const scheduleQuery = `
-        SELECT s.id, s.user_id, s.date, s.created_at, s.updated_at,
-               COALESCE(u.group_name, s.user_id::text) AS group_name
+        SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
         FROM schedules s
-        LEFT JOIN users u ON s.user_id = u.id
         WHERE s.id = $1
       `;
       const result = await this.pool.query(scheduleQuery, [id]);
@@ -110,7 +106,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       const lessons = await this.getLessonsByScheduleId(row.id);
       return new Schedule(
         row.id,
-        row.group_name || row.user_id,
+        row.group_name,
         new Date(row.date),
         lessons,
         new Date(row.created_at),
@@ -125,10 +121,8 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   async getAll(): Promise<Result<Schedule[]>> {
     try {
       const query = `
-        SELECT s.id, s.user_id, s.date, s.created_at, s.updated_at,
-               COALESCE(u.group_name, s.user_id::text) AS group_name
+        SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
         FROM schedules s
-        LEFT JOIN users u ON s.user_id = u.id
         ORDER BY s.date DESC
       `;
       const res = await this.pool.query(query);
@@ -138,7 +132,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
         schedules.push(
           new Schedule(
             row.id,
-            row.group_name || row.user_id,
+            row.group_name,
             new Date(row.date),
             lessons,
             new Date(row.created_at),
@@ -171,7 +165,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
         // Update existing schedule
         const updateQuery = `
           UPDATE schedules
-          SET user_id = $2,
+          SET group_id = $2,
               date = $3,
               updated_at = NOW()
           WHERE id = $1
@@ -188,7 +182,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       } else {
         // Insert new schedule
         const insertQuery = `
-          INSERT INTO schedules (id, user_id, date, created_at, updated_at)
+          INSERT INTO schedules (id, group_id, date, created_at, updated_at)
           VALUES ($1, $2, $3, $4, $5)
         `;
 

@@ -1,0 +1,131 @@
+/**
+ * Прогон всех миграций на пустой базе (без init.sql) и поверх старого init.sql,
+ * затем чтение через Postgres-репозитории.
+ * Нужен живой Postgres: задайте MIGRATION_TEST_DATABASE_URL на сервер, где у пользователя
+ * есть право CREATE DATABASE, например postgres://primakov:primakov@localhost:5433/postgres.
+ * Без переменной тесты пропускаются (обычный `npm test` БД не требует).
+ */
+import fs from "fs";
+import path from "path";
+import { Pool } from "pg";
+import { runMigrations } from "../../src/infrastructure/database/migrations/migrationRunner";
+import { PostgresRoomRepository } from "../../src/infrastructure/database/postgres/PostgresRoomRepository";
+import { PostgresScheduleRepository } from "../../src/infrastructure/database/postgres/PostgresScheduleRepository";
+import { Schedule } from "../../src/domain/entities/Schedule";
+
+const adminUrl = process.env.MIGRATION_TEST_DATABASE_URL;
+const describeWithDb = adminUrl ? describe : describe.skip;
+
+async function createDatabase(admin: Pool, dbName: string): Promise<Pool> {
+  await admin.query(`CREATE DATABASE ${dbName}`);
+  const url = new URL(adminUrl!);
+  url.pathname = `/${dbName}`;
+  return new Pool({ connectionString: url.toString() });
+}
+
+let clockShift = 0;
+
+async function migrate(pool: Pool): Promise<void> {
+  // раннер пропускает повторный запуск в течение 5 с в том же процессе
+  const now = jest.spyOn(Date, "now").mockReturnValue(Date.now() + (clockShift += 3_600_000));
+  try {
+    await runMigrations(pool);
+  } finally {
+    now.mockRestore();
+  }
+}
+
+describeWithDb("Миграции на чистой БД", () => {
+  const dbName = `primakov_migrations_${Date.now()}`;
+  let admin: Pool;
+  let pool: Pool;
+
+  beforeAll(async () => {
+    admin = new Pool({ connectionString: adminUrl });
+    pool = await createDatabase(admin, dbName);
+    await migrate(pool);
+  }, 180_000);
+
+  afterAll(async () => {
+    await pool?.end();
+    await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin?.end();
+  });
+
+  it("применяет все файлы миграций", async () => {
+    const { rows } = await pool.query("SELECT name FROM migrations ORDER BY name");
+    const names = rows.map((r) => r.name);
+    expect(names).toContain("029_SeedComprehensiveSyntheticData.sql");
+    expect(names).toContain("031_AlignRoomsAndSchedules.sql");
+    expect(names).toContain("032_FixMalformedSeedEmail.sql");
+  });
+
+  it("сиды не оставляют некорректных email (иначе падает список пользователей в админке)", async () => {
+    const { rows } = await pool.query(String.raw`SELECT email FROM users WHERE email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$'`);
+    expect(rows).toEqual([]);
+  });
+
+  it("таблица rooms существует и заполнена базовыми аудиториями", async () => {
+    const result = await new PostgresRoomRepository(pool).getAll();
+    expect(result.isSuccess).toBe(true);
+    expect(result.value!.length).toBeGreaterThan(0);
+  });
+
+  it("расписание класса из сида 029 читается репозиторием", async () => {
+    const { rows } = await pool.query(
+      "SELECT to_char(date, 'YYYY-MM-DD') AS day FROM schedules WHERE group_id = '10-А' ORDER BY date LIMIT 1"
+    );
+
+    const result = await new PostgresScheduleRepository(pool).getScheduleByDate("10-А", new Date(`${rows[0].day}T00:00:00Z`));
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.value?.groupId).toBe("10-А");
+    expect(result.value!.lessons.length).toBeGreaterThan(0);
+  });
+
+  it("save() и повторное чтение расписания по классу", async () => {
+    const repo = new PostgresScheduleRepository(pool);
+    const date = new Date("2030-01-15T00:00:00Z");
+    const schedule = new Schedule("8f0f7c7e-4a57-4b5e-9a0e-0c1d2e3f4a5b", "9-В", date, [], new Date());
+
+    const saved = await repo.save(schedule);
+    const read = await repo.getScheduleByDate("9-В", date);
+
+    expect(saved.isSuccess).toBe(true);
+    expect(read.value?.id).toBe(schedule.id);
+  });
+});
+
+describeWithDb("Миграции поверх БД из старого init.sql (прод-том docker-compose)", () => {
+  const dbName = `primakov_legacy_${Date.now()}`;
+  let admin: Pool;
+  let pool: Pool;
+
+  beforeAll(async () => {
+    admin = new Pool({ connectionString: adminUrl });
+    pool = await createDatabase(admin, dbName);
+    await pool.query(fs.readFileSync(path.join(__dirname, "../../init.sql"), "utf-8"));
+    await migrate(pool);
+  }, 180_000);
+
+  afterAll(async () => {
+    await pool?.end();
+    await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin?.end();
+  });
+
+  it("применяет все миграции, включая 031 и 032", async () => {
+    const { rows } = await pool.query(
+      "SELECT name FROM migrations WHERE name IN ('031_AlignRoomsAndSchedules.sql', '032_FixMalformedSeedEmail.sql')"
+    );
+    expect(rows).toHaveLength(2);
+  });
+
+  it("расписание класса из сида 029 читается репозиторием", async () => {
+    const { rows } = await pool.query(
+      "SELECT to_char(date, 'YYYY-MM-DD') AS day FROM schedules WHERE group_id = '10-А' ORDER BY date LIMIT 1"
+    );
+    const result = await new PostgresScheduleRepository(pool).getScheduleByDate("10-А", new Date(`${rows[0].day}T00:00:00Z`));
+    expect(result.value?.lessons.length).toBeGreaterThan(0);
+  });
+});
