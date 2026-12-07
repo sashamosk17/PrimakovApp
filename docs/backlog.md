@@ -81,11 +81,12 @@
 - Размер: trivial; Риск-флаги: auth; Зависит от: —
 - 2026-12-07, тесты 549/549 (9 skipped): удалён `infrastructure/config/jwt.ts`; `DEMO_MODE` и `isDemoMode()` в `validateEnv.ts`; `tests/unit/validateEnv.test.ts`; вызов `validateEnvironment()` до пула уже был в `main.ts`; `.env.example`, `docs/README.md`, `docs/file_catalog.md`.
 
-## BE-04 IDOR: `PATCH /deadlines/:id/complete` [ ]
+## BE-04 IDOR: `PATCH /deadlines/:id/complete` [x]
 - Зачем: отметка дедлайна без проверки владельца/роли.
 - Где: `presentation/routes/deadlineRoutes.ts`, use case дедлайнов
 - Готово, когда: API-тест: чужой дедлайн → 403/404, несуществующий/невалидный `:id` → 400/404, свой → 200; `npx jest tests/api/deadline.test.ts`.
 - Размер: small; Риск-флаги: security, RBAC; Зависит от: —
+- 2026-12-07, тесты 553/553 (9 skipped): проверка владельца уже была в `DeadlineService.toggleComplete` (чужой → 404), код не менялся; в `tests/api/deadline.test.ts` добавлены чужие TEACHER/ADMIN/SUPERADMIN, несуществующий UUID, проверка вызова `update`; в `docs/features.md` исправлен код ответа 403 → 404.
 
 ## BE-05 Проверка доступа `GET /ratings` [ ]
 - Зачем: роут без проверки роли — возможно раскрытие оценок/отзывов не тем ролям.
@@ -427,6 +428,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/infrastructure/config/environment.ts`
 - Готово, когда: файл удалён; `tsc` и тесты зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-54 Дедлайны: сбой БД не должен выглядеть как 404 [ ]
+- Зачем: `PostgresDeadlineRepository.findById` глотает любую ошибку и возвращает `undefined` — при падении БД клиент получает 404; `:deadlineId` не валидируется; `update` фильтрует только по `id`, без `user_id` (ревью BE-04, LOW).
+- Где: `PostgresDeadlineRepository.ts`, `deadlineRoutes.ts`
+- Готово, когда: не-UUID `:deadlineId` отклоняется до запроса в БД (400/404); ошибка БД даёт 500; тесты на оба случая.
+- Размер: small; Риск-флаги: validation; Зависит от: —
 
 ## Перед выкладкой
 

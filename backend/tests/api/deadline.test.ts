@@ -150,6 +150,8 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
   it("владелец: COMPLETED, повторно — снова PENDING (toggle)", async () => {
     const { app, deadlineRepo } = createApp();
     const pending = await pendingOf(deadlineRepo);
+    // мок отдаёт объект по ссылке, поэтому сохранение проверяем отдельно
+    const update = jest.spyOn(deadlineRepo, "update");
 
     const first = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
     expect(first.status).toBe(200);
@@ -158,6 +160,7 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     const second = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
     expect(second.status).toBe(200);
     expect(second.body.data.status).toBe("PENDING");
+    expect(update).toHaveBeenCalledTimes(2);
   });
 
   it("IDOR: чужой пользователь получает 404, статус не меняется", async () => {
@@ -171,14 +174,34 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     expect((await deadlineRepo.findById(pending.id))?.status).toBe("PENDING");
   });
 
-  it("404 для несуществующего deadlineId", async () => {
-    const { app } = createApp();
-    const res = await request(app).patch("/api/deadlines/non-existent-id/complete").set(auth(OWNER));
+  it.each(["TEACHER", "ADMIN", "SUPERADMIN"] as const)(
+    "IDOR: роль %s не может отметить чужой дедлайн",
+    async (role) => {
+      const { app, deadlineRepo } = createApp();
+      const pending = await pendingOf(deadlineRepo);
+      const update = jest.spyOn(deadlineRepo, "update");
 
-    expect(res.status).toBe(404);
-    expect(res.body.status).toBe("error");
-    expect(res.body.error.message).toBe("Deadline not found");
-  });
+      const res = await request(app)
+        .patch(`/api/deadlines/${pending.id}/complete`)
+        .set(auth("intruder-1", role));
+
+      expect(res.status).toBe(404);
+      expect((await deadlineRepo.findById(pending.id))?.status).toBe("PENDING");
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["non-existent-id", "00000000-0000-4000-8000-000000000000"])(
+    "404 для невалидного или несуществующего deadlineId: %s",
+    async (deadlineId) => {
+      const { app } = createApp();
+      const res = await request(app).patch(`/api/deadlines/${deadlineId}/complete`).set(auth(OWNER));
+
+      expect(res.status).toBe(404);
+      expect(res.body.status).toBe("error");
+      expect(res.body.error.message).toBe("Deadline not found");
+    }
+  );
 });
 
 // ───────────────────────────────────────────
