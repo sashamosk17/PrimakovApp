@@ -1,6 +1,7 @@
 /**
  * API тесты для /api/ratings.
- * GET и POST требуют JWT. Автор оценки (studentId) не раскрывается никому — до FB-01 (docs/features.md §3.5).
+ * GET и POST требуют JWT; читать отзывы могут только ADMIN и SUPERADMIN.
+ * Автор оценки (studentId) не раскрывается никому — до FB-01 (docs/features.md §3.5).
  */
 import request from "supertest";
 import express from "express";
@@ -41,9 +42,21 @@ describe("GET /api/ratings", () => {
   it.each([
     ["user-1", "STUDENT"],
     ["teacher-1", "TEACHER"],
+    ["teacher-2", "TEACHER"],
+  ] as const)("403 и никаких отзывов для %s (%s)", async (userId, role) => {
+    const res = await request(createApp())
+      .get("/api/ratings")
+      .set("Authorization", authAs(userId, role))
+      .query({ teacherId: "teacher-1" });
+
+    expect(res.status).toBe(403);
+    expect(res.body).not.toHaveProperty("data");
+  });
+
+  it.each([
     ["admin-1", "ADMIN"],
     ["root-1", "SUPERADMIN"],
-  ] as const)("автор оценки скрыт от %s (%s)", async (userId, role) => {
+  ] as const)("200 для %s (%s), автор оценки скрыт", async (userId, role) => {
     const res = await request(createApp())
       .get("/api/ratings")
       .set("Authorization", authAs(userId, role))
@@ -60,7 +73,7 @@ describe("GET /api/ratings", () => {
   it("200 и массив оценок для существующего учителя", async () => {
     const res = await request(createApp())
       .get("/api/ratings")
-      .set("Authorization", `Bearer ${studentToken()}`)
+      .set("Authorization", authAs("admin-1", "ADMIN"))
       .query({ teacherId: "teacher-1" });
 
     expect(res.status).toBe(200);
@@ -72,7 +85,7 @@ describe("GET /api/ratings", () => {
   it("у каждой оценки есть teacherId и rate", async () => {
     const res = await request(createApp())
       .get("/api/ratings")
-      .set("Authorization", `Bearer ${studentToken()}`)
+      .set("Authorization", authAs("admin-1", "ADMIN"))
       .query({ teacherId: "teacher-1" });
 
     res.body.data.forEach((r: any) => {
@@ -84,7 +97,7 @@ describe("GET /api/ratings", () => {
   it("200 и пустой массив для учителя без оценок", async () => {
     const res = await request(createApp())
       .get("/api/ratings")
-      .set("Authorization", `Bearer ${studentToken()}`)
+      .set("Authorization", authAs("admin-1", "ADMIN"))
       .query({ teacherId: "teacher-without-ratings" });
 
     expect(res.status).toBe(200);
@@ -92,7 +105,7 @@ describe("GET /api/ratings", () => {
   });
 
   it("400 если teacherId не передан", async () => {
-    const res = await request(createApp()).get("/api/ratings").set("Authorization", `Bearer ${studentToken()}`);
+    const res = await request(createApp()).get("/api/ratings").set("Authorization", authAs("admin-1", "ADMIN"));
 
     expect(res.status).toBe(400);
     expect(res.body.status).toBe("error");
@@ -123,6 +136,7 @@ describe("POST /api/ratings", () => {
     expect(res.body.data.teacherId).toBe("teacher-1");
     expect(res.body.data.rate).toBe(8);
     expect(res.body.data).not.toHaveProperty("studentId");
+    expect(res.body.data).not.toHaveProperty("userId");
   });
 
   it("ответ содержит переданный комментарий", async () => {
@@ -183,7 +197,7 @@ describe("POST /api/ratings", () => {
 
     const getRes = await request(app)
       .get("/api/ratings")
-      .set("Authorization", `Bearer ${studentToken()}`)
+      .set("Authorization", authAs("admin-1", "ADMIN"))
       .query({ teacherId });
 
     expect(getRes.body.data.length).toBe(1);

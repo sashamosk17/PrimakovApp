@@ -272,7 +272,7 @@
     <endpoint method="GET" path="/api/deadlines" auth="false" role="all">Получить дедлайны</endpoint>
     <endpoint method="POST" path="/api/deadlines" auth="true" role="STUDENT,ADMIN">Создать дедлайн</endpoint>
     <endpoint method="PATCH" path="/api/deadlines/:deadlineId/complete" auth="true" role="STUDENT,ADMIN">Отметить выполненным</endpoint>
-    <endpoint method="GET" path="/api/ratings" auth="true" role="all">Получить рейтинги учителей</endpoint>
+    <endpoint method="GET" path="/api/ratings" auth="true" role="ADMIN,SUPERADMIN">Получить рейтинги учителей</endpoint>
     <endpoint method="POST" path="/api/ratings" auth="true" role="STUDENT">Оценить учителя</endpoint>
     <endpoint method="GET" path="/api/stories" auth="false" role="all">Список активных историй</endpoint>
     <endpoint method="POST" path="/api/stories/:storyId/view" auth="false" role="all">Отметить просмотр истории</endpoint>

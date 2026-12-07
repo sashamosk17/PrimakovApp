@@ -5,6 +5,7 @@ import { GetTeacherRatingsUseCase } from "../../application/rating/GetTeacherRat
 import { RatingService } from "../../domain/services/RatingService";
 import { MockRatingRepository } from "../../infrastructure/database/memory/MockRatingRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
+import { requireRoles } from "../middleware/rbacMiddleware";
 import type { IRatingRepository } from "../../domain/repositories/IRatingRepository";
 
 export const ratingRoutes = (repository?: IRatingRepository) => {
@@ -15,7 +16,8 @@ export const ratingRoutes = (repository?: IRatingRepository) => {
     new GetTeacherRatingsUseCase(service)
   );
 
-  router.get("/", authMiddleware, controller.getRatings);
+  // Тексты отзывов видит только администрация; учителю — после FB-01 (docs/features.md §3.5)
+  router.get("/", authMiddleware, requireRoles("ADMIN", "SUPERADMIN"), controller.getRatings);
   router.post("/", authMiddleware, controller.rateTeacher);
 
   return router;

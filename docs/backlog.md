@@ -88,11 +88,12 @@
 - Размер: small; Риск-флаги: security, RBAC; Зависит от: —
 - 2026-12-07, тесты 553/553 (9 skipped): проверка владельца уже была в `DeadlineService.toggleComplete` (чужой → 404), код не менялся; в `tests/api/deadline.test.ts` добавлены чужие TEACHER/ADMIN/SUPERADMIN, несуществующий UUID, проверка вызова `update`; в `docs/features.md` исправлен код ответа 403 → 404.
 
-## BE-05 Проверка доступа `GET /ratings` [ ]
+## BE-05 Проверка доступа `GET /ratings` [x]
 - Зачем: роут без проверки роли — возможно раскрытие оценок/отзывов не тем ролям.
 - Где: `presentation/routes/ratingRoutes.ts`, контроллер рейтингов
 - Готово, когда: матрица ролей зафиксирована тестом в `tests/api/ratings.test.ts` (STUDENT/TEACHER/ADMIN, без токена → 401); если доступ был шире нужного — сужен.
 - Размер: small; Риск-флаги: security, ПДн; Зависит от: —
+- 2026-12-07, тесты 554/554 (9 skipped): доступ был шире нужного (любая роль), `GET /api/ratings` сужен до ADMIN/SUPERADMIN, как список на экране Flutter; матрица ролей в `tests/api/rating.test.ts` (файла `ratings.test.ts` нет); `docs/api_and_interfaces.md`, `docs/llm_context.xml`.
 
 ## BE-06 Блокировка входа для демо-учёток с известным паролем [ ]
 - Зачем: на любой новой прод-БД миграции 007/023 создают ADMIN с `password123`.
@@ -434,6 +435,36 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `PostgresDeadlineRepository.ts`, `deadlineRoutes.ts`
 - Готово, когда: не-UUID `:deadlineId` отклоняется до запроса в БД (400/404); ошибка БД даёт 500; тесты на оба случая.
 - Размер: small; Риск-флаги: validation; Зависит от: —
+
+## BE-55 Модерация отзывов не работает на Postgres [ ]
+- Зачем: `PostgresRatingRepository` не читает и не пишет `status` (колонки нет в миграциях) и не реализует `delete` — скрытие отзыва не сохраняется, удаление из админки возвращает ошибку.
+- Где: `PostgresRatingRepository.ts`, новая миграция, `GetTeacherRatingsUseCase`
+- Готово, когда: статус сохраняется и читается, `DELETE /api/admin/ratings/:id` удаляет запись, скрытые отзывы не попадают в `GET /api/ratings`; тесты, включая интеграционный на Postgres.
+- Размер: small; Риск-флаги: migration, ПДн; Зависит от: —
+
+## BE-56 `POST /ratings`: только STUDENT и только об учителе [ ]
+- Зачем: оценку может отправить любая роль, `teacherId` не проверяется (ревью BE-05).
+- Где: `ratingRoutes.ts`, `RateTeacherUseCase`
+- Готово, когда: не-STUDENT → 403, `teacherId` не учителя → 400/404; API-тесты.
+- Размер: small; Риск-флаги: RBAC, validation; Зависит от: BE-25
+
+## BE-57 Автор отзыва в `GET /api/admin/ratings` [ ] — ждёт решения
+- Зачем: админский список отдаёт `userId` автора (так описано в `api_and_interfaces.md`), а комментарий в `RatingController` обещает, что автор не раскрывается никому.
+- Где: `AdminController.getRatings`, `Rating.toJSON`
+- Готово, когда: владелец решил, видит ли администрация автора; код и документация согласованы.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: решение владельца
+
+## BE-58 Закрепить алгоритм при проверке JWT [ ]
+- Зачем: `verify` вызывается без `algorithms: ["HS256"]` (защита на будущее, ревью BE-05).
+- Где: `backend/src/shared/utils/jwt.ts`
+- Готово, когда: алгоритм задан явно; unit-тест: токен с другим алгоритмом отклоняется.
+- Размер: trivial; Риск-флаги: auth; Зависит от: —
+
+## FL-01 Flutter: не запрашивать отзывы не-администраторам [ ]
+- Зачем: после BE-05 экран рейтингов у STUDENT и TEACHER делает лишний запрос с ответом 403 (на экране не виден).
+- Где: `flutter/lib/screens/teacher_ratings_screen.dart` (`_loadTeacherRatings`)
+- Готово, когда: запрос списка идёт только для ADMIN/SUPERADMIN; widget-тест; `flutter analyze` и `flutter test` зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-05
 
 ## Перед выкладкой
 
