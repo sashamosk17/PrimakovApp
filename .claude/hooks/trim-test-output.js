@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PreToolUse(Bash): обрезает длинный вывод тестов и анализаторов до хвоста,
-// чтобы в контекст попадала сводка, а не тысячи строк. Код выхода сохраняется (pipefail).
+// чтобы в контекст попадала сводка Jest/Flutter (итог «Tests: N failed» — в хвосте), а не тысячи строк.
 // Для подробностей по одному тесту агент запускает его отдельно с фильтром — фильтр не трогаем.
 let raw = '';
 process.stdin.on('data', (c) => (raw += c));
@@ -13,7 +13,7 @@ process.stdin.on('end', () => {
   // Запуск одного файла/теста (-t, --plain-name, путь к файлу) оставляем полным.
   const narrowed = m && /(\s-t\s|--plain-name|\.test\.ts|_test\.dart)/.test(m[3] || '');
   if (!m || narrowed) return console.log('{}');
-  const updated = `set -o pipefail; ${cmd} 2>&1 | tail -n 120`;
+  const updated = `${cmd} 2>&1 | tail -n 120`;
   console.log(JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
