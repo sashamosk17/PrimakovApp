@@ -60,11 +60,12 @@
 
 ## Этап 1. Безопасность (P0)
 
-## BE-01 Закрыть порт 3000 снаружи [ ]
+## BE-01 Закрыть порт 3000 снаружи [ ] — ОТЛОЖЕНА
+- Отложена 2026-12-07: установленные APK ходят на `http://primakov.ddns.net:3000/api` (`flutter/lib/config/api_config.dart:10`), закрытие порта их сломает. Идёт отладка, порт пока открыт.
 - Зачем: API доступен в обход nginx.
-- Где: `docker-compose.prod.yml`
-- Готово, когда: порт публикуется как `127.0.0.1:3000:3000`; `docker compose -f docker-compose.prod.yml config | grep 3000` показывает `host_ip: 127.0.0.1`; `docs/DEPLOYMENT_GUIDE.md` обновлён.
-- Размер: trivial; Риск-флаги: deploy; Зависит от: —
+- Где: `backend/docker-compose.prod.yml:40`; `deploy.sh` проверяет `127.0.0.1:3000` с хоста — менять не нужно; подсказка в `scripts/server/init-ssl.sh:66`
+- Готово, когда: порт публикуется как `127.0.0.1:3000:3000`; `docker compose -f docker-compose.prod.yml config | grep 3000` показывает `host_ip: 127.0.0.1`; `docs/DEPLOYMENT_GUIDE.md` обновлён (строки про `:3000` как внешний адрес).
+- Размер: trivial; Риск-флаги: deploy; Зависит от: BE-49 (новый APK раздан)
 
 ## BE-02 CORS: запрет `*` при `credentials: true` [ ]
 - Зачем: любой сайт может делать запросы с куками/токеном пользователя.
@@ -387,3 +388,22 @@
 ## Вне backend-бэклога
 
 P0-3 (HTTPS в клиентах), P0-4 (согласия и политика ПДн — новая функциональность), P0-7 (secure storage во Flutter), P0-8 (шифрованные offsite-бэкапы, `scripts/server/`), P0-10 (заглушки в клиентах), клиентская часть `minAppVersion`.
+
+## BE-48 HTTPS на :9443 доступен снаружи [ ]
+- Зачем: перед закрытием порта 3000 (BE-01) клиентам нужен рабочий адрес через nginx; по словам владельца, `https://primakov.ddns.net:9443/api` с телефона, похоже, не открывается.
+- Где: сервер (`NGINX_HTTPS_PORT=9443` в `backend/.env`, firewall/панель VPS), `backend/nginx/ssl/app-ssl.conf`, `scripts/server/init-ssl.sh`
+- Готово, когда: с мобильной сети `curl -sI https://primakov.ddns.net:9443/health` отдаёт 200 с валидным сертификатом; найденная причина записана в `docs/DEPLOYMENT_GUIDE.md`.
+- Размер: small; Риск-флаги: deploy; Зависит от: —
+- Диагностика 2026-12-07: nginx слушает `0.0.0.0:9443->443`; с проводной сети `/health` 200, `/api/announcements` 200, сертификат LE валиден до 2027-03-05. `https://…:9443/api` (без маршрута) отдаёт 404 `Cannot GET /api` — вероятно, это и выглядело как «не работает». Осталось проверить `/health` с телефона через мобильную сеть.
+
+## BE-50 Удалить старый контейнер `primakovapp-backend` на сервере [ ]
+- Зачем: контейнер 7-месячной давности (образ `5a74233bbd74`) в цикле `Restarting (1)` — тратит ресурсы, в его окружении могут быть старые секреты.
+- Где: сервер (`docker ps -a`), `docs/SERVER_UPDATE_GUIDE.md`
+- Готово, когда: `docker rm -f primakovapp-backend` и `docker image rm 5a74233bbd74` выполнены, текущий `primakov-backend` healthy; в `docker ps -a` нет `primakovapp-*`.
+- Размер: trivial; Риск-флаги: deploy; Зависит от: —
+
+## BE-49 Flutter: адрес API по умолчанию через nginx по HTTPS [ ]
+- Зачем: сейчас по умолчанию `http://primakov.ddns.net:3000/api` — в обход nginx и без TLS; блокирует BE-01 (связано с P0-3).
+- Где: `flutter/lib/config/api_config.dart:10`, `docs/DEPLOYMENT_GUIDE.md`, `docs/frontend.md`
+- Готово, когда: по умолчанию `https://primakov.ddns.net:9443/api`; `flutter analyze` и `flutter test` зелёные; новый APK собран и проверен на телефоне (логин, расписание).
+- Размер: small; Риск-флаги: deploy; Зависит от: BE-48
