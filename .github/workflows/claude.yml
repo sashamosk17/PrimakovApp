@@ -1,6 +1,13 @@
 # Автономная разработка: напишите @claude в issue или комментарии — Claude сделает ветку и PR.
 # Мерж в main остаётся за человеком. Настройка: в Claude Code выполнить /install-github-app
 # или вручную добавить секрет CLAUDE_CODE_OAUTH_TOKEN (команда `claude setup-token`).
+#
+# Безопасность:
+# - запускать может только владелец/участник/коллаборатор репозитория (author_association),
+#   иначе любой пользователь GitHub мог бы через @claude выполнить prompt injection с правами на запись;
+# - все actions закреплены по полному SHA (тег — в комментарии), обновление — Dependabot (.github/dependabot.yml);
+# - checkout не сохраняет GITHUB_TOKEN в .git/config, чтобы его не прочитали следующие шаги;
+# - id-token: write нужен claude-code-action для OIDC-обмена на токен Claude GitHub App.
 name: Claude
 on:
   issues:
@@ -12,12 +19,18 @@ on:
 concurrency:
   group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
   cancel-in-progress: false
+permissions: {}
 jobs:
   claude:
     if: >-
-      contains(github.event.comment.body, '@claude') ||
-      contains(github.event.issue.body, '@claude') ||
-      contains(github.event.issue.title, '@claude')
+      (
+        (github.event_name == 'issues' &&
+          (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
+        (github.event_name != 'issues' &&
+          contains(github.event.comment.body, '@claude') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -27,13 +40,13 @@ jobs:
       id-token: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 1 }
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 20 }
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with: { channel: stable, cache: true }
-      - uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-

@@ -1,0 +1,10 @@
+# Обновляет закреплённые по SHA GitHub Actions (PR раз в неделю, мерж — человеком после CI).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
