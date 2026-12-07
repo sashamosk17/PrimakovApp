@@ -12,6 +12,13 @@ import { runMigrations } from "../../src/infrastructure/database/migrations/migr
 import { PostgresRoomRepository } from "../../src/infrastructure/database/postgres/PostgresRoomRepository";
 import { PostgresScheduleRepository } from "../../src/infrastructure/database/postgres/PostgresScheduleRepository";
 import { Schedule } from "../../src/domain/entities/Schedule";
+import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
+import { AuthService, INVALID_CREDENTIALS } from "../../src/domain/services/AuthService";
+import { Password } from "../../src/domain/value-objects/Password";
+
+const migrationsDir = path.join(__dirname, "../../src/infrastructure/database/migrations");
+/** bcrypt-хеш `password123` из сидов 007 и 023. */
+const DEMO_PASSWORD_HASH = "$2b$10$mK8KNqzJVfCg9K.or.NXOuxFfn4eB5PRMjs.6pamXXYqbtJv4VMsa";
 
 const adminUrl = process.env.MIGRATION_TEST_DATABASE_URL;
 const describeWithDb = adminUrl ? describe : describe.skip;
@@ -58,11 +65,45 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(names).toContain("029_SeedComprehensiveSyntheticData.sql");
     expect(names).toContain("031_AlignRoomsAndSchedules.sql");
     expect(names).toContain("032_FixMalformedSeedEmail.sql");
+    expect(names).toContain("033_DisableDemoPasswords.sql");
   });
 
   it("сиды не оставляют некорректных email (иначе падает список пользователей в админке)", async () => {
     const { rows } = await pool.query(String.raw`SELECT email FROM users WHERE email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$'`);
     expect(rows).toEqual([]);
+  });
+
+  it("вход admin@primakov.school / password123 после всех миграций невозможен", async () => {
+    const auth = new AuthService(new PostgresUserRepository(pool));
+
+    const result = await auth.login("admin@primakov.school", "password123");
+
+    expect(result.isFailure).toBe(true);
+    expect(result.error).toBe(INVALID_CREDENTIALS);
+  });
+
+  it("ни у одной учётки не осталось демо-хеша, а выданные ранее токены отозваны", async () => {
+    const withDemoHash = await pool.query("SELECT email FROM users WHERE password_hash = $1", [DEMO_PASSWORD_HASH]);
+    const admin033 = await new PostgresUserRepository(pool).findByEmail("admin@primakov.school");
+
+    expect(withDemoHash.rows).toEqual([]);
+    expect(admin033.value!.passwordVersion).toBeGreaterThan(0);
+  });
+
+  it("033 не трогает учётки, у которых пароль уже сменён, и повторный запуск ничего не меняет", async () => {
+    const sql = fs.readFileSync(path.join(migrationsDir, "033_DisableDemoPasswords.sql"), "utf-8");
+    const ownHash = (await Password.create("own-strong-password")).hash;
+    const changed = await pool.query(
+      "UPDATE users SET password_hash = $1, password_changed_at = NULL WHERE email = $2",
+      [ownHash, "ivan.petrov@primakov.school"]
+    );
+    expect(changed.rowCount).toBe(1);
+    const before = await pool.query("SELECT email, password_hash, password_changed_at FROM users ORDER BY email");
+
+    await pool.query(sql);
+
+    const after = await pool.query("SELECT email, password_hash, password_changed_at FROM users ORDER BY email");
+    expect(after.rows).toEqual(before.rows);
   });
 
   it("таблица rooms существует и заполнена базовыми аудиториями", async () => {
@@ -143,6 +184,11 @@ describeWithDb("Миграции поверх БД из старого init.sql 
       "SELECT name FROM migrations WHERE name IN ('031_AlignRoomsAndSchedules.sql', '032_FixMalformedSeedEmail.sql')"
     );
     expect(rows).toHaveLength(2);
+  });
+
+  it("033 отключает демо-пароль и на прод-томе из init.sql", async () => {
+    const { rows } = await pool.query("SELECT email FROM users WHERE password_hash = $1", [DEMO_PASSWORD_HASH]);
+    expect(rows).toEqual([]);
   });
 
   it("расписание класса из сида 029 читается репозиторием", async () => {

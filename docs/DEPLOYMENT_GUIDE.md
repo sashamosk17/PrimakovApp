@@ -145,25 +145,20 @@ flutter run
 
 ## 🔑 Учетные записи для тестирования
 
-База данных полностью заполнена реальными данными и тестовыми аккаунтами.
+Сиды создают учётки (`admin@primakov.school`, `ivan.petrov@primakov.school`, `teacher.ivanov@primakov.school` и др.), но миграция `033` отключает у них общеизвестный демо-пароль: войти с ним нельзя. Пароль задаётся сбросом в админке.
 
-| Email | Роль | Пароль | Описание |
-| :--- | :---: | :---: | :--- |
-| `ivan.petrov@primakov.school` | `STUDENT` | `password123` | Ученик Иван Петров (активное расписание, оценки) |
-| `maria.sokolova@primakov.school` | `STUDENT` | `password123` | Ученица Мария Соколова |
-| `aleksei.smirnov@primakov.school` | `STUDENT` | `password123` | Ученик Алексей Смирнов |
-| `teacher.ivanov@primakov.school` | `TEACHER` | `password123` | Преподаватель Иван Иванов |
-| `teacher.sidorov@primakov.school` | `TEACHER` | `password123` | Преподаватель Виктор Сидоров |
-| `admin@primakov.school` | `ADMIN` | `password123` | Администратор комплекса |
+> [!WARNING]
+> **Перед обновлением сервера** убедитесь, что хотя бы у одного ADMIN свой пароль. Иначе после `033` в админку не войдёт никто.
 
 > [!TIP]
-> **Как сменить пароль любого пользователя через Docker в 1 команду:**
+> **Если не может войти ни один администратор**, задайте пароль напрямую в БД (свой, не демонстрационный):
 > ```bash
-> # Хэш bcrypt для пароля 'password123':
-> # $2b$10$rvXonxDqxcanLBEwpqO.5eXnFBIYk1Ur80gN64.ScRwYu8Ecab0Mq
-> 
+> # 1. Получить bcrypt-хеш своего пароля
+> docker exec primakov-backend node -e "require('bcrypt').hash(process.argv[1], 10).then(console.log)" 'ваш_пароль'
+>
+> # 2. Записать хеш; password_changed_at отзывает старые токены
 > cat << 'EOF' | docker exec -i primakov-postgres psql -U primakov -d primakovapp
-> UPDATE users SET password_hash = '$2b$10$rvXonxDqxcanLBEwpqO.5eXnFBIYk1Ur80gN64.ScRwYu8Ecab0Mq' WHERE email = 'нужный_email';
+> UPDATE users SET password_hash = 'хеш_из_шага_1', password_changed_at = NOW() WHERE email = 'нужный_email';
 > EOF
 > ```
 
