@@ -1,0 +1,104 @@
+/**
+ * Демо-данные для демо-стенда (BE-07a): учётки с известным паролем.
+ * Запускается только при DEMO_MODE=true — `npm run seed:demo` (src/cli/seedDemo.ts).
+ * В production миграция 033 отключает эти пароли, BE-08 не даёт серверу стартовать с ними.
+ * Каждый запуск намеренно возвращает учёткам DEMO_ACCOUNTS демо-пароль, роль и активность
+ * (даже если пароль сменили или учётку удалили), а всем учёткам, отключённым миграцией 033, — демо-пароль.
+ */
+import { Pool, PoolClient } from "pg";
+import { Role } from "../../../shared/types";
+import { runMigrations } from "../migrations/migrationRunner";
+
+export const DEMO_PASSWORD = "password123";
+/** bcrypt-хеш DEMO_PASSWORD из сидов 007 и 023: по нему опознаются демо-учётки. */
+export const DEMO_PASSWORD_HASH = "$2b$10$mK8KNqzJVfCg9K.or.NXOuxFfn4eB5PRMjs.6pamXXYqbtJv4VMsa";
+/** Значение, которым миграция 033 заменила демо-хеш. */
+export const DISABLED_DEMO_PASSWORD_HASH = "!disabled-demo-password";
+export const DEMO_MODE_REQUIRED = "Демо-данные создаются только при DEMO_MODE=true";
+export const DEMO_EMAIL_TAKEN = "Демо-email занят учёткой с другим id, демо-данные не созданы";
+
+export interface DemoAccount {
+  readonly id: string;
+  readonly email: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly role: Role;
+  readonly groupName: string | null;
+}
+
+/** Учётки из сида 007 (те же id и email). */
+export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", email: "ivan.petrov@primakov.school", firstName: "Иван", lastName: "Петров", role: "STUDENT", groupName: "10A" },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12", email: "maria.sokolova@primakov.school", firstName: "Мария", lastName: "Соколова", role: "STUDENT", groupName: "10B" },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13", email: "aleksei.smirnov@primakov.school", firstName: "Алексей", lastName: "Смирнов", role: "STUDENT", groupName: "11A" },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a21", email: "teacher.ivanov@primakov.school", firstName: "Иван", lastName: "Иванов", role: "TEACHER", groupName: null },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22", email: "teacher.sidorov@primakov.school", firstName: "Виктор", lastName: "Сидоров", role: "TEACHER", groupName: null },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31", email: "admin@primakov.school", firstName: "Администратор", lastName: "Примаков", role: "ADMIN", groupName: null },
+];
+
+export interface DemoSeedSummary {
+  /** Демо-учётки из DEMO_ACCOUNTS, созданные или приведённые к демо-состоянию. */
+  readonly accounts: number;
+  /** Прочие учётки сидов 007/023, которым возвращён демо-пароль после миграции 033. */
+  readonly restored: number;
+}
+
+// Обновляется только строка с тем же id, что в сиде 007: чужая учётка с демо-email не перезаписывается.
+// Токены отзываются только при смене хеша, поэтому повторный запуск не разлогинивает демо-пользователей.
+const UPSERT_ACCOUNT = `
+  INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, is_active, created_at, updated_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, true, NOW(), NOW())
+  ON CONFLICT (email) DO UPDATE SET
+    password_hash = EXCLUDED.password_hash,
+    first_name = EXCLUDED.first_name,
+    last_name = EXCLUDED.last_name,
+    role = EXCLUDED.role,
+    group_name = EXCLUDED.group_name,
+    is_active = true,
+    deleted_at = NULL,
+    must_change_password = false,
+    temp_password_expires_at = NULL,
+    password_changed_at = CASE WHEN users.password_hash IS DISTINCT FROM EXCLUDED.password_hash
+                               THEN NOW() ELSE users.password_changed_at END,
+    updated_at = NOW()
+  WHERE users.id = EXCLUDED.id`;
+
+const RESTORE_DISABLED = `
+  UPDATE users SET password_hash = $1, password_changed_at = NOW(), updated_at = NOW()
+  WHERE password_hash = $2 AND deleted_at IS NULL`;
+
+async function upsertDemoAccounts(client: PoolClient): Promise<DemoSeedSummary> {
+  for (const a of DEMO_ACCOUNTS) {
+    const upserted = await client.query(UPSERT_ACCOUNT, [a.id, a.email, DEMO_PASSWORD_HASH, a.firstName, a.lastName, a.role, a.groupName]);
+    if (upserted.rowCount === 0) {
+      throw new Error(`${DEMO_EMAIL_TAKEN}: ${a.email}`);
+    }
+  }
+  const restored = await client.query(RESTORE_DISABLED, [DEMO_PASSWORD_HASH, DISABLED_DEMO_PASSWORD_HASH]);
+  return { accounts: DEMO_ACCOUNTS.length, restored: restored.rowCount ?? 0 };
+}
+
+/**
+ * Приводит схему к актуальной и создаёт демо-учётки. Идемпотентен.
+ * Без demoMode бросает ошибку, не обращаясь к БД.
+ */
+export async function seedDemo(pool: Pool, demoMode: boolean): Promise<DemoSeedSummary> {
+  if (!demoMode) {
+    throw new Error(DEMO_MODE_REQUIRED);
+  }
+  await runMigrations(pool);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const summary = await upsertDemoAccounts(client);
+    await client.query("COMMIT");
+    return summary;
+  } catch (error) {
+    // сбой ROLLBACK (обрыв соединения) не должен скрыть исходную ошибку
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
