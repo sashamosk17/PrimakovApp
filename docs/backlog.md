@@ -1,0 +1,389 @@
+# Backlog: backend до production-качества
+
+Источник: `docs/development_plan.md` (разделы 2, 3, 6 — этапы C и E, только backend), сверка с кодом на 2026-12-07.
+Новых фич нет, улучшаем существующее. Роли: STUDENT, TEACHER, STAFF, ADMIN, SUPERADMIN (родительских функций нет).
+Задачи берутся по порядку командой `/next`. Отметка `[x]` ставится, когда выполнено «Готово, когда».
+
+## Решения владельца (2026-12-07)
+
+1. **Демо-учётки** нужны на демо-сервере. Режим — переменная `DEMO_MODE` (в `validateEnv` и `.env.example`, BE-03):
+   - `DEMO_MODE=true` (демо): BE-07 создаёт учётки с известными паролями;
+   - `DEMO_MODE` не задан (production): BE-06 блокирует демо-учётки, BE-08 не даёт серверу стартовать, если демо-хеш есть в БД.
+2. **Роли.**
+   - SUPERADMIN остаётся отдельной ролью. Только SUPERADMIN управляет учётками ADMIN/SUPERADMIN (создание, изменение, блокировка, сброс пароля) — `userManagementPolicy.ts`. ADMIN может всё остальное.
+   - STAFF — сотрудники, которые не преподают (воспитатели, хаус-мастеры, столовая):
+
+     | Модуль | STAFF | Задача |
+     | --- | --- | --- |
+     | Пансион (выезды, комендантский час) | читает и обрабатывает | BE-24a |
+     | Заявки | обрабатывает | BE-24b |
+     | Столовая (меню) | редактирует | BE-24c |
+     | Дома (баллы) | начисляет | BE-24d |
+     | Расписание, объявления | только читает | BE-24e |
+     | Оценки, ДЗ | нет доступа | abuse-тест в каждой BE-24x |
+     | Управление пользователями | нет доступа | abuse-тест в каждой BE-24x |
+3. **Сроки хранения** — записи удаляются, не обезличиваются. Сроки в env, значения по умолчанию:
+   - журнал аудита (вместе с IP) — 1 год, `AUDIT_RETENTION_DAYS=365` (BE-12);
+   - отзывы — 2 года, `REVIEW_RETENTION_DAYS=730` (BE-14);
+   - удалённые пользователи стираются окончательно через 30 дней после удаления, `DELETED_USER_RETENTION_DAYS=30` (BE-13).
+4. **Публичные маршруты** `/canteen`, `/rooms`, `GET /stories` закрываются авторизацией, как `/announcements` и `/users/teachers` (BE-32…BE-34). Flutter и admin-web на этих экранах должны отправлять токен и продолжать работать.
+5. **Разовые скрипты в корне backend/** — решение после сверки миграций на сервере (вывод пришлёт владелец). BE-44 заблокирована до сверки. Полезные сиды (меню, расписание, сторис) переходят в демо-скрипт BE-07.
+
+## Сверка плана с кодом
+
+| Пункт плана | Статус | Где |
+| --- | --- | --- |
+| P0-1 сиды с `password123`, в т.ч. ADMIN | актуален (007, 023; 029 пользователей не создаёт) | `migrations/007_SeedUsers.sql:4-9`, `023_SeedLargeScaleUsersAndClasses.sql:2-11` |
+| P0-2 порт 3000 наружу | актуален | `docker-compose.prod.yml:40` (`"3000:3000"`) |
+| P0-2 уязвимый `proxy-addr` | вероятно исправлен (2.0.7, express 4.22.1), нужен `npm audit` | `backend/package-lock.json:5009` |
+| P0-5 retention аудита, отзывов, удалённых | актуален, очистки нет | — |
+| P0-6 `BoardingCurfewWorker` | актуален: время и МСК не учитываются, дублей за ночь нет защиты, ФИО/комната в аудите | `application/boarding/BoardingCurfewWorker.ts:40,70-88` |
+| P0-9 `init.sql` в прод | в прод-compose уже не монтируется; baseline нет, `init.sql` остался | `backend/init.sql`, `docker-compose.prod.yml:12` |
+| P1 Zod на мутациях | актуален для всех 9 перечисленных роутов; у части схем админки нет `.max()` | `ratingRoutes.ts:19`, `boardingRoutes.ts:15,21,50`, `houseRoutes.ts:18`, `userRoutes.ts:56,61`, `gradeRoutes.ts:23`, `adminRoutes.ts:37-41,55-143,189,196`, `deadlineRoutes.ts:32` |
+| P1 публичные GET | актуален | `announcementRoutes.ts:17,19`, `canteenRoutes.ts:9-11`, `roomRoutes.ts:9-12`, `storyRoutes.ts:42`, `userRoutes.ts:52` |
+| P1 CORS `*` + credentials | актуален | `config/cors.ts:46,64` |
+| P1 CSP | helmet есть, CSP выключен | `main.ts:113-116` |
+| P1 размер запроса | nginx 20M; express без явного лимита | `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `main.ts:124` |
+| P1 единый `requireRoles` | частично: middleware есть, ручные копии в 3 роутах | `rbacMiddleware.ts:18`; копии `adminRoutes.ts:166`, `gradeRoutes.ts:26`, `storyRoutes.ts:33-39` |
+| P1 STAFF | нет ни в домене, ни в CHECK БД; в БД и домене есть SUPERADMIN | `shared/types.ts:1`, `001_CreateUsersTable.sql:7` |
+| P1 `unhandledRejection` | актуален | `main.ts:224-225` (только SIGTERM/SIGINT) |
+| P1 контейнер не от root | актуален, нет `USER` | `backend/Dockerfile` |
+| P1 `/api/version`, `minAppVersion` | актуален; версия `0.2.0` захардкожена | `main.ts:144` |
+| P1 SQL-тесты на Postgres | актуален: только `MigrationsCleanDatabase.test.ts`, в CI без Postgres | `.github/workflows/ci.yml` |
+| P1 гигиена скриптов | актуален: 21 скрипт в корне, ~11 с паролями/строкой подключения, 4 файла в `scripts/migrations/`; `backend.log` уже нет | `backend/*.js` |
+| Rate limit на логин | исправлен | `authRoutes.ts:16` |
+| JWT 7d, секрет без фолбэка, bcrypt 10 | исправлен; остался мёртвый `infrastructure/config/jwt.ts` с `dev_secret` | `shared/utils/jwt.ts:9-16`, `Password.ts:3` |
+
+Добавлено сверх плана: ESLint для backend (линтера нет), порог покрытия в Jest (нет), Postgres-сервис в CI, защита от перекрытия тиков `DeadlineNotificationWorker`, подозрения на IDOR в `deadlineRoutes.ts:32` и `ratingRoutes.ts:18`.
+
+---
+
+## Этап 1. Безопасность (P0)
+
+## BE-01 Закрыть порт 3000 снаружи [ ]
+- Зачем: API доступен в обход nginx.
+- Где: `docker-compose.prod.yml`
+- Готово, когда: порт публикуется как `127.0.0.1:3000:3000`; `docker compose -f docker-compose.prod.yml config | grep 3000` показывает `host_ip: 127.0.0.1`; `docs/DEPLOYMENT_GUIDE.md` обновлён.
+- Размер: trivial; Риск-флаги: deploy; Зависит от: —
+
+## BE-02 CORS: запрет `*` при `credentials: true` [ ]
+- Зачем: любой сайт может делать запросы с куками/токеном пользователя.
+- Где: `backend/src/config/cors.ts`
+- Готово, когда: при `ALLOWED_ORIGINS` с `*` в production сервер не стартует (или `*` игнорируется); unit-тест `tests/unit/cors.test.ts` на три случая (явный origin, чужой origin, `*`).
+- Размер: trivial; Риск-флаги: security, deploy (проверить `ALLOWED_ORIGINS` на проде); Зависит от: —
+
+## BE-03 Удалить мёртвый JWT-конфиг, `validateEnv` при старте, `DEMO_MODE` [ ]
+- Зачем: `infrastructure/config/jwt.ts` содержит `dev_secret` и `1h` — ловушка для будущего импорта; режим демо должен задаваться явно и проверяться при старте.
+- Где: `infrastructure/config/jwt.ts`, `main.ts`, `validateEnv.ts`, `backend/.env.example`
+- Готово, когда: файл удалён, `grep -r dev_secret backend/src` пусто; `validateEnv` вызывается до создания пула; `DEMO_MODE` принимает только `true`/`false`/не задан (иное — ошибка), по умолчанию выключен, описан в `.env.example`; unit-тесты: без `JWT_SECRET` или с секретом < 32 символов — ошибка; `DEMO_MODE=yes` — ошибка; не задан — `false`.
+- Размер: trivial; Риск-флаги: auth; Зависит от: —
+
+## BE-04 IDOR: `PATCH /deadlines/:id/complete` [ ]
+- Зачем: отметка дедлайна без проверки владельца/роли.
+- Где: `presentation/routes/deadlineRoutes.ts`, use case дедлайнов
+- Готово, когда: API-тест: чужой дедлайн → 403/404, несуществующий/невалидный `:id` → 400/404, свой → 200; `npx jest tests/api/deadline.test.ts`.
+- Размер: small; Риск-флаги: security, RBAC; Зависит от: —
+
+## BE-05 Проверка доступа `GET /ratings` [ ]
+- Зачем: роут без проверки роли — возможно раскрытие оценок/отзывов не тем ролям.
+- Где: `presentation/routes/ratingRoutes.ts`, контроллер рейтингов
+- Готово, когда: матрица ролей зафиксирована тестом в `tests/api/ratings.test.ts` (STUDENT/TEACHER/ADMIN, без токена → 401); если доступ был шире нужного — сужен.
+- Размер: small; Риск-флаги: security, ПДн; Зависит от: —
+
+## BE-06 Блокировка входа для демо-учёток с известным паролем [ ]
+- Зачем: на любой новой прод-БД миграции 007/023 создают ADMIN с `password123`.
+- Где: новая миграция `033_*.sql` (закоммиченные 007/023 не трогаем)
+- Готово, когда: миграция (без условия на env — миграции его не читают) переводит пользователей с известным хешем из 007/023 в заблокированный статус (или ставит невалидный хеш), только если хеш не менялся; на демо учётки восстанавливает BE-07; `MigrationsCleanDatabase.test.ts` проверяет, что после всех миграций вход `admin@primakov.school / password123` невозможен.
+- Размер: small; Риск-флаги: migration, auth, deploy; Зависит от: BE-03
+
+## BE-07 Демо-данные отдельным скриптом [ ]
+- Зачем: DEMO-01 — демо-стенд должен получать учётки и данные явно, а не через прод-миграции и разовые скрипты.
+- Где: `backend/scripts/seed-demo.ts`, `package.json` (`npm run seed:demo`)
+- Готово, когда:
+  - скрипт работает только при `DEMO_MODE=true`, иначе завершается с ошибкой и ничего не пишет;
+  - создаёт (или разблокирует и сбрасывает пароль после BE-06) демо-учётки с известными паролями;
+  - переносит полезные сиды из разовых скриптов корня `backend/`: меню столовой, расписание, сторис;
+  - идемпотентен: интеграционный тест на чистой БД — два запуска подряд не дают дублей, а без `DEMO_MODE` — ошибка и пустая БД.
+  - Если diff > 300 строк — дробится на BE-07a (учётки) и BE-07b (меню, расписание, сторис).
+- Размер: small; Риск-флаги: ПДн (демо-данные), auth, deploy; Зависит от: BE-03, BE-06
+
+## BE-08 Startup-guard: отказ старта с демо-хешем в production [ ]
+- Зачем: страховка, если сид-учётки вернутся вручную или из бэкапа.
+- Где: `main.ts`, репозиторий пользователей (метод подсчёта по хешу/флагу)
+- Готово, когда: при `DEMO_MODE` не заданном и наличии активного пользователя с известным демо-хешем сервер пишет ошибку и не стартует; при `DEMO_MODE=true` стартует; unit-тесты на оба случая с in-memory репозиторием.
+- Размер: small; Риск-флаги: auth, deploy; Зависит от: BE-03, BE-06
+
+## BE-09 CurfewWorker: проверка только в окне комендантского часа по МСК [ ]
+- Зачем: сейчас воркер круглосуточно считает отсутствие нарушением.
+- Где: `application/boarding/BoardingCurfewWorker.ts`
+- Готово, когда: нарушение фиксируется только после `curfewTime` и до утра по `Europe/Moscow`; unit-тесты с зафиксированным временем (до/после curfew, переход через полночь, сервер в UTC).
+- Размер: small; Риск-флаги: ПДн, background job; Зависит от: —
+
+## BE-10 CurfewWorker: одно нарушение на ученика за ночь [ ]
+- Зачем: каждые 5 минут создаётся новая запись аудита на того же ребёнка.
+- Где: `BoardingCurfewWorker.ts`, репозиторий аудита/пансиона
+- Готово, когда: повторные тики за ту же ночь не создают новых записей; unit-тест: 12 тиков → 1 запись; следующая ночь → новая.
+- Размер: small; Риск-флаги: background job; Зависит от: BE-09
+
+## BE-11 CurfewWorker: без ФИО и комнаты в аудите [ ]
+- Зачем: минимизация ПДн несовершеннолетних в журнале.
+- Где: `BoardingCurfewWorker.ts:78-86`
+- Готово, когда: в `details` только `studentId` и время; захардкоженный `ipAddress: "127.0.0.1"` заменён на явный признак системного события; тест проверяет отсутствие имени/комнаты в записи.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-10
+
+## BE-12 Retention: очистка `audit_log` [ ]
+- Зачем: аудит с IP хранится бессрочно.
+- Где: новый воркер/use case в `application/audit`, репозиторий аудита, `main.ts` (старт/стоп)
+- Готово, когда: записи старше `AUDIT_RETENTION_DAYS` (по умолчанию 365, в `validateEnv` и `.env.example`) удаляются целиком вместе с IP; unit-тест с фиксированным временем (364 дня — остаётся, 366 — удалена); воркер останавливается в `shutdown`.
+- Размер: small; Риск-флаги: ПДн, background job, data loss; Зависит от: BE-03
+
+## BE-13 Retention: окончательное удаление удалённых пользователей [ ]
+- Зачем: soft-deleted пользователи (`users.deleted_at`) хранятся с ПДн бессрочно.
+- Где: use case в `application/users`, репозиторий пользователей, воркер из BE-12; при необходимости новая миграция с `ON DELETE` для внешних ключей
+- Готово, когда: пользователи с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` (по умолчанию 30) удаляются из `users` физически; поведение зависимых записей (оценки, заявки, отзывы, аудит) задано явно через `ON DELETE`; unit-тест с фиксированным временем (29 дней — остаётся, 31 — удалён) и интеграционный тест на Postgres: удаление не падает на FK.
+- Размер: small; Риск-флаги: ПДн, data loss, migration; Зависит от: BE-12, BE-19
+
+## BE-14 Retention: отзывы [ ]
+- Зачем: отзывы хранятся бессрочно.
+- Где: репозиторий рейтингов/отзывов, воркер из BE-12
+- Готово, когда: отзывы старше `REVIEW_RETENTION_DAYS` (по умолчанию 730) удаляются; unit-тест с фиксированным временем (729 дней — остаётся, 731 — удалён).
+- Размер: small; Риск-флаги: ПДн, data loss; Зависит от: BE-12
+
+## Этап 2. Фундамент
+
+## BE-15 ESLint для backend [ ]
+- Зачем: линтера на бэкенде нет, массовые правки впереди.
+- Где: `backend/eslint.config.js`, `backend/package.json` (`npm run lint`)
+- Готово, когда: `typescript-eslint` recommended + `no-floating-promises`; существующие нарушения либо исправлены автофиксом, либо понижены до warn с TODO; `npm run lint` завершается с кодом 0.
+- Размер: small; Риск-флаги: deps; Зависит от: —
+
+## BE-16 CI: lint и `npm audit` для backend [ ]
+- Зачем: закрепить линтер и C4 (`npm audit fix`).
+- Где: `.github/workflows/ci.yml`, `backend/package-lock.json`
+- Готово, когда: `npm audit fix` применён без major-обновлений; в job backend шаги `npm run lint` и `npm audit --omit=dev --audit-level=high`; CI зелёный.
+- Размер: small; Риск-флаги: deps, ci; Зависит от: BE-15
+
+## BE-17 Порог покрытия в Jest и в CI [ ]
+- Зачем: покрытие веток ~60% и не контролируется.
+- Где: `backend/jest.config.js`, `.github/workflows/ci.yml`
+- Готово, когда: `coverageThreshold.global` = текущие значения (ratchet, без снижения); CI запускает `npm test -- --ci --coverage`; падение покрытия ломает CI.
+- Размер: trivial; Риск-флаги: ci; Зависит от: BE-16
+
+## BE-18 CI: Postgres-сервис и тест миграций [ ]
+- Зачем: SQL и миграции не проверяются автоматически.
+- Где: `.github/workflows/ci.yml`
+- Готово, когда: job с `services: postgres:14`, `MIGRATION_TEST_DATABASE_URL` задан, `MigrationsCleanDatabase.test.ts` выполняется (а не пропускается) в CI.
+- Размер: small; Риск-флаги: ci; Зависит от: BE-16
+
+## BE-19 Харнесс интеграционных тестов Postgres-репозиториев [ ]
+- Зачем: база для покрытия SQL в 17 репозиториях.
+- Где: `backend/tests/integration/helpers/pg.ts`, `jest` project/скрипт `test:pg`
+- Готово, когда: хелпер создаёт временную БД, гоняет миграции, чистит таблицы между тестами; один пример-тест (`PostgresUserRepository`) проходит локально и в CI.
+- Размер: small; Риск-флаги: ci; Зависит от: BE-18
+
+## BE-20 Единый `requireRoles` в `gradeRoutes` [ ]
+- Зачем: ручная копия проверки `ADMIN && SUPERADMIN`.
+- Где: `presentation/routes/gradeRoutes.ts:26`
+- Готово, когда: используется `requireRoles`; `tests/api/grades.test.ts` покрывает 401/403/200 по ролям и проходит.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: —
+
+## BE-21 Единый `requireRoles` в `storyRoutes` [ ]
+- Зачем: локальный `staffOnly` с массивом ролей.
+- Где: `presentation/routes/storyRoutes.ts:33-39`
+- Готово, когда: `staffOnly` удалён, используется `requireRoles`; API-тест матрицы ролей проходит.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: —
+
+## BE-22 Единый `requireRoles` в `adminRoutes` [ ]
+- Зачем: ручная проверка ролей в админ-роутере.
+- Где: `presentation/routes/adminRoutes.ts:166`
+- Готово, когда: используется `requireRoles`; `grep -rn "role !==" backend/src/presentation` пусто; API-тест 403 для STUDENT/TEACHER.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: —
+
+## BE-23 Роль STAFF: домен и БД [ ]
+- Зачем: ROLE-01 (C3), отдельная роль сотрудника.
+- Где: `shared/types.ts`, новая миграция с изменением CHECK в `users`, in-memory и mock-репозитории
+- Готово, когда: STAFF принимается в домене и БД; `MigrationsCleanDatabase.test.ts` вставляет пользователя STAFF; ADMIN создаёт STAFF через админку (API-тест); `userManagementPolicy.ts` не меняется по смыслу: только SUPERADMIN управляет ADMIN/SUPERADMIN (регрессионный тест: ADMIN не может создать, изменить, заблокировать ADMIN и сбросить ему пароль → 403); STAFF пока не добавлен ни в один `requireRoles` (доступ — в BE-24a…e).
+- Размер: small; Риск-флаги: migration, RBAC, auth; Зависит от: BE-20, BE-21, BE-22
+
+Общее для BE-24a…e: каждая задача добавляет свою строку в матрицу «роль × эндпоинт» в `docs/api_and_interfaces.md` и содержит abuse-тест (агент `abuse-case-tester`): токен STAFF на эндпоинтах оценок (`/grades/*`), ДЗ/дедлайнов (`/deadlines/*`, мутации) и управления пользователями (`/admin/users/*`) → 403.
+
+## BE-24a STAFF: пансион [ ]
+- Зачем: воспитатели и хаус-мастеры ведут выезды и комендантский час.
+- Где: `boardingRoutes.ts` (включая `PATCH /admin/leave-requests/:id/status`), политики пансиона
+- Готово, когда: STAFF читает отметки, нарушения комендантского часа и заявки на выезд, меняет статус заявки на выезд → 200; STUDENT на тех же эндпоинтах → 403; общий abuse-тест проходит.
+- Размер: small; Риск-флаги: RBAC, ПДн; Зависит от: BE-23, BE-26
+
+## BE-24b STAFF: заявки [ ]
+- Зачем: сотрудники обрабатывают заявки service desk.
+- Где: `requestRoutes.ts`, `UpdateRequestStatusUseCase.ts:16`
+- Готово, когда: STAFF видит очередь заявок и меняет их статус → 200; удаление заявок и изменение чужих настроек не открыто; общий abuse-тест проходит.
+- Размер: small; Риск-флаги: RBAC, ПДн; Зависит от: BE-23
+
+## BE-24c STAFF: меню столовой [ ]
+- Зачем: работники столовой редактируют меню.
+- Где: `adminRoutes.ts:162` (`/admin/canteen/*`) — STAFF допускается только на поддерево столовой, не на весь админ-роутер
+- Готово, когда: STAFF создаёт, меняет, удаляет пункты меню → 200; STAFF на остальных `/admin/*` (кроме разрешённых в BE-24a/b) → 403; общий abuse-тест проходит.
+- Размер: small; Риск-флаги: RBAC; Зависит от: BE-23, BE-31
+
+## BE-24d STAFF: баллы Домов [ ]
+- Зачем: хаус-мастеры начисляют баллы.
+- Где: `houseRoutes.ts:18` (`POST /houses/award`)
+- Готово, когда: STAFF начисляет баллы → 200; STUDENT → 403; общий abuse-тест проходит.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-23, BE-27
+
+## BE-24e STAFF: расписание и объявления только на чтение [ ]
+- Зачем: сотрудникам нужно видеть расписание и объявления, но не менять их.
+- Где: `scheduleRoutes.ts`, `scheduleAccessPolicy.ts:12`, `announcementRoutes.ts`
+- Готово, когда: STAFF на GET расписания и объявлений → 200; на POST/PUT/PATCH/DELETE → 403; общий abuse-тест проходит.
+- Размер: small; Риск-флаги: RBAC; Зависит от: BE-23, BE-32
+
+## Этап 3. P1: валидация, доступ, эксплуатация
+
+## BE-25 Zod: `POST /ratings` [ ]
+- Зачем: тело без валидации.
+- Где: `ratingRoutes.ts:19`, `presentation/validation/ratingSchemas.ts`
+- Готово, когда: `validate(schema)` со `.max()` на строки; API-тест: лишние поля/длинная строка/невалидная оценка → 400.
+- Размер: trivial; Риск-флаги: validation; Зависит от: BE-15
+
+## BE-26 Zod: мутации пансиона [ ]
+- Зачем: `/boarding/check-in`, `/leave-request`, `PATCH /admin/leave-requests/:id/status` без валидации.
+- Где: `boardingRoutes.ts:15,21,50`, `boardingSchemas.ts`
+- Готово, когда: схемы с `.max()`, `:id` — uuid; API-тесты 400 на невалидный ввод.
+- Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-15
+
+## BE-27 Zod: `POST /houses/award` [ ]
+- Зачем: начисление баллов без валидации.
+- Где: `houseRoutes.ts:18`, `houseSchemas.ts`
+- Готово, когда: баллы — целое в допустимом диапазоне, причина с `.max()`; API-тест 400.
+- Размер: trivial; Риск-флаги: validation; Зависит от: BE-15
+
+## BE-28 Zod: `PUT /users/me` и `PUT /users/me/notifications` [ ]
+- Зачем: mass assignment профиля (роль, email).
+- Где: `userRoutes.ts:56,61`, `userSchemas.ts`
+- Готово, когда: `.strict()`-схемы со списком разрешённых полей; API-тест: попытка передать `role` → 400 и роль не меняется.
+- Размер: small; Риск-флаги: validation, RBAC, ПДн; Зависит от: BE-15
+
+## BE-29 Zod: импорт оценок [ ]
+- Зачем: `POST /grades/admin/import` без валидации и лимита строк.
+- Где: `gradeRoutes.ts:23`, `gradeSchemas.ts`
+- Готово, когда: массив с `.max(IMPORT_MAX_ROWS)`, поля строк валидируются; API-тест 400 на превышение.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-15
+
+## BE-30 Zod: `PATCH /admin/users/:id/status` и `PATCH /admin/requests/:id` [ ]
+- Зачем: админские мутации без валидации.
+- Где: `adminRoutes.ts:189,196`, `adminUserSchemas.ts`, `requestSchemas.ts`
+- Готово, когда: enum статусов, uuid в `:id`; API-тесты 400.
+- Размер: small; Риск-флаги: validation, RBAC; Зависит от: BE-15
+
+## BE-31 `.max()` во всех схемах админки [ ]
+- Зачем: `UpdateUserSchema`, `content`, `title`, `allergens` без лимитов.
+- Где: `adminRoutes.ts:37-41,55-143` (вынести схемы в `presentation/validation/`)
+- Готово, когда: у всех строк и массивов есть `.max()`; unit-тест на граничные длины.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-30
+
+## BE-32 Закрыть `GET /announcements` авторизацией [ ]
+- Зачем: решено в плане — объявления не публичны.
+- Где: `announcementRoutes.ts:17,19`
+- Готово, когда: без токена → 401, с токеном → 200; API-тест.
+- Размер: trivial; Риск-флаги: ПДн, breaking (старые APK); Зависит от: —
+
+## BE-33 Закрыть `GET /users/teachers` авторизацией [ ]
+- Зачем: список учителей с контактами доступен анонимно.
+- Где: `userRoutes.ts:52`
+- Готово, когда: без токена → 401; API-тест.
+- Размер: trivial; Риск-флаги: ПДн, breaking; Зависит от: —
+
+## BE-34 Закрыть `/canteen/*`, `/rooms/*`, `GET /stories` авторизацией [ ]
+- Зачем: решение владельца — публичных GET не остаётся.
+- Где: `canteenRoutes.ts:9-11`, `roomRoutes.ts:9-12`, `storyRoutes.ts:42`; проверка клиентов — `flutter/lib/services/api`, `admin-web/src/api`
+- Готово, когда:
+  - без токена → 401, с токеном → 200 на каждом маршруте; API-тесты;
+  - в `docs/api_and_interfaces.md` отмечено, что публичны только `/health`, `/api/health`, `/auth/login` (и `/api/version` после BE-40);
+  - Flutter: запросы экранов столовой, комнат и сторис идут через общий Dio из `ApiConfig` с токеном (сверено по коду), экраны открываются под учёткой на локальном backend (`flutter run --dart-define=API_BASE_URL=http://localhost:3000/api`);
+  - admin-web: те же запросы идут через `src/api/client.ts` с токеном, страницы столовой/комнат/сторис открываются без 401 (`npm run dev`);
+  - если клиент не отправляет токен — исправление выносится в отдельную задачу в `flutter/` или `admin-web/` и выполняется до выкладки BE-34.
+- Размер: small; Риск-флаги: ПДн, breaking (старые APK); Зависит от: BE-32, BE-33
+
+## BE-35 Лимит размера запроса [ ]
+- Зачем: nginx принимает 20M.
+- Где: `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `main.ts:124`
+- Готово, когда: `client_max_body_size 1m` в обоих конфигах, `express.json({ limit: '1mb' })` явно; `docker run nginx -t` с конфигами проходит; API-тест на 413.
+- Размер: trivial; Риск-флаги: deploy; Зависит от: —
+
+## BE-36 Обработчики `unhandledRejection` / `uncaughtException` [ ]
+- Зачем: необработанные ошибки роняют процесс без лога.
+- Где: `main.ts`
+- Готово, когда: ошибка логируется с контекстом, `uncaughtException` → корректный shutdown с ненулевым кодом; unit-тест вынесенного обработчика.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-37 Защита от перекрытия тиков `DeadlineNotificationWorker` [ ]
+- Зачем: в отличие от двух других воркеров, нет `isTicking`.
+- Где: `DeadlineNotificationWorker.ts`
+- Готово, когда: unit-тест: параллельный вызов `tick()` выполняется один раз.
+- Размер: trivial; Риск-флаги: background job; Зависит от: —
+
+## BE-38 Контейнер backend не от root [ ]
+- Зачем: компрометация процесса = root в контейнере.
+- Где: `backend/Dockerfile`
+- Готово, когда: `USER node`, права на рабочие каталоги; `docker run --rm <image> id -u` ≠ 0; приложение стартует и отвечает на `/api/health`.
+- Размер: trivial; Риск-флаги: deploy; Зависит от: —
+
+## BE-39 Ротация логов контейнеров [ ]
+- Зачем: логи растут бесконечно.
+- Где: `docker-compose.prod.yml`
+- Готово, когда: `logging: json-file` с `max-size`/`max-file` у всех сервисов; `docker compose config` это показывает.
+- Размер: trivial; Риск-флаги: deploy; Зависит от: BE-01
+
+## BE-40 `/api/version` и `minAppVersion` [ ]
+- Зачем: старые APK должны узнавать о несовместимости, версия не захардкожена.
+- Где: `main.ts:144`, новый роут `versionRoutes.ts`
+- Готово, когда: `GET /api/version` → `{ version, minAppVersion }`; версия из `package.json`, `minAppVersion` из env; API-тест. (Клиентская часть — вне backend-бэклога.)
+- Размер: small; Риск-флаги: —; Зависит от: —
+
+## BE-41 CSP через helmet [ ]
+- Зачем: админка хранит токен в `localStorage`, CSP выключен.
+- Где: `main.ts:113-116`
+- Готово, когда: CSP включён с политикой под `admin-web/dist` (self, без `unsafe-inline` для скриптов); API-тест на заголовок; админка открывается без ошибок CSP в консоли.
+- Размер: small; Риск-флаги: breaking (admin-web), security; Зависит от: —
+
+## BE-42 Покрытие веток: boarding [ ]
+- Зачем: boarding — 34% веток.
+- Где: `tests/unit|api` для `application/boarding`
+- Готово, когда: покрытие веток модуля ≥ 70% (`npx jest --coverage --collectCoverageFrom='src/application/boarding/**'`); порог в `jest.config.js` поднят.
+- Размер: small; Риск-флаги: —; Зависит от: BE-17, BE-26
+
+## BE-43.. SQL-тесты Postgres-репозиториев по модулям [ ]
+- Зачем: SQL в 17 репозиториях не покрыт.
+- Где: `tests/integration/postgres/<Repo>.test.ts` — одна задача на 2–3 репозитория одного модуля (users/auth, grades, schedule, boarding, requests, deadlines, houses/ratings, canteen/rooms/stories, audit), нумеруются BE-43a…BE-43i при взятии.
+- Готово, когда: каждый публичный метод репозитория вызван на реальной БД; `npm run test:pg` зелёный в CI.
+- Размер: small (на задачу); Риск-флаги: —; Зависит от: BE-19
+
+## Этап 4. Чистка
+
+## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
+- Зачем: 21 скрипт, ~11 с паролями/строками подключения.
+- Где: `backend/*.js` (check-*, seed-*, apply-*, quick-seed, kill-locks и др.), `backend/scripts/*.js` с паролями
+- Готово, когда: по итогам сверки скрипты удалены (сиды меню, расписания и сторис уже в BE-07, прочие нужные перенесены в `scripts/` и читают только env); `git grep -nE "postgres://[^$]+:[^@]+@|password\s*[:=]\s*['\"]" backend -- ':!*.test.ts'` пусто.
+- Размер: small (diff — удаления); Риск-флаги: secrets; Зависит от: BE-07, сверка миграций на сервере (вывод от владельца)
+
+## BE-45 Удалить `backend/scripts/migrations/` [ ]
+- Зачем: старый набор миграций, сервер его не читает, вводит в заблуждение.
+- Где: `backend/scripts/migrations/` (4 файла)
+- Готово, когда: каталог удалён; `grep -r "scripts/migrations" backend docs` пусто; `npm run build` и `npm test` зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-46 Отказ от `init.sql` в пользу миграций [ ]
+- Зачем: две параллельные схемы расходятся.
+- Где: `backend/init.sql`, `docker-compose.dev.yml`, `MigrationsCleanDatabase.test.ts` (ветка «поверх init.sql»)
+- Готово, когда: dev-БД поднимается только миграциями; `init.sql` удалён или заменён комментарием-указателем; тест миграций на чистой БД зелёный в CI.
+- Размер: small; Риск-флаги: migration; Зависит от: BE-18
+
+## BE-47 Документация backend по факту [ ]
+- Зачем: README упоминает несуществующий `npm run migrate`, устаревшее число тестов; `docs/README.md` — число миграций; `file:///` в DEPLOYMENT_GUIDE.
+- Где: `README.md`, `docs/README.md`, `docs/DEPLOYMENT_GUIDE.md`
+- Готово, когда: все цифры сверены с кодом (`npm test` итог, `ls migrations | wc -l`); `grep -rn "file:///\|npm run migrate" README.md docs` пусто.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-44, BE-45, BE-46
+
+## Вне backend-бэклога
+
+P0-3 (HTTPS в клиентах), P0-4 (согласия и политика ПДн — новая функциональность), P0-7 (secure storage во Flutter), P0-8 (шифрованные offsite-бэкапы, `scripts/server/`), P0-10 (заглушки в клиентах), клиентская часть `minAppVersion`.
