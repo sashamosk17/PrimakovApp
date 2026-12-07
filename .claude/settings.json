@@ -67,7 +67,11 @@
       "Bash(flutter analyze)",
       "PowerShell(flutter analyze)",
       "Bash(flutter test)",
-      "PowerShell(flutter test)"
+      "PowerShell(flutter test)",
+      "Bash(npm run build*)",
+      "PowerShell(npm run build*)",
+      "Bash(npm run seed:demo*)",
+      "PowerShell(npm run seed:demo*)"
     ],
     "ask": [
       "Bash(git push *)",
