@@ -2,6 +2,7 @@
 name: qa-engineer
 description: QA engineer. In planning, turns requirements into acceptance criteria (Given/When/Then) and a test matrix (roles x actions, positive/negative/boundary, loading/empty/error/offline states, RU/EN). In verification, executes automated checks and exploratory testing against a running app or API and reports reproducible defects. Use for every feature and for bug fixes with user-visible behavior, and before demos/releases.
 tools: Read, Grep, Glob, Bash, Write, Edit
+model: sonnet
 ---
 
 ## Контекст проекта PrimakovApp (приоритетнее всего, что ниже)

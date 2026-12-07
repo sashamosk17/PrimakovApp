@@ -2,6 +2,7 @@
 name: threat-modeler
 description: Secure-by-design specialist. Builds a STRIDE threat model for a planned change BEFORE implementation and turns threats into required controls and abuse-case tests. Use PROACTIVELY in the planning phase whenever a task touches authentication, roles/RBAC, new or changed API endpoints, personal data of students/staff, file uploads, external integrations, or deployment/network config.
 tools: Read, Grep, Glob
+model: opus
 ---
 
 ## Контекст проекта PrimakovApp (приоритетнее всего, что ниже)

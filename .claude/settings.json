@@ -31,7 +31,14 @@
       "PowerShell(npx jest *)",
       "PowerShell(npx tsc --noEmit *)",
       "PowerShell(flutter analyze *)",
-      "PowerShell(flutter test *)"
+      "PowerShell(flutter test *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "PowerShell(git add *)",
+      "PowerShell(git commit *)",
+      "Bash(npx tsc *)",
+      "Bash(npx eslint *)",
+      "Bash(npm run lint*)"
     ],
     "ask": [
       "Bash(git push *)",
@@ -51,7 +58,18 @@
       "Read(./backend/.env.production)",
       "Read(./admin-web/.env)",
       "Read(./admin-web/.env.local)",
-      "Read(./admin-web/.env.production)"
+      "Read(./admin-web/.env.production)",
+      "Read(./.agents/**)",
+      "Read(./**/node_modules/**)",
+      "Read(./backend/dist/**)",
+      "Read(./admin-web/dist/**)",
+      "Read(./flutter/build/**)",
+      "Read(./flutter/.dart_tool/**)",
+      "Read(./*.apk)",
+      "Read(./backend/backend.log)",
+      "Read(./docs/*.pdf)",
+      "Read(./docs/*.pptx)",
+      "Read(./docs/*.docx)"
     ]
   },
   "hooks": {
@@ -64,6 +82,16 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-migrations.js\"",
             "timeout": 10,
             "statusMessage": "Проверка миграций"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/trim-test-output.js\"",
+            "timeout": 5
           }
         ]
       }

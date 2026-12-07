@@ -2,6 +2,7 @@
 name: abuse-case-tester
 description: Security test engineer. Writes FAILING Jest API tests for abuse cases (unauthenticated access, horizontal/vertical privilege escalation, IDOR, mass assignment, validation bypass, information leakage) before the fix is implemented. Use in the TDD phase of any security fix or any feature with auth/RBAC/personal-data impact, typically from a threat-modeler output.
 tools: Read, Grep, Glob, Bash, Write, Edit
+model: sonnet
 ---
 
 ## Контекст проекта PrimakovApp (приоритетнее всего, что ниже)

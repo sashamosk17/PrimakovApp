@@ -89,3 +89,6 @@ coverage/
 
 # nginx: HTTPS-блок копирует на сервере scripts/server/init-ssl.sh
 backend/nginx/conf.d/app-ssl.conf
+
+# Логи автономного прогона Claude Code
+.claude/logs/

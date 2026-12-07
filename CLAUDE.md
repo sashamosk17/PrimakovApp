@@ -22,7 +22,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Перед деплоем или релизом APK | `release-manager` |
 | Периодический аудит | `/security-scan`, скиллы `production-audit`, `click-path-audit` |
 
-Хуки: `guard-migrations.js` блокирует правку закоммиченных SQL-миграций; `docs-reminder.js` при остановке напоминает обновить docs, если изменены роуты, миграции или экраны. `git push` всегда спрашивает подтверждение, force-push запрещён.
+**Автономный режим** (GitHub Action, `claude -p`, нет человека в сессии): G1 заменяет текст задачи, но только для `trivial`/`small` без риск-флагов; иначе — опубликуй план и остановись. Работай в своей ветке, итог — PR. Подробно — `docs/ai_development.md`.
+
+**Экономия:** число субагентов — по таблице бюджета в `.claude/commands/dev.md`; не читай `.agents/`, сборки и бинарники.
+
+Хуки: `guard-migrations.js` блокирует правку закоммиченных SQL-миграций; `trim-test-output.js` обрезает вывод полных прогонов тестов до хвоста; `docs-reminder.js` при остановке напоминает обновить docs, если изменены роуты, миграции или экраны. `git push` всегда спрашивает подтверждение, force-push запрещён.
 
 ## Документация
 
@@ -38,6 +42,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | [docs/frontend.md](docs/frontend.md) | Flutter и admin-web: экраны, провайдеры, дизайн-система |
 | [docs/features.md](docs/features.md) | Реестр фич и roadmap |
 | [docs/file_catalog.md](docs/file_catalog.md) | Пофайловый реестр |
+| [docs/ai_development.md](docs/ai_development.md) | Автономный режим (CI, фон), бюджет токенов, метрики качества |
 | [docs/development_plan.md](docs/development_plan.md) | План развития, P0-блокеры, порядок работ (следующие задачи) |
 | [docs/verification_c1_c2.md](docs/verification_c1_c2.md) | Как проверить C1/C2 (ACC-01) и карта файлов по фичам |
 | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md), [docs/SERVER_UPDATE_GUIDE.md](docs/SERVER_UPDATE_GUIDE.md) | VPS, Docker, обновление, бэкапы |

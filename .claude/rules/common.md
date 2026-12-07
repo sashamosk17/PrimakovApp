@@ -9,7 +9,7 @@
 3. **Проверка.** `/quality-gate` (скилл `verification-loop`) по всем затронутым частям; приёмка по критериям — `qa-engineer`. Ошибка сборки → `build-error-resolver` / `dart-build-resolver` / `react-build-resolver`.
 4. **Ревью.** `code-reviewer` + профильный (`typescript-reviewer` / `flutter-reviewer` / `react-reviewer` / `database-reviewer`) + `security-reviewer`, если затронуты auth, RBAC, API, SQL или персональные данные; `privacy-reviewer` — при изменении состава отдаваемых ПДн; `dependency-auditor` — при изменении зависимостей. CRITICAL и HIGH исправляются, затем повторная проверка.
 5. **Документация — в том же изменении, что и код.** Изменились API, схема БД или экраны → `doc-updater` обновляет соответствующий файл из таблицы в `CLAUDE.md`. Цифры — только сверенные с кодом. Если обновлять нечего — скажи почему в итоге задачи.
-6. **Git.** Коммит — только по просьбе, Conventional Commits (`feat|fix|refactor|docs|test|chore|perf|ci: ...`), один логический шаг — один коммит, без упоминаний Claude. `git push` — только после отдельного подтверждения на каждый пуш. Перед деплоем — `release-manager`.
+6. **Git.** Коммит — только по просьбе или автоматически в режиме `/next` (одна задача бэклога — один коммит), Conventional Commits (`feat|fix|refactor|docs|test|chore|perf|ci: ...`), один логический шаг — один коммит, без упоминаний Claude. `git push` — только после отдельного подтверждения на каждый пуш. Перед деплоем — `release-manager`.
 
 Итог задачи: статус подзадач, результаты проверок (с цифрами), обновлённые документы, открытые вопросы и решения, нужные от пользователя.
 
