@@ -98,6 +98,7 @@
    JWT_SECRET=super_secret_jwt_key_at_least_32_chars_long
    JWT_EXPIRES_IN=7d
    CORS_ORIGIN=*
+   # DEMO_MODE=false   # true | false; по умолчанию выключен, иное значение останавливает старт
    ```
 4. Установите зависимости:
    ```bash

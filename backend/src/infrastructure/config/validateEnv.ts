@@ -5,6 +5,9 @@ export class ConfigurationError extends Error {
   }
 }
 
+// Демо-режим включается только явным "true"; пустое значение равно «не задан».
+export const isDemoMode = (): boolean => process.env.DEMO_MODE === 'true';
+
 export const validateEnvironment = (): void => {
   const errors: string[] = [];
 
@@ -12,7 +15,7 @@ export const validateEnvironment = (): void => {
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) {
     errors.push('JWT_SECRET is required but not set');
-  } else if (jwtSecret === 'dev_secret' || jwtSecret === 'your_jwt_secret_key_change_in_production') {
+  } else if (jwtSecret === 'your_jwt_secret_key_change_in_production') {
     errors.push('JWT_SECRET must be changed from default value in production');
   } else if (jwtSecret.length < 32) {
     errors.push('JWT_SECRET must be at least 32 characters long');
@@ -35,6 +38,11 @@ export const validateEnvironment = (): void => {
   // In production, validate ALLOWED_ORIGINS
   if (process.env.NODE_ENV === 'production' && !process.env.ALLOWED_ORIGINS) {
     errors.push('ALLOWED_ORIGINS is required in production');
+  }
+
+  const demoMode = process.env.DEMO_MODE;
+  if (demoMode && demoMode !== 'true' && demoMode !== 'false') {
+    errors.push('DEMO_MODE must be "true" or "false" (or not set)');
   }
 
   if (errors.length > 0) {

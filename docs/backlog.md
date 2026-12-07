@@ -52,7 +52,7 @@
 | P1 SQL-тесты на Postgres | актуален: только `MigrationsCleanDatabase.test.ts`, в CI без Postgres | `.github/workflows/ci.yml` |
 | P1 гигиена скриптов | актуален: 21 скрипт в корне, ~11 с паролями/строкой подключения, 4 файла в `scripts/migrations/`; `backend.log` уже нет | `backend/*.js` |
 | Rate limit на логин | исправлен | `authRoutes.ts:16` |
-| JWT 7d, секрет без фолбэка, bcrypt 10 | исправлен; остался мёртвый `infrastructure/config/jwt.ts` с `dev_secret` | `shared/utils/jwt.ts:9-16`, `Password.ts:3` |
+| JWT 7d, секрет без фолбэка, bcrypt 10 | исправлен; мёртвый `infrastructure/config/jwt.ts` с `dev_secret` удалён (BE-03) | `shared/utils/jwt.ts:9-16`, `Password.ts:3` |
 
 Добавлено сверх плана: ESLint для backend (линтера нет), порог покрытия в Jest (нет), Postgres-сервис в CI, защита от перекрытия тиков `DeadlineNotificationWorker`, подозрения на IDOR в `deadlineRoutes.ts:32` и `ratingRoutes.ts:18`.
 
@@ -74,11 +74,12 @@
 - Размер: trivial; Риск-флаги: security, deploy (проверить `ALLOWED_ORIGINS` на проде); Зависит от: —
 - 2026-12-07, тесты 534/534 (9 skipped), cors.test.ts 8/8: `*` в `ALLOWED_ORIGINS` вне development — ошибка; `assertCorsConfig()` в `main.ts` при старте; wildcard-ветка удалена из `infrastructure/config/cors.ts`; `.env.example`, `DEPLOYMENT_GUIDE.md`.
 
-## BE-03 Удалить мёртвый JWT-конфиг, `validateEnv` при старте, `DEMO_MODE` [ ]
+## BE-03 Удалить мёртвый JWT-конфиг, `validateEnv` при старте, `DEMO_MODE` [x]
 - Зачем: `infrastructure/config/jwt.ts` содержит `dev_secret` и `1h` — ловушка для будущего импорта; режим демо должен задаваться явно и проверяться при старте.
 - Где: `infrastructure/config/jwt.ts`, `main.ts`, `validateEnv.ts`, `backend/.env.example`
 - Готово, когда: файл удалён, `grep -r dev_secret backend/src` пусто; `validateEnv` вызывается до создания пула; `DEMO_MODE` принимает только `true`/`false`/не задан (иное — ошибка), по умолчанию выключен, описан в `.env.example`; unit-тесты: без `JWT_SECRET` или с секретом < 32 символов — ошибка; `DEMO_MODE=yes` — ошибка; не задан — `false`.
 - Размер: trivial; Риск-флаги: auth; Зависит от: —
+- 2026-12-07, тесты 549/549 (9 skipped): удалён `infrastructure/config/jwt.ts`; `DEMO_MODE` и `isDemoMode()` в `validateEnv.ts`; `tests/unit/validateEnv.test.ts`; вызов `validateEnvironment()` до пула уже был в `main.ts`; `.env.example`, `docs/README.md`, `docs/file_catalog.md`.
 
 ## BE-04 IDOR: `PATCH /deadlines/:id/complete` [ ]
 - Зачем: отметка дедлайна без проверки владельца/роли.
@@ -414,3 +415,20 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/infrastructure/config/cors.ts`
 - Готово, когда: в лог пишется только заблокированный origin; незаданный `NODE_ENV` трактуется как production (или проверяется в `validateEnv`); unit-тест в `tests/unit/cors.test.ts`.
 - Размер: trivial; Риск-флаги: security; Зависит от: BE-02
+
+## BE-52 Отклонять секреты-заглушки из `.env*.example` [ ]
+- Зачем: заглушки `JWT_SECRET` в `.env.example` и `.env.server.example` длиннее 32 символов и проходят `validateEnvironment` — сервер стартует с публично известным ключом подписи (HIGH, ревью BE-03).
+- Где: `backend/src/infrastructure/config/validateEnv.ts`, `backend/.env.example`, `backend/.env.server.example`
+- Готово, когда: обе заглушки дают ошибку старта; unit-тест в `tests/unit/validateEnv.test.ts`.
+- Размер: trivial; Риск-флаги: auth, security, deploy; Зависит от: BE-03
+
+## BE-53 Удалить неиспользуемый `infrastructure/config/environment.ts` [ ]
+- Зачем: файл никем не импортируется, по умолчанию подставляет `NODE_ENV=development`.
+- Где: `backend/src/infrastructure/config/environment.ts`
+- Готово, когда: файл удалён; `tsc` и тесты зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## Перед выкладкой
+
+- Проверить, что `JWT_SECRET` на сервере не равен заглушке из `.env.example` или `.env.server.example` (BE-52).
+- `DEMO_MODE` на сервере: не задан, `true` или `false`; другое значение остановит старт (BE-03).
