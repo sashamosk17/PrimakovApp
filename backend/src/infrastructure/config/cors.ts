@@ -27,23 +27,36 @@ const getAllowedOrigins = (): { strings: string[], patterns: RegExp[] } => {
     throw new Error('ALLOWED_ORIGINS must be set in production');
   }
 
-  return {
-    strings: origins.split(',').map(o => o.trim()),
-    patterns: []
-  };
+  const strings = origins.split(',').map(o => o.trim());
+  // credentials: true + wildcard would let any site send authenticated requests
+  if (strings.includes('*')) {
+    throw new Error('ALLOWED_ORIGINS must not contain "*" when credentials are enabled');
+  }
+
+  return { strings, patterns: [] };
+};
+
+/** Validates CORS env at startup so a bad config stops the server instead of failing per request. */
+export const assertCorsConfig = (): void => {
+  getAllowedOrigins();
 };
 
 export const corsConfig: CorsOptions = {
   origin: (origin, callback) => {
-    const { strings: allowedStrings, patterns: allowedPatterns } = getAllowedOrigins();
-
     // Allow requests with no origin (mobile apps, Postman)
     if (!origin) {
       return callback(null, true);
     }
 
-    // Check if wildcard or explicitly allowed
-    if (allowedStrings.includes('*') || allowedStrings.includes(origin)) {
+    let allowedStrings: string[];
+    let allowedPatterns: RegExp[];
+    try {
+      ({ strings: allowedStrings, patterns: allowedPatterns } = getAllowedOrigins());
+    } catch (error: unknown) {
+      return callback(error instanceof Error ? error : new Error('Invalid CORS configuration'));
+    }
+
+    if (allowedStrings.includes(origin)) {
       return callback(null, true);
     }
 

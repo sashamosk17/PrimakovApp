@@ -67,11 +67,12 @@
 - Готово, когда: порт публикуется как `127.0.0.1:3000:3000`; `docker compose -f docker-compose.prod.yml config | grep 3000` показывает `host_ip: 127.0.0.1`; `docs/DEPLOYMENT_GUIDE.md` обновлён (строки про `:3000` как внешний адрес).
 - Размер: trivial; Риск-флаги: deploy; Зависит от: BE-49 (новый APK раздан)
 
-## BE-02 CORS: запрет `*` при `credentials: true` [ ]
+## BE-02 CORS: запрет `*` при `credentials: true` [x]
 - Зачем: любой сайт может делать запросы с куками/токеном пользователя.
 - Где: `backend/src/config/cors.ts`
 - Готово, когда: при `ALLOWED_ORIGINS` с `*` в production сервер не стартует (или `*` игнорируется); unit-тест `tests/unit/cors.test.ts` на три случая (явный origin, чужой origin, `*`).
 - Размер: trivial; Риск-флаги: security, deploy (проверить `ALLOWED_ORIGINS` на проде); Зависит от: —
+- 2026-12-07, тесты 534/534 (9 skipped), cors.test.ts 8/8: `*` в `ALLOWED_ORIGINS` вне development — ошибка; `assertCorsConfig()` в `main.ts` при старте; wildcard-ветка удалена из `infrastructure/config/cors.ts`; `.env.example`, `DEPLOYMENT_GUIDE.md`.
 
 ## BE-03 Удалить мёртвый JWT-конфиг, `validateEnv` при старте, `DEMO_MODE` [ ]
 - Зачем: `infrastructure/config/jwt.ts` содержит `dev_secret` и `1h` — ловушка для будущего импорта; режим демо должен задаваться явно и проверяться при старте.
@@ -407,3 +408,9 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `flutter/lib/config/api_config.dart:10`, `docs/DEPLOYMENT_GUIDE.md`, `docs/frontend.md`
 - Готово, когда: по умолчанию `https://primakov.ddns.net:9443/api`; `flutter analyze` и `flutter test` зелёные; новый APK собран и проверен на телефоне (логин, расписание).
 - Размер: small; Риск-флаги: deploy; Зависит от: BE-48
+
+## BE-51 CORS: шум в логе и режим по умолчанию [ ]
+- Зачем: на каждый заблокированный origin `cors.ts` пишет в лог весь список разрешённых адресов; при незаданном `NODE_ENV` включается режим development (любой `localhost:<порт>`).
+- Где: `backend/src/infrastructure/config/cors.ts`
+- Готово, когда: в лог пишется только заблокированный origin; незаданный `NODE_ENV` трактуется как production (или проверяется в `validateEnv`); unit-тест в `tests/unit/cors.test.ts`.
+- Размер: trivial; Риск-флаги: security; Зависит от: BE-02

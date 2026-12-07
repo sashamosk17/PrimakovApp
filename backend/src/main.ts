@@ -30,7 +30,7 @@ import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware"
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
 import { validateEnvironment } from "./infrastructure/config/validateEnv";
-import { corsConfig } from "./infrastructure/config/cors";
+import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
 import { generalRateLimiter } from "./infrastructure/config/rateLimiter";
 import {
   PostgresUserRepository,
@@ -60,6 +60,7 @@ async function startServer() {
   try {
     console.log("Validating environment configuration...");
     validateEnvironment();
+    assertCorsConfig();
 
     console.log("Initializing database connection...");
     const pool = await createDatabasePool();
