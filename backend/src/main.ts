@@ -29,7 +29,9 @@ import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
-import { validateEnvironment } from "./infrastructure/config/validateEnv";
+import { isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { DEMO_PASSWORD_HASH } from "./infrastructure/database/demo/demoPassword";
+import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
 import { generalRateLimiter } from "./infrastructure/config/rateLimiter";
 import {
@@ -70,6 +72,16 @@ async function startServer() {
 
     console.log("Creating repository instances...");
     const userRepository = new PostgresUserRepository(pool);
+
+    // BE-08: в production не стартуем, если у учёток остался демо-пароль
+    const demoGuard = await checkNoDemoPasswords(userRepository, isDemoMode(), DEMO_PASSWORD_HASH);
+    if (demoGuard.isFailure) {
+      throw new Error(demoGuard.error);
+    }
+    if (isDemoMode()) {
+      console.warn("⚠ DEMO_MODE=true: проверка демо-паролей пропущена — только для демо-стенда");
+    }
+
     const scheduleRepository = new PostgresScheduleRepository(pool);
     const deadlineRepository = new PostgresDeadlineRepository(pool);
     const announcementRepository = new PostgresAnnouncementRepository(pool);

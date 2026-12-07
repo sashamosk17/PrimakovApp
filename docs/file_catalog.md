@@ -63,6 +63,7 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | `application/auth/LoginUseCase.ts` | Сценарий входа пользователя: проверка email, пароля, выдача токена. | `class LoginUseCase` |
+| `application/auth/DemoPasswordGuard.ts` | Startup-guard (BE-08): без DEMO_MODE отказ старта, если у неудалённой учётки демо-хеш; ошибка чтения — тоже отказ. | `checkNoDemoPasswords()` |
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |

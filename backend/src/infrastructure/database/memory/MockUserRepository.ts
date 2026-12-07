@@ -205,6 +205,10 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
+  async countWithPasswordHash(passwordHash: string): Promise<Result<number>> {
+    return Result.ok(this.users.filter((u) => !u.deletedAt && u.password.hash === passwordHash).length);
+  }
+
   async findAll(filter?: UserFilter): Promise<Result<PaginatedUsers>> {
     let filtered = this.users.filter((u) => !u.deletedAt);
 

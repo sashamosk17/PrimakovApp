@@ -198,6 +198,19 @@ export class PostgresUserRepository implements IUserRepository {
     }
   }
 
+  async countWithPasswordHash(passwordHash: string): Promise<Result<number>> {
+    try {
+      const result = await this.pool.query(
+        `SELECT COUNT(*)::int AS count FROM users WHERE password_hash = $1 AND deleted_at IS NULL`,
+        [passwordHash]
+      );
+      return Result.ok(result.rows[0].count);
+    } catch (error) {
+      console.error("Error counting users by password hash:", error);
+      return Result.fail("Failed to count users by password hash");
+    }
+  }
+
   async findAll(filter?: UserFilter): Promise<Result<PaginatedUsers>> {
     try {
       const conditions: string[] = ["deleted_at IS NULL"];

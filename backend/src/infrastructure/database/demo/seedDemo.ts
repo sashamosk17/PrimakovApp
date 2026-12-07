@@ -10,8 +10,9 @@ import { Role } from "../../../shared/types";
 import { runMigrations } from "../migrations/migrationRunner";
 
 export const DEMO_PASSWORD = "password123";
-/** bcrypt-хеш DEMO_PASSWORD из сидов 007 и 023: по нему опознаются демо-учётки. */
-export const DEMO_PASSWORD_HASH = "$2b$10$mK8KNqzJVfCg9K.or.NXOuxFfn4eB5PRMjs.6pamXXYqbtJv4VMsa";
+import { DEMO_PASSWORD_HASH } from "./demoPassword";
+
+export { DEMO_PASSWORD_HASH };
 /** Значение, которым миграция 033 заменила демо-хеш. */
 export const DISABLED_DEMO_PASSWORD_HASH = "!disabled-demo-password";
 export const DEMO_MODE_REQUIRED = "Демо-данные создаются только при DEMO_MODE=true";

@@ -87,6 +87,8 @@ describeWithDb("Миграции на чистой БД", () => {
     const admin033 = await new PostgresUserRepository(pool).findByEmail("admin@primakov.school");
 
     expect(withDemoHash.rows).toEqual([]);
+    // BE-08: startup-guard видит то же через репозиторий
+    expect((await new PostgresUserRepository(pool).countWithPasswordHash(DEMO_PASSWORD_HASH)).value).toBe(0);
     expect(admin033.value!.passwordVersion).toBeGreaterThan(0);
   });
 
