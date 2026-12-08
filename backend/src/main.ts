@@ -29,7 +29,7 @@ import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
-import { getAuditRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { getAuditRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
 import { DEMO_PASSWORD_HASH } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
@@ -59,6 +59,7 @@ import { ServiceDeskSLAWorker } from "./application/request/ServiceDeskSLAWorker
 import { BoardingCurfewWorker } from "./application/boarding/BoardingCurfewWorker";
 import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
 import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
+import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
 
 async function startServer() {
   try {
@@ -120,8 +121,12 @@ async function startServer() {
     const purgeAuditLogs = new PurgeExpiredAuditLogsUseCase(auditRepository, {
       retentionDays: getAuditRetentionDays(),
     });
+    const purgeRatings = new PurgeExpiredRatingsUseCase(ratingRepository, {
+      retentionDays: getReviewRetentionDays(),
+    });
     const dataRetentionWorker = new DataRetentionWorker([
       { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
+      { name: "ratings", execute: () => purgeRatings.execute() },
     ]);
     dataRetentionWorker.start(); // At startup, then once a day
 

@@ -81,6 +81,16 @@ export class PostgresRatingRepository implements IRatingRepository {
     }
   }
 
+  async deleteOlderThan(cutoff: Date): Promise<Result<number>> {
+    try {
+      const res = await this.pool.query("DELETE FROM ratings WHERE created_at < $1", [cutoff]);
+      return Result.ok(res.rowCount ?? 0);
+    } catch (error) {
+      console.error("[PostgresRatingRepository] Error deleting expired ratings:", error);
+      return Result.fail("Failed to delete expired ratings");
+    }
+  }
+
   async update(rating: Rating): Promise<Result<void>> {
     try {
       // Optimistic locking: only update if version matches

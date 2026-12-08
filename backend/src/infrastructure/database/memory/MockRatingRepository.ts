@@ -5,8 +5,12 @@ import { Result } from "../../../shared/Result";
 export class MockRatingRepository implements IRatingRepository {
   private ratings: Rating[] = [];
 
-  constructor() {
-    this.initializeTestData();
+  constructor(initial?: Rating[]) {
+    if (initial) {
+      this.ratings = [...initial];
+    } else {
+      this.initializeTestData();
+    }
   }
 
   private initializeTestData(): void {
@@ -48,5 +52,11 @@ export class MockRatingRepository implements IRatingRepository {
   async delete(id: string): Promise<Result<void>> {
     this.ratings = this.ratings.filter((item) => item.id !== id);
     return Result.ok();
+  }
+
+  async deleteOlderThan(cutoff: Date): Promise<Result<number>> {
+    const before = this.ratings.length;
+    this.ratings = this.ratings.filter((r) => r.createdAt.getTime() >= cutoff.getTime());
+    return Result.ok(before - this.ratings.length);
   }
 }

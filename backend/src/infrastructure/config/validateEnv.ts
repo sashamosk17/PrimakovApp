@@ -21,6 +21,12 @@ const parseRetentionDays = (raw: string | undefined, fallback: number): number |
 export const getAuditRetentionDays = (): number =>
   parseRetentionDays(process.env.AUDIT_RETENTION_DAYS, DEFAULT_AUDIT_RETENTION_DAYS) ?? DEFAULT_AUDIT_RETENTION_DAYS;
 
+const DEFAULT_REVIEW_RETENTION_DAYS = 730;
+
+// Срок хранения отзывов об учителях в днях (по умолчанию 2 года). Корректность проверяет validateEnvironment.
+export const getReviewRetentionDays = (): number =>
+  parseRetentionDays(process.env.REVIEW_RETENTION_DAYS, DEFAULT_REVIEW_RETENTION_DAYS) ?? DEFAULT_REVIEW_RETENTION_DAYS;
+
 export const validateEnvironment = (): void => {
   const errors: string[] = [];
 
@@ -60,6 +66,10 @@ export const validateEnvironment = (): void => {
 
   if (parseRetentionDays(process.env.AUDIT_RETENTION_DAYS, DEFAULT_AUDIT_RETENTION_DAYS) === null) {
     errors.push('AUDIT_RETENTION_DAYS must be a positive integer (days)');
+  }
+
+  if (parseRetentionDays(process.env.REVIEW_RETENTION_DAYS, DEFAULT_REVIEW_RETENTION_DAYS) === null) {
+    errors.push('REVIEW_RETENTION_DAYS must be a positive integer (days)');
   }
 
   if (errors.length > 0) {

@@ -82,6 +82,7 @@
 | `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным. | `class CompleteDeadlineUseCase` |
 | `application/rating/RateTeacherUseCase.ts` | Сценарий отправки анонимной оценки преподавателю. | `class RateTeacherUseCase` |
 | `application/rating/GetTeacherRatingsUseCase.ts` | Сценарий получения средних баллов преподавателей. | `class GetTeacherRatingsUseCase` |
+| `application/rating/PurgeExpiredRatingsUseCase.ts` | Retention (BE-14): удаляет отзывы `ratings`, созданные раньше `REVIEW_RETENTION_DAYS` дней. | `class PurgeExpiredRatingsUseCase` |
 | `application/story/GetStoriesUseCase.ts` | Сценарий выборки актуальных историй гимназии. | `class GetStoriesUseCase` |
 | `application/story/MarkStoryAsViewedUseCase.ts` | Сценарий фиксации факта просмотра истории пользователем. | `class MarkStoryAsViewedUseCase` |
 | `application/story/CreateStoryUseCase.ts` | Сценарий создания новой истории гимназии с ссылкой и таймером. | `class CreateStoryUseCase` |
