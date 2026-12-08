@@ -44,6 +44,23 @@ function moscowMinutesOfDay(now: Date): number {
   return hour * 60 + minute;
 }
 
+const moscowDateFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CURFEW_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/**
+ * Moscow calendar date (YYYY-MM-DD) on which the night containing `now` began:
+ * ticks before and after midnight map to the same key.
+ */
+export function curfewNightKey(now: Date, curfewTime: string): string {
+  const minutesSinceCurfew = (moscowMinutesOfDay(now) - parseMinutes(curfewTime) + 1440) % 1440;
+  const nightStart = new Date(now.getTime() - minutesSinceCurfew * 60_000);
+  return moscowDateFormat.format(nightStart);
+}
+
 /**
  * True when `now` falls in [curfewTime, wakeUpTime) by Moscow wall-clock time,
  * regardless of the server time zone. The window may cross midnight.
@@ -70,6 +87,12 @@ export class BoardingCurfewWorker {
   private readonly now: () => Date;
   private readonly curfewTime: string;
   private readonly wakeUpTime: string;
+  /**
+   * Students already recorded for the current night (in memory; reset when the night changes).
+   * Assumes a single backend instance: a restart mid-night may write one duplicate.
+   */
+  private recordedNight: string | null = null;
+  private recordedStudents = new Set<string>();
 
   constructor(
     private readonly boardingRepo: IBoardingRepository,
@@ -115,6 +138,12 @@ export class BoardingCurfewWorker {
 
     this.isTicking = true;
     try {
+      const nightKey = curfewNightKey(checkedAt, this.curfewTime);
+      if (nightKey !== this.recordedNight) {
+        this.recordedNight = nightKey;
+        this.recordedStudents = new Set<string>();
+      }
+
       const roster = await this.boardingRepo.getBoardingRoster();
       const totalBoardingStudents = roster.length;
       let presentCount = 0;
@@ -133,8 +162,8 @@ export class BoardingCurfewWorker {
           // Unaccounted absence during curfew
           unaccountedAbsences.push(student);
 
-          if (this.auditRepo) {
-            await this.auditRepo.record({
+          if (this.auditRepo && !this.recordedStudents.has(student.studentId)) {
+            const recorded = await this.auditRepo.record({
               userId: null,
               userEmail: "boarding-curfew@primakov.school",
               userName: "Boarding Curfew Monitor",
@@ -151,6 +180,9 @@ export class BoardingCurfewWorker {
               },
               ipAddress: "127.0.0.1",
             });
+            if (recorded.isSuccess) {
+              this.recordedStudents.add(student.studentId);
+            }
           }
         }
       }
