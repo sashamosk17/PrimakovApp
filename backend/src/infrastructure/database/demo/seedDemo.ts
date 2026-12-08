@@ -1,5 +1,5 @@
 /**
- * Демо-данные для демо-стенда (BE-07a): учётки с известным паролем.
+ * Демо-данные для демо-стенда (BE-07a, BE-07b): учётки с известным паролем, меню, расписание, сторис.
  * Запускается только при DEMO_MODE=true — `npm run seed:demo` (src/cli/seedDemo.ts).
  * В production миграция 033 отключает эти пароли, BE-08 не даёт серверу стартовать с ними.
  * Каждый запуск намеренно возвращает учёткам DEMO_ACCOUNTS демо-пароль, роль и активность
@@ -8,6 +8,8 @@
 import { Pool, PoolClient } from "pg";
 import { Role } from "../../../shared/types";
 import { runMigrations } from "../migrations/migrationRunner";
+import { DemoContentSummary, seedDemoContent } from "./demoContent";
+import { moscowDate } from "./demoDates";
 
 export const DEMO_PASSWORD = "password123";
 import { DEMO_PASSWORD_HASH } from "./demoPassword";
@@ -27,17 +29,19 @@ export interface DemoAccount {
   readonly groupName: string | null;
 }
 
-/** Учётки из сида 007 (те же id и email). */
+/** Учётки из сида 007 (те же id и email); названия классов — как после миграции 023. */
 export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
-  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", email: "ivan.petrov@primakov.school", firstName: "Иван", lastName: "Петров", role: "STUDENT", groupName: "10A" },
-  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12", email: "maria.sokolova@primakov.school", firstName: "Мария", lastName: "Соколова", role: "STUDENT", groupName: "10B" },
-  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13", email: "aleksei.smirnov@primakov.school", firstName: "Алексей", lastName: "Смирнов", role: "STUDENT", groupName: "11A" },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", email: "ivan.petrov@primakov.school", firstName: "Иван", lastName: "Петров", role: "STUDENT", groupName: "10-А" },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12", email: "maria.sokolova@primakov.school", firstName: "Мария", lastName: "Соколова", role: "STUDENT", groupName: "10-А" },
+  { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13", email: "aleksei.smirnov@primakov.school", firstName: "Алексей", lastName: "Смирнов", role: "STUDENT", groupName: "11-А" },
   { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a21", email: "teacher.ivanov@primakov.school", firstName: "Иван", lastName: "Иванов", role: "TEACHER", groupName: null },
   { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22", email: "teacher.sidorov@primakov.school", firstName: "Виктор", lastName: "Сидоров", role: "TEACHER", groupName: null },
   { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31", email: "admin@primakov.school", firstName: "Администратор", lastName: "Примаков", role: "ADMIN", groupName: null },
 ];
 
-export interface DemoSeedSummary {
+export interface DemoSeedSummary extends DemoAccountsSummary, DemoContentSummary {}
+
+interface DemoAccountsSummary {
   /** Демо-учётки из DEMO_ACCOUNTS, созданные или приведённые к демо-состоянию. */
   readonly accounts: number;
   /** Прочие учётки сидов 007/023, которым возвращён демо-пароль после миграции 033. */
@@ -68,7 +72,7 @@ const RESTORE_DISABLED = `
   UPDATE users SET password_hash = $1, password_changed_at = NOW(), updated_at = NOW()
   WHERE password_hash = $2 AND deleted_at IS NULL`;
 
-async function upsertDemoAccounts(client: PoolClient): Promise<DemoSeedSummary> {
+async function upsertDemoAccounts(client: PoolClient): Promise<DemoAccountsSummary> {
   for (const a of DEMO_ACCOUNTS) {
     const upserted = await client.query(UPSERT_ACCOUNT, [a.id, a.email, DEMO_PASSWORD_HASH, a.firstName, a.lastName, a.role, a.groupName]);
     if (upserted.rowCount === 0) {
@@ -79,11 +83,20 @@ async function upsertDemoAccounts(client: PoolClient): Promise<DemoSeedSummary> 
   return { accounts: DEMO_ACCOUNTS.length, restored: restored.rowCount ?? 0 };
 }
 
+const DEMO_GROUPS: readonly string[] = [
+  ...new Set(DEMO_ACCOUNTS.flatMap((a) => (a.role === "STUDENT" && a.groupName ? [a.groupName] : []))),
+];
+
 /**
- * Приводит схему к актуальной и создаёт демо-учётки. Идемпотентен.
+ * Приводит схему к актуальной и создаёт демо-учётки, меню, расписание и сторис. Идемпотентен.
  * Без demoMode бросает ошибку, не обращаясь к БД.
+ * today (YYYY-MM-DD) — первый день меню и расписания, по умолчанию сегодня по Москве.
  */
-export async function seedDemo(pool: Pool, demoMode: boolean): Promise<DemoSeedSummary> {
+export async function seedDemo(
+  pool: Pool,
+  demoMode: boolean,
+  today: string = moscowDate(new Date())
+): Promise<DemoSeedSummary> {
   if (!demoMode) {
     throw new Error(DEMO_MODE_REQUIRED);
   }
@@ -92,7 +105,8 @@ export async function seedDemo(pool: Pool, demoMode: boolean): Promise<DemoSeedS
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const summary = await upsertDemoAccounts(client);
+    const accounts = await upsertDemoAccounts(client);
+    const summary = { ...accounts, ...(await seedDemoContent(client, today, DEMO_GROUPS)) };
     await client.query("COMMIT");
     return summary;
   } catch (error) {

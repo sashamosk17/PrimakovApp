@@ -116,7 +116,7 @@
 
 ## BE-07b Демо-данные: меню, расписание, сторис [!]
 - 2026-12-07 · нужно разрешение: `MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npx jest tests/integration/SeedDemo.test.ts` (и `docker compose -f backend/docker-compose.dev.yml up -d db`).
-- Состояние: код и docs готовы, `tsc` чистый, тесты 563 passed, 23 skipped; интеграционные тесты с БД не запускались, ревью не проводилось, коммита нет. Заодно исправлены классы демо-учеников из BE-07a (`10A` → `10-А`: расписания под `10A` не было).
+- Состояние: код и docs готовы, `tsc` чистый, тесты 563 passed, 23 skipped; интеграционные тесты с БД не запускались, ревью не проводилось; закоммичено по просьбе владельца 2026-12-09 (`[!]` снимается после прогона тестов на Postgres и ревью). Заодно исправлены классы демо-учеников из BE-07a (`10A` → `10-А`: расписания под `10A` не было).
 - Зачем: вторая часть BE-07 — сиды из разовых скриптов корня `backend/` (`seed-canteen-week.js`, `seed-canteen-simple.js`, `apply-canteen-seed.js`, `seed-schedule.js`, `seed-stories-manual.js`, `scripts/seed-schedules.js`) переходят в `seedDemo`.
 - Где: `src/infrastructure/database/demo/`, вызов из `seedDemo()`
 - Готово, когда: те же условия, что в BE-07 (только при `DEMO_MODE=true`, идемпотентно, интеграционный тест на чистой БД без дублей); данные не дублируют сиды миграций 010/011/017/029.

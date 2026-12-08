@@ -93,6 +93,67 @@ describeWithDb("seedDemo на чистой БД", () => {
     }
   });
 
+  describe("меню, расписание и сторис (BE-07b)", () => {
+    // Понедельник далеко за пределами дат, которые создают сиды миграций
+    const today = "2031-03-03";
+    const groups = ["10-А", "11-А"];
+    const count = async (sql: string, params: unknown[] = []): Promise<number> =>
+      (await pool.query(`SELECT count(*)::int AS n FROM (${sql}) q`, params)).rows[0].n;
+
+    beforeAll(async () => {
+      await seedDemo(pool, true, today);
+      await seedDemo(pool, true, today);
+    }, 180_000);
+
+    it("расписание на две недели без воскресений, по одному на класс и день", async () => {
+      const inWindow = "SELECT group_id, date FROM schedules WHERE group_id = ANY($1) AND date BETWEEN $2::date AND $2::date + 13";
+
+      expect(await count(inWindow, [groups, today])).toBe(groups.length * 12);
+      expect(await count(`${inWindow} GROUP BY group_id, date HAVING count(*) > 1`, [groups, today])).toBe(0);
+      expect(await count(
+        "SELECT s.id FROM schedules s LEFT JOIN lessons l ON l.schedule_id = s.id WHERE s.date >= $1 AND l.id IS NULL",
+        [today]
+      )).toBe(0);
+    });
+
+    it("демо-ученики состоят в классах, у которых есть расписание", async () => {
+      const students = DEMO_ACCOUNTS.filter((a) => a.role === "STUDENT").map((a) => a.email);
+      const { rows } = await pool.query("SELECT DISTINCT group_name FROM users WHERE email = ANY($1) ORDER BY 1", [students]);
+
+      expect(rows.map((r) => r.group_name)).toEqual(groups);
+    });
+
+    it("меню на неделю: четыре приёма пищи в день без дублей и пустых меню", async () => {
+      const inWindow = "SELECT date, meal_type FROM canteen_menu WHERE date BETWEEN $1::date AND $1::date + 6";
+
+      expect(await count(inWindow, [today])).toBe(7 * 4);
+      expect(await count(`${inWindow} GROUP BY date, meal_type HAVING count(*) > 1`, [today])).toBe(0);
+      expect(await count(
+        "SELECT m.id FROM canteen_menu m LEFT JOIN menu_items i ON i.menu_id = m.id WHERE m.date >= $1 AND i.id IS NULL",
+        [today]
+      )).toBe(0);
+    });
+
+    it("не дублирует меню и расписание из сидов миграций", async () => {
+      await seedDemo(pool, true);
+
+      expect(await count("SELECT date, meal_type FROM canteen_menu GROUP BY date, meal_type HAVING count(*) > 1")).toBe(0);
+      expect(await count("SELECT group_id, date FROM schedules GROUP BY group_id, date HAVING count(*) > 1")).toBe(0);
+    }, 180_000);
+
+    it("сторис активны, не повторяют заголовки миграций и продлеваются повторным запуском", async () => {
+      await pool.query("UPDATE stories SET expires_at = NOW() - INTERVAL '1 day'");
+
+      const summary = await seedDemo(pool, true, today);
+
+      expect(await count("SELECT id FROM stories WHERE expires_at > NOW() AND deleted_at IS NULL")).toBe(summary.stories);
+      expect(summary.stories).toBeGreaterThan(0);
+      // заголовки демо-сторис не встречаются среди сторис из миграций
+      expect(await count("SELECT title FROM stories WHERE title LIKE 'Демо:%' GROUP BY title HAVING count(*) > 1")).toBe(0);
+      expect(await count("SELECT id FROM stories WHERE title LIKE 'Демо:%'")).toBe(summary.stories);
+    });
+  });
+
   it("разблокирует и возвращает удалённую демо-учётку", async () => {
     await pool.query(
       "UPDATE users SET is_active = false, deleted_at = NOW(), must_change_password = true, password_hash = 'x' WHERE email = 'teacher.ivanov@primakov.school'"

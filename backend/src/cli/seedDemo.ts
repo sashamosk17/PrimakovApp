@@ -1,5 +1,5 @@
 /**
- * `npm run seed:demo` — демо-учётки для демо-стенда (BE-07a). Только при DEMO_MODE=true.
+ * `npm run seed:demo` — демо-учётки и данные для демо-стенда (BE-07a, BE-07b). Только при DEMO_MODE=true.
  * Работает из собранного dist, в том числе внутри прод-контейнера:
  *   docker compose exec backend npm run seed:demo
  */
@@ -24,6 +24,7 @@ async function main(): Promise<void> {
   try {
     const summary = await seedDemo(pool, true);
     console.log(`✓ Демо-учёток: ${summary.accounts}, восстановлено после 033: ${summary.restored}`);
+    console.log(`✓ Создано меню: ${summary.menus}, расписаний: ${summary.schedules}; сторис обновлено: ${summary.stories}`);
   } catch (error) {
     console.error("✗ Демо-данные не созданы:", error);
     process.exitCode = 1;

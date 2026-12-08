@@ -1,0 +1,163 @@
+/**
+ * Демо-меню, расписание и сторис (BE-07b). Вызывается только из seedDemo().
+ * Меню и расписание добавляются лишь туда, где на эту дату ещё ничего нет,
+ * поэтому сиды миграций и правки из админки не дублируются и не перезаписываются.
+ */
+import { PoolClient } from "pg";
+import { addDays } from "./demoDates";
+
+const MENU_DAYS = 7;
+const SCHEDULE_DAYS = 14;
+
+/** [название, калории, вес в граммах, цена, аллергены] */
+type Dish = readonly [string, number, number, number, readonly string[]];
+
+const MENU: Readonly<Record<string, readonly Dish[]>> = {
+  BREAKFAST: [
+    ["Овсяная каша", 250, 300, 120, ["молоко", "глютен"]],
+    ["Омлет с сыром", 320, 200, 150, ["яйца", "молоко"]],
+  ],
+  LUNCH: [
+    ["Борщ украинский", 180, 350, 160, ["молоко"]],
+    ["Куриная грудка гриль", 320, 300, 280, []],
+    ["Компот из сухофруктов", 80, 250, 50, []],
+  ],
+  DINNER: [
+    ["Рыба запеченная", 240, 250, 260, ["рыба"]],
+    ["Овощное рагу", 150, 300, 140, []],
+  ],
+  SNACK: [
+    ["Фруктовый салат", 120, 200, 130, []],
+    ["Сэндвич с индейкой", 280, 180, 170, ["глютен"]],
+  ],
+};
+
+const MATH_TEACHER = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a21";
+const SCIENCE_TEACHER = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22";
+
+/** предмет → [учитель, кабинет, этаж] */
+const SUBJECTS: Readonly<Record<string, readonly [string, string, number]>> = {
+  "Математика": [MATH_TEACHER, "305", 3],
+  "История": [MATH_TEACHER, "404", 4],
+  "Литература": [MATH_TEACHER, "202", 2],
+  "Информатика": [MATH_TEACHER, "501", 5],
+  "Русский язык": [SCIENCE_TEACHER, "201", 2],
+  "Физика": [SCIENCE_TEACHER, "102", 1],
+  "Химия": [SCIENCE_TEACHER, "103", 1],
+  "Английский язык": [SCIENCE_TEACHER, "303", 3],
+};
+
+/** Уроки по дням, с понедельника по субботу. */
+const WEEK: readonly (readonly string[])[] = [
+  ["Математика", "Русский язык", "История", "Физика", "Информатика"],
+  ["Английский язык", "Математика", "Химия", "Литература"],
+  ["Физика", "История", "Математика", "Русский язык", "Английский язык"],
+  ["Химия", "Литература", "Информатика", "Физика", "Математика"],
+  ["Русский язык", "Английский язык", "История", "Химия"],
+  ["Математика", "Информатика", "Литература"],
+];
+
+const SLOTS: readonly (readonly [string, string])[] = [
+  ["09:00", "09:45"], ["10:00", "10:45"], ["11:00", "11:45"], ["12:45", "13:30"], ["13:45", "14:30"],
+];
+
+// Заголовки отличаются от сторис из миграций 011, 017 и 029
+const STORIES: readonly (readonly [string, string, string])[] = [
+  ["d0000000-0000-4000-8000-000000000001", "Демо: неделя науки", "Открытые лекции и лабораторные в кабинетах физики и химии."],
+  ["d0000000-0000-4000-8000-000000000002", "Демо: школьный спорт", "Открыта запись в секции баскетбола и волейбола."],
+  ["d0000000-0000-4000-8000-000000000003", "Демо: выход в музей", "Запись на экскурсию у классного руководителя."],
+];
+const STORY_AUTHOR = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31";
+
+async function seedMenus(client: PoolClient, today: string): Promise<number> {
+  let created = 0;
+  for (let offset = 0; offset < MENU_DAYS; offset++) {
+    const date = addDays(today, offset);
+    for (const [mealType, dishes] of Object.entries(MENU)) {
+      const menu = await client.query(
+        `INSERT INTO canteen_menu (id, date, meal_type, is_active)
+         SELECT gen_random_uuid(), $1::date, $2::varchar, true
+         WHERE NOT EXISTS (SELECT 1 FROM canteen_menu WHERE date = $1::date AND meal_type = $2::varchar)
+         RETURNING id`,
+        [date, mealType]
+      );
+      if (menu.rows.length === 0) continue;
+      created++;
+      for (const [order, [name, calories, weight, price, allergens]] of dishes.entries()) {
+        await client.query(
+          `INSERT INTO menu_items (id, menu_id, name, category, calories, weight, price, allergens, display_order)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)`,
+          [menu.rows[0].id, name, mealType, calories, weight, price, allergens, order + 1]
+        );
+      }
+    }
+  }
+  return created;
+}
+
+async function insertLessons(client: PoolClient, scheduleId: string, subjects: readonly string[]): Promise<void> {
+  for (const [index, subject] of subjects.entries()) {
+    const [teacherId, room, floor] = SUBJECTS[subject];
+    const [start, end] = SLOTS[index];
+    await client.query(
+      `INSERT INTO lessons (id, schedule_id, subject, teacher_id, start_time, end_time, room_number, room_building, floor, has_homework)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'A', $7, $8)`,
+      [scheduleId, subject, teacherId, start, end, room, floor, index % 2 === 0]
+    );
+  }
+}
+
+async function seedSchedules(client: PoolClient, today: string, groups: readonly string[]): Promise<number> {
+  let created = 0;
+  for (let offset = 0; offset < SCHEDULE_DAYS; offset++) {
+    const date = addDays(today, offset);
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday === 0) continue;
+    for (const group of groups) {
+      const schedule = await client.query(
+        `INSERT INTO schedules (id, group_id, date)
+         SELECT gen_random_uuid(), $1::varchar, $2::date
+         WHERE NOT EXISTS (SELECT 1 FROM schedules WHERE group_id = $1::varchar AND date = $2::date)
+         RETURNING id`,
+        [group, date]
+      );
+      if (schedule.rows.length === 0) continue;
+      created++;
+      await insertLessons(client, schedule.rows[0].id, WEEK[weekday - 1]);
+    }
+  }
+  return created;
+}
+
+// Сторис живут 72 часа, поэтому повторный запуск продлевает их, а не создаёт новые
+async function seedStories(client: PoolClient): Promise<number> {
+  for (const [id, title, description] of STORIES) {
+    await client.query(
+      `INSERT INTO stories (id, title, description, content, author_id, created_at, expires_at)
+       VALUES ($1, $2, $3::text, $3::text, $4, NOW(), NOW() + INTERVAL '72 hours')
+       ON CONFLICT (id) DO UPDATE SET expires_at = EXCLUDED.expires_at, deleted_at = NULL, updated_at = NOW()`,
+      [id, title, description, STORY_AUTHOR]
+    );
+  }
+  return STORIES.length;
+}
+
+export interface DemoContentSummary {
+  /** Созданные меню (дата + приём пищи). */
+  readonly menus: number;
+  /** Созданные расписания (класс + дата). */
+  readonly schedules: number;
+  /** Созданные или продлённые сторис. */
+  readonly stories: number;
+}
+
+export async function seedDemoContent(
+  client: PoolClient,
+  today: string,
+  groups: readonly string[]
+): Promise<DemoContentSummary> {
+  const menus = await seedMenus(client, today);
+  const schedules = await seedSchedules(client, today, groups);
+  const stories = await seedStories(client);
+  return { menus, schedules, stories };
+}
