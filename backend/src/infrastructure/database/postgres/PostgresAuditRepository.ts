@@ -121,6 +121,16 @@ export class PostgresAuditRepository implements IAuditRepository {
     }
   }
 
+  async deleteOlderThan(cutoff: Date): Promise<Result<number>> {
+    try {
+      const res = await this.pool.query("DELETE FROM audit_logs WHERE created_at < $1", [cutoff]);
+      return Result.ok(res.rowCount ?? 0);
+    } catch (err: any) {
+      console.error("[PostgresAuditRepository] Error deleting expired audit logs:", err);
+      return Result.fail(err?.message || "Failed to delete expired audit logs");
+    }
+  }
+
   async count(options: AuditQueryOptions = {}): Promise<Result<number>> {
     try {
       const conditions: string[] = [];

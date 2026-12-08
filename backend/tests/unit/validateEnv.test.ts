@@ -1,5 +1,6 @@
 import {
   ConfigurationError,
+  getAuditRetentionDays,
   isDemoMode,
   validateEnvironment,
 } from '../../src/infrastructure/config/validateEnv';
@@ -53,6 +54,32 @@ describe('validateEnvironment', () => {
     process.env.DEMO_MODE = value;
 
     expect(() => validateEnvironment()).not.toThrow();
+  });
+
+  it.each(['0', '-5', '1.5', 'abc', '365days'])('отклоняет AUDIT_RETENTION_DAYS="%s"', (value) => {
+    process.env.AUDIT_RETENTION_DAYS = value;
+
+    expect(() => validateEnvironment()).toThrow('AUDIT_RETENTION_DAYS');
+  });
+
+  describe('getAuditRetentionDays', () => {
+    afterEach(() => {
+      delete process.env.AUDIT_RETENTION_DAYS;
+    });
+
+    it.each([undefined, ''])('по умолчанию 365 (значение %p)', (value) => {
+      if (value === undefined) delete process.env.AUDIT_RETENTION_DAYS;
+      else process.env.AUDIT_RETENTION_DAYS = value;
+
+      expect(getAuditRetentionDays()).toBe(365);
+    });
+
+    it('берёт значение из AUDIT_RETENTION_DAYS', () => {
+      process.env.AUDIT_RETENTION_DAYS = '90';
+
+      expect(getAuditRetentionDays()).toBe(90);
+      expect(() => validateEnvironment()).not.toThrow();
+    });
   });
 
   describe('isDemoMode', () => {

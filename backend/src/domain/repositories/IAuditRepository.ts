@@ -27,5 +27,7 @@ export interface IAuditRepository {
   record(entry: Omit<AuditLogEntry, "id" | "createdAt">): Promise<Result<AuditLogEntry>>;
   getRecent(options?: AuditQueryOptions): Promise<Result<AuditLogEntry[]>>;
   count(options?: AuditQueryOptions): Promise<Result<number>>;
+  /** Удаляет записи с created_at строго раньше cutoff; возвращает их число. */
+  deleteOlderThan(cutoff: Date): Promise<Result<number>>;
 }
 

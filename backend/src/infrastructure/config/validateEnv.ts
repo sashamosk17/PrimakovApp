@@ -8,6 +8,19 @@ export class ConfigurationError extends Error {
 // Демо-режим включается только явным "true"; пустое значение равно «не задан».
 export const isDemoMode = (): boolean => process.env.DEMO_MODE === 'true';
 
+const DEFAULT_AUDIT_RETENTION_DAYS = 365;
+
+const parseRetentionDays = (raw: string | undefined, fallback: number): number | null => {
+  if (raw === undefined || raw === '') return fallback;
+  if (!/^\d+$/.test(raw)) return null;
+  const days = Number(raw);
+  return days >= 1 ? days : null;
+};
+
+// Срок хранения журнала аудита в днях (по умолчанию 1 год). Корректность проверяет validateEnvironment.
+export const getAuditRetentionDays = (): number =>
+  parseRetentionDays(process.env.AUDIT_RETENTION_DAYS, DEFAULT_AUDIT_RETENTION_DAYS) ?? DEFAULT_AUDIT_RETENTION_DAYS;
+
 export const validateEnvironment = (): void => {
   const errors: string[] = [];
 
@@ -43,6 +56,10 @@ export const validateEnvironment = (): void => {
   const demoMode = process.env.DEMO_MODE;
   if (demoMode && demoMode !== 'true' && demoMode !== 'false') {
     errors.push('DEMO_MODE must be "true" or "false" (or not set)');
+  }
+
+  if (parseRetentionDays(process.env.AUDIT_RETENTION_DAYS, DEFAULT_AUDIT_RETENTION_DAYS) === null) {
+    errors.push('AUDIT_RETENTION_DAYS must be a positive integer (days)');
   }
 
   if (errors.length > 0) {

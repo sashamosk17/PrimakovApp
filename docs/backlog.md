@@ -150,7 +150,8 @@
 - Готово, когда: в `details` только `studentId` и время; захардкоженный `ipAddress: "127.0.0.1"` заменён на явный признак системного события; тест проверяет отсутствие имени/комнаты в записи.
 - Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-10
 
-## BE-12 Retention: очистка `audit_log` [ ]
+## BE-12 Retention: очистка `audit_log` [x]
+- 2026-12-09 · тесты 614/614 (23 skipped без БД; новый `AuditRetention.test.ts` 13/13, `validateEnv` +8) · таблица фактически `audit_logs`; `application/audit/PurgeExpiredAuditLogsUseCase.ts` (граница `now − AUDIT_RETENTION_DAYS`, удаляется строго старше), `DataRetentionWorker.ts` (при старте и раз в сутки, защита от наложения тиков, ошибка одной задачи не останавливает другие — для BE-13/14), `IAuditRepository.deleteOlderThan` (Postgres + memory), `AUDIT_RETENTION_DAYS` в `validateEnv` и обоих `.env*.example`, start/stop в `main.ts`; `SERVER_UPDATE_GUIDE.md`, `docs/README.md`, `features.md`, `file_catalog.md`. Удаление одним `DELETE` без батчей — достаточно для объёма школы (ревью БД).
 - Зачем: аудит с IP хранится бессрочно.
 - Где: новый воркер/use case в `application/audit`, репозиторий аудита, `main.ts` (старт/стоп)
 - Готово, когда: записи старше `AUDIT_RETENTION_DAYS` (по умолчанию 365, в `validateEnv` и `.env.example`) удаляются целиком вместе с IP; unit-тест с фиксированным временем (364 дня — остаётся, 366 — удалена); воркер останавливается в `shutdown`.
@@ -523,3 +524,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Проверить, что `JWT_SECRET` на сервере не равен заглушке из `.env.example` или `.env.server.example` (BE-52).
 - `DEMO_MODE` на сервере: не задан, `true` или `false`; другое значение остановит старт (BE-03).
 - `seed:demo` (BE-07a) защищён только `DEMO_MODE=true`; на production-сервере убедиться, что `DEMO_MODE` не задан.
+- Первый старт после выкладки BE-12 сразу и окончательно удалит записи `audit_logs` старше 365 дней. Если они нужны (проверка, разбор инцидента) — сделать бэкап или задать больший `AUDIT_RETENTION_DAYS` до выкладки.

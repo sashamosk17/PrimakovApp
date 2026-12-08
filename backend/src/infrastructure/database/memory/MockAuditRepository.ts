@@ -41,6 +41,12 @@ export class MockAuditRepository implements IAuditRepository {
     return Result.ok(filtered.slice(offset, offset + limit));
   }
 
+  async deleteOlderThan(cutoff: Date): Promise<Result<number>> {
+    const before = this.logs.length;
+    this.logs = this.logs.filter((l) => l.createdAt.getTime() >= cutoff.getTime());
+    return Result.ok(before - this.logs.length);
+  }
+
   async count(options: AuditQueryOptions = {}): Promise<Result<number>> {
     const res = await this.getRecent(options);
     return Result.ok(res.isSuccess && res.value ? res.value.length : 0);

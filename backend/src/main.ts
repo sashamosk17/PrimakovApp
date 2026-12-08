@@ -29,7 +29,7 @@ import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
-import { isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { getAuditRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
 import { DEMO_PASSWORD_HASH } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
@@ -57,6 +57,8 @@ import { ProcessDeadlineNotificationsUseCase } from "./application/deadline/Proc
 import { DeadlineNotificationWorker } from "./application/deadline/DeadlineNotificationWorker";
 import { ServiceDeskSLAWorker } from "./application/request/ServiceDeskSLAWorker";
 import { BoardingCurfewWorker } from "./application/boarding/BoardingCurfewWorker";
+import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
+import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
 
 async function startServer() {
   try {
@@ -114,6 +116,14 @@ async function startServer() {
 
     const boardingCurfewWorker = new BoardingCurfewWorker(boardingRepository, auditRepository);
     boardingCurfewWorker.start(300000); // Check every 5 minutes
+
+    const purgeAuditLogs = new PurgeExpiredAuditLogsUseCase(auditRepository, {
+      retentionDays: getAuditRetentionDays(),
+    });
+    const dataRetentionWorker = new DataRetentionWorker([
+      { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
+    ]);
+    dataRetentionWorker.start(); // At startup, then once a day
 
     const app = express();
 
@@ -225,6 +235,7 @@ async function startServer() {
     // Graceful shutdown
     const shutdown = async () => {
       console.log("\nShutting down gracefully...");
+      dataRetentionWorker.stop();
       boardingCurfewWorker.stop();
       slaWorker.stop();
       deadlineNotificationWorker.stop();
