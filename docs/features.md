@@ -56,7 +56,7 @@
 | **Контроль коллизий расписания (Schedule Collision Guard)** | Web / Backend | `ScheduleCollisionGuard.ts`, `AddLessonToScheduleUseCase.ts`, `SubstituteTeacherUseCase.ts` | Тройная проверка при составлении и замене: доступность учителя, незанятость аудитории, отсутствие накладок у учебной группы | ✅ Готово (v0.7.0) |
 | **Автосинхронизация ДЗ в Дедлайны (Auto Homework Sync)** | Backend | `AutoHomeworkSyncUseCase.ts` | Автоматическое создание учебных дедлайнов ученикам класса при назначении ДЗ к уроку, умный расчет даты сдачи к следующему уроку предмета | ✅ Готово (v0.7.0) |
 | **Сторожевой таймер заявок (SLA Watchdog & Auto-Routing)** | Backend | `ServiceDeskSLAWorker.ts`, `TicketAutoRouter.ts` | Фоновый воркер контроля регламентных сроков техподдержки (2ч URGENT, 4ч HIGH, 24ч MEDIUM, 48ч LOW), автофиксация просрочки и маршрутизация по службам | ✅ Готово (v0.7.0) |
-| **Контроль пансиона и аллергий (Curfew & Allergen Safety)** | Backend | `BoardingCurfewWorker.ts`, `AllergenSafetyGuard.ts` | Вечерний сторож комендантского часа пансиона (21:30) с алертом о несанкционированном отсутствии, стоп-фильтр аллергенов в столовой | ✅ Готово (v0.7.0) |
+| **Контроль пансиона и аллергий (Curfew & Allergen Safety)** | Backend | `BoardingCurfewWorker.ts`, `AllergenSafetyGuard.ts` | Сторож комендантского часа пансиона (окно 21:30–07:00 МСК) с алертом о несанкционированном отсутствии, стоп-фильтр аллергенов в столовой | ✅ Готово (v0.7.0) |
 | **Комплексный сидинг данных и Unmocking (Synthetic Data)** | Backend / DB | `029_SeedComprehensiveSyntheticData.sql` | 14 дней расписаний с ДЗ и аудиториями, оценки по триместрам, транзакции Домов, меню столовой с КБЖУ, заявки Helpdesk с SLA, отзывы учителей, пансион | ✅ Готово (v0.7.5) |
 | **Самовосстанавливающаяся схема миграций (Self-Healing DDL)** | Backend / DB | `migrationRunner.ts`, `028_...sql`, `029_...sql` | Автоматический каскадный сброс и пересоздание зависимых представлений (VIEW), динамическое снятие FK, безопасное приведение типов, парсер dollar-quoting | ✅ Готово (v0.7.5) |
 
@@ -484,7 +484,7 @@ timeline
    - `ScheduleCollisionGuard`: валидация наложений кабинетов и параллелей учителей в реальном времени (`[CLASSROOM_OCCUPIED]`, `[TEACHER_COLLISION]`).
    - `AutoHomeworkSyncUseCase`: автоматическое создание задач и дедлайнов для всего класса при публикации ДЗ в расписании.
    - `ServiceDeskSLAWorker` & `TicketAutoRouter`: автоматическая маршрутизация заявок по категориям, выставление SLA дедлайнов (2ч/6ч/24ч/72ч), эскалация просроченных заявок в статус `ESCALATED`.
-   - `BoardingCurfewWorker`: фоновый мониторинг комендантского часа пансиона в 22:00, автоматическая фиксация просрочки возврата `OVERDUE_CURFEW`.
+   - `BoardingCurfewWorker`: фоновый мониторинг комендантского часа пансиона (21:30–07:00 МСК), автоматическая фиксация просрочки возврата `OVERDUE_CURFEW`.
    - `AllergenSafetyGuard`: перекрестная проверка меню столовой со справочником аллергенов учащихся.
    - `auditMiddleware` & `PostgresAuditRepository`: журнал безопасности административных действий (`IAuditRepository`).
 2. ✅ **[DATA-01] Масштабная миграция синтетических данных `029_SeedComprehensiveSyntheticData.sql`**:

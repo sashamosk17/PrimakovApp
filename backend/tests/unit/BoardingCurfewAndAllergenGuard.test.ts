@@ -14,7 +14,10 @@ describe("Campus & Boarding Controls (Curfew Watchdog & Allergen Safety Guard)",
     beforeEach(() => {
       boardingRepo = new MockBoardingRepository();
       auditRepo = new MockAuditRepository();
-      curfewWorker = new BoardingCurfewWorker(boardingRepo, auditRepo);
+      // 23:00 MSK — inside the curfew window
+      curfewWorker = new BoardingCurfewWorker(boardingRepo, auditRepo, {
+        now: () => new Date("2026-12-08T20:00:00Z"),
+      });
     });
 
     afterEach(() => {

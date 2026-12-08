@@ -114,7 +114,9 @@
   - Если diff > 300 строк — дробится на BE-07a (учётки) и BE-07b (меню, расписание, сторис).
 - Размер: small; Риск-флаги: ПДн (демо-данные), auth, deploy; Зависит от: BE-03, BE-06
 
-## BE-07b Демо-данные: меню, расписание, сторис [ ]
+## BE-07b Демо-данные: меню, расписание, сторис [!]
+- 2026-12-07 · нужно разрешение: `MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npx jest tests/integration/SeedDemo.test.ts` (и `docker compose -f backend/docker-compose.dev.yml up -d db`).
+- Состояние: код и docs готовы, `tsc` чистый, тесты 563 passed, 23 skipped; интеграционные тесты с БД не запускались, ревью не проводилось, коммита нет. Заодно исправлены классы демо-учеников из BE-07a (`10A` → `10-А`: расписания под `10A` не было).
 - Зачем: вторая часть BE-07 — сиды из разовых скриптов корня `backend/` (`seed-canteen-week.js`, `seed-canteen-simple.js`, `apply-canteen-seed.js`, `seed-schedule.js`, `seed-stories-manual.js`, `scripts/seed-schedules.js`) переходят в `seedDemo`.
 - Где: `src/infrastructure/database/demo/`, вызов из `seedDemo()`
 - Готово, когда: те же условия, что в BE-07 (только при `DEMO_MODE=true`, идемпотентно, интеграционный тест на чистой БД без дублей); данные не дублируют сиды миграций 010/011/017/029.
@@ -127,7 +129,8 @@
 - Готово, когда: при `DEMO_MODE` не заданном и наличии активного пользователя с известным демо-хешем сервер пишет ошибку и не стартует; при `DEMO_MODE=true` стартует; unit-тесты на оба случая с in-memory репозиторием.
 - Размер: small; Риск-флаги: auth, deploy; Зависит от: BE-03, BE-06
 
-## BE-09 CurfewWorker: проверка только в окне комендантского часа по МСК [ ]
+## BE-09 CurfewWorker: проверка только в окне комендантского часа по МСК [x]
+- 2026-12-08 · тесты 585/585 (23 skipped без БД; новый `BoardingCurfewWindow.test.ts` 16/16, в т.ч. `TZ=UTC`) · `isWithinCurfewWindow` через `Intl` (`Europe/Moscow`), окно 21:30–07:00 (опции `now`, `curfewTime`, `wakeUpTime` в конструкторе), вне окна реестр не запрашивается; `tick()` больше не принимает `curfewTime`; старый тест получил фиксированные часы; `SERVER_UPDATE_GUIDE.md`, `features.md`. Устаревший статус в реестре — BE-61.
 - Зачем: сейчас воркер круглосуточно считает отсутствие нарушением.
 - Где: `application/boarding/BoardingCurfewWorker.ts`
 - Готово, когда: нарушение фиксируется только после `curfewTime` и до утра по `Europe/Moscow`; unit-тесты с зафиксированным временем (до/после curfew, переход через полночь, сервер в UTC).
@@ -492,6 +495,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `flutter/lib/screens/auth/login_screen.dart:22`, `login_screen_old.dart`
 - Готово, когда: поле пустое; `flutter analyze` и `flutter test` зелёные.
 - Размер: trivial; Риск-флаги: auth; Зависит от: —
+
+## BE-61 Пансион: реестр учитывает только чекины текущей ночи [ ]
+- Зачем: `PostgresBoardingRepository.getBoardingRoster` игнорирует `_date` и берёт последний чекин за всё время — ученик, отметившийся PRESENT неделю назад, считается присутствующим, и `BoardingCurfewWorker` нарушение не фиксирует.
+- Где: `PostgresBoardingRepository.getBoardingRoster`, `MockBoardingRepository`, вызов из `BoardingCurfewWorker`
+- Готово, когда: статус в реестре берётся только из чекинов текущей ночи (с начала окна комендантского часа по МСК); unit-тест с фиксированным временем: вчерашний PRESENT → нарушение.
+- Размер: small; Риск-флаги: background job; Зависит от: BE-09, BE-19
 
 ## Перед выкладкой
 

@@ -9,14 +9,80 @@ export interface CurfewCheckReport {
   unaccountedAbsences: BoardingRosterItem[];
 }
 
+export interface CurfewWorkerOptions {
+  /** Clock, injectable for tests. */
+  now?: () => Date;
+  /** Curfew start, "HH:MM" in Europe/Moscow. */
+  curfewTime?: string;
+  /** End of the night window, "HH:MM" in Europe/Moscow. */
+  wakeUpTime?: string;
+}
+
+const CURFEW_TIME_ZONE = "Europe/Moscow";
+const DEFAULT_CURFEW_TIME = "21:30";
+const DEFAULT_WAKE_UP_TIME = "07:00";
+
+const moscowClockFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: CURFEW_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function parseMinutes(hhmm: string): number {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
+  if (!match) {
+    throw new Error(`Invalid time "${hhmm}", expected HH:MM`);
+  }
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function moscowMinutesOfDay(now: Date): number {
+  const parts = moscowClockFormat.formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value);
+  const minute = Number(parts.find((p) => p.type === "minute")?.value);
+  return hour * 60 + minute;
+}
+
+/**
+ * True when `now` falls in [curfewTime, wakeUpTime) by Moscow wall-clock time,
+ * regardless of the server time zone. The window may cross midnight.
+ */
+export function isWithinCurfewWindow(now: Date, curfewTime: string, wakeUpTime: string): boolean {
+  const start = parseMinutes(curfewTime);
+  const end = parseMinutes(wakeUpTime);
+  const current = moscowMinutesOfDay(now);
+  return start <= end
+    ? current >= start && current < end
+    : current >= start || current < end;
+}
+
+const emptyReport = (): CurfewCheckReport => ({
+  totalBoardingStudents: 0,
+  presentCount: 0,
+  onLeaveCount: 0,
+  unaccountedAbsences: [],
+});
+
 export class BoardingCurfewWorker {
   private timer: NodeJS.Timeout | null = null;
   private isTicking = false;
+  private readonly now: () => Date;
+  private readonly curfewTime: string;
+  private readonly wakeUpTime: string;
 
   constructor(
     private readonly boardingRepo: IBoardingRepository,
-    private readonly auditRepo?: IAuditRepository
-  ) {}
+    private readonly auditRepo?: IAuditRepository,
+    options: CurfewWorkerOptions = {}
+  ) {
+    this.now = options.now ?? (() => new Date());
+    this.curfewTime = options.curfewTime ?? DEFAULT_CURFEW_TIME;
+    this.wakeUpTime = options.wakeUpTime ?? DEFAULT_WAKE_UP_TIME;
+    // Fail fast on misconfiguration instead of on every tick.
+    parseMinutes(this.curfewTime);
+    parseMinutes(this.wakeUpTime);
+  }
 
   public start(intervalMs = 300000): void {
     if (this.timer) return;
@@ -37,14 +103,14 @@ export class BoardingCurfewWorker {
     }
   }
 
-  public async tick(curfewTime = "21:30"): Promise<Result<CurfewCheckReport>> {
+  public async tick(): Promise<Result<CurfewCheckReport>> {
     if (this.isTicking) {
-      return Result.ok({
-        totalBoardingStudents: 0,
-        presentCount: 0,
-        onLeaveCount: 0,
-        unaccountedAbsences: [],
-      });
+      return Result.ok(emptyReport());
+    }
+
+    const checkedAt = this.now();
+    if (!isWithinCurfewWindow(checkedAt, this.curfewTime, this.wakeUpTime)) {
+      return Result.ok(emptyReport());
     }
 
     this.isTicking = true;
@@ -79,8 +145,8 @@ export class BoardingCurfewWorker {
                 studentName: student.studentName,
                 groupName: student.groupName,
                 roomNumber: student.roomNumber,
-                curfewTime,
-                detectedAt: new Date().toISOString(),
+                curfewTime: this.curfewTime,
+                detectedAt: checkedAt.toISOString(),
                 status: student.status,
               },
               ipAddress: "127.0.0.1",
