@@ -170,15 +170,12 @@ export class BoardingCurfewWorker {
               action: "BOARDING_CURFEW_VIOLATION",
               entity: "BOARDING",
               entityId: student.studentId,
+              // Data minimisation (minors): no name, group or room; no fake client IP.
               details: {
-                studentName: student.studentName,
-                groupName: student.groupName,
-                roomNumber: student.roomNumber,
-                curfewTime: this.curfewTime,
+                studentId: student.studentId,
                 detectedAt: checkedAt.toISOString(),
-                status: student.status,
+                source: "SYSTEM",
               },
-              ipAddress: "127.0.0.1",
             });
             if (recorded.isSuccess) {
               this.recordedStudents.add(student.studentId);

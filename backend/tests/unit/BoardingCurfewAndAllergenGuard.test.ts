@@ -49,7 +49,7 @@ describe("Campus & Boarding Controls (Curfew Watchdog & Allergen Safety Guard)",
         (l) => l.action === "BOARDING_CURFEW_VIOLATION" && l.entityId === "student-absent-1"
       );
       expect(curfewLog).toBeDefined();
-      expect(curfewLog?.details?.status).toBe("ABSENT");
+      expect(curfewLog?.details?.studentId).toBe("student-absent-1");
     });
   });
 

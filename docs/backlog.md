@@ -143,7 +143,8 @@
 - Готово, когда: повторные тики за ту же ночь не создают новых записей; unit-тест: 12 тиков → 1 запись; следующая ночь → новая.
 - Размер: small; Риск-флаги: background job; Зависит от: BE-09
 
-## BE-11 CurfewWorker: без ФИО и комнаты в аудите [ ]
+## BE-11 CurfewWorker: без ФИО и комнаты в аудите [x]
+- 2026-12-08 · тесты 594/594 (23 skipped без БД; новый `BoardingCurfewAuditPrivacy.test.ts` 3/3) · `details` = `studentId`, `detectedAt`, `source: "SYSTEM"` (без ФИО, класса, комнаты, статуса и `curfewTime`); `ipAddress` не передаётся (в БД NULL, admin-web показывает «local»); старый тест в `BoardingCurfewAndAllergenGuard.test.ts` проверял `details.status` — обновлён; `SERVER_UPDATE_GUIDE.md`. Тот же `127.0.0.1` в `ServiceDeskSLAWorker` — BE-63.
 - Зачем: минимизация ПДн несовершеннолетних в журнале.
 - Где: `BoardingCurfewWorker.ts:78-86`
 - Готово, когда: в `details` только `studentId` и время; захардкоженный `ipAddress: "127.0.0.1"` заменён на явный признак системного события; тест проверяет отсутствие имени/комнаты в записи.
@@ -508,6 +509,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `BoardingCurfewWorker.ts`, `IAuditRepository` (поиск по `entity_id` и началу ночи) или отдельная таблица/уникальный ключ
 - Готово, когда: новый воркер в ту же ночь не пишет повторную запись для уже записанного ученика; unit-тест с двумя экземплярами воркера на одном репозитории.
 - Размер: small; Риск-флаги: background job, БД; Зависит от: BE-10, BE-19
+
+## BE-63 ServiceDeskSLAWorker: без поддельного IP в аудите [ ]
+- Зачем: как в BE-11 — системное событие пишется с захардкоженным `ipAddress: "127.0.0.1"`, неотличимо от запроса с localhost.
+- Где: `application/request/ServiceDeskSLAWorker.ts:98`
+- Готово, когда: IP не передаётся, в `details` есть `source: "SYSTEM"`; в `details` нет ФИО автора заявки; unit-тест.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: —
 
 ## Перед выкладкой
 
