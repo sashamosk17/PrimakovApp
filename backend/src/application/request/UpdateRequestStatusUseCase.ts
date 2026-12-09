@@ -3,7 +3,7 @@ import { Request, IRequestRepository, RequestStatus } from "../../domain/reposit
 import { Role } from "../../shared/types";
 
 export const REQUEST_NOT_FOUND = "Request not found";
-export const REQUEST_FORBIDDEN = "Only an administrator or the assignee can change the request status";
+export const REQUEST_FORBIDDEN = "Only staff, an administrator or the assignee can change the request status";
 
 export interface UpdateRequestStatusCommand {
   id: string;
@@ -13,7 +13,7 @@ export interface UpdateRequestStatusCommand {
   actorRole: Role;
 }
 
-const STAFF_MANAGERS: readonly Role[] = ["ADMIN", "SUPERADMIN"];
+const REQUEST_HANDLERS: readonly Role[] = ["STAFF", "ADMIN", "SUPERADMIN"];
 
 export class UpdateRequestStatusUseCase {
   constructor(private requestRepository: IRequestRepository) {}
@@ -29,9 +29,9 @@ export class UpdateRequestStatusUseCase {
       return Result.fail(REQUEST_NOT_FOUND);
     }
 
-    const isManager = STAFF_MANAGERS.includes(command.actorRole);
+    const isHandler = REQUEST_HANDLERS.includes(command.actorRole);
     const isAssignee = current.assigneeId !== undefined && current.assigneeId === command.actorId;
-    if (!isManager && !isAssignee) {
+    if (!isHandler && !isAssignee) {
       return Result.fail(REQUEST_FORBIDDEN);
     }
 

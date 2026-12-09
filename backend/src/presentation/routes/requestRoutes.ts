@@ -9,14 +9,14 @@ import { createRequestSchema, updateRequestStatusSchema } from "../../domain/val
 export function requestRoutes(repository: IRequestRepository): Router {
   const router = Router();
   const controller = new RequestController(repository);
-  const managersOnly = requireRoles("ADMIN", "SUPERADMIN");
+  const managersOnly = requireRoles("STAFF", "ADMIN", "SUPERADMIN");
 
   router.use(authMiddleware);
 
   router.post("/", validate(createRequestSchema), controller.create);
   router.get("/", controller.getUserRequests);
   router.get("/assigned", controller.getAssignedRequests);
-  // Права (администратор или назначенный исполнитель) проверяет use case — нужен сам объект заявки
+  // Права (STAFF, администратор или назначенный исполнитель) проверяет use case — нужен сам объект заявки
   router.patch("/:id/status", validate(updateRequestStatusSchema), controller.updateStatus);
   router.get("/active", managersOnly, controller.getActive);
   router.get("/type/:type", managersOnly, controller.getByType);

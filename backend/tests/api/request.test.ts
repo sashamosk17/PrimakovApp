@@ -12,7 +12,7 @@ import { MockRequestRepository } from "../../src/infrastructure/database/mock/Mo
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
 
-type TestRole = "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN";
+type TestRole = "STUDENT" | "TEACHER" | "STAFF" | "ADMIN" | "SUPERADMIN";
 
 function createApp() {
   const repo = new MockRequestRepository();
@@ -120,7 +120,7 @@ describe("GET /api/requests/active", () => {
     expect(res.status).toBe(403);
   });
 
-  it.each(["ADMIN", "SUPERADMIN"] as const)("200 и только активные заявки для %s", async (role) => {
+  it.each(["STAFF", "ADMIN", "SUPERADMIN"] as const)("200 и только активные заявки для %s", async (role) => {
     const { app } = createApp();
     const res = await request(app).get("/api/requests/active").set(auth("admin-1", role));
 
@@ -137,9 +137,9 @@ describe("GET /api/requests/type/:type", () => {
     expect(res.status).toBe(403);
   });
 
-  it("200 и фильтрация по типу IT для администратора", async () => {
+  it.each(["STAFF", "ADMIN"] as const)("200 и фильтрация по типу IT для %s", async (role) => {
     const { app } = createApp();
-    const res = await request(app).get("/api/requests/type/IT").set(auth("admin-1", "ADMIN"));
+    const res = await request(app).get("/api/requests/type/IT").set(auth("admin-1", role));
 
     expect(res.status).toBe(200);
     res.body.data.forEach((r: any) => expect(r.type).toBe("IT"));
@@ -178,6 +178,35 @@ describe("PATCH /api/requests/:id/status", () => {
     expect(after.type).toBe(before.type);
     expect(after.creatorId).toBe(before.creatorId);
     expect(after.completedAt).toBeInstanceOf(Date);
+  });
+
+  it("STAFF меняет статус заявки, на которую не назначен", async () => {
+    const { app, repo } = createApp();
+    const res = await request(app)
+      .patch("/api/requests/req-1/status")
+      .set(auth("staff-1", "STAFF"))
+      .send({ status: "IN_PROGRESS", notes: "Взял в работу" });
+
+    expect(res.status).toBe(200);
+    const after = (await repo.getById("req-1")).value!;
+    expect(after.status).toBe("IN_PROGRESS");
+    expect(after.notes).toBe("Взял в работу");
+  });
+
+  it("STAFF: кроме status и notes поля из тела не меняются", async () => {
+    const { app, repo } = createApp();
+    const before = (await repo.getById("req-1")).value!;
+
+    const res = await request(app)
+      .patch("/api/requests/req-1/status")
+      .set(auth("staff-1", "STAFF"))
+      .send({ status: "COMPLETED", assigneeId: "staff-1", creatorId: "staff-1", priority: "URGENT" });
+
+    expect(res.status).toBe(200);
+    const after = (await repo.getById("req-1")).value!;
+    expect(after.assigneeId).toBe(before.assigneeId);
+    expect(after.creatorId).toBe(before.creatorId);
+    expect(after.priority).toBe(before.priority);
   });
 
   it("назначенный исполнитель меняет статус своей заявки", async () => {
@@ -232,5 +261,15 @@ describe("PATCH /api/requests/:id/status", () => {
     const { app } = createApp();
     const res = await request(app).patch("/api/requests/no-such/status").set(auth("admin-1", "ADMIN")).send({ status: "COMPLETED" });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("Удаление заявок не открыто", () => {
+  it.each(["STAFF", "ADMIN"] as const)("DELETE /api/requests/:id для %s не удаляет заявку", async (role) => {
+    const { app, repo } = createApp();
+    const res = await request(app).delete("/api/requests/req-1").set(auth("staff-1", role));
+
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect((await repo.getById("req-1")).value).toBeTruthy();
   });
 });

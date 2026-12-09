@@ -371,9 +371,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/requests` | Да | Создание заявки на обслуживание/ремонт/IT. Тело валидируется Zod (`createRequestSchema`: `type`, `title`, `description`, `priority`, `roomId`, `notes`); `id`, `status`, `assigneeId`, `creatorId` из тела игнорируются |
 | `GET` | `/api/requests` | Да | Получение заявок, созданных текущим пользователем |
 | `GET` | `/api/requests/assigned` | Да | Заявки, назначенные на текущего исполнителя |
-| `PATCH`| `/api/requests/:id/status` | Да (Admin/SuperAdmin или исполнитель) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных, `404` если заявки нет; при завершении выставляется `completedAt` |
-| `GET` | `/api/requests/active` | Да (Admin/SuperAdmin) | Список активных заявок |
-| `GET` | `/api/requests/type/:type` | Да (Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`) |
+| `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin или исполнитель) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных, `404` если заявки нет; при завершении выставляется `completedAt` |
+| `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
+| `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`) |
 
 ---
 
@@ -536,6 +536,19 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам |
 | `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Admin) | Реестр всех поданных заявлений на выезд |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
+
+### 2.15. Матрица «роль × эндпоинт» для STAFF (BE-24a…e)
+
+Доступ сотрудника (STAFF) открывается по модулям задачами BE-24a…e; каждая добавляет сюда строку. Общий abuse-тест — `backend/tests/api/staffAccess.test.ts`.
+
+| Модуль | Эндпоинты | STUDENT | TEACHER | STAFF | ADMIN / SUPERADMIN | Задача |
+| --- | --- | --- | --- | --- | --- | --- |
+| Заявки | `GET /api/requests/active`, `GET /api/requests/type/:type` | 403 | 403 | 200 | 200 | BE-24b |
+| Заявки | `PATCH /api/requests/:id/status` (только `status`, `notes`) | только исполнитель | только исполнитель | 200 (любая заявка) | 200 | BE-24b |
+| Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
+| Оценки | `POST /api/grades/admin/import` | 403 | 403 | 403 | 200 | abuse-тест |
+| Дедлайны | `POST /api/deadlines/check-alerts`; чужие дедлайны | 403 / нет доступа | 403 / нет доступа | 403 / нет доступа | 200 / нет доступа | abuse-тест |
+| Управление пользователями | `/api/admin/users*` | 403 | 403 | 403 | 200 (ADMIN/SUPERADMIN — только SUPERADMIN) | abuse-тест |
 
 ---
 
