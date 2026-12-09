@@ -108,6 +108,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/users/me` | Да | Получение профиля текущего пользователя |
 | `PUT` | `/api/users/me` | Да | Редактирование личных данных (имя, фамилия, ДР, телефон, telegram) |
 | `PUT` | `/api/users/me/password` | Да | Смена пароля текущего пользователя |
+| `GET` / `PUT` | `/api/users/me/notifications` | Да | Настройки уведомлений текущего пользователя |
 
 #### `GET /api/users/directory`
 - **Query параметры**: `query` (поиск по имени/фамилии/email), `role` (`STUDENT`, `TEACHER`), `groupName` (`10-А`, `11-Б`), `page` (минимум 1), `limit` (приводится к диапазону 1..100, по умолчанию 50).
@@ -201,6 +202,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
     }
   }
   ```
+- **Валидация** (`updateProfileSchema`, `backend/src/domain/validation/userSchemas.ts`, BE-28, `.strict()`): все поля необязательны, но нужно хотя бы одно (проверка в `UpdateProfileUseCase` → `400`). `firstName`, `lastName` — непустые строки до 50 символов; `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года; `phone` — до 50, `telegram` — до 100 символов (как колонки в `025_AddUserProfileFields.sql`); `avatarUrl` — строка до 200 000 символов или `null`, `""` удаляет фото; `twoFactorEnabled` — boolean. Любые другие поля (`role`, `email`, `id`, `status`, `house`, `isBoarding`, `roomNumber`, …) → `400 VALIDATION_ERROR`, профиль не меняется: их задаёт администратор через `/api/admin/users/:id`.
+- **`PUT /api/users/me/notifications`** (`updateNotificationSettingsSchema`, `.strict()`): необязательные boolean `pushEnabled`, `deadlineNotifications`, `scheduleNotifications`, `announcementNotifications`; другие поля (например, `userId`) и не-boolean значения → `400 VALIDATION_ERROR`. Пользователь берётся только из токена. Тесты — `backend/tests/api/userValidation.test.ts`.
 
 #### `PUT /api/users/me/password`
 - **Запрос Body**:

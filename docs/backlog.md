@@ -295,11 +295,12 @@
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-15
 - 2026-12-09 · тесты 777/777 (+33 skipped без БД) · `awardHousePointsSchema` (`.strict()`: Дом и категория — enum как CHECK в БД, баллы — целое 1–500 как `max` в admin-web, причина непустая ≤ 500, `studentId` — UUID или `null`, как шлёт Flutter) в `validate(...)` после проверки роли; 21 API-тест в `tests/api/houseValidation.test.ts` (400 и ничего не сохраняется, границы 1/500, STUDENT с невалидным телом → 403). Расхождение: схема в `src/domain/validation/`, не в `presentation/validation/`. Проверки в `AwardHousePointsUseCase` оставлены как защита домена. docs: `api_and_interfaces.md` (2.13), `file_catalog.md`.
 
-## BE-28 Zod: `PUT /users/me` и `PUT /users/me/notifications` [ ]
+## BE-28 Zod: `PUT /users/me` и `PUT /users/me/notifications` [x]
 - Зачем: mass assignment профиля (роль, email).
 - Где: `userRoutes.ts:56,61`, `userSchemas.ts`
 - Готово, когда: `.strict()`-схемы со списком разрешённых полей; API-тест: попытка передать `role` → 400 и роль не меняется.
 - Размер: small; Риск-флаги: validation, RBAC, ПДн; Зависит от: BE-15
+- 2026-12-09 · тесты 818/818 (+33 skipped без БД) · `updateProfileSchema` и `updateNotificationSettingsSchema` (`.strict()`) в `validate(...)` на `PUT /users/me` и `/me/notifications`: имя непустое ≤ 50, `birthDate` — существующая `YYYY-MM-DD` с 1900 года (год `0000` давал 500 из Postgres), телефон ≤ 50 и telegram ≤ 100 как VARCHAR, фото ≤ 200 000 или `null`/`""` (удаление во Flutter), настройки — четыре boolean; `role`, `email`, `id`, `status`, `house`, `isBoarding`, `roomNumber`, `userId` → 400 и ничего не меняется; не-строка в имени раньше давала 500. 33 API-теста в `tests/api/userValidation.test.ts`, тела Flutter проходят. Расхождение: схема в `src/domain/validation/`; контроллер и раньше брал поля по белому списку, так что роль не менялась — теперь отказ явный. Ревью: code, security — CRITICAL/HIGH нет, LOW → BE-85…BE-87. docs: `api_and_interfaces.md` (2.2), `file_catalog.md`.
 
 ## BE-29 Zod: импорт оценок [ ]
 - Зачем: `POST /grades/admin/import` без валидации и лимита строк.
@@ -661,6 +662,24 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `application/house/AwardHousePointsUseCase.ts`, `HouseController.awardPoints`
 - Готово, когда: сбой репозитория → 500 с общим сообщением, детали только в серверном логе; API-тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-85 Лимит JSON меньше лимита фото профиля [ ]
+- Зачем: `express.json()` в `main.ts` с лимитом по умолчанию 100kb, а `avatarUrl` допускает 200 000 символов: фото data URL > ~100KB получает 413 до валидации (найдено security-ревью BE-28).
+- Где: `main.ts` (`express.json`), `domain/validation/userSchemas.ts` (`MAX_AVATAR_URL_LENGTH`); согласовать с BE-35
+- Готово, когда: лимиты согласованы (тело ≥ фото + поля либо фото ≤ лимита тела); API-тест на граничный размер через настоящий `express.json` из `main.ts`.
+- Размер: trivial; Риск-флаги: validation; Зависит от: BE-35
+
+## BE-86 `avatarUrl`: только `https:`/`http:`/`data:image/*` [ ]
+- Зачем: сейчас можно сохранить `javascript:` или URL трекинг-пикселя; чужие клиенты загрузят его из профиля и раскроют IP и время просмотра (security-ревью BE-28, ПДн).
+- Где: `domain/validation/userSchemas.ts`, проверить Flutter `profile_screen.dart` и admin-web, как отображают фото
+- Готово, когда: схема отклоняет иные схемы URL → 400; `""` и `null` по-прежнему удаляют фото; API-тесты.
+- Размер: trivial; Риск-флаги: validation, ПДн; Зависит от: BE-28
+
+## BE-87 Формат телефона и telegram в профиле; очистка полей [ ]
+- Зачем: у `phone` и `telegram` проверяется только длина; `null` для `birthDate`/`phone`/`telegram` даёт 400, а Flutter не может очистить эти поля (пустое поле не отправляется) — ревью BE-28.
+- Где: `domain/validation/userSchemas.ts`, `UpdateProfileUseCase.ts`, `flutter/lib/screens/main/edit_profile_screen.dart`
+- Готово, когда: решено, как очищать поле (`null` или `""`), формат телефона и telegram проверяется; API-тесты; Flutter шлёт очистку.
+- Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-28
 
 ## Перед выкладкой
 

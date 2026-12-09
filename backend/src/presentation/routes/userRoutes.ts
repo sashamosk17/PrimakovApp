@@ -14,6 +14,7 @@ import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersD
 import { authMiddleware } from "../middleware/authMiddleware";
 import { validate } from "../middleware/validationMiddleware";
 import { changePasswordSchema } from "../../domain/validation/authSchemas";
+import { updateProfileSchema, updateNotificationSettingsSchema } from "../../domain/validation/userSchemas";
 import { authRateLimiter } from "../../infrastructure/config/rateLimiter";
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
 import type { ISessionRepository } from "../../domain/repositories/ISessionRepository";
@@ -53,12 +54,12 @@ export const userRoutes = (
 
   // Защищённые — работа с профилем текущего пользователя
   router.get("/me",                        authMiddleware, controller.getMe);
-  router.put("/me",                        authMiddleware, controller.updateProfile);
+  router.put("/me",                        authMiddleware, validate(updateProfileSchema), controller.updateProfile);
   router.put("/me/password", authRateLimiter, authMiddleware, validate(changePasswordSchema), controller.changePassword);
   router.get("/me/sessions",                 authMiddleware, controller.getSessions);
   router.delete("/me/sessions/:sessionId",   authMiddleware, controller.revokeSession);
   router.get("/me/notifications",            authMiddleware, controller.getNotificationSettings);
-  router.put("/me/notifications",            authMiddleware, controller.updateNotificationSettings);
+  router.put("/me/notifications",            authMiddleware, validate(updateNotificationSettingsSchema), controller.updateNotificationSettings);
   router.get("/me/stats",                    authMiddleware, controller.getStats);
 
   // Справочник кампуса и публичный профиль любого пользователя

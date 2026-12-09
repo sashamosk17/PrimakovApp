@@ -1,0 +1,181 @@
+import request from "supertest";
+import express from "express";
+import { userRoutes } from "../../src/presentation/routes/userRoutes";
+import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
+import { MockNotificationPreferencesRepository } from "../../src/infrastructure/database/memory/MockNotificationPreferencesRepository";
+import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
+import { signToken } from "../../src/shared/utils/jwt";
+
+const USER_ID = "user-1";
+
+function createApp() {
+  const repo = new MockUserRepository();
+  const notifRepo = new MockNotificationPreferencesRepository();
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+  app.use("/api/users", userRoutes(repo, undefined, notifRepo));
+  app.use(errorHandlerMiddleware);
+  return { app, repo, notifRepo };
+}
+
+const token = signToken({
+  userId: USER_ID,
+  email: "ivan.petrov@primakov.school",
+  role: "STUDENT",
+  permissions: [],
+});
+
+const putProfile = (app: express.Express, body: unknown) =>
+  request(app).put("/api/users/me").set("Authorization", `Bearer ${token}`).send(body as object);
+
+const putNotifications = (app: express.Express, body: unknown) =>
+  request(app).put("/api/users/me/notifications").set("Authorization", `Bearer ${token}`).send(body as object);
+
+async function loadUser(repo: MockUserRepository) {
+  const result = await repo.findById(USER_ID);
+  return result.value!.toJSON();
+}
+
+describe("PUT /api/users/me — mass assignment", () => {
+  it.each([
+    ["role", { firstName: "Иван", role: "ADMIN" }],
+    ["email", { firstName: "Иван", email: "evil@example.com" }],
+    ["id", { firstName: "Иван", id: "user-2" }],
+    ["status", { firstName: "Иван", status: "ACTIVE" }],
+    ["passwordHash", { firstName: "Иван", passwordHash: "x" }],
+    ["house", { house: "NORTH" }],
+    ["isBoarding", { isBoarding: true }],
+    ["roomNumber", { roomNumber: "101" }],
+  ])("лишнее поле %s → 400, профиль не меняется", async (_field, body) => {
+    const { app, repo } = createApp();
+    const before = await loadUser(repo);
+
+    const res = await putProfile(app, body);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(await loadUser(repo)).toEqual(before);
+  });
+
+  it("только role в теле → 400 VALIDATION_ERROR, роль STUDENT не повышается", async () => {
+    const { app, repo } = createApp();
+
+    const res = await putProfile(app, { role: "ADMIN" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect((await loadUser(repo)).role).toBe("STUDENT");
+  });
+});
+
+describe("PUT /api/users/me — типы и длины", () => {
+  it.each([
+    ["firstName длиннее 50", { firstName: "а".repeat(51) }],
+    ["lastName длиннее 50", { lastName: "б".repeat(51) }],
+    ["firstName не строка", { firstName: 123 }],
+    ["firstName из пробелов", { firstName: "   " }],
+    ["phone длиннее 50 (VARCHAR(50))", { phone: "1".repeat(51) }],
+    ["telegram длиннее 100 (VARCHAR(100))", { telegram: "@" + "t".repeat(100) }],
+    ["birthDate не дата", { birthDate: "вчера" }],
+    ["birthDate несуществующая", { birthDate: "2010-02-30" }],
+    ["birthDate в другом формате", { birthDate: "14.03.2010" }],
+    ["birthDate с годом 0000 (Postgres отверг бы → 500)", { birthDate: "0000-01-01" }],
+    ["birthDate раньше 1900", { birthDate: "1899-12-31" }],
+    ["twoFactorEnabled не boolean", { twoFactorEnabled: "true" }],
+    ["avatarUrl больше 200000", { avatarUrl: "a".repeat(200_001) }],
+    ["avatarUrl не строка", { avatarUrl: 42 }],
+  ])("%s → 400 и ничего не сохраняется", async (_case, body) => {
+    const { app, repo } = createApp();
+    const before = await loadUser(repo);
+
+    const res = await putProfile(app, body);
+
+    expect(res.status).toBe(400);
+    expect(await loadUser(repo)).toEqual(before);
+  });
+
+  it("массив вместо объекта → 400", async () => {
+    const { app } = createApp();
+    const res = await putProfile(app, [{ firstName: "Иван" }]);
+    expect(res.status).toBe(400);
+  });
+
+  it("граничные длины проходят: имя 50, телефон 50, telegram 100", async () => {
+    const { app } = createApp();
+    const body = {
+      firstName: "а".repeat(50),
+      lastName: "б".repeat(50),
+      phone: "1".repeat(50),
+      telegram: "@" + "t".repeat(99),
+    };
+
+    const res = await putProfile(app, body);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.firstName).toBe(body.firstName);
+    expect(res.body.data.lastName).toBe(body.lastName);
+    expect(res.body.data.phone).toBe(body.phone);
+    expect(res.body.data.telegram).toBe(body.telegram);
+  });
+
+  it("полное тело как в Flutter (edit_profile_screen) → 200", async () => {
+    const { app } = createApp();
+    const res = await putProfile(app, {
+      firstName: "Иван",
+      lastName: "Петров",
+      birthDate: "2010-03-14",
+      phone: "+7 (916) 234-56-01",
+      telegram: "@ivan",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.birthDate).toBe("2010-03-14");
+  });
+
+  it("пустой avatarUrl (удаление фото во Flutter) → 200", async () => {
+    const { app } = createApp();
+    const res = await putProfile(app, { avatarUrl: "" });
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("PUT /api/users/me/notifications — валидация", () => {
+  it.each([
+    ["лишнее поле userId", { pushEnabled: false, userId: "user-2" }],
+    ["лишнее поле email", { email: "evil@example.com" }],
+    ["pushEnabled не boolean", { pushEnabled: "false" }],
+    ["deadlineNotifications число", { deadlineNotifications: 0 }],
+  ])("%s → 400 и настройки не меняются", async (_case, body) => {
+    const { app, notifRepo } = createApp();
+    const before = (await notifRepo.findByUserId(USER_ID)).value.toJSON();
+
+    const res = await putNotifications(app, body);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    const after = (await notifRepo.findByUserId(USER_ID)).value.toJSON();
+    expect(after).toEqual(before);
+  });
+
+  it("чужие настройки не меняются через userId в теле", async () => {
+    const { app, notifRepo } = createApp();
+    const before = (await notifRepo.findByUserId("user-2")).value.toJSON();
+
+    await putNotifications(app, { userId: "user-2", pushEnabled: false });
+
+    expect((await notifRepo.findByUserId("user-2")).value.toJSON()).toEqual(before);
+  });
+
+  it("тело как в Flutter (NotificationSettings.toJson) → 200", async () => {
+    const { app } = createApp();
+    const res = await putNotifications(app, {
+      pushEnabled: true,
+      deadlineNotifications: false,
+      scheduleNotifications: true,
+      announcementNotifications: false,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.deadlineNotifications).toBe(false);
+  });
+});

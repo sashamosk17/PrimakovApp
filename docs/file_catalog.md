@@ -61,6 +61,7 @@
 | `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`). | `createRequestSchema`, `updateRequestStatusSchema` |
 | `domain/validation/ratingSchemas.ts` | Zod-схема `POST /ratings`: `.strict()`, оценка — целое 1–5, `teacherId` до 100, `comment` до 2000 символов. | `rateTeacherSchema`, `RATING_MIN`, `RATING_MAX` |
 | `domain/validation/houseSchemas.ts` | Zod-схема `POST /houses/award` (`.strict()`): Дом и категория — как CHECK в БД, баллы — целое 1–500, причина непустая до 500 символов, `studentId` — UUID или `null`. | `awardHousePointsSchema`, `MAX_HOUSE_POINTS` |
+| `domain/validation/userSchemas.ts` | Zod-схемы `PUT /users/me` и `PUT /users/me/notifications` (`.strict()` против mass assignment): имя до 50, дата `YYYY-MM-DD` с 1900 года, телефон до 50, telegram до 100, фото до 200 000 символов; настройки — только четыре boolean. | `updateProfileSchema`, `updateNotificationSettingsSchema`, `MAX_AVATAR_URL_LENGTH` |
 | `domain/validation/boardingSchemas.ts` | Zod-схемы мутаций пансиона (`.strict()`): отметка (заметка до 500, координаты в диапазоне, `null` допустим), заявление на выезд (даты до 50 символов, разбираемые, возврат не раньше выезда), смена статуса (`APPROVED`/`REJECTED`), `:id` — UUID. | `boardingCheckInSchema`, `createLeaveRequestSchema`, `updateLeaveRequestStatusSchema`, `leaveRequestIdParamsSchema` |
 | `domain/validation/deadlineSchemas.ts` | Zod-схема валидации создания дедлайна. | `createDeadlineSchema` |
 
