@@ -282,7 +282,7 @@ erDiagram
         varchar password_hash
         varchar first_name
         varchar last_name
-        user_role role "STUDENT | TEACHER | ADMIN | SUPERADMIN"
+        user_role role "STUDENT | TEACHER | STAFF | ADMIN | SUPERADMIN"
         varchar group_name "Nullable, eg: 10A"
         varchar house "Nullable: NORTH | SOUTH | EAST | WEST"
         boolean is_active

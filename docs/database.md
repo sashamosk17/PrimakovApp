@@ -31,7 +31,7 @@
 | `temp_password_expires_at` | `TIMESTAMPTZ` | Да | — | Срок действия временного пароля (7 дней с выдачи) |
 | `first_name` | `VARCHAR(100)` | Нет | — | Имя пользователя |
 | `last_name` | `VARCHAR(100)` | Нет | — | Фамилия пользователя |
-| `role` | `VARCHAR(20)` | Нет | `CHECK in ('STUDENT', 'TEACHER', 'ADMIN', 'SUPERADMIN')` | Роль в системе для RBAC |
+| `role` | `VARCHAR(20)` | Нет | `CHECK in ('STUDENT', 'TEACHER', 'STAFF', 'ADMIN', 'SUPERADMIN')` (`STAFF` — миграция `035`; на томе из `init.sql` — enum `user_role`) | Роль в системе для RBAC |
 | `group_name` | `VARCHAR(50)` | Да | `NULL` | Название учебного класса (например, `10A`), только для учеников |
 | `is_active` | `BOOLEAN` | Нет | `DEFAULT true` | Флаг активности учетной записи |
 | `vk_id` | `VARCHAR(100)` | Да | `NULL` | Идентификатор профиля VK для будущей интеграции |
@@ -471,4 +471,5 @@
 | `031` | `031_AlignRoomsAndSchedules.sql` | Справочник `rooms` (`CREATE TABLE IF NOT EXISTS`, индексы, 7 базовых аудиторий, если таблица пуста). `schedules.group_id` становится `NOT NULL` (строки без класса помечаются `__unassigned__`), у старых строк обнуляется `user_id`, чтобы удаление ученика не стирало расписание класса. |
 | `032` | `032_FixMalformedSeedEmail.sql` | Исправляет адрес `marina.cher nova@…` из сида `023` (пробел ронял `GET /api/admin/users`). |
 | `034` | `034_ExplicitUserForeignKeyActions.sql` | BE-13: внешние ключи `house_point_transactions.awarded_by/student_id` и `stories.author_id` на `users` пересоздаются как `ON DELETE SET NULL NOT VALID` (старые находятся по столбцу, имя не важно); `awarded_by` теряет `NOT NULL`. После неё ни один ключ на `users` не блокирует окончательное удаление учётки. |
+| `035` | `035_AddStaffRole.sql` | BE-23: роль `STAFF` (сотрудники, которые не преподают). На чистой БД CHECK на `users.role` пересоздаётся как `users_role_check` (старый находится по столбцу); на томе из `init.sql` в enum `user_role` добавляется значение `STAFF`. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

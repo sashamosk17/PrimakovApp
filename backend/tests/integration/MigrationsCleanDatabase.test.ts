@@ -30,6 +30,22 @@ async function createDatabase(admin: Pool, dbName: string): Promise<Pool> {
   return new Pool({ connectionString: url.toString() });
 }
 
+/** BE-23: вставка STAFF проходит, чтение через репозиторий возвращает роль; чужая роль отклоняется. */
+async function expectStaffRoleAccepted(pool: Pool): Promise<void> {
+  const insert = (email: string, role: string) =>
+    pool.query(
+      `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, 'x', 'Имя', 'Фамилия', $2, NOW(), NOW())`,
+      [email, role]
+    );
+
+  await insert("staff.be23@primakov.school", "STAFF");
+  const staff = await new PostgresUserRepository(pool).findByEmail("staff.be23@primakov.school");
+
+  expect(staff.value?.role).toBe("STAFF");
+  await expect(insert("parent.be23@primakov.school", "PARENT")).rejects.toThrow();
+}
+
 let clockShift = 0;
 
 async function migrate(pool: Pool): Promise<void> {
@@ -66,6 +82,11 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(names).toContain("031_AlignRoomsAndSchedules.sql");
     expect(names).toContain("032_FixMalformedSeedEmail.sql");
     expect(names).toContain("033_DisableDemoPasswords.sql");
+    expect(names).toContain("035_AddStaffRole.sql");
+  });
+
+  it("BE-23: роль STAFF принимается БД и читается репозиторием, неизвестная роль — нет", async () => {
+    await expectStaffRoleAccepted(pool);
   });
 
   it("сиды не оставляют некорректных email (иначе падает список пользователей в админке)", async () => {
@@ -186,6 +207,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
       "SELECT name FROM migrations WHERE name IN ('031_AlignRoomsAndSchedules.sql', '032_FixMalformedSeedEmail.sql')"
     );
     expect(rows).toHaveLength(2);
+  });
+
+  it("BE-23: роль STAFF принимается и на прод-томе из init.sql (enum user_role)", async () => {
+    await expectStaffRoleAccepted(pool);
   });
 
   it("033 отключает демо-пароль и на прод-томе из init.sql", async () => {

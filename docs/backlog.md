@@ -230,11 +230,12 @@
 - Готово, когда: используется `requireRoles`; `grep -rn "role !==" backend/src/presentation` пусто; API-тест 403 для STUDENT/TEACHER.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
 
-## BE-23 Роль STAFF: домен и БД [ ]
+## BE-23 Роль STAFF: домен и БД [x]
 - Зачем: ROLE-01 (C3), отдельная роль сотрудника.
 - Где: `shared/types.ts`, новая миграция с изменением CHECK в `users`, in-memory и mock-репозитории
 - Готово, когда: STAFF принимается в домене и БД; `MigrationsCleanDatabase.test.ts` вставляет пользователя STAFF; ADMIN создаёт STAFF через админку (API-тест); `userManagementPolicy.ts` не меняется по смыслу: только SUPERADMIN управляет ADMIN/SUPERADMIN (регрессионный тест: ADMIN не может создать, изменить, заблокировать ADMIN и сбросить ему пароль → 403); STAFF пока не добавлен ни в один `requireRoles` (доступ — в BE-24a…e).
 - Размер: small; Риск-флаги: migration, RBAC, auth; Зависит от: BE-20, BE-21, BE-22
+- 2026-12-09 · тесты 672/672 (+33 skipped без БД), на Postgres 61/61 · `Role` и Zod-схемы ролей с `STAFF`, `ROLE_PERMISSIONS.STAFF = []`, `countByRole`, миграция `035_AddStaffRole.sql` (CHECK на чистой БД, enum `user_role` на томе из `init.sql`); API-тесты: ADMIN создаёт STAFF и переводит в STAFF, STAFF на `/api/admin/users*` → 403; docs: database, api_and_interfaces, architecture.
 
 Общее для BE-24a…e: каждая задача добавляет свою строку в матрицу «роль × эндпоинт» в `docs/api_and_interfaces.md` и содержит abuse-тест (агент `abuse-case-tester`): токен STAFF на эндпоинтах оценок (`/grades/*`), ДЗ/дедлайнов (`/deadlines/*`, мутации) и управления пользователями (`/admin/users/*`) → 403.
 
@@ -587,6 +588,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `presentation/routes/houseRoutes.ts:22` (`POST /houses/award`)
 - Готово, когда: ручная проверка заменена на `requireRoles`; API-тест 401/403 STUDENT/200 для разрешённых ролей проходит.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
+
+## BE-74 Клиенты: роль STAFF в Flutter и admin-web [ ]
+- Зачем: после BE-23 сервер отдаёт `role: "STAFF"`, а Flutter разбирает неизвестную роль как `STUDENT` (`flutter/lib/models/api_models.dart:49-55`) и покажет сотруднику экраны ученика; в admin-web `Role` без `STAFF` (`admin-web/src/types.ts:1`) — роль нельзя выбрать при создании учётки.
+- Где: `api_models.dart` (`UserRole`), навигация по роли во Flutter, `admin-web/src/types.ts` и формы пользователей, строки RU/EN
+- Готово, когда: Flutter-тест разбора `STAFF`; в admin-web можно создать STAFF; сотрудник не видит экранов ученика.
+- Размер: small; Риск-флаги: RBAC; Зависит от: BE-23
 
 ## Перед выкладкой
 

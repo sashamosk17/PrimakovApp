@@ -9,6 +9,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "rating:create"
   ],
   TEACHER: ["schedule:read", "review:read:own", "rating:read:own"],
+  // BE-23: STAFF пока без прав; доступ к модулям выдаётся в BE-24a…e через requireRoles
+  STAFF: [],
   ADMIN: [
     "schedule:read",
     "users:create",

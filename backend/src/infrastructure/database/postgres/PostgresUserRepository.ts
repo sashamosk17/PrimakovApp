@@ -320,6 +320,7 @@ export class PostgresUserRepository implements IUserRepository {
       const counts: Record<Role, number> = {
         STUDENT: 0,
         TEACHER: 0,
+        STAFF: 0,
         ADMIN: 0,
         SUPERADMIN: 0,
       };

@@ -5,7 +5,7 @@ export const createUserSchema = z.object({
   email: z.string().email().max(254),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
-  role: z.enum(["STUDENT", "TEACHER", "ADMIN", "SUPERADMIN"]),
+  role: z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]),
   isActive: z.boolean().optional(),
 });
 

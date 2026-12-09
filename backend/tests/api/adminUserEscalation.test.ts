@@ -40,10 +40,11 @@ const newUser = (role: Role, email = `new.${role.toLowerCase()}@primakov.school`
 });
 
 describe("POST /api/admin/users — роли создаваемой учётки", () => {
-  it.each(["STUDENT", "TEACHER"] as const)("ADMIN создаёт %s", async (role) => {
-    const { app } = await createApp();
+  it.each(["STUDENT", "TEACHER", "STAFF"] as const)("ADMIN создаёт %s", async (role) => {
+    const { app, userRepo } = await createApp();
     const res = await request(app).post("/api/admin/users").set(as("ADMIN")).send(newUser(role));
     expect(res.status).toBe(201);
+    expect((await userRepo.findByEmail(newUser(role).email)).value?.role).toBe(role);
   });
 
   it.each(["ADMIN", "SUPERADMIN"] as const)("403: ADMIN не может создать %s", async (role) => {
@@ -76,6 +77,14 @@ describe("Изменение существующих учёток", () => {
 
     expect(res.status).toBe(200);
     expect((await userRepo.findById("user-1")).value?.role).toBe("TEACHER");
+  });
+
+  it("ADMIN может перевести ученика в сотрудника (STAFF)", async () => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).patch("/api/admin/users/user-1").set(as("ADMIN")).send({ role: "STAFF" });
+
+    expect(res.status).toBe(200);
+    expect((await userRepo.findById("user-1")).value?.role).toBe("STAFF");
   });
 
   it("403: ADMIN не может менять данные другого администратора", async () => {
@@ -125,5 +134,22 @@ describe("POST /api/admin/users/import — роли в CSV", () => {
     expect(res.status).toBe(200);
     expect((await userRepo.findByEmail("csv.student@primakov.school")).value).toBeTruthy();
     expect((await userRepo.findByEmail("csv.root@primakov.school")).value).toBeFalsy();
+  });
+});
+
+describe("BE-23: STAFF не получает доступа к управлению пользователями", () => {
+  it.each([
+    ["get", "/api/admin/users"],
+    ["post", "/api/admin/users"],
+    ["patch", "/api/admin/users/user-1"],
+    ["patch", "/api/admin/users/user-1/status"],
+    ["post", "/api/admin/users/user-1/reset-password"],
+    ["delete", "/api/admin/users/user-1"],
+  ] as const)("403: STAFF на %s %s", async (method, url) => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app)[method](url).set(as("STAFF", "staff-1")).send(newUser("STAFF"));
+
+    expect(res.status).toBe(403);
+    expect((await userRepo.findById("user-1")).value?.role).toBe("STUDENT");
   });
 });
