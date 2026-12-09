@@ -201,7 +201,8 @@
 - Готово, когда: job с `services: postgres:14`, `MIGRATION_TEST_DATABASE_URL` задан, `MigrationsCleanDatabase.test.ts` выполняется (а не пропускается) в CI.
 - Размер: small; Риск-флаги: ci; Зависит от: BE-16
 
-## BE-19 Харнесс интеграционных тестов Postgres-репозиториев [ ]
+## BE-19 Харнесс интеграционных тестов Postgres-репозиториев [x]
+- 2026-12-09 · тесты 631/631 (28 skipped без БД), на Postgres 56/56 (локально), tsc и lint чистые · `tests/integration/helpers/pg.ts`: `createTestDatabase` (временная БД из `MIGRATION_TEST_DATABASE_URL` + все миграции, проверка, что миграции не пропущены), `truncateAll` (все таблицы, кроме `migrations`, вместе с сидами), `drop` (идемпотентный, сбой очистки только логируется), `describeWithDb`; пример `PostgresUserRepository.test.ts` 5/5; `npm run test:pg`, job `backend-db` в CI запускает его; `CLAUDE.md`, `file_catalog.md`. Отдельный jest project не нужен: `tests/integration` уже в `testMatch`, без БД наборы пропускаются. `MigrationsCleanDatabase`/`SeedDemo` на харнесс не переведены (свои сценарии БД). Зелёный CI на GitHub не проверен — нужен push.
 - Зачем: база для покрытия SQL в 17 репозиториях.
 - Где: `backend/tests/integration/helpers/pg.ts`, `jest` project/скрипт `test:pg`
 - Готово, когда: хелпер создаёт временную БД, гоняет миграции, чистит таблицы между тестами; один пример-тест (`PostgresUserRepository`) проходит локально и в CI.

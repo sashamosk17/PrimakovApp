@@ -65,6 +65,7 @@ npm run lint                                 # ESLint (typescript-eslint + no-fl
 npx ts-node scripts/migrate.ts               # миграции вручную
 docker compose -f docker-compose.dev.yml up -d db   # Postgres на localhost:5433 (DB_HOST_PORT)
 MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npx jest tests/integration/MigrationsCleanDatabase.test.ts  # все миграции на чистой БД и поверх init.sql
+MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npm run test:pg  # все тесты на Postgres (tests/integration), как job backend-db в CI
 ```
 
 - Скрипта `npm run migrate` нет, хотя корневой README его упоминает. Миграции накатываются при старте сервера.
@@ -112,7 +113,7 @@ SQL-файлы в `src/infrastructure/database/migrations/`, выполняют�
 
 ### Тесты
 
-API-тесты не поднимают `main.ts`: они собирают собственный Express из фабрики роутов, мок-репозиториев и `errorHandlerMiddleware` (пример — `tests/api/grades.test.ts`). Моки лежат в двух каталогах — `infrastructure/database/memory` и `infrastructure/database/mock`; оба используются, поэтому при изменении интерфейса репозитория проверяй оба. SQL в Postgres-репозиториях тестами не покрыт.
+API-тесты не поднимают `main.ts`: они собирают собственный Express из фабрики роутов, мок-репозиториев и `errorHandlerMiddleware` (пример — `tests/api/grades.test.ts`). Моки лежат в двух каталогах — `infrastructure/database/memory` и `infrastructure/database/mock`; оба используются, поэтому при изменении интерфейса репозитория проверяй оба. SQL Postgres-репозиториев покрыт частично: тесты на настоящей БД пишутся через харнесс `tests/integration/helpers/pg.ts` (`createTestDatabase` — временная БД с миграциями, `truncateAll` между тестами, `drop`; пример — `tests/integration/PostgresUserRepository.test.ts`); без `MIGRATION_TEST_DATABASE_URL` они пропускаются.
 
 ### Клиенты
 

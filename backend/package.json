@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json && node scripts/copy-migrations.js",
     "start": "node dist/main.js",
     "test": "jest",
+    "test:pg": "jest --runInBand tests/integration",
     "seed:demo": "node dist/cli/seedDemo.js",
     "lint": "eslint ."
   },
