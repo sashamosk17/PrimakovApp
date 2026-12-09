@@ -44,7 +44,7 @@
 | P1 CORS `*` + credentials | актуален | `config/cors.ts:46,64` |
 | P1 CSP | helmet есть, CSP выключен | `main.ts:113-116` |
 | P1 размер запроса | nginx 20M; express без явного лимита | `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `main.ts:124` |
-| P1 единый `requireRoles` | частично: middleware есть, ручные копии в 3 роутах | `rbacMiddleware.ts:18`; копии `adminRoutes.ts:166`, `gradeRoutes.ts:26`, `storyRoutes.ts:33-39` |
+| P1 единый `requireRoles` | частично: middleware есть, ручные копии в 2 роутах (`gradeRoutes` переведён, BE-20) | `rbacMiddleware.ts:18`; копии `adminRoutes.ts:166`, `storyRoutes.ts:33-39` |
 | P1 STAFF | нет ни в домене, ни в CHECK БД; в БД и домене есть SUPERADMIN | `shared/types.ts:1`, `001_CreateUsersTable.sql:7` |
 | P1 `unhandledRejection` | актуален | `main.ts:224-225` (только SIGTERM/SIGINT) |
 | P1 контейнер не от root | актуален, нет `USER` | `backend/Dockerfile` |
@@ -209,7 +209,8 @@
 - Готово, когда: хелпер создаёт временную БД, гоняет миграции, чистит таблицы между тестами; один пример-тест (`PostgresUserRepository`) проходит локально и в CI.
 - Размер: small; Риск-флаги: ci; Зависит от: BE-18
 
-## BE-20 Единый `requireRoles` в `gradeRoutes` [ ]
+## BE-20 Единый `requireRoles` в `gradeRoutes` [x]
+- 2026-12-09 · тесты 652/652 (31 skipped без БД), grades 8/8, tsc и lint чистые · `POST /grades/admin/import` через `requireRoles("ADMIN", "SUPERADMIN")`; в `grades.test.ts` добавлены 401, 403 для STUDENT/TEACHER (оценки не записываются), 200 для SUPERADMIN. Текст 403 сменился на общий `Permission denied` (клиенты на него не опираются). Docs не меняются: API и роли те же.
 - Зачем: ручная копия проверки `ADMIN && SUPERADMIN`.
 - Где: `presentation/routes/gradeRoutes.ts:26`
 - Готово, когда: используется `requireRoles`; `tests/api/grades.test.ts` покрывает 401/403/200 по ролям и проходит.

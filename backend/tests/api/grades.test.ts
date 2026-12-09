@@ -105,6 +105,55 @@ describe("Grades API", () => {
       expect(res.status).toBe(403);
     });
 
+    it("returns 401 when unauthenticated", async () => {
+      const { app } = createApp();
+      const res = await request(app)
+        .post("/api/grades/admin/import")
+        .send({ csvData: "10А, Орлов Андрей, Алгебра, 5(1), 1 триместр" });
+
+      expect(res.status).toBe(401);
+    });
+
+    it.each(["STUDENT", "TEACHER"] as const)(
+      "returns 403 and imports nothing when called by %s",
+      async (role) => {
+        const { app, gradeRepo, student } = createApp();
+        const token = signToken({
+          userId: `${role.toLowerCase()}-user`,
+          email: `${role.toLowerCase()}@primakov.school`,
+          role,
+          permissions: [],
+        });
+
+        const res = await request(app)
+          .post("/api/grades/admin/import")
+          .set("Authorization", `Bearer ${token}`)
+          .send({ csvData: "10А, Орлов Андрей, Алгебра, 5(1), 1 триместр" });
+
+        expect(res.status).toBe(403);
+        expect(await gradeRepo.findByStudentAndPeriod(student.id)).toHaveLength(0);
+      }
+    );
+
+    it("returns 200 when called by SUPERADMIN", async () => {
+      const { app } = createApp();
+      const token = signToken({
+        userId: "superadmin-user",
+        email: "superadmin@primakov.school",
+        role: "SUPERADMIN",
+        permissions: [],
+      });
+
+      const res = await request(app)
+        .post("/api/grades/admin/import")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ csvData: `Класс, ФИО Ученика, Предмет, Оценки, Период
+10А, Орлов Андрей, Алгебра, "5(1)", 1 триместр` });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.importedGradesCount).toBe(1);
+    });
+
     it("returns 200 and imports grades when called by admin", async () => {
       const { app, adminToken } = createApp();
       const csvData = `Класс, ФИО Ученика, Предмет, Оценки, Период

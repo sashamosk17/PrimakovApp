@@ -1,10 +1,9 @@
-import { Router, Response, NextFunction } from "express";
+import { Router } from "express";
 import { GradeController } from "../controllers/GradeController";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
-import { AuthenticatedRequest } from "../types";
-import { AuthorizationError } from "../../shared/errors/AuthorizationError";
+import { requireRoles } from "../middleware/rbacMiddleware";
 
 export function gradeRoutes(
   gradeRepository: IGradeRepository,
@@ -22,15 +21,9 @@ export function gradeRoutes(
   // POST /api/grades/admin/import (Admin only)
   router.post(
     "/admin/import",
-    (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-      if (!req.user || (req.user.role !== "ADMIN" && req.user.role !== "SUPERADMIN")) {
-        return next(new AuthorizationError("Admin access required"));
-      }
-      next();
-    },
+    requireRoles("ADMIN", "SUPERADMIN"),
     controller.importMeshGrades
   );
 
   return router;
 }
-
