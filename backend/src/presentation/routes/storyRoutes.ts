@@ -2,7 +2,7 @@
  * Routes for story management endpoints
  */
 
-import { Router, Response, NextFunction } from "express";
+import { Router } from "express";
 import { StoryController } from "../controllers/StoryController";
 import { GetStoriesUseCase } from "../../application/story/GetStoriesUseCase";
 import { MarkStoryAsViewedUseCase } from "../../application/story/MarkStoryAsViewedUseCase";
@@ -10,8 +10,7 @@ import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
-import { AuthenticatedRequest } from "../types";
-import { AuthorizationError } from "../../shared/errors/AuthorizationError";
+import { requireRoles } from "../middleware/rbacMiddleware";
 import type { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 
 export const storyRoutes = (storyRepository: IStoryRepository) => {
@@ -30,22 +29,16 @@ export const storyRoutes = (storyRepository: IStoryRepository) => {
     deleteStoryUseCase
   );
 
-  const staffOnly = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-    const allowed = ["ADMIN", "SUPERADMIN", "TEACHER"];
-    if (!req.user || !allowed.includes(req.user.role)) {
-      return next(new AuthorizationError("Staff access required"));
-    }
-    next();
-  };
+  const storyManagers = requireRoles("ADMIN", "SUPERADMIN", "TEACHER");
 
   // Public/Student routes
   router.get("/", controller.getStories);
   router.post("/:storyId/view", authMiddleware, controller.markAsViewed);
 
   // Admin/Teacher management routes
-  router.post("/", authMiddleware, staffOnly, controller.createStory);
-  router.put("/:storyId", authMiddleware, staffOnly, controller.updateStory);
-  router.delete("/:storyId", authMiddleware, staffOnly, controller.deleteStory);
+  router.post("/", authMiddleware, storyManagers, controller.createStory);
+  router.put("/:storyId", authMiddleware, storyManagers, controller.updateStory);
+  router.delete("/:storyId", authMiddleware, storyManagers, controller.deleteStory);
 
   return router;
 };

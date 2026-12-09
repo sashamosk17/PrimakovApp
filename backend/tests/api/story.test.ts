@@ -4,6 +4,7 @@ import { storyRoutes } from "../../src/presentation/routes/storyRoutes";
 import { MockStoryRepository } from "../../src/infrastructure/database/mock/MockStoryRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
+import type { Role } from "../../src/shared/types";
 
 function createApp() {
   const repo = new MockStoryRepository();
@@ -116,6 +117,50 @@ describe("Admin Story Management (POST, PUT, DELETE)", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
+  });
+});
+
+describe("Story management: матрица ролей", () => {
+  const tokenFor = (role: Role) =>
+    signToken({ userId: `${role.toLowerCase()}-1`, email: `${role.toLowerCase()}@primakov.school`, role, permissions: [] });
+
+  const mutations = [
+    { name: "POST /", send: (app: express.Express) => request(app).post("/api/stories").send({ title: "T", description: "D" }) },
+    { name: "PUT /:id", send: (app: express.Express) => request(app).put("/api/stories/story-1").send({ title: "Изменено" }) },
+    { name: "DELETE /:id", send: (app: express.Express) => request(app).delete("/api/stories/story-1") },
+  ];
+
+  it.each(mutations)("$name без токена → 401, сторис не меняются", async ({ send }) => {
+    const { app, repo } = createApp();
+    const before = (await repo.getAll()).value;
+
+    const res = await send(app);
+
+    expect(res.status).toBe(401);
+    expect((await repo.getAll()).value).toEqual(before);
+  });
+
+  it.each(mutations)("$name от STUDENT → 403, сторис не меняются", async ({ send }) => {
+    const { app, repo } = createApp();
+    const before = (await repo.getAll()).value;
+
+    const res = await send(app).set("Authorization", `Bearer ${tokenFor("STUDENT")}`);
+
+    expect(res.status).toBe(403);
+    expect((await repo.getAll()).value).toEqual(before);
+  });
+
+  it.each<Role>(["TEACHER", "ADMIN", "SUPERADMIN"])("%s может создать, изменить и удалить сторис", async (role) => {
+    const { app } = createApp();
+    const auth = `Bearer ${tokenFor(role)}`;
+
+    const created = await request(app).post("/api/stories").set("Authorization", auth).send({ title: "T", description: "D" });
+    const updated = await request(app).put("/api/stories/story-1").set("Authorization", auth).send({ title: "Изменено" });
+    const deleted = await request(app).delete("/api/stories/story-1").set("Authorization", auth);
+
+    expect(created.status).toBe(201);
+    expect(updated.status).toBe(200);
+    expect(deleted.status).toBe(200);
   });
 });
 

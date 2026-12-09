@@ -44,7 +44,7 @@
 | P1 CORS `*` + credentials | актуален | `config/cors.ts:46,64` |
 | P1 CSP | helmet есть, CSP выключен | `main.ts:113-116` |
 | P1 размер запроса | nginx 20M; express без явного лимита | `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `main.ts:124` |
-| P1 единый `requireRoles` | частично: middleware есть, ручные копии в 2 роутах (`gradeRoutes` переведён, BE-20) | `rbacMiddleware.ts:18`; копии `adminRoutes.ts:166`, `storyRoutes.ts:33-39` |
+| P1 единый `requireRoles` | частично: middleware есть, ручные копии в `adminRoutes` и `boardingRoutes` (`gradeRoutes` и `storyRoutes` переведены, BE-20, BE-21) | `rbacMiddleware.ts:18`; копии `adminRoutes.ts:166`, `boardingRoutes.ts:25-55` (BE-72) |
 | P1 STAFF | нет ни в домене, ни в CHECK БД; в БД и домене есть SUPERADMIN | `shared/types.ts:1`, `001_CreateUsersTable.sql:7` |
 | P1 `unhandledRejection` | актуален | `main.ts:224-225` (только SIGTERM/SIGINT) |
 | P1 контейнер не от root | актуален, нет `USER` | `backend/Dockerfile` |
@@ -216,7 +216,8 @@
 - Готово, когда: используется `requireRoles`; `tests/api/grades.test.ts` покрывает 401/403/200 по ролям и проходит.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
 
-## BE-21 Единый `requireRoles` в `storyRoutes` [ ]
+## BE-21 Единый `requireRoles` в `storyRoutes` [x]
+- 2026-12-09 · тесты 661/661 (31 skipped без БД), story 15/15, tsc и lint чистые, security-review без замечаний выше LOW · `staffOnly` заменён на `requireRoles("ADMIN", "SUPERADMIN", "TEACHER")` для POST/PUT/DELETE; в `story.test.ts` матрица: 401 без токена и 403 STUDENT (сторис не меняются), 201/200 для TEACHER/ADMIN/SUPERADMIN. Текст 403 сменился на `Permission denied` (клиенты на него не опираются). Те же ручные копии в `boardingRoutes` → BE-72. Docs не меняются: API и роли те же.
 - Зачем: локальный `staffOnly` с массивом ролей.
 - Где: `presentation/routes/storyRoutes.ts:33-39`
 - Готово, когда: `staffOnly` удалён, используется `requireRoles`; API-тест матрицы ролей проходит.
@@ -573,6 +574,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: новая миграция: обнулить ссылки на несуществующих пользователей, затем `VALIDATE CONSTRAINT`
 - Готово, когда: `pg_constraint.convalidated = true` для трёх ограничений `034`; тест на Postgres.
 - Размер: trivial; Риск-флаги: migration; Зависит от: BE-13
+
+## BE-72 Единый `requireRoles` в `boardingRoutes` [ ]
+- Зачем: три одинаковые ручные проверки `["ADMIN", "SUPERADMIN", "TEACHER"]` (найдено при BE-21); STAFF (BE-24a) придётся добавлять в каждую копию.
+- Где: `presentation/routes/boardingRoutes.ts:25-55` (`/admin/roster`, `/admin/leave-requests`, `PATCH /admin/leave-requests/:id/status`)
+- Готово, когда: ручные копии заменены на `requireRoles`; API-тест 401/403 STUDENT/200 TEACHER, ADMIN, SUPERADMIN по трём маршрутам проходит.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: —
 
 ## Перед выкладкой
 
