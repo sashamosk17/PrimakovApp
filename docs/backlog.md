@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | P0-1 сиды с `password123`, в т.ч. ADMIN | актуален (007, 023; 029 пользователей не создаёт) | `migrations/007_SeedUsers.sql:4-9`, `023_SeedLargeScaleUsersAndClasses.sql:2-11` |
 | P0-2 порт 3000 наружу | актуален | `docker-compose.prod.yml:40` (`"3000:3000"`) |
-| P0-2 уязвимый `proxy-addr` | вероятно исправлен (2.0.7, express 4.22.1), нужен `npm audit` | `backend/package-lock.json:5009` |
+| P0-2 уязвимый `proxy-addr` | исправлен `npm audit fix` (BE-16, express 4.22.3) | `backend/package-lock.json` |
 | P0-5 retention аудита, отзывов, удалённых | актуален, очистки нет | — |
 | P0-6 `BoardingCurfewWorker` | актуален: время и МСК не учитываются, дублей за ночь нет защиты, ФИО/комната в аудите | `application/boarding/BoardingCurfewWorker.ts:40,70-88` |
 | P0-9 `init.sql` в прод | в прод-compose уже не монтируется; baseline нет, `init.sql` остался | `backend/init.sql`, `docker-compose.prod.yml:12` |
@@ -179,7 +179,8 @@
 - Готово, когда: `typescript-eslint` recommended + `no-floating-promises`; существующие нарушения либо исправлены автофиксом, либо понижены до warn с TODO; `npm run lint` завершается с кодом 0.
 - Размер: small; Риск-флаги: deps; Зависит от: —
 
-## BE-16 CI: lint и `npm audit` для backend [ ]
+## BE-16 CI: lint и `npm audit` для backend [x]
+- 2026-12-09 · тесты 631/631 (23 skipped без БД), tsc чистый, lint 0 errors, `npm audit --omit=dev --audit-level=high` — 0 уязвимостей · `npm audit fix` без `--force`: только `package-lock.json`, major-обновлений нет (express 4.22.3, zod 4.6.7, proxy-addr исправлен); в job backend `ci.yml` шаги `npm run lint` (после tsc) и audit (последним); остались 21 moderate в dev-цепочке jest/glob — нужны major, в гейт не входят; `development_plan.md`, сверка в бэклоге. Зелёный CI на GitHub проверяется после push.
 - Зачем: закрепить линтер и C4 (`npm audit fix`).
 - Где: `.github/workflows/ci.yml`, `backend/package-lock.json`
 - Готово, когда: `npm audit fix` применён без major-обновлений; в job backend шаги `npm run lint` и `npm audit --omit=dev --audit-level=high`; CI зелёный.

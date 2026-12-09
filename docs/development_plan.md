@@ -8,7 +8,7 @@
 | --- | --- |
 | Backend `npm test` | 522/522 после исправлений ревью C2; покрытие (замер на 504 тестах): statements 84,8%, branches **59,7%**, lines 85,3%; Postgres-репозитории и `main.ts` из покрытия исключены |
 | Flutter `flutter test` | 79/79 |
-| `npm audit --omit=dev` backend | 8 уязвимостей: 1 critical (`proxy-addr`), 4 high (`body-parser`, `ip-address`, `path-to-regexp`, `zod`), 3 moderate — закрываются `npm audit fix` (задача C4) |
+| `npm audit --omit=dev` backend | 0 после `npm audit fix` (BE-16, 2026-12-09); в CI шаг `npm audit --omit=dev --audit-level=high`. Остались 21 moderate в dev-зависимостях (jest/glob), нужны major-обновления |
 | `npm audit --omit=dev` admin-web | 0 |
 
 Сделано: A (Android-сеть), B (авторизация и видимость данных), C1 (эскалация админов, JWT, маскирование 500), C2 / ACC-01 (временные пароли, обязательная смена, `sessionGuard`, политика паролей, async bcrypt, отзыв сессии при смене роли). Всё запушено в `main`. Как проверить C1 и C2 и какие файлы за что отвечают — [verification_c1_c2.md](verification_c1_c2.md).
