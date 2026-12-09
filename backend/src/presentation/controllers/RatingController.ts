@@ -4,6 +4,7 @@ import { AuthenticatedRequest } from "../types";
 import { RateTeacherUseCase } from "../../application/rating/RateTeacherUseCase";
 import { GetTeacherRatingsUseCase } from "../../application/rating/GetTeacherRatingsUseCase";
 import { Rating } from "../../domain/entities/Rating";
+import type { RateTeacherInput } from "../../domain/validation/ratingSchemas";
 
 export class RatingController {
   constructor(
@@ -14,14 +15,8 @@ export class RatingController {
   public rateTeacher = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const userId = req.user?.userId || "";
-      const { teacherId, rate, comment } = req.body;
-
-      if (!teacherId || !rate) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: "teacherId and rate are required" }
-        });
-      }
+      // Тело уже проверено validate(rateTeacherSchema) в ratingRoutes
+      const { teacherId, rate, comment } = req.body as RateTeacherInput;
 
       const rating = new Rating(
         randomUUID(),

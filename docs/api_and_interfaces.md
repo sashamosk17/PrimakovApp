@@ -308,6 +308,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
     "comment": "Превосходно объясняет сложный материал!"
   }
   ```
+- **Валидация** (`rateTeacherSchema`, `backend/src/domain/validation/ratingSchemas.ts`, `.strict()`): `teacherId` — непустая строка до 100 символов; `rate` — целое 1–5 (как CHECK в `ratings.value`); `comment` — необязательная строка до 2000 символов. Лишние поля (`userId`, `status`, `id`, `ipHash` и любые другие) отклоняются. Ошибка → `400` с `error.code = "VALIDATION_ERROR"` и `error.details[].field`.
 - **Особенности**: Идентификатор ученика `studentId` сохраняется в БД для контроля повторного голосования, но **не выдается** в ответах `GET /api/ratings` (анонимность); чтение рейтингов доступно только `ADMIN` / `SUPERADMIN`. Внутренне генерируется `ip_hash`.
 
 ---

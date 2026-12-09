@@ -59,6 +59,7 @@
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
 | `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`). | `createRequestSchema`, `updateRequestStatusSchema` |
+| `domain/validation/ratingSchemas.ts` | Zod-схема `POST /ratings`: `.strict()`, оценка — целое 1–5, `teacherId` до 100, `comment` до 2000 символов. | `rateTeacherSchema`, `RATING_MIN`, `RATING_MAX` |
 | `domain/validation/deadlineSchemas.ts` | Zod-схема валидации создания дедлайна. | `createDeadlineSchema` |
 
 ### 1.3. Слой сценариев (Application Layer / Use Cases)

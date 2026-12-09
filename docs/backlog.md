@@ -272,11 +272,12 @@
 
 ## Этап 3. P1: валидация, доступ, эксплуатация
 
-## BE-25 Zod: `POST /ratings` [ ]
+## BE-25 Zod: `POST /ratings` [x]
 - Зачем: тело без валидации.
 - Где: `ratingRoutes.ts:19`, `presentation/validation/ratingSchemas.ts`
 - Готово, когда: `validate(schema)` со `.max()` на строки; API-тест: лишние поля/длинная строка/невалидная оценка → 400.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-15
+- 2026-12-09 · тесты 710/710 (+33 skipped без БД) · `rateTeacherSchema` (`.strict()`, `rate` — целое 1–5 как CHECK в БД, `teacherId` ≤ 100, `comment` ≤ 2000) в `validate(...)` на `POST /ratings`, ручная проверка из контроллера убрана; 20 API-тестов на 400 (диапазон, тип, длина, лишние поля, невалидное не сохраняется). Расхождения: схемы лежат в `src/domain/validation/`, не в `presentation/validation/`; старые тесты слали оценки 6–10, которые на Postgres упали бы на CHECK, — переведены в 1–5. docs: `api_and_interfaces.md`, `file_catalog.md`.
 
 ## BE-26 Zod: мутации пансиона [ ]
 - Зачем: `/boarding/check-in`, `/leave-request`, `PATCH /admin/leave-requests/:id/status` без валидации.
@@ -607,6 +608,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `adminRoutes.ts:189-190` или перевод admin-web на `/api/requests/active` + `PATCH /api/requests/:id/status`; `admin-web/src/App.tsx:282,590`
 - Готово, когда: STAFF видит и обрабатывает очередь в admin-web; остальные `/admin/*` для STAFF → 403.
 - Размер: small; Риск-флаги: RBAC, ПДн; Зависит от: BE-24b, BE-74
+
+## BE-77 `validate()` не подменяет `req.body` распарсенным значением [ ]
+- Зачем: `.trim()` и другие преобразования Zod не доходят до контроллеров (`validationMiddleware.ts` вызывает `schema.parse`, но отбрасывает результат); например, `teacherId` с пробелами проходит схему, а в репозиторий уходит необрезанным.
+- Где: `presentation/middleware/validationMiddleware.ts`, все роуты с `validate(...)`
+- Готово, когда: `req.body = schema.parse(req.body)`; API-тест: значение с пробелами по краям сохраняется обрезанным; существующие тесты зелёные.
+- Размер: small; Риск-флаги: validation; Зависит от: —
 
 ## Перед выкладкой
 

@@ -129,12 +129,12 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 8, comment: "Хорошо" });
+      .send({ teacherId: "teacher-1", rate: 4, comment: "Хорошо" });
 
     expect(res.status).toBe(201);
     expect(res.body.status).toBe("success");
     expect(res.body.data.teacherId).toBe("teacher-1");
-    expect(res.body.data.rate).toBe(8);
+    expect(res.body.data.rate).toBe(4);
     expect(res.body.data).not.toHaveProperty("studentId");
     expect(res.body.data).not.toHaveProperty("userId");
   });
@@ -143,7 +143,7 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 7, comment: "Интересные уроки" });
+      .send({ teacherId: "teacher-1", rate: 3, comment: "Интересные уроки" });
 
     expect(res.body.data.comment).toBe("Интересные уроки");
   });
@@ -152,7 +152,7 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 9 });
+      .send({ teacherId: "teacher-1", rate: 5 });
 
     expect(typeof res.body.data.createdAt).toBe("string");
     expect(() => new Date(res.body.data.createdAt)).not.toThrow();
@@ -165,7 +165,7 @@ describe("POST /api/ratings", () => {
       .send({ rate: 5 });
 
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toContain("teacherId");
+    expect(fieldsOf(res)).toContain("teacherId");
   });
 
   it("400 если rate не передан", async () => {
@@ -181,7 +181,7 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 6 });
+      .send({ teacherId: "teacher-1", rate: 1 });
 
     expect(res.status).toBe(201);
   });
@@ -193,7 +193,7 @@ describe("POST /api/ratings", () => {
     await request(app)
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId, rate: 10, comment: "Отлично!" });
+      .send({ teacherId, rate: 5, comment: "Отлично!" });
 
     const getRes = await request(app)
       .get("/api/ratings")
@@ -201,6 +201,108 @@ describe("POST /api/ratings", () => {
       .query({ teacherId });
 
     expect(getRes.body.data.length).toBe(1);
-    expect(getRes.body.data[0].rate).toBe(10);
+    expect(getRes.body.data[0].rate).toBe(5);
+  });
+});
+
+// ───────────────────────────────────────────
+// POST /api/ratings — валидация тела (BE-25)
+// ───────────────────────────────────────────
+function fieldsOf(res: request.Response): string[] {
+  return (res.body.error?.details ?? []).map((d: { field: string }) => d.field);
+}
+
+describe("POST /api/ratings — валидация тела", () => {
+  const post = (body: unknown) =>
+    request(createApp())
+      .post("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
+      .send(body as object);
+
+  it.each([
+    ["0", 0],
+    ["6", 6],
+    ["-1", -1],
+    ["дробная 4.5", 4.5],
+    ["строка", "5"],
+    ["null", null],
+  ])("400 VALIDATION_ERROR, если rate = %s", async (_label, rate) => {
+    const res = await post({ teacherId: "teacher-1", rate });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(fieldsOf(res)).toContain("rate");
+  });
+
+  it.each([1, 5])("201 для граничной оценки %s", async (rate) => {
+    const res = await post({ teacherId: "teacher-1", rate });
+
+    expect(res.status).toBe(201);
+  });
+
+  it("400, если комментарий длиннее 2000 символов", async () => {
+    const res = await post({ teacherId: "teacher-1", rate: 5, comment: "а".repeat(2001) });
+
+    expect(res.status).toBe(400);
+    expect(fieldsOf(res)).toContain("comment");
+  });
+
+  it("201 для комментария ровно 2000 символов", async () => {
+    const res = await post({ teacherId: "teacher-1", rate: 5, comment: "а".repeat(2000) });
+
+    expect(res.status).toBe(201);
+  });
+
+  it("400, если teacherId длиннее 100 символов", async () => {
+    const res = await post({ teacherId: "t".repeat(101), rate: 5 });
+
+    expect(res.status).toBe(400);
+    expect(fieldsOf(res)).toContain("teacherId");
+  });
+
+  it.each([["пустая строка", ""], ["пробелы", "   "], ["число", 42]])(
+    "400, если teacherId — %s",
+    async (_label, teacherId) => {
+      const res = await post({ teacherId, rate: 5 });
+
+      expect(res.status).toBe(400);
+      expect(fieldsOf(res)).toContain("teacherId");
+    }
+  );
+
+  it("400, если comment не строка", async () => {
+    const res = await post({ teacherId: "teacher-1", rate: 5, comment: { $ne: "" } });
+
+    expect(res.status).toBe(400);
+    expect(fieldsOf(res)).toContain("comment");
+  });
+
+  it.each([
+    ["userId", { userId: "someone-else" }],
+    ["status", { status: "APPROVED" }],
+    ["id", { id: "00000000-0000-0000-0000-000000000000" }],
+    ["ipHash", { ipHash: "x" }],
+  ])("400 на лишнее поле %s (mass assignment)", async (_field, extra) => {
+    const res = await post({ teacherId: "teacher-1", rate: 5, ...extra });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("невалидное тело не сохраняет оценку", async () => {
+    const app = createApp();
+    const teacherId = "teacher-invalid";
+
+    await request(app)
+      .post("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
+      .send({ teacherId, rate: 9, comment: "x" });
+
+    const getRes = await request(app)
+      .get("/api/ratings")
+      .set("Authorization", authAs("admin-1", "ADMIN"))
+      .query({ teacherId });
+
+    expect(getRes.body.data).toEqual([]);
   });
 });
