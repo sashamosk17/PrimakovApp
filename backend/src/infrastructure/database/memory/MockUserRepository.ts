@@ -258,6 +258,12 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
+  async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {
+    const before = this.users.length;
+    this.users = this.users.filter((u) => !u.deletedAt || u.deletedAt >= cutoff);
+    return Result.ok(before - this.users.length);
+  }
+
   async countByRole(): Promise<Result<Record<Role, number>>> {
     const counts: Record<Role, number> = {
       STUDENT: 0,

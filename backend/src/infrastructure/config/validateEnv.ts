@@ -27,6 +27,13 @@ const DEFAULT_REVIEW_RETENTION_DAYS = 730;
 export const getReviewRetentionDays = (): number =>
   parseRetentionDays(process.env.REVIEW_RETENTION_DAYS, DEFAULT_REVIEW_RETENTION_DAYS) ?? DEFAULT_REVIEW_RETENTION_DAYS;
 
+const DEFAULT_DELETED_USER_RETENTION_DAYS = 30;
+
+// Через сколько дней после мягкого удаления учётка стирается окончательно. Корректность проверяет validateEnvironment.
+export const getDeletedUserRetentionDays = (): number =>
+  parseRetentionDays(process.env.DELETED_USER_RETENTION_DAYS, DEFAULT_DELETED_USER_RETENTION_DAYS) ??
+  DEFAULT_DELETED_USER_RETENTION_DAYS;
+
 export const validateEnvironment = (): void => {
   const errors: string[] = [];
 
@@ -70,6 +77,10 @@ export const validateEnvironment = (): void => {
 
   if (parseRetentionDays(process.env.REVIEW_RETENTION_DAYS, DEFAULT_REVIEW_RETENTION_DAYS) === null) {
     errors.push('REVIEW_RETENTION_DAYS must be a positive integer (days)');
+  }
+
+  if (parseRetentionDays(process.env.DELETED_USER_RETENTION_DAYS, DEFAULT_DELETED_USER_RETENTION_DAYS) === null) {
+    errors.push('DELETED_USER_RETENTION_DAYS must be a positive integer (days)');
   }
 
   if (errors.length > 0) {

@@ -71,6 +71,7 @@
 | `application/audit/PurgeExpiredAuditLogsUseCase.ts` | Retention (BE-12): удаляет записи `audit_logs` старше `AUDIT_RETENTION_DAYS` вместе с IP. | `class PurgeExpiredAuditLogsUseCase` |
 | `application/audit/DataRetentionWorker.ts` | Фоновый воркер сроков хранения: при старте и раз в сутки выполняет задачи очистки; ошибка одной не останавливает остальные. | `class DataRetentionWorker` |
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
+| `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней. | `class PurgeDeletedUsersUseCase` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
 | `application/user/ChangePasswordUseCase.ts` | Смена пароля: проверка текущего, политика, снятие `mustChangePassword`, новый токен. | `class ChangePasswordUseCase` |

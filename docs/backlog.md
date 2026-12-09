@@ -158,7 +158,8 @@
 - Готово, когда: записи старше `AUDIT_RETENTION_DAYS` (по умолчанию 365, в `validateEnv` и `.env.example`) удаляются целиком вместе с IP; unit-тест с фиксированным временем (364 дня — остаётся, 366 — удалена); воркер останавливается в `shutdown`.
 - Размер: small; Риск-флаги: ПДн, background job, data loss; Зависит от: BE-03
 
-## BE-13 Retention: окончательное удаление удалённых пользователей [ ]
+## BE-13 Retention: окончательное удаление удалённых пользователей [x]
+- 2026-12-09 · тесты 648/648 (31 skipped без БД; новый `DeletedUserRetention.test.ts` 8/8, `validateEnv` +8), на Postgres 59/59 (новый `DeletedUserPurge.test.ts` 3/3), покрытие 84,18/60,69/89,79/84,85, tsc чистый, lint 0 errors · `application/user/PurgeDeletedUsersUseCase.ts` — задача `deleted_users` в `DataRetentionWorker`; `IUserRepository.purgeDeletedBefore` (Postgres: `deleted_at < $1::timestamptz`, т.к. столбец без зоны; memory-мок); `DELETED_USER_RETENTION_DAYS` в `validateEnv` и обоих `.env*.example`; миграция `034`: FK `house_point_transactions.awarded_by/student_id` и `stories.author_id` → `ON DELETE SET NULL NOT VALID` (ищутся по столбцу — имена на сервере могли быть из `init.sql`), `awarded_by` без `NOT NULL`, `HousePointTransaction.awardedBy: string | null`; остальные FK на `users` уже были явными (CASCADE: оценки, дедлайны, чекины, выезды, отзывы, просмотры, объявления, заявки автора, предметы учителя; SET NULL: аудит, исполнитель заявки, настройки). Тест на Postgres проверяет, что нет FK на `users` с NO ACTION/RESTRICT. Тело запроса с ПДн в `audit_logs.details` — BE-64; решения по остаткам ПДн — BE-68…BE-71. `database.md`, `SERVER_UPDATE_GUIDE.md`, `docs/README.md`, `features.md`, `file_catalog.md`.
 - Зачем: soft-deleted пользователи (`users.deleted_at`) хранятся с ПДн бессрочно.
 - Где: use case в `application/users`, репозиторий пользователей, воркер из BE-12; при необходимости новая миграция с `ON DELETE` для внешних ключей
 - Готово, когда: пользователи с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` (по умолчанию 30) удаляются из `users` физически; поведение зависимых записей (оценки, заявки, отзывы, аудит) задано явно через `ON DELETE`; unit-тест с фиксированным временем (29 дней — остаётся, 31 — удалён) и интеграционный тест на Postgres: удаление не падает на FK.
@@ -548,6 +549,30 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: каждый SHA соответствует тегу из комментария (`gh api repos/<owner>/<action>/git/ref/tags/<tag>`), комментарии исправлены.
 - Размер: trivial; Риск-флаги: ci; Зависит от: —
 
+## BE-68 Retention: что остаётся от стёртой учётки [ ] — ждёт решения
+- Зачем: после BE-13 остаются без ссылки на пользователя: баллы Домов (свободный текст `reason` может называть ученика), сторис, заявки, где он исполнитель, и записи `audit_logs` о действиях админа над ним (`entity_id` = его id, `details` до BE-64 — с ФИО/контактами) ещё до 365 дней. Плюс CASCADE удаляет объявления автора и заявки создателя вместе с историей (ревью БД и privacy BE-13).
+- Где: миграция с `ON DELETE` (например `house_point_transactions.student_id` → CASCADE), `PurgeDeletedUsersUseCase` (удалять/обезличивать аудит по `entity_id` в той же транзакции), политика конфиденциальности
+- Готово, когда: владелец решил по каждой таблице «удалить / обнулить ссылку / оставить с обоснованием», решение отражено в схеме и тесте `DeletedUserPurge.test.ts`.
+- Размер: small; Риск-флаги: ПДн, data loss, migration; Зависит от: BE-13, BE-64
+
+## BE-69 `lessons.teacher_id` без внешнего ключа [ ]
+- Зачем: после окончательного удаления учителя его UUID остаётся в расписании «сиротой», урок показывается без учителя (privacy-ревью BE-13).
+- Где: новая миграция (обнулить сирот, nullable FK `ON DELETE SET NULL`), репозиторий расписания и клиенты — урок без учителя
+- Готово, когда: у `lessons.teacher_id` есть FK, тест на Postgres: удаление учителя не оставляет сирот и не ломает чтение расписания.
+- Размер: small; Риск-флаги: migration; Зависит от: BE-13
+
+## BE-70 Индексы на FK-столбцы, ссылающиеся на `users` [ ]
+- Зачем: `DELETE FROM users` (BE-13) для каждого удаляемого сканирует дочерние таблицы без индексов: `house_point_transactions.awarded_by/student_id`, `stories.author_id`, `announcements.author_id`, `requests.creator_id/assignee_id`, `audit_logs.user_id` и др. (ревью БД BE-13).
+- Где: новая миграция `CREATE INDEX IF NOT EXISTS`
+- Готово, когда: у каждого FK на `users` есть индекс (тест на Postgres через `pg_constraint`/`pg_index`).
+- Размер: trivial; Риск-флаги: migration; Зависит от: BE-13
+
+## BE-71 Провалидировать FK из миграции 034 [ ]
+- Зачем: ограничения `034` созданы `NOT VALID` — старые «висячие» ссылки (сиды `stories.author_id`) не проверены и мешают восстановлению с валидацией (ревью БД BE-13).
+- Где: новая миграция: обнулить ссылки на несуществующих пользователей, затем `VALIDATE CONSTRAINT`
+- Готово, когда: `pg_constraint.convalidated = true` для трёх ограничений `034`; тест на Postgres.
+- Размер: trivial; Риск-флаги: migration; Зависит от: BE-13
+
 ## Перед выкладкой
 
 - Не выкладывать `033` (BE-06), пока хотя бы у одного ADMIN на сервере не свой пароль: иначе в админку не войдёт никто. На демо-сервере после выкладки — `DEMO_MODE=true` и `docker compose -f docker-compose.prod.yml exec backend npm run seed:demo` (BE-07a).
@@ -557,3 +582,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - `seed:demo` (BE-07a) защищён только `DEMO_MODE=true`; на production-сервере убедиться, что `DEMO_MODE` не задан.
 - Первый старт после выкладки BE-12 сразу и окончательно удалит записи `audit_logs` старше 365 дней. Если они нужны (проверка, разбор инцидента) — сделать бэкап или задать больший `AUDIT_RETENTION_DAYS` до выкладки.
 - Первый старт после выкладки BE-14 сразу удалит отзывы, созданные больше 730 дней назад (`REVIEW_RETENTION_DAYS`). Бэкапы БД хранят удалённые отзывы до своей ротации — убедиться, что срок хранения бэкапов не дольше сроков retention.
+- Первый старт после выкладки BE-13 сразу и окончательно сотрёт учётки, удалённые больше 30 дней назад (`DELETED_USER_RETENTION_DAYS`), вместе с их оценками, дедлайнами, чекинами, отзывами, созданными заявками и объявлениями (CASCADE). Перед выкладкой — бэкап и проверка `SELECT id, role, deleted_at FROM users WHERE deleted_at < NOW() - INTERVAL '30 days'`; если кого-то нужно восстановить — сделать это до выкладки.

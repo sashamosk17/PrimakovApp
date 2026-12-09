@@ -355,8 +355,8 @@
 | `points` | `INTEGER` | Нет | `CHECK (points > 0)` | Количество начисленных баллов |
 | `category` | `VARCHAR(50)` | Нет | `CHECK in ('ACADEMIC', 'OLYMPIAD', 'SPORTS', 'CHARITY', 'CULTURE')` | Категория достижения |
 | `reason` | `TEXT` | Нет | — | Текстовое обоснование начисления |
-| `awarded_by` | `UUID` | Нет | `REFERENCES users(id)` | Педагог или администратор |
-| `student_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Ученик, лично принесший баллы |
+| `awarded_by` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`034`) | Педагог или администратор; `NULL` — учётка стёрта окончательно (BE-13) |
+| `student_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`034`) | Ученик, лично принесший баллы |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время начисления |
 
 *Индексы*: `idx_house_transactions_house ON (house)`, `idx_house_transactions_created_at ON (created_at DESC)`.
@@ -470,4 +470,5 @@
 | `030` | `030_AddPasswordLifecycleToUsers.sql` | ACC-01: колонки `users.must_change_password` (`BOOLEAN NOT NULL DEFAULT FALSE`), `password_changed_at`, `temp_password_expires_at` (`TIMESTAMPTZ`). Существующие учётки не меняются — режим обязательной смены включается сбросом пароля в админке. |
 | `031` | `031_AlignRoomsAndSchedules.sql` | Справочник `rooms` (`CREATE TABLE IF NOT EXISTS`, индексы, 7 базовых аудиторий, если таблица пуста). `schedules.group_id` становится `NOT NULL` (строки без класса помечаются `__unassigned__`), у старых строк обнуляется `user_id`, чтобы удаление ученика не стирало расписание класса. |
 | `032` | `032_FixMalformedSeedEmail.sql` | Исправляет адрес `marina.cher nova@…` из сида `023` (пробел ронял `GET /api/admin/users`). |
+| `034` | `034_ExplicitUserForeignKeyActions.sql` | BE-13: внешние ключи `house_point_transactions.awarded_by/student_id` и `stories.author_id` на `users` пересоздаются как `ON DELETE SET NULL NOT VALID` (старые находятся по столбцу, имя не важно); `awarded_by` теряет `NOT NULL`. После неё ни один ключ на `users` не блокирует окончательное удаление учётки. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

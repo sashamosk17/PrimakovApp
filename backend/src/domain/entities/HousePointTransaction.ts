@@ -14,7 +14,7 @@ export class HousePointTransaction {
     public readonly points: number,
     public readonly category: HouseCategory,
     public readonly reason: string,
-    public readonly awardedBy: string,
+    public readonly awardedBy: string | null, // null — начисливший удалён окончательно (BE-13)
     public readonly studentId?: string,
     public readonly createdAt: Date = new Date()
   ) {

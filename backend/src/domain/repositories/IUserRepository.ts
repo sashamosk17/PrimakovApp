@@ -31,6 +31,8 @@ export interface IUserRepository {
   setActive(id: string, isActive: boolean): Promise<Result<void>>;
   /** Число неудалённых учёток (в т.ч. заблокированных) с данным хешем пароля — для startup-guard BE-08. */
   countWithPasswordHash(passwordHash: string): Promise<Result<number>>;
+  /** Физически удаляет учётки, мягко удалённые раньше cutoff (deleted_at < cutoff). Возвращает число удалённых. */
+  purgeDeletedBefore(cutoff: Date): Promise<Result<number>>;
   findAll?(filter?: UserFilter): Promise<Result<PaginatedUsers>>;
   delete?(id: string): Promise<Result<void>>;
   countByRole?(): Promise<Result<Record<Role, number>>>;

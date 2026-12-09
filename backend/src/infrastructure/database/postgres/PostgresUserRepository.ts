@@ -293,6 +293,21 @@ export class PostgresUserRepository implements IUserRepository {
     }
   }
 
+  async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {
+    try {
+      // Зависимые записи обрабатываются внешними ключами (ON DELETE CASCADE / SET NULL, миграция 034).
+      // deleted_at — timestamp без зоны (пишется NOW() в зоне сессии): $1::timestamptz приводится к той же зоне.
+      const result = await this.pool.query(
+        "DELETE FROM users WHERE deleted_at IS NOT NULL AND deleted_at < $1::timestamptz",
+        [cutoff],
+      );
+      return Result.ok(result.rowCount ?? 0);
+    } catch (error) {
+      console.error("Error purging deleted users:", error);
+      return Result.fail("Failed to purge deleted users");
+    }
+  }
+
   async countByRole(): Promise<Result<Record<Role, number>>> {
     try {
       const query = `

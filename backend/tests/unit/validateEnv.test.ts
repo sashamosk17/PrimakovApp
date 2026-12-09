@@ -1,6 +1,7 @@
 import {
   ConfigurationError,
   getAuditRetentionDays,
+  getDeletedUserRetentionDays,
   getReviewRetentionDays,
   isDemoMode,
   validateEnvironment,
@@ -105,6 +106,32 @@ describe('validateEnvironment', () => {
       process.env.REVIEW_RETENTION_DAYS = '365';
 
       expect(getReviewRetentionDays()).toBe(365);
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
+  it.each(['0', '-5', '1.5', 'abc', '30days'])('отклоняет DELETED_USER_RETENTION_DAYS="%s"', (value) => {
+    process.env.DELETED_USER_RETENTION_DAYS = value;
+
+    expect(() => validateEnvironment()).toThrow('DELETED_USER_RETENTION_DAYS');
+  });
+
+  describe('getDeletedUserRetentionDays', () => {
+    afterEach(() => {
+      delete process.env.DELETED_USER_RETENTION_DAYS;
+    });
+
+    it.each([undefined, ''])('по умолчанию 30 (значение %p)', (value) => {
+      if (value === undefined) delete process.env.DELETED_USER_RETENTION_DAYS;
+      else process.env.DELETED_USER_RETENTION_DAYS = value;
+
+      expect(getDeletedUserRetentionDays()).toBe(30);
+    });
+
+    it('берёт значение из DELETED_USER_RETENTION_DAYS', () => {
+      process.env.DELETED_USER_RETENTION_DAYS = '90';
+
+      expect(getDeletedUserRetentionDays()).toBe(90);
       expect(() => validateEnvironment()).not.toThrow();
     });
   });
