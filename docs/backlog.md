@@ -49,7 +49,7 @@
 | P1 `unhandledRejection` | актуален | `main.ts:224-225` (только SIGTERM/SIGINT) |
 | P1 контейнер не от root | актуален, нет `USER` | `backend/Dockerfile` |
 | P1 `/api/version`, `minAppVersion` | актуален; версия `0.2.0` захардкожена | `main.ts:144` |
-| P1 SQL-тесты на Postgres | актуален: только `MigrationsCleanDatabase.test.ts`, в CI без Postgres | `.github/workflows/ci.yml` |
+| P1 SQL-тесты на Postgres | частично: миграции и демо-сиды гоняются в CI на Postgres (BE-18); SQL репозиториев не покрыт | `.github/workflows/ci.yml` |
 | P1 гигиена скриптов | актуален: 21 скрипт в корне, ~11 с паролями/строкой подключения, 4 файла в `scripts/migrations/`; `backend.log` уже нет | `backend/*.js` |
 | Rate limit на логин | исправлен | `authRoutes.ts:16` |
 | JWT 7d, секрет без фолбэка, bcrypt 10 | исправлен; мёртвый `infrastructure/config/jwt.ts` с `dev_secret` удалён (BE-03) | `shared/utils/jwt.ts:9-16`, `Password.ts:3` |
@@ -116,6 +116,7 @@
 
 ## BE-07b Демо-данные: меню, расписание, сторис [!]
 - 2026-12-07 · нужно разрешение: `MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npx jest tests/integration/SeedDemo.test.ts` (и `docker compose -f backend/docker-compose.dev.yml up -d db`).
+- 2026-12-09 (BE-18) · `SeedDemo.test.ts` прошёл на Postgres и теперь гоняется в CI; осталось ревью.
 - Состояние: код и docs готовы, `tsc` чистый, тесты 563 passed, 23 skipped; интеграционные тесты с БД не запускались, ревью не проводилось; закоммичено по просьбе владельца 2026-12-09 (`[!]` снимается после прогона тестов на Postgres и ревью). Заодно исправлены классы демо-учеников из BE-07a (`10A` → `10-А`: расписания под `10A` не было).
 - Зачем: вторая часть BE-07 — сиды из разовых скриптов корня `backend/` (`seed-canteen-week.js`, `seed-canteen-simple.js`, `apply-canteen-seed.js`, `seed-schedule.js`, `seed-stories-manual.js`, `scripts/seed-schedules.js`) переходят в `seedDemo`.
 - Где: `src/infrastructure/database/demo/`, вызов из `seedDemo()`
@@ -193,7 +194,8 @@
 - Готово, когда: `coverageThreshold.global` = текущие значения (ratchet, без снижения); CI запускает `npm test -- --ci --coverage`; падение покрытия ломает CI.
 - Размер: trivial; Риск-флаги: ci; Зависит от: BE-16
 
-## BE-18 CI: Postgres-сервис и тест миграций [ ]
+## BE-18 CI: Postgres-сервис и тест миграций [x]
+- 2026-12-09 · тесты на Postgres 27/27 (локально, 0 пропущено) · job `backend-db` в `ci.yml`: `postgres:14`, `MIGRATION_TEST_DATABASE_URL`, `jest tests/integration --json` + проверка, что нет пропущенных; `db-tests.json` в `.gitignore`. Заодно `SeedDemo.test.ts` (BE-07b) прошёл на Postgres. Зелёный CI на GitHub не проверен — нужен push.
 - Зачем: SQL и миграции не проверяются автоматически.
 - Где: `.github/workflows/ci.yml`
 - Готово, когда: job с `services: postgres:14`, `MIGRATION_TEST_DATABASE_URL` задан, `MigrationsCleanDatabase.test.ts` выполняется (а не пропускается) в CI.
@@ -538,6 +540,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `CLAUDE.md` (раздел «Команды»), при необходимости `jest.config.js`
 - Готово, когда: причина найдена, в `CLAUDE.md` рабочая команда запуска одного файла на Windows и существующий пример.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-67 CI: сверить SHA-пины экшенов с комментариями версий [ ]
+- Зачем: у `actions/checkout` комментарий `# v4.4.0`, но такого тега у checkout, вероятно, нет (ревью BE-18); пин не подтверждён.
+- Где: `.github/workflows/ci.yml`, `.github/workflows/claude.yml`
+- Готово, когда: каждый SHA соответствует тегу из комментария (`gh api repos/<owner>/<action>/git/ref/tags/<tag>`), комментарии исправлены.
+- Размер: trivial; Риск-флаги: ci; Зависит от: —
 
 ## Перед выкладкой
 

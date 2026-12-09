@@ -62,6 +62,7 @@ Thumbs.db
 dist/
 build/
 coverage/
+db-tests.json
 
 *.db
 *.sqlite

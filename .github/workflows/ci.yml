@@ -24,6 +24,29 @@ jobs:
       - run: npm test -- --ci --coverage
       # Только runtime-зависимости; dev-цепочка jest/glob (moderate) требует major-обновлений.
       - run: npm audit --omit=dev --audit-level=high
+  # Тесты на живом Postgres: миграции на чистой БД и поверх init.sql, демо-сиды.
+  backend-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: backend } }
+    services:
+      postgres:
+        image: postgres:14
+        env: { POSTGRES_USER: primakov, POSTGRES_PASSWORD: primakov, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U primakov"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MIGRATION_TEST_DATABASE_URL: postgres://primakov:primakov@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 20, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: npm ci
+      - run: npx jest --ci --runInBand --json --outputFile=db-tests.json tests/integration
+      # describe.skip без БД проходит молча: убеждаемся, что тесты на Postgres реально выполнились.
+      - run: node -e "const r=require('./db-tests.json'); if (r.numPendingTests>0 || r.numPassedTests===0) { console.error('DB tests skipped:', r.numPendingTests); process.exit(1); }"
   admin-web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
