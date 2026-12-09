@@ -302,11 +302,12 @@
 - Размер: small; Риск-флаги: validation, RBAC, ПДн; Зависит от: BE-15
 - 2026-12-09 · тесты 818/818 (+33 skipped без БД) · `updateProfileSchema` и `updateNotificationSettingsSchema` (`.strict()`) в `validate(...)` на `PUT /users/me` и `/me/notifications`: имя непустое ≤ 50, `birthDate` — существующая `YYYY-MM-DD` с 1900 года (год `0000` давал 500 из Postgres), телефон ≤ 50 и telegram ≤ 100 как VARCHAR, фото ≤ 200 000 или `null`/`""` (удаление во Flutter), настройки — четыре boolean; `role`, `email`, `id`, `status`, `house`, `isBoarding`, `roomNumber`, `userId` → 400 и ничего не меняется; не-строка в имени раньше давала 500. 33 API-теста в `tests/api/userValidation.test.ts`, тела Flutter проходят. Расхождение: схема в `src/domain/validation/`; контроллер и раньше брал поля по белому списку, так что роль не менялась — теперь отказ явный. Ревью: code, security — CRITICAL/HIGH нет, LOW → BE-85…BE-87. docs: `api_and_interfaces.md` (2.2), `file_catalog.md`.
 
-## BE-29 Zod: импорт оценок [ ]
+## BE-29 Zod: импорт оценок [x]
 - Зачем: `POST /grades/admin/import` без валидации и лимита строк.
 - Где: `gradeRoutes.ts:23`, `gradeSchemas.ts`
 - Готово, когда: массив с `.max(IMPORT_MAX_ROWS)`, поля строк валидируются; API-тест 400 на превышение.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-15
+- 2026-12-09 · тесты 865/865 (+33 skipped без БД) · `importMeshGradesSchema` (`.strict()`) в `validate(...)` на обоих маршрутах импорта — `/grades/admin/import` и `/admin/grades/import` (его вызывает admin-web): `csvData` непустая ≤ 100 000 символов и ≤ `IMPORT_MAX_ROWS` = 1000 строк (+ заголовок), `defaultPeriod` непустой ≤ 100, `classFilter` ≤ 50. Поля строк проверяет use case (строка → `errors`): предмет 1–255, период ≤ 100, ФИО ≥ 2 символов, ≤ 50 оценок, вес конечный в (0; 10] (`5(.)` писал NaN, `5(0)`/`5(100)` валили весь импорт ошибкой Postgres); > 10 000 оценок за импорт → 400; текст ошибки БД больше не уходит клиенту; эхо строки обрезано до 80 символов. 47 API-тестов в `tests/api/gradeImportValidation.test.ts` с лимитом тела как в `main.ts`. Расхождение: на входе не массив, а CSV-текст — лимит считается по строкам; маршрутов два. Ревью: code, security — CRITICAL/HIGH нет, MEDIUM исправлены, остаток → BE-88. docs: `api_and_interfaces.md` (2.12), `file_catalog.md`.
 
 ## BE-30 Zod: `PATCH /admin/users/:id/status` и `PATCH /admin/requests/:id` [ ]
 - Зачем: админские мутации без валидации.
@@ -680,6 +681,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `domain/validation/userSchemas.ts`, `UpdateProfileUseCase.ts`, `flutter/lib/screens/main/edit_profile_screen.dart`
 - Готово, когда: решено, как очищать поле (`null` или `""`), формат телефона и telegram проверяется; API-тесты; Flutter шлёт очистку.
 - Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-28
+
+## BE-88 Импорт оценок МЭШ: точное сопоставление ученика [ ]
+- Зачем: сопоставление ФИО по подстроке в обе стороны (`lastFirst.includes(name)`) относит оценки не тому ученику при коротком или частичном имени; ученик без класса подходит к любой строке; ФИО нормализуются заново для каждой строки (O(строк × учеников)) — ревью BE-29.
+- Где: `application/grades/AdminImportMeshGradesUseCase.ts`
+- Готово, когда: совпадение только по полному «Фамилия Имя»/«Имя Фамилия» (допускается отчество в CSV), неоднозначное совпадение → `errors`; нормализованные ФИО считаются один раз; API-тесты.
+- Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-29
 
 ## Перед выкладкой
 

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { createUserSchema, importUsersSchema } from "../../domain/validation/adminUserSchemas";
+import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
@@ -246,7 +247,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.post("/canteen/copy-week", validate(CopyWeekMenuSchema), controller.copyWeekCanteenMenu);
 
   // Mesh Grades Import (Sprint 3 / Block 1)
-  router.post("/grades/import", controller.importMeshGrades);
+  router.post("/grades/import", validate(importMeshGradesSchema), controller.importMeshGrades);
 
   // Boarding Life Roster (Sprint 3 / Block 3)
   router.get("/boarding/roster", controller.getBoardingRoster);

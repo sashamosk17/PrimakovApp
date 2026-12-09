@@ -3,6 +3,36 @@ import { Grade } from "../../domain/entities/Grade";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
+import {
+  MAX_GRADE_PERIOD_LENGTH,
+  MAX_GRADE_SUBJECT_LENGTH,
+  MAX_GRADE_WEIGHT,
+  MAX_GRADES_PER_IMPORT,
+  MAX_GRADES_PER_ROW,
+  MIN_STUDENT_NAME_LENGTH,
+} from "../../domain/validation/gradeSchemas";
+
+const GRADE_TOKEN = /([2-5])(?:\(([0-9.]+)\))?/g;
+const MAX_ECHOED_LINE_LENGTH = 80;
+
+type ParsedGrades = { grades: { value: number; weight: number }[] } | { error: string };
+
+/** Оценки строки: "5(1) 4(1.5) 5(2)", "5 4 5" или "5(2), 4(1)". Вес — конечный, в (0; MAX_GRADE_WEIGHT]. */
+function parseGradeTokens(rawGrades: string): ParsedGrades {
+  const matches = Array.from(rawGrades.matchAll(GRADE_TOKEN));
+  if (matches.length > MAX_GRADES_PER_ROW) {
+    return { error: `больше ${MAX_GRADES_PER_ROW} оценок` };
+  }
+  const grades = [];
+  for (const m of matches) {
+    const weight = m[2] ? parseFloat(m[2]) : 1.0;
+    if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_GRADE_WEIGHT) {
+      return { error: `вес «${m[2]}» вне диапазона (0; ${MAX_GRADE_WEIGHT}]` };
+    }
+    grades.push({ value: parseInt(m[1], 10), weight });
+  }
+  return { grades };
+}
 
 export interface AdminImportMeshGradesRequest {
   csvData: string;
@@ -78,7 +108,8 @@ export class AdminImportMeshGradesUseCase {
         // Parse CSV line taking quotes into account
         const columns = this.parseCsvLine(line);
         if (columns.length < 4) {
-          errors.push(`Строка ${i + 1}: недостаточно колонок (${line})`);
+          const echoed = line.length > MAX_ECHOED_LINE_LENGTH ? `${line.slice(0, MAX_ECHOED_LINE_LENGTH)}…` : line;
+          errors.push(`Строка ${i + 1}: недостаточно колонок (${echoed})`);
           continue;
         }
 
@@ -89,6 +120,25 @@ export class AdminImportMeshGradesUseCase {
         const rawPeriod = (columns[4] ? columns[4].trim() : "") || defaultPeriod;
 
         if (classFilter && normalizeGroup(rawClass) !== normalizeGroup(classFilter)) {
+          continue;
+        }
+
+        if (!rawSubject || rawSubject.length > MAX_GRADE_SUBJECT_LENGTH) {
+          errors.push(`Строка ${i + 1}: предмет пустой или длиннее ${MAX_GRADE_SUBJECT_LENGTH} символов`);
+          continue;
+        }
+        if (rawPeriod.length > MAX_GRADE_PERIOD_LENGTH) {
+          errors.push(`Строка ${i + 1}: период длиннее ${MAX_GRADE_PERIOD_LENGTH} символов`);
+          continue;
+        }
+        if (rawStudentName.length < MIN_STUDENT_NAME_LENGTH) {
+          errors.push(`Строка ${i + 1}: не указано ФИО ученика`);
+          continue;
+        }
+
+        const parsed = parseGradeTokens(rawGrades);
+        if ("error" in parsed) {
+          errors.push(`Строка ${i + 1}: ${parsed.error}`);
           continue;
         }
 
@@ -118,19 +168,11 @@ export class AdminImportMeshGradesUseCase {
 
         matchedStudentIds.add(matchedStudent.id);
 
-        // Parse grades: e.g. "5(1) 4(1.5) 5(2)" or "5 4 5" or "5(2), 4(1)"
-        const gradeTokens = rawGrades.match(/([2-5])(?:\(([0-9.]+)\))?/g);
-        if (!gradeTokens || gradeTokens.length === 0) {
-          continue;
+        if (gradesToSave.length + parsed.grades.length > MAX_GRADES_PER_IMPORT) {
+          return Result.fail(`Импорт содержит больше ${MAX_GRADES_PER_IMPORT} оценок — разбейте файл`);
         }
 
-        for (const token of gradeTokens) {
-          const m = token.match(/([2-5])(?:\(([0-9.]+)\))?/);
-          if (!m) continue;
-
-          const value = parseInt(m[1], 10);
-          const weight = m[2] ? parseFloat(m[2]) : 1.0;
-
+        for (const { value, weight } of parsed.grades) {
           gradesToSave.push(
             new Grade(
               randomUUID(),
@@ -156,8 +198,10 @@ export class AdminImportMeshGradesUseCase {
         unmatchedStudents: Array.from(unmatchedStudentsSet),
         errors,
       });
-    } catch (err: any) {
-      return Result.fail(err.message || "Failed to import Mesh grades");
+    } catch (err: unknown) {
+      // Текст ошибки БД клиенту не отдаём — только в серверный лог.
+      console.error("[AdminImportMeshGrades] import failed:", err);
+      return Result.fail("Failed to import Mesh grades");
     }
   }
 

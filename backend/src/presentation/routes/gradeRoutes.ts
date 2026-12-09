@@ -4,6 +4,8 @@ import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { validate } from "../middleware/validationMiddleware";
+import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 
 export function gradeRoutes(
   gradeRepository: IGradeRepository,
@@ -22,6 +24,7 @@ export function gradeRoutes(
   router.post(
     "/admin/import",
     requireRoles("ADMIN", "SUPERADMIN"),
+    validate(importMeshGradesSchema),
     controller.importMeshGrades
   );
 
