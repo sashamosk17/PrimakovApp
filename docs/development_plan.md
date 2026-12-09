@@ -38,7 +38,7 @@
 - **Админка.** Токен хранится в `localStorage`. Нужен CSP через helmet, позже — httpOnly-cookie.
 - **Размер запроса.** `client_max_body_size 20M` → 1M.
 - **RBAC.** Перейти на единый `requireRoles` вместо копий проверок в роутах boarding, house, grade, story. Затем ROLE-01: роль STAFF (C3).
-- **Тесты.** SQL в 17 Postgres-репозиториях — интеграционные тесты на testcontainers или docker db. Покрытие веток поднять с 59,7% (boarding — 34%).
+- **Тесты.** SQL в 17 Postgres-репозиториях — интеграционные тесты на testcontainers или docker db. Покрытие веток поднять с 59,7% (boarding — 34%). С BE-17 в `jest.config.js` ratchet-порог (statements 84, branches 60, functions 89, lines 84), CI запускает тесты с `--coverage`.
 - **CI.** jest, tsc, `flutter analyze` и `flutter test`, oxlint.
 - **Наблюдаемость.** Uptime-пинг `/api/health`, ротация логов, обработчик `unhandledRejection`, контейнер не от root.
 - **Версии клиентов.** `/api/version` и `minAppVersion` в приложении, чтобы старые APK не ломались молча.

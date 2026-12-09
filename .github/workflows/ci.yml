@@ -21,7 +21,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p tsconfig.test.json
       - run: npm run lint
-      - run: npm test -- --ci
+      - run: npm test -- --ci --coverage
       # Только runtime-зависимости; dev-цепочка jest/glob (moderate) требует major-обновлений.
       - run: npm audit --omit=dev --audit-level=high
   admin-web:

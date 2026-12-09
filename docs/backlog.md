@@ -186,7 +186,8 @@
 - Готово, когда: `npm audit fix` применён без major-обновлений; в job backend шаги `npm run lint` и `npm audit --omit=dev --audit-level=high`; CI зелёный.
 - Размер: small; Риск-флаги: deps, ci; Зависит от: BE-15
 
-## BE-17 Порог покрытия в Jest и в CI [ ]
+## BE-17 Порог покрытия в Jest и в CI [x]
+- 2026-12-09 · тесты 631/631 (23 skipped без БД), покрытие statements 84,15% / branches 60,58% / functions 89,86% / lines 84,81% · `coverageThreshold.global` в `jest.config.js` = 84/60/89/84 (ratchet, округлено вниз); CI: `npm test -- --ci --coverage`; проверено, что завышенный порог (branches 99) даёт exit 1; `CLAUDE.md`, `quality-gate.md`, `development_plan.md`. Зелёный CI на GitHub проверяется после push.
 - Зачем: покрытие веток ~60% и не контролируется.
 - Где: `backend/jest.config.js`, `.github/workflows/ci.yml`
 - Готово, когда: `coverageThreshold.global` = текущие значения (ratchet, без снижения); CI запускает `npm test -- --ci --coverage`; падение покрытия ломает CI.
@@ -531,6 +532,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/eslint.config.js`, файлы с нарушениями (`npm run lint`)
 - Готово, когда: нарушения исправлены, правила снова `error`, `npm run lint` — 0 warnings; тесты и `tsc` зелёные.
 - Размер: small; Риск-флаги: —; Зависит от: BE-15
+
+## BE-66 Jest: фильтр по пути игнорируется в Git Bash на Windows [ ]
+- Зачем: `npx jest tests/unit/X.test.ts` и `npx jest <имя>` из Git Bash запускают все наборы (вероятно, кириллица в пути репозитория); пример в `CLAUDE.md` ссылается на несуществующий `tests/unit/Boarding.test.ts`.
+- Где: `CLAUDE.md` (раздел «Команды»), при необходимости `jest.config.js`
+- Готово, когда: причина найдена, в `CLAUDE.md` рабочая команда запуска одного файла на Windows и существующий пример.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
 
 ## Перед выкладкой
 

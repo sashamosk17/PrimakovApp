@@ -22,6 +22,11 @@ module.exports = {
     "!src/infrastructure/external-services/**/*.ts",
   ],
   coverageReporters: ["text", "lcov", "html"],
+  // Ratchet (BE-17): текущие значения, округлённые вниз. Повышать вместе с ростом
+  // покрытия, не снижать. Проверяется только при --coverage (CI).
+  coverageThreshold: {
+    global: { statements: 84, branches: 60, functions: 89, lines: 84 },
+  },
   coverageDirectory: "coverage",
   testTimeout: 15000,
 };
