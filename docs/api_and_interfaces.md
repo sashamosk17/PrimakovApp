@@ -524,6 +524,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 }
 ```
 
+Валидация (`awardHousePointsSchema`, `backend/src/domain/validation/houseSchemas.ts`, BE-27, `.strict()`): `house` — `NORTH`/`SOUTH`/`EAST`/`WEST`; `points` — целое 1–500; `category` — `ACADEMIC`/`OLYMPIAD`/`SPORTS`/`CHARITY`/`CULTURE`; `reason` — непустая (не из одних пробелов) строка до 500 символов; `studentId` — необязательный UUID или `null`. Лишние поля (`awardedBy`, `createdAt` и т.п.) → `400 VALIDATION_ERROR`. Роль проверяется до валидации (STUDENT получает 403). Тест — `backend/tests/api/houseValidation.test.ts`.
+
 ---
 
 ### 2.14. Модуль Пансиона (`/api/boarding`)

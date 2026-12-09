@@ -4,6 +4,8 @@ import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { AuthenticatedRequest } from "../types";
 import { AuthorizationError } from "../../shared/errors/AuthorizationError";
+import { validate } from "../middleware/validationMiddleware";
+import { awardHousePointsSchema } from "../../domain/validation/houseSchemas";
 
 export function houseRoutes(houseRepository: IHouseRepository): Router {
   const router = Router();
@@ -24,6 +26,8 @@ export function houseRoutes(houseRepository: IHouseRepository): Router {
       }
       next();
     },
+    // RBAC до валидации: ученик не узнаёт формат тела по ответу 400.
+    validate(awardHousePointsSchema),
     controller.awardPoints
   );
 

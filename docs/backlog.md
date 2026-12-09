@@ -287,11 +287,12 @@
 - Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-15
 - 2026-12-09 · тесты 737/737 (+33 skipped без БД) · `boardingSchemas.ts` (`.strict()`: заметка ≤ 500 и координаты в диапазоне, `null` допустим — так шлёт Flutter; даты ≤ 50 символов как `VARCHAR(50)`, разбираемые, возврат не раньше выезда; статус `APPROVED`/`REJECTED`; `:id` — `z.guid`), `validateParams` в `validationMiddleware.ts`, RBAC до валидации; 27 API-тестов в `tests/api/boardingValidation.test.ts`. Расхождение: схемы в `src/domain/validation/`; даты без `.trim()`, т.к. `validate` не подменяет `req.body` (BE-77, найдено security-ревью). docs: `api_and_interfaces.md` (2.14), `file_catalog.md`.
 
-## BE-27 Zod: `POST /houses/award` [ ]
+## BE-27 Zod: `POST /houses/award` [x]
 - Зачем: начисление баллов без валидации.
 - Где: `houseRoutes.ts:18`, `houseSchemas.ts`
 - Готово, когда: баллы — целое в допустимом диапазоне, причина с `.max()`; API-тест 400.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-15
+- 2026-12-09 · тесты 777/777 (+33 skipped без БД) · `awardHousePointsSchema` (`.strict()`: Дом и категория — enum как CHECK в БД, баллы — целое 1–500 как `max` в admin-web, причина непустая ≤ 500, `studentId` — UUID или `null`, как шлёт Flutter) в `validate(...)` после проверки роли; 21 API-тест в `tests/api/houseValidation.test.ts` (400 и ничего не сохраняется, границы 1/500, STUDENT с невалидным телом → 403). Расхождение: схема в `src/domain/validation/`, не в `presentation/validation/`. Проверки в `AwardHousePointsUseCase` оставлены как защита домена. docs: `api_and_interfaces.md` (2.13), `file_catalog.md`.
 
 ## BE-28 Zod: `PUT /users/me` и `PUT /users/me/notifications` [ ]
 - Зачем: mass assignment профиля (роль, email).
