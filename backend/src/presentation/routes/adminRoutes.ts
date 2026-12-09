@@ -1,4 +1,4 @@
-import { Router, Response, NextFunction } from "express";
+import { Router } from "express";
 import { z } from "zod";
 import { createUserSchema, importUsersSchema } from "../../domain/validation/adminUserSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
@@ -14,10 +14,9 @@ import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
+import { requireRoles } from "../middleware/rbacMiddleware";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
 import { validate } from "../middleware/validationMiddleware";
-import { AuthenticatedRequest } from "../types";
-import { AuthorizationError } from "../../shared/errors/AuthorizationError";
 
 export interface AdminRoutesDependencies {
   userRepository: IUserRepository;
@@ -162,12 +161,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.use(authMiddleware);
 
   // 2. Must have ADMIN or SUPERADMIN role
-  router.use((req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-    if (!req.user || (req.user.role !== "ADMIN" && req.user.role !== "SUPERADMIN")) {
-      return next(new AuthorizationError("Admin access required"));
-    }
-    next();
-  });
+  router.use(requireRoles("ADMIN", "SUPERADMIN"));
 
   // 3. Universal Audit Middleware for all mutating admin actions
   if (deps.auditRepository) {

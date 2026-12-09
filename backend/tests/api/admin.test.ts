@@ -66,6 +66,39 @@ describe("Admin API - RBAC & Access Control", () => {
     expect(res.status).toBe(403);
   });
 
+  it.each<Role>(["STUDENT", "TEACHER"])(
+    "403 Permission denied when %s tries to create a user, and no user is created",
+    async (role) => {
+      const { app, userRepo } = createAdminApp();
+      const token = makeToken(`${role.toLowerCase()}-1`, role);
+
+      const res = await request(app)
+        .post("/api/admin/users")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          email: "intruder@primakov.school",
+          firstName: "Иван",
+          lastName: "Петров",
+          role: "ADMIN",
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toBe("Permission denied");
+      const created = await userRepo.findByEmail("intruder@primakov.school");
+      expect(created.value).toBeNull();
+    }
+  );
+
+  it("200 OK when SUPERADMIN accesses dashboard", async () => {
+    const { app } = createAdminApp();
+    const res = await request(app)
+      .get("/api/admin/dashboard")
+      .set("Authorization", `Bearer ${makeToken("superadmin-1", "SUPERADMIN")}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("success");
+  });
+
   it("200 OK when ADMIN accesses dashboard", async () => {
     const { app } = createAdminApp();
     const adminToken = makeToken("admin-1", "ADMIN");

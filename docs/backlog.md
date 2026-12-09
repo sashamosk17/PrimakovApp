@@ -44,7 +44,7 @@
 | P1 CORS `*` + credentials | актуален | `config/cors.ts:46,64` |
 | P1 CSP | helmet есть, CSP выключен | `main.ts:113-116` |
 | P1 размер запроса | nginx 20M; express без явного лимита | `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `main.ts:124` |
-| P1 единый `requireRoles` | частично: middleware есть, ручные копии в `adminRoutes` и `boardingRoutes` (`gradeRoutes` и `storyRoutes` переведены, BE-20, BE-21) | `rbacMiddleware.ts:18`; копии `adminRoutes.ts:166`, `boardingRoutes.ts:25-55` (BE-72) |
+| P1 единый `requireRoles` | частично: middleware есть, ручные копии в `boardingRoutes` и `houseRoutes` (`gradeRoutes`, `storyRoutes`, `adminRoutes` переведены, BE-20…BE-22) | `rbacMiddleware.ts:18`; копии `boardingRoutes.ts:25-55` (BE-72), `houseRoutes.ts:22` |
 | P1 STAFF | нет ни в домене, ни в CHECK БД; в БД и домене есть SUPERADMIN | `shared/types.ts:1`, `001_CreateUsersTable.sql:7` |
 | P1 `unhandledRejection` | актуален | `main.ts:224-225` (только SIGTERM/SIGINT) |
 | P1 контейнер не от root | актуален, нет `USER` | `backend/Dockerfile` |
@@ -223,7 +223,8 @@
 - Готово, когда: `staffOnly` удалён, используется `requireRoles`; API-тест матрицы ролей проходит.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
 
-## BE-22 Единый `requireRoles` в `adminRoutes` [ ]
+## BE-22 Единый `requireRoles` в `adminRoutes` [x]
+- 2026-12-09 · тесты 664/664 (31 skipped без БД), admin RBAC 7/7, tsc и lint чистые · ручной guard заменён на `router.use(requireRoles("ADMIN", "SUPERADMIN"))`; в `admin.test.ts` добавлены 403 STUDENT/TEACHER на `POST /admin/users` (пользователь не создаётся) и 200 SUPERADMIN. Текст 403 сменился с `Admin access required` на `Permission denied` (клиенты на него не опираются). Расхождение: `grep "role !=="` не пуст — остаётся `sessionGuardMiddleware.ts:52` (сверка роли токена с ролью в БД, это не проверка доступа). Docs не меняются: API и роли те же.
 - Зачем: ручная проверка ролей в админ-роутере.
 - Где: `presentation/routes/adminRoutes.ts:166`
 - Готово, когда: используется `requireRoles`; `grep -rn "role !==" backend/src/presentation` пусто; API-тест 403 для STUDENT/TEACHER.
@@ -579,6 +580,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Зачем: три одинаковые ручные проверки `["ADMIN", "SUPERADMIN", "TEACHER"]` (найдено при BE-21); STAFF (BE-24a) придётся добавлять в каждую копию.
 - Где: `presentation/routes/boardingRoutes.ts:25-55` (`/admin/roster`, `/admin/leave-requests`, `PATCH /admin/leave-requests/:id/status`)
 - Готово, когда: ручные копии заменены на `requireRoles`; API-тест 401/403 STUDENT/200 TEACHER, ADMIN, SUPERADMIN по трём маршрутам проходит.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: —
+
+## BE-73 Единый `requireRoles` в `houseRoutes` [ ]
+- Зачем: ручная проверка `allowedRoles.includes(req.user.role)` (найдено при BE-22); STAFF (BE-24d) придётся добавлять в копию.
+- Где: `presentation/routes/houseRoutes.ts:22` (`POST /houses/award`)
+- Готово, когда: ручная проверка заменена на `requireRoles`; API-тест 401/403 STUDENT/200 для разрешённых ролей проходит.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
 
 ## Перед выкладкой
