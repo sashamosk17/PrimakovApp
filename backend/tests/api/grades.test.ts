@@ -30,7 +30,7 @@ function createApp() {
     undefined,
     "10А"
   );
-  userRepo.save(student);
+  void userRepo.save(student); // мок сохраняет синхронно
 
   const admin = new User(
     "adm-1111-2222-3333-444444444444",
@@ -41,7 +41,7 @@ function createApp() {
     "ADMIN",
     new Date()
   );
-  userRepo.save(admin);
+  void userRepo.save(admin); // мок сохраняет синхронно
 
   const app = express();
   app.use(express.json());

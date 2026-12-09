@@ -13,7 +13,7 @@ describe("Grades Domain and Use Cases", () => {
   let userRepository: MockUserRepository;
   let testStudent: User;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     gradeRepository = new MockGradeRepository();
     userRepository = new MockUserRepository();
 
@@ -33,7 +33,7 @@ describe("Grades Domain and Use Cases", () => {
       undefined,
       "10А"
     );
-    userRepository.save(testStudent);
+    await userRepository.save(testStudent);
   });
 
   describe("Grade Entity", () => {

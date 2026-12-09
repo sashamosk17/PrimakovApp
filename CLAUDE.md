@@ -60,6 +60,7 @@ npm test                                     # все Jest-тесты, БД не
 npx jest tests/unit/Boarding.test.ts         # один файл
 npx jest tests/api/grades.test.ts -t "имя"   # один тест
 npx tsc --noEmit -p tsconfig.test.json       # проверка типов src + tests
+npm run lint                                 # ESLint (typescript-eslint + no-floating-promises) по src и tests
 npx ts-node scripts/migrate.ts               # миграции вручную
 docker compose -f docker-compose.dev.yml up -d db   # Postgres на localhost:5433 (DB_HOST_PORT)
 MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npx jest tests/integration/MigrationsCleanDatabase.test.ts  # все миграции на чистой БД и поверх init.sql
@@ -67,7 +68,7 @@ MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres
 
 - Скрипта `npm run migrate` нет, хотя корневой README его упоминает. Миграции накатываются при старте сервера.
 - Креды БД в `docker-compose.dev.yml` (`primakov` / `primakov`, база `primakovapp`, порт `5433`) не совпадают с `.env.example` — поправь `.env`.
-- Jest ищет тесты только в `backend/tests/{unit,integration,api}`. Линтера на бэкенде нет.
+- Jest ищет тесты только в `backend/tests/{unit,integration,api}`. ESLint (`backend/eslint.config.js`) проверяет только `src/` и `tests/`; старые нарушения (`any`, неиспользуемые переменные, `require`) пока warning.
 
 ### Flutter (`flutter/`)
 

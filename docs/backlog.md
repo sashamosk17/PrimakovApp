@@ -172,7 +172,8 @@
 
 ## Этап 2. Фундамент
 
-## BE-15 ESLint для backend [ ]
+## BE-15 ESLint для backend [x]
+- 2026-12-09 · тесты 631/631 (23 skipped без БД), lint 0 errors / 127 warnings, tsc чистый · `backend/eslint.config.js` (ESLint 9 flat, typescript-eslint recommended, type-aware `no-floating-promises` через `tsconfig.test.json`; только `src/` и `tests/`), `npm run lint`; исправлены 6 floating promises (`void startServer()`, `void this.tick()`, `await` в `beforeEach` тестов); `no-explicit-any`, `no-unused-vars`, `no-require-imports`, `no-empty-object-type` — warn с TODO (BE-65); `CLAUDE.md`, `quality-gate.md`, `file_catalog.md`. Чистка warnings — BE-65.
 - Зачем: линтера на бэкенде нет, массовые правки впереди.
 - Где: `backend/eslint.config.js`, `backend/package.json` (`npm run lint`)
 - Готово, когда: `typescript-eslint` recommended + `no-floating-promises`; существующие нарушения либо исправлены автофиксом, либо понижены до warn с TODO; `npm run lint` завершается с кодом 0.
@@ -523,6 +524,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `presentation/middleware/auditMiddleware.ts`; разовая очистка уже записанных `details.body` для RATING — новая миграция
 - Готово, когда: для отзывов (и других сущностей со свободным текстом ПДн) в аудит попадают только действие, сущность и id; тест проверяет отсутствие `comment` в записи.
 - Размер: small; Риск-флаги: ПДн, migration; Зависит от: —
+
+## BE-65 ESLint: убрать warnings и вернуть правила в error [ ]
+- Зачем: после BE-15 в `src/` и `tests/` 127 warnings (`no-explicit-any` 110, `no-unused-vars` ~13, `no-require-imports` 3, `no-empty-object-type` 1), правила понижены до warn.
+- Где: `backend/eslint.config.js`, файлы с нарушениями (`npm run lint`)
+- Готово, когда: нарушения исправлены, правила снова `error`, `npm run lint` — 0 warnings; тесты и `tsc` зелёные.
+- Размер: small; Риск-флаги: —; Зависит от: BE-15
 
 ## Перед выкладкой
 

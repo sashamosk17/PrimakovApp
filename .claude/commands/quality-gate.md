@@ -12,7 +12,7 @@ argument-hint: "[backend|flutter|admin-web|all] — по умолчанию ча
 
    | Часть | Команды |
    | --- | --- |
-   | backend | `npx tsc --noEmit -p tsconfig.test.json`; `npm test`; `npm run build` — только если менялись миграции или конфиг сборки |
+   | backend | `npx tsc --noEmit -p tsconfig.test.json`; `npm run lint`; `npm test`; `npm run build` — только если менялись миграции или конфиг сборки |
    | flutter | `flutter analyze`; `flutter test` |
    | admin-web | `npm run lint`; `npm run build` |
 

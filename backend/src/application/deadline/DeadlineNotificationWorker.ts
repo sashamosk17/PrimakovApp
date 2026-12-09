@@ -13,7 +13,7 @@ export class DeadlineNotificationWorker {
     if (this.timer) return;
     this.isRunning = true;
     // Initial run
-    this.tick();
+    void this.tick();
     this.timer = setInterval(() => this.tick(), this.intervalMs);
     console.log(`[DeadlineNotificationWorker] Started with interval ${this.intervalMs}ms`);
   }

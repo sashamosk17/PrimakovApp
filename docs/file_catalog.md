@@ -17,6 +17,7 @@
 | backend/src/infrastructure/database/demo/demoContent.ts | Демо-меню, расписание и сторис (BE-07b); не трогает даты, на которые данные уже есть. | `seedDemoContent()` |
 | backend/src/infrastructure/database/demo/demoDates.ts | Даты демо-данных по Москве. | `moscowDate()`, `addDays()` |
 | [backend/src/cli/seedDemo.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/cli/seedDemo.ts) | CLI `npm run seed:demo` (из `dist`, работает в прод-контейнере). | — |
+| backend/eslint.config.js | ESLint (BE-15): typescript-eslint recommended + `no-floating-promises` (type-aware через `tsconfig.test.json`) для `src/` и `tests/`; разовые скрипты и `dist` игнорируются. Запуск: `npm run lint`. | — |
 | [backend/src/infrastructure/config/database.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
 | [backend/src/infrastructure/config/cors.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing. | `corsConfig` |
 | [backend/src/infrastructure/config/rateLimiter.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/rateLimiter.ts) | Ограничители частоты запросов: general (100/мин), auth (5/мин), write (20/мин). | `generalRateLimiter`, `authRateLimiter`, `writeRateLimiter` |

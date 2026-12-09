@@ -23,7 +23,7 @@ describe("Boarding Life Domain & Use Cases", () => {
   let userRepo: MockUserRepository;
   let boardingStudent: User;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     boardingRepo = new MockBoardingRepository();
     userRepo = new MockUserRepository();
 
@@ -48,7 +48,7 @@ describe("Boarding Life Domain & Use Cases", () => {
       "WEST",
       true // isBoarding
     );
-    userRepo.save(boardingStudent);
+    await userRepo.save(boardingStudent);
   });
 
   describe("Entities", () => {
