@@ -511,7 +511,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/houses/standings` | Да | Текущая турнирная таблица 4 Домов (Север, Юг, Восток, Запад) и последние 10 транзакций |
-| `POST` | `/api/houses/award` | Да (Teacher/Admin) | Начисление баллов Дому за академические успехи, олимпиады, спорт, благотворительность |
+| `POST` | `/api/houses/award` | Да (Staff/Teacher/Admin) | Начисление баллов Дому за академические успехи, олимпиады, спорт, благотворительность |
 
 #### Пример тела запроса `/api/houses/award`:
 ```json
@@ -524,7 +524,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 }
 ```
 
-Валидация (`awardHousePointsSchema`, `backend/src/domain/validation/houseSchemas.ts`, BE-27, `.strict()`): `house` — `NORTH`/`SOUTH`/`EAST`/`WEST`; `points` — целое 1–500; `category` — `ACADEMIC`/`OLYMPIAD`/`SPORTS`/`CHARITY`/`CULTURE`; `reason` — непустая (не из одних пробелов) строка до 500 символов; `studentId` — необязательный UUID или `null`. Лишние поля (`awardedBy`, `createdAt` и т.п.) → `400 VALIDATION_ERROR`. Роль проверяется до валидации (STUDENT получает 403). Тест — `backend/tests/api/houseValidation.test.ts`.
+Валидация (`awardHousePointsSchema`, `backend/src/domain/validation/houseSchemas.ts`, BE-27, `.strict()`): `house` — `NORTH`/`SOUTH`/`EAST`/`WEST`; `points` — целое 1–500; `category` — `ACADEMIC`/`OLYMPIAD`/`SPORTS`/`CHARITY`/`CULTURE`; `reason` — непустая (не из одних пробелов) строка до 500 символов; `studentId` — необязательный UUID или `null`. Лишние поля (`awardedBy`, `createdAt` и т.п.) → `400 VALIDATION_ERROR`. Роль проверяется до валидации через `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (STUDENT получает 403, BE-24d). Тесты — `backend/tests/api/houseValidation.test.ts`, `backend/tests/api/houseStaffAccess.test.ts`.
 
 ---
 
@@ -558,6 +558,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | `PATCH /api/requests/:id/status` (только `status`, `notes`) | только исполнитель | только исполнитель | 200 (любая заявка) | 200 | BE-24b |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
+| Дома | `POST /api/houses/award` (`GET /api/houses/standings` — любая роль) | 403 | 200 | 200 | 200 | BE-24d |
 | Оценки | `POST /api/grades/admin/import` | 403 | 403 | 403 | 200 | abuse-тест |
 | Дедлайны | `POST /api/deadlines/check-alerts`; чужие дедлайны | 403 / нет доступа | 403 / нет доступа | 403 / нет доступа | 200 / нет доступа | abuse-тест |
 | Управление пользователями | `/api/admin/users*` | 403 | 403 | 403 | 200 (ADMIN/SUPERADMIN — только SUPERADMIN) | abuse-тест |

@@ -1,9 +1,8 @@
-import { Router, Response, NextFunction } from "express";
+import { Router } from "express";
 import { HouseController } from "../controllers/HouseController";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
-import { AuthenticatedRequest } from "../types";
-import { AuthorizationError } from "../../shared/errors/AuthorizationError";
+import { requireRoles } from "../middleware/rbacMiddleware";
 import { validate } from "../middleware/validationMiddleware";
 import { awardHousePointsSchema } from "../../domain/validation/houseSchemas";
 
@@ -16,16 +15,10 @@ export function houseRoutes(houseRepository: IHouseRepository): Router {
   // GET /api/houses/standings
   router.get("/standings", controller.getStandings);
 
-  // POST /api/houses/award (Teachers and Admins only)
+  // POST /api/houses/award (STAFF — хаус-мастеры, BE-24d; учителя и администраторы)
   router.post(
     "/award",
-    (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-      const allowedRoles = ["TEACHER", "ADMIN", "SUPERADMIN"];
-      if (!req.user || !allowedRoles.includes(req.user.role)) {
-        return next(new AuthorizationError("Only teachers and administrators can award house points"));
-      }
-      next();
-    },
+    requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN"),
     // RBAC до валидации: ученик не узнаёт формат тела по ответу 400.
     validate(awardHousePointsSchema),
     controller.awardPoints
@@ -33,4 +26,3 @@ export function houseRoutes(houseRepository: IHouseRepository): Router {
 
   return router;
 }
-
