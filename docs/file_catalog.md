@@ -60,6 +60,7 @@
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
 | `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`). | `createRequestSchema`, `updateRequestStatusSchema` |
 | `domain/validation/ratingSchemas.ts` | Zod-схема `POST /ratings`: `.strict()`, оценка — целое 1–5, `teacherId` до 100, `comment` до 2000 символов. | `rateTeacherSchema`, `RATING_MIN`, `RATING_MAX` |
+| `domain/validation/boardingSchemas.ts` | Zod-схемы мутаций пансиона (`.strict()`): отметка (заметка до 500, координаты в диапазоне, `null` допустим), заявление на выезд (даты до 50 символов, разбираемые, возврат не раньше выезда), смена статуса (`APPROVED`/`REJECTED`), `:id` — UUID. | `boardingCheckInSchema`, `createLeaveRequestSchema`, `updateLeaveRequestStatusSchema`, `leaveRequestIdParamsSchema` |
 | `domain/validation/deadlineSchemas.ts` | Zod-схема валидации создания дедлайна. | `createDeadlineSchema` |
 
 ### 1.3. Слой сценариев (Application Layer / Use Cases)
@@ -164,7 +165,7 @@
 | `presentation/middleware/sessionGuardMiddleware.ts` | Проверка сессии по учётке: блокировка, версия пароля, обязательная смена. | `sessionGuard` |
 | `shared/utils/temporaryPassword.ts` | Криптостойкий генератор временных паролей без похожих символов. | `generateTemporaryPassword` |
 | `presentation/middleware/rbacMiddleware.ts` | Проверка прав доступа пользователя по списку `Permission`. | `requirePermission`, `requireRoles` |
-| `presentation/middleware/validationMiddleware.ts` | Валидация тела запроса против схемы Zod. | `validate` |
+| `presentation/middleware/validationMiddleware.ts` | Валидация тела (`validate`) и параметров пути (`validateParams`) против схемы Zod; ошибка — 400 `VALIDATION_ERROR`. | `validate`, `validateParams` |
 | `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций). | `sanitizeInput` |
 | `presentation/middleware/errorHandlerMiddleware.ts` | Глобальный перехватчик исключений с форматированием в envelope. | `errorHandlerMiddleware` |
 

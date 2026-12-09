@@ -538,6 +538,14 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Admin) | Реестр всех поданных заявлений на выезд |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
 
+Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403).
+
+| Эндпоинт | Поля |
+| :--- | :--- |
+| `POST /check-in` | `notes` — строка до 500 символов; `latitude` — число −90…90; `longitude` — число −180…180. Все необязательны, допускают `null` (так шлёт мобильный клиент). |
+| `POST /leave-request` | `departureDate`, `returnDate` — обязательные строки до 50 символов (как `VARCHAR(50)` в БД), разбираемые как дата (ISO, в т.ч. без часового пояса); `returnDate` не раньше `departureDate`; `transportType` — `SHUTTLE` / `PARENTS` / `INDEPENDENT`; `guardianConfirmed` — boolean, необязателен. |
+| `PATCH /admin/leave-requests/:id/status` | `:id` — UUID (иначе 400); тело — только `status`: `APPROVED` или `REJECTED`. |
+
 ### 2.15. Матрица «роль × эндпоинт» для STAFF (BE-24a…e)
 
 Доступ сотрудника (STAFF) открывается по модулям задачами BE-24a…e; каждая добавляет сюда строку. Общий abuse-тест — `backend/tests/api/staffAccess.test.ts`.

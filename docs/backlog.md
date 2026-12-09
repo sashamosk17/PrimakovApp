@@ -279,11 +279,12 @@
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-15
 - 2026-12-09 · тесты 710/710 (+33 skipped без БД) · `rateTeacherSchema` (`.strict()`, `rate` — целое 1–5 как CHECK в БД, `teacherId` ≤ 100, `comment` ≤ 2000) в `validate(...)` на `POST /ratings`, ручная проверка из контроллера убрана; 20 API-тестов на 400 (диапазон, тип, длина, лишние поля, невалидное не сохраняется). Расхождения: схемы лежат в `src/domain/validation/`, не в `presentation/validation/`; старые тесты слали оценки 6–10, которые на Postgres упали бы на CHECK, — переведены в 1–5. docs: `api_and_interfaces.md`, `file_catalog.md`.
 
-## BE-26 Zod: мутации пансиона [ ]
+## BE-26 Zod: мутации пансиона [x]
 - Зачем: `/boarding/check-in`, `/leave-request`, `PATCH /admin/leave-requests/:id/status` без валидации.
 - Где: `boardingRoutes.ts:15,21,50`, `boardingSchemas.ts`
 - Готово, когда: схемы с `.max()`, `:id` — uuid; API-тесты 400 на невалидный ввод.
 - Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-15
+- 2026-12-09 · тесты 737/737 (+33 skipped без БД) · `boardingSchemas.ts` (`.strict()`: заметка ≤ 500 и координаты в диапазоне, `null` допустим — так шлёт Flutter; даты ≤ 50 символов как `VARCHAR(50)`, разбираемые, возврат не раньше выезда; статус `APPROVED`/`REJECTED`; `:id` — `z.guid`), `validateParams` в `validationMiddleware.ts`, RBAC до валидации; 27 API-тестов в `tests/api/boardingValidation.test.ts`. Расхождение: схемы в `src/domain/validation/`; даты без `.trim()`, т.к. `validate` не подменяет `req.body` (BE-77, найдено security-ревью). docs: `api_and_interfaces.md` (2.14), `file_catalog.md`.
 
 ## BE-27 Zod: `POST /houses/award` [ ]
 - Зачем: начисление баллов без валидации.

@@ -4,6 +4,13 @@ import { IBoardingRepository } from "../../domain/repositories/IBoardingReposito
 import { authMiddleware } from "../middleware/authMiddleware";
 import { AuthenticatedRequest } from "../types";
 import { AuthorizationError } from "../../shared/errors/AuthorizationError";
+import { validate, validateParams } from "../middleware/validationMiddleware";
+import {
+  boardingCheckInSchema,
+  createLeaveRequestSchema,
+  leaveRequestIdParamsSchema,
+  updateLeaveRequestStatusSchema,
+} from "../../domain/validation/boardingSchemas";
 
 export function boardingRoutes(boardingRepository: IBoardingRepository): Router {
   const router = Router();
@@ -12,13 +19,13 @@ export function boardingRoutes(boardingRepository: IBoardingRepository): Router 
   router.use(authMiddleware);
 
   // POST /api/boarding/check-in
-  router.post("/check-in", controller.checkIn);
+  router.post("/check-in", validate(boardingCheckInSchema), controller.checkIn);
 
   // GET /api/boarding/my-status
   router.get("/my-status", controller.getMyStatus);
 
   // POST /api/boarding/leave-request
-  router.post("/leave-request", controller.createLeaveRequest);
+  router.post("/leave-request", validate(createLeaveRequestSchema), controller.createLeaveRequest);
 
   // GET /api/boarding/admin/roster (Admins and teachers)
   router.get(
@@ -56,6 +63,8 @@ export function boardingRoutes(boardingRepository: IBoardingRepository): Router 
       }
       next();
     },
+    validateParams(leaveRequestIdParamsSchema),
+    validate(updateLeaveRequestStatusSchema),
     controller.updateLeaveRequestStatus
   );
 
