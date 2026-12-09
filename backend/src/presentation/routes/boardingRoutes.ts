@@ -1,9 +1,8 @@
-import { Router, Response, NextFunction } from "express";
+import { Router } from "express";
 import { BoardingController } from "../controllers/BoardingController";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
-import { AuthenticatedRequest } from "../types";
-import { AuthorizationError } from "../../shared/errors/AuthorizationError";
+import { requireRoles } from "../middleware/rbacMiddleware";
 import { validate, validateParams } from "../middleware/validationMiddleware";
 import {
   boardingCheckInSchema,
@@ -15,6 +14,8 @@ import {
 export function boardingRoutes(boardingRepository: IBoardingRepository): Router {
   const router = Router();
   const controller = new BoardingController(boardingRepository);
+  // Воспитатели и хаус-мастеры (STAFF) ведут пансион наравне с учителями и администрацией (BE-24a).
+  const boardingStaffOnly = requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN");
 
   router.use(authMiddleware);
 
@@ -27,42 +28,16 @@ export function boardingRoutes(boardingRepository: IBoardingRepository): Router 
   // POST /api/boarding/leave-request
   router.post("/leave-request", validate(createLeaveRequestSchema), controller.createLeaveRequest);
 
-  // GET /api/boarding/admin/roster (Admins and teachers)
-  router.get(
-    "/admin/roster",
-    (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-      const allowedRoles = ["ADMIN", "SUPERADMIN", "TEACHER"];
-      if (!req.user || !allowedRoles.includes(req.user.role)) {
-        return next(new AuthorizationError("Staff access required"));
-      }
-      next();
-    },
-    controller.getRoster
-  );
+  // GET /api/boarding/admin/roster — реестр отметок, в т.ч. отсутствующие после отбоя
+  router.get("/admin/roster", boardingStaffOnly, controller.getRoster);
 
-  // GET /api/boarding/admin/leave-requests (Admins and teachers)
-  router.get(
-    "/admin/leave-requests",
-    (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-      const allowedRoles = ["ADMIN", "SUPERADMIN", "TEACHER"];
-      if (!req.user || !allowedRoles.includes(req.user.role)) {
-        return next(new AuthorizationError("Staff access required"));
-      }
-      next();
-    },
-    controller.getLeaveRequests
-  );
+  // GET /api/boarding/admin/leave-requests
+  router.get("/admin/leave-requests", boardingStaffOnly, controller.getLeaveRequests);
 
-  // PATCH /api/boarding/admin/leave-requests/:id/status (Admins and teachers)
+  // PATCH /api/boarding/admin/leave-requests/:id/status — RBAC до валидации
   router.patch(
     "/admin/leave-requests/:id/status",
-    (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-      const allowedRoles = ["ADMIN", "SUPERADMIN", "TEACHER"];
-      if (!req.user || !allowedRoles.includes(req.user.role)) {
-        return next(new AuthorizationError("Staff access required"));
-      }
-      next();
-    },
+    boardingStaffOnly,
     validateParams(leaveRequestIdParamsSchema),
     validate(updateLeaveRequestStatusSchema),
     controller.updateLeaveRequestStatus
@@ -70,4 +45,3 @@ export function boardingRoutes(boardingRepository: IBoardingRepository): Router 
 
   return router;
 }
-

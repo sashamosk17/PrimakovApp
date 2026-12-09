@@ -239,11 +239,12 @@
 
 Общее для BE-24a…e: каждая задача добавляет свою строку в матрицу «роль × эндпоинт» в `docs/api_and_interfaces.md` и содержит abuse-тест (агент `abuse-case-tester`): токен STAFF на эндпоинтах оценок (`/grades/*`), ДЗ/дедлайнов (`/deadlines/*`, мутации) и управления пользователями (`/admin/users/*`) → 403.
 
-## BE-24a STAFF: пансион [ ]
+## BE-24a STAFF: пансион [x]
 - Зачем: воспитатели и хаус-мастеры ведут выезды и комендантский час.
 - Где: `boardingRoutes.ts` (включая `PATCH /admin/leave-requests/:id/status`), политики пансиона
 - Готово, когда: STAFF читает отметки, нарушения комендантского часа и заявки на выезд, меняет статус заявки на выезд → 200; STUDENT на тех же эндпоинтах → 403; общий abuse-тест проходит.
 - Размер: small; Риск-флаги: RBAC, ПДн; Зависит от: BE-23, BE-26
+- 2026-12-09 · тесты 756/756 (+33 skipped без БД) · `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` на `/boarding/admin/roster`, `/admin/leave-requests`, `PATCH .../:id/status` (RBAC до валидации) вместо трёх ручных копий — заодно сделана BE-72; `tests/api/boardingStaffAccess.test.ts` (19 тестов: 200 для четырёх ролей, STUDENT 403 и статус не меняется, без токена 401); общий abuse-тест `staffAccess.test.ts` зелёный. Расхождение: отдельного эндпоинта нарушений комендантского часа нет — отсутствующие видны в реестре, сами нарушения воркер пишет в аудит (`/admin/*`, STAFF закрыт). Текст 403 сменился на `Permission denied` (никто на него не завязан). Ревью: code, security, privacy — CRITICAL/HIGH нет, LOW → BE-78…BE-82. docs: `api_and_interfaces.md` (таблицы пансиона, матрица 2.15), `file_catalog.md`.
 
 ## BE-24b STAFF: заявки [x]
 - Зачем: сотрудники обрабатывают заявки service desk.
@@ -580,11 +581,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `pg_constraint.convalidated = true` для трёх ограничений `034`; тест на Postgres.
 - Размер: trivial; Риск-флаги: migration; Зависит от: BE-13
 
-## BE-72 Единый `requireRoles` в `boardingRoutes` [ ]
+## BE-72 Единый `requireRoles` в `boardingRoutes` [x]
 - Зачем: три одинаковые ручные проверки `["ADMIN", "SUPERADMIN", "TEACHER"]` (найдено при BE-21); STAFF (BE-24a) придётся добавлять в каждую копию.
 - Где: `presentation/routes/boardingRoutes.ts:25-55` (`/admin/roster`, `/admin/leave-requests`, `PATCH /admin/leave-requests/:id/status`)
 - Готово, когда: ручные копии заменены на `requireRoles`; API-тест 401/403 STUDENT/200 TEACHER, ADMIN, SUPERADMIN по трём маршрутам проходит.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
+- 2026-12-09 · сделана в составе BE-24a (тот же коммит): `requireRoles` на трёх маршрутах, тест 401/403/200 — `tests/api/boardingStaffAccess.test.ts`.
 
 ## BE-73 Единый `requireRoles` в `houseRoutes` [ ]
 - Зачем: ручная проверка `allowedRoles.includes(req.user.role)` (найдено при BE-22); STAFF (BE-24d) придётся добавлять в копию.
@@ -615,6 +617,42 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `presentation/middleware/validationMiddleware.ts`, все роуты с `validate(...)`
 - Готово, когда: `req.body = schema.parse(req.body)`; API-тест: значение с пробелами по краям сохраняется обрезанным; существующие тесты зелёные.
 - Размер: small; Риск-флаги: validation; Зависит от: —
+
+## BE-78 Пансион: заявку на выезд подаёт только STUDENT [ ]
+- Зачем: найдено security-ревью BE-24a — `POST /boarding/leave-request` (и `/check-in`) доступны любой роли; STAFF/TEACHER может подать заявку на себя и сам её одобрить.
+- Где: `boardingRoutes.ts` (`requireRoles("STUDENT")` на `/check-in`, `/leave-request`, возможно `/my-status`); проверить Flutter-экран пансиона для не-учеников
+- Готово, когда: STAFF/TEACHER/ADMIN на `POST /leave-request` и `/check-in` → 403; STUDENT → 200; тесты.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-24a
+
+## BE-79 Пансион: аудит и правила смены статуса заявки на выезд [ ]
+- Зачем: найдено при BE-24a — не записывается, кто одобрил; статус меняется повторно (APPROVED → REJECTED); несуществующий `id` даёт 200 (`rowCount` не проверяется).
+- Где: `UpdateLeaveRequestStatusUseCase.ts:17-22`, `PostgresBoardingRepository.ts:96-99`, аудит
+- Готово, когда: несуществующий id → 404; повторная смена решённой заявки → 400 (или по решению владельца); смена статуса пишется в аудит с `userId` исполнителя; тесты (в т.ч. на Postgres).
+- Размер: small; Риск-флаги: ПДн; Зависит от: BE-24a
+
+## BE-80 Пансион: ошибки чтения без текста ошибки БД клиенту [ ]
+- Зачем: `BoardingController.getLeaveRequests` ловит исключение в контроллере и отдаёт `error.message` с 400; `GetBoardingRosterUseCase.ts:12` возвращает `err.message` в ответ.
+- Где: `BoardingController.ts:122-132`, `GetBoardingRosterUseCase.ts`
+- Готово, когда: чтение заявок через use case с Result; сбой репозитория → 500 через `errorHandlerMiddleware` без текста ошибки БД; тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-81 Пансион: `GET /admin/leave-requests` с лимитом и фильтром [ ]
+- Зачем: privacy-ревью BE-24a — ответ отдаёт всю историю перемещений несовершеннолетних одним списком, без лимита и фильтра.
+- Где: `PostgresBoardingRepository.ts:79-93`, `IBoardingRepository`, оба мока, `boardingRoutes.ts`, клиенты (Flutter/admin-web)
+- Готово, когда: по умолчанию — PENDING и заявки за последние N дней, `limit` ≤ 100 (Zod на query); тесты; клиенты работают.
+- Размер: small; Риск-флаги: ПДн; Зависит от: BE-24a
+
+## BE-82 Пансион: `hasActiveLeave` учитывает даты выезда [ ]
+- Зачем: `hasActiveLeave` в реестре истинно для любой APPROVED заявки без проверки дат — после возвращения ученик числится в отъезде.
+- Где: `PostgresBoardingRepository.ts:111-113`, моки
+- Готово, когда: активна только APPROVED заявка, у которой сейчас между выездом и возвратом; тест на Postgres с фиксированным временем.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-83 STAFF: доступ к пансиону по своему Дому/корпусу [ ] — ждёт решения
+- Зачем: privacy-ревью BE-24a — любой STAFF (и TEACHER) видит всех воспитанников пансиона. Решение владельца: ограничивать ли STAFF своим Домом/этажом и нужен ли учителям доступ к реестру и заявкам на выезд.
+- Где: `boardingRoutes.ts`, репозиторий пансиона, связь сотрудник ↔ Дом (в схеме её нет)
+- Готово, когда: по решению владельца.
+- Размер: small; Риск-флаги: RBAC, ПДн, migration; Зависит от: BE-24a
 
 ## Перед выкладкой
 

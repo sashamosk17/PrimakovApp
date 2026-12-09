@@ -144,7 +144,7 @@
 | `presentation/routes/canteenRoutes.ts` | Роуты меню столовой (`/api/canteen/menu/today`, `/:date`). | `canteenRoutes()` |
 | `presentation/routes/gradeRoutes.ts` | Роуты успеваемости (`/api/grades/my`). | `gradeRoutes()` |
 | `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`). | `houseRoutes()` |
-| `presentation/routes/boardingRoutes.ts`| Роуты пансиона (`/api/boarding/my-status`, `/check-in`, `/leave-request`, `/roster`). | `boardingRoutes()` |
+| `presentation/routes/boardingRoutes.ts`| Роуты пансиона (`/api/boarding/my-status`, `/check-in`, `/leave-request`); служебные `/admin/roster`, `/admin/leave-requests*` — `requireRoles` STAFF/TEACHER/ADMIN/SUPERADMIN (BE-24a). | `boardingRoutes()` |
 | `presentation/routes/adminRoutes.ts` | Маршруты административной панели (`/api/admin/*`, RBAC guard, CSV импорт ведомостей, модерация анонсов). | `adminRoutes()` |
 | `presentation/controllers/AuthController.ts` | Контроллер обработки HTTP-запросов авторизации. | `class AuthController` |
 | `presentation/controllers/UserController.ts` | Контроллер профиля и управления пользователями. | `class UserController` |

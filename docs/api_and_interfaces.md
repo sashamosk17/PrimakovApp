@@ -447,9 +447,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании) |
 | `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Удаление объявления |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
-| `GET` | `/api/boarding/admin/roster` | Да (Admin/Staff) | Полная ведомость вечерней переклички пансиона |
-| `GET` | `/api/boarding/admin/leave-requests`| Да (Admin/Staff) | Список всех заявлений на выезд из пансиона |
-| `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Admin/Staff) | Согласование/отклонение заявления на выезд |
+| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Полная ведомость вечерней переклички пансиона |
+| `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Список всех заявлений на выезд из пансиона |
+| `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Teacher/Admin) | Согласование/отклонение заявления на выезд |
 
 #### Пример ответа `/api/admin/dashboard`:
 ```json
@@ -534,11 +534,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/boarding/check-in` | Да (Student) | Регистрация вечерней отметки присутствия в пансионе с геолокацией и заметкой |
 | `GET` | `/api/boarding/my-status` | Да (Student) | Текущий статус присутствия гимназиста, последняя отметка и активный пропуск на выезд |
 | `POST` | `/api/boarding/leave-request` | Да (Student) | Подача заявления на выезд на выходные (даты, транспорт, подтверждение родителей) |
-| `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам |
-| `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Admin) | Реестр всех поданных заявлений на выезд |
-| `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
+| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам |
+| `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Teacher/Admin) | Реестр всех поданных заявлений на выезд |
+| `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Teacher/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
 
-Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403).
+Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (BE-24a); отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
 
 | Эндпоинт | Поля |
 | :--- | :--- |
@@ -555,6 +555,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | `GET /api/requests/active`, `GET /api/requests/type/:type` | 403 | 403 | 200 | 200 | BE-24b |
 | Заявки | `PATCH /api/requests/:id/status` (только `status`, `notes`) | только исполнитель | только исполнитель | 200 (любая заявка) | 200 | BE-24b |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
+| Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
 | Оценки | `POST /api/grades/admin/import` | 403 | 403 | 403 | 200 | abuse-тест |
 | Дедлайны | `POST /api/deadlines/check-alerts`; чужие дедлайны | 403 / нет доступа | 403 / нет доступа | 403 / нет доступа | 200 / нет доступа | abuse-тест |
 | Управление пользователями | `/api/admin/users*` | 403 | 403 | 403 | 200 (ADMIN/SUPERADMIN — только SUPERADMIN) | abuse-тест |
