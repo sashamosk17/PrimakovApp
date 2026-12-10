@@ -174,6 +174,7 @@
 | `shared/utils/temporaryPassword.ts` | Криптостойкий генератор временных паролей без похожих символов. | `generateTemporaryPassword` |
 | `presentation/middleware/rbacMiddleware.ts` | Проверка прав доступа пользователя по списку `Permission`. | `requirePermission`, `requireRoles` |
 | `presentation/middleware/validationMiddleware.ts` | Валидация тела (`validate`) и параметров пути (`validateParams`) против схемы Zod; ошибка — 400 `VALIDATION_ERROR`. | `validate`, `validateParams` |
+| `presentation/middleware/securityHeaders.ts` | Заголовки безопасности helmet и Content-Security-Policy для API и раздаваемой админки (BE-41). | `securityHeaders` |
 | `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций). | `sanitizeInput` |
 | `presentation/middleware/errorHandlerMiddleware.ts` | Глобальный перехватчик исключений с форматированием в envelope. | `errorHandlerMiddleware` |
 

@@ -35,7 +35,7 @@
 - **Валидация.** На мутирующих роутах нет Zod: `POST /ratings`, `/boarding/*`, `/houses/award`, `PUT /users/me`, `PUT /users/me/notifications`, импорт оценок, `PATCH /admin/users/:id/status`, `PATCH /admin/requests/:id`, `PATCH /deadlines/:id/complete`. Нужны `validate(schema)` с `.max()` на строки и массивы.
 - **Открытые без входа маршруты.** `GET /announcements`, `/canteen/*`, `/rooms/*`, `GET /stories`, `/users/teachers` доступны без авторизации. Решить, что из этого действительно публично; объявления и список учителей закрыть.
 - **CORS.** Запретить `*` вместе с `credentials: true` — последний открытый пункт SEC-04.
-- **Админка.** Токен хранится в `localStorage`. Нужен CSP через helmet, позже — httpOnly-cookie.
+- **Админка.** Токен хранится в `localStorage`. CSP через helmet включён (BE-41, `presentation/middleware/securityHeaders.ts`: скрипты и XHR только со своего origin); дальше — httpOnly-cookie.
 - **Размер запроса.** `client_max_body_size 20M` → 1M. Сделано (BE-35): nginx `1m`, express `limit: "1mb"`, ответ 413 `PAYLOAD_TOO_LARGE`.
 - **RBAC.** Перейти на единый `requireRoles` вместо копий проверок в роутах boarding, house, grade, story. Затем ROLE-01: роль STAFF (C3).
 - **Тесты.** SQL в 17 Postgres-репозиториях — интеграционные тесты на testcontainers или docker db. Покрытие веток поднять с 59,7% (boarding — 34%). С BE-17 в `jest.config.js` ratchet-порог (statements 84, branches 60, functions 89, lines 84), CI запускает тесты с `--coverage`.

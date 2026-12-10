@@ -392,11 +392,12 @@
 - Размер: small; Риск-флаги: —; Зависит от: —
 - 2026-12-10 · тесты 1075/1075 (+33 skipped без БД) · новый `infrastructure/config/appVersion.ts` (версия из `backend/package.json`, путь работает из `src` и `dist`; `MIN_APP_VERSION` формата `X.Y.Z`, по умолчанию `0.0.0`, другой формат — отказ старта в `validateEnvironment`); публичный `presentation/routes/versionRoutes.ts`, смонтирован в `main.ts` до `sessionGuard`; `/health` тоже берёт версию из `package.json` вместо захардкоженной `0.2.0`. Тесты: `tests/unit/appVersion.test.ts`, `tests/api/version.test.ts` (+15). tsc чистый, ESLint без новых замечаний. Ревью: `code-reviewer`: APPROVE, только LOW. docs: `api_and_interfaces.md`, `file_catalog.md`, `docs/README.md`, `.env.example`, `.env.server.example`. BE-39 пропущена: зависит от отложенной BE-01.
 
-## BE-41 CSP через helmet [ ]
+## BE-41 CSP через helmet [x]
 - Зачем: админка хранит токен в `localStorage`, CSP выключен.
 - Где: `main.ts:113-116`
 - Готово, когда: CSP включён с политикой под `admin-web/dist` (self, без `unsafe-inline` для скриптов); API-тест на заголовок; админка открывается без ошибок CSP в консоли.
 - Размер: small; Риск-флаги: breaking (admin-web), security; Зависит от: —
+- 2026-12-10 · тесты 1083/1083 (+33 skipped без БД) · новый `presentation/middleware/securityHeaders.ts`: helmet с CSP `default-src 'self'`, `script-src 'self'`, `script-src-attr 'none'`, `connect-src 'self'`, `object-src 'none'`, `base-uri`/`frame-ancestors`/`form-action 'self'`; стили `'self' 'unsafe-inline'` + Google Fonts, шрифты `fonts.gstatic.com`, картинки `'self' data: blob: https:` (сторис по внешним ссылкам); `upgrade-insecure-requests` выключен — сервер доступен по http. `main.ts` использует его вместо helmet с выключенным CSP. Тест `tests/api/securityHeaders.test.ts` (+8). Проверено: собранная админка (inline-скриптов и `eval` нет) под этой CSP открывается в headless Chrome, нарушений CSP в консоли нет. tsc чистый, ESLint без новых замечаний. Ревью: `code-reviewer` APPROVE; `security-reviewer` — CRITICAL/HIGH нет, MEDIUM (переключатель сервера в админке) вынесен в AW-01. docs: `development_plan.md`, `file_catalog.md`.
 
 ## BE-42 Покрытие веток: boarding [ ]
 - Зачем: boarding — 34% веток.
@@ -772,6 +773,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: оба сервиса получают `ApiConfig.createDio()`; `flutter analyze` и `flutter test` чистые.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-34
 
+## AW-01 Admin-web: переключатель сервера и CSP `connect-src 'self'` [ ]
+- Зачем: после BE-41 запросы на другой origin блокирует CSP. Кнопки «Локальный (3000)» и «VPS Сервер (Прод)» в окне входа сохраняют чужой `primakov_api_url` в `localStorage`; если админка открыта с другого origin (nginx, домен), все запросы к API падают, а исправить это из UI нельзя.
+- Где: `admin-web/src/components/LoginModal.tsx:72,83`, `admin-web/src/api/client.ts:5`
+- Готово, когда: в production-сборке переключатель скрыт (`import.meta.env.DEV`), а сохранённый URL с чужого origin игнорируется (используется `/api`); `npm run build` и `npm run lint` чистые.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-41
+
+## BE-99 Сторис: только https-ссылки на картинки [ ]
+- Зачем: CSP (BE-41) пропускает картинки только по `https:`; сторис с `http://` картинкой показываются битыми.
+- Где: схема создания/изменения сторис (`storyRoutes.ts`, админские роуты сторис)
+- Готово, когда: `imageUrl` принимает только `https://` (или пустое значение); API-тест на 400 для `http://`.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-41
+
 ## Перед выкладкой
 
 - Не выкладывать `033` (BE-06), пока хотя бы у одного ADMIN на сервере не свой пароль: иначе в админку не войдёт никто. На демо-сервере после выкладки — `DEMO_MODE=true` и `docker compose -f docker-compose.prod.yml exec backend npm run seed:demo` (BE-07a).
@@ -785,3 +798,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-32: после выкладки `GET /api/announcements` без токена отвечает 401. Проверить, что установленные APK загружают объявления только после входа: в текущем коде это так, старые сборки — проверить под учёткой на сервере.
 - BE-34: после выкладки меню столовой, аудитории и `GET /api/stories` без токена отвечают 401. Проверить под учёткой на локальном backend: Flutter (`flutter run --dart-define=API_BASE_URL=http://localhost:3000/api`) — главная со сторис, меню столовой, список аудиторий; admin-web (`npm run dev`) — страницы столовой и сторис без 401. Старые APK — проверить, что эти экраны грузятся только после входа.
 - BE-35: после выкладки nginx отклоняет тела больше 1 МБ (ответ 413 — HTML-страница nginx, не JSON). Самое крупное, что шлют клиенты, — фото профиля data URL (до 200 000 символов) и CSV импорта оценок; после выкладки сменить фото профиля и импортировать CSV на сервере. Конфиг применить через `nginx -t` и `nginx -s reload` (или перезапуск контейнера); `conf.d/app-ssl.conf` на сервере — копия, сделанная `scripts/server/init-ssl.sh`, сама не обновится: скопировать заново.
+- BE-41: после выкладки открыть админку на сервере (через IP:3000 и через nginx) и проверить консоль браузера: нарушений CSP быть не должно. Если в `localStorage` сохранён `primakov_api_url` другого origin, запросы к API блокируются — очистить его (до AW-01).

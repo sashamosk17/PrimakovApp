@@ -9,7 +9,7 @@ dotenv.config({ path: envPath });
 
 import express from "express";
 import cors from "cors";
-import helmet from "helmet";
+import { securityHeaders } from "./presentation/middleware/securityHeaders";
 import { authRoutes } from "./presentation/routes/authRoutes";
 import { scheduleRoutes } from "./presentation/routes/scheduleRoutes";
 import { deadlineRoutes } from "./presentation/routes/deadlineRoutes";
@@ -147,10 +147,7 @@ async function startServer() {
     app.set('trust proxy', 1);
 
     // Security headers
-    app.use(helmet({
-      contentSecurityPolicy: false, // Disable for API-only backend
-      crossOriginEmbedderPolicy: false,
-    }));
+    app.use(securityHeaders()); // helmet + CSP под admin-web/dist (BE-41)
 
     // CORS configuration
     app.use(cors(corsConfig));
