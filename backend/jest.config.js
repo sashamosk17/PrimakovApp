@@ -25,7 +25,9 @@ module.exports = {
   // Ratchet (BE-17): текущие значения, округлённые вниз. Повышать вместе с ростом
   // покрытия, не снижать. Проверяется только при --coverage (CI).
   coverageThreshold: {
-    global: { statements: 84, branches: 60, functions: 89, lines: 84 },
+    global: { statements: 84, branches: 62, functions: 90, lines: 85 },
+    // BE-42: модуль пансиона проверяется отдельно (файлы под этим ключом не входят в global).
+    "./src/application/boarding/": { statements: 95, branches: 90, functions: 90, lines: 95 },
   },
   coverageDirectory: "coverage",
   testTimeout: 15000,

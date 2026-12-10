@@ -399,11 +399,12 @@
 - Размер: small; Риск-флаги: breaking (admin-web), security; Зависит от: —
 - 2026-12-10 · тесты 1083/1083 (+33 skipped без БД) · новый `presentation/middleware/securityHeaders.ts`: helmet с CSP `default-src 'self'`, `script-src 'self'`, `script-src-attr 'none'`, `connect-src 'self'`, `object-src 'none'`, `base-uri`/`frame-ancestors`/`form-action 'self'`; стили `'self' 'unsafe-inline'` + Google Fonts, шрифты `fonts.gstatic.com`, картинки `'self' data: blob: https:` (сторис по внешним ссылкам); `upgrade-insecure-requests` выключен — сервер доступен по http. `main.ts` использует его вместо helmet с выключенным CSP. Тест `tests/api/securityHeaders.test.ts` (+8). Проверено: собранная админка (inline-скриптов и `eval` нет) под этой CSP открывается в headless Chrome, нарушений CSP в консоли нет. tsc чистый, ESLint без новых замечаний. Ревью: `code-reviewer` APPROVE; `security-reviewer` — CRITICAL/HIGH нет, MEDIUM (переключатель сервера в админке) вынесен в AW-01. docs: `development_plan.md`, `file_catalog.md`.
 
-## BE-42 Покрытие веток: boarding [ ]
+## BE-42 Покрытие веток: boarding [x]
 - Зачем: boarding — 34% веток.
 - Где: `tests/unit|api` для `application/boarding`
 - Готово, когда: покрытие веток модуля ≥ 70% (`npx jest --coverage --collectCoverageFrom='src/application/boarding/**'`); порог в `jest.config.js` поднят.
 - Размер: small; Риск-флаги: —; Зависит от: BE-17, BE-26
+- 2026-12-10 · тесты 1118/1118 (+33 skipped без БД) · новый `tests/unit/BoardingBranches.test.ts` (+35): валидация, ошибки репозитория (с текстом и без), границы LATE/PRESENT, дефолты, воркер комендантского часа (вне окна, счётчики, повтор записи аудита после сбоя, пропуск перекрывающегося тика, `start`/`stop`, лог ошибки тика). Ветки `application/boarding` 54% → 96,6% (в бэклоге было 34% — замер устарел). `jest.config.js`: отдельный порог для `./src/application/boarding/` (statements 95, branches 90, functions 90, lines 95); такой ключ исключает модуль из `global`, поэтому global — по факту без boarding: 84/62/90/85 (было 84/60/89/84). tsc чистый, ESLint без замечаний. Ревью: `code-reviewer` APPROVE, LOW-замечание о порогах учтено. docs: `development_plan.md`.
 
 ## BE-43.. SQL-тесты Postgres-репозиториев по модулям [ ]
 - Зачем: SQL в 17 репозиториях не покрыт.
@@ -784,6 +785,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: схема создания/изменения сторис (`storyRoutes.ts`, админские роуты сторис)
 - Готово, когда: `imageUrl` принимает только `https://` (или пустое значение); API-тест на 400 для `http://`.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-41
+
+## BE-100 Нестабильный тест в полном прогоне с `--coverage` [ ]
+- Зачем: 2026-12-10 при прогоне `npx jest --coverage` один тест упал (1 failed из 1151), повторные прогоны зелёные; какой — не зафиксировано. Под нагрузкой coverage, вероятно, тест упирается в `testTimeout` 15 с.
+- Где: `backend/tests` (найти через `npx jest --coverage --json` в нескольких прогонах)
+- Готово, когда: найден тест, причина устранена; 5 прогонов подряд с `--coverage` зелёные.
+- Размер: small; Риск-флаги: —; Зависит от: —
 
 ## Перед выкладкой
 
