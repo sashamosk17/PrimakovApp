@@ -332,11 +332,12 @@
 - Размер: trivial; Риск-флаги: ПДн, breaking (старые APK); Зависит от: —
 - 2026-12-10 · тесты 994/994 (+33 skipped без БД) · `router.use(authMiddleware)` в `announcementRoutes.ts` — оба GET без токена или с невалидным токеном → 401; `announcement.test.ts` (+9: 401 на обоих GET, 200 для пяти ролей, старые тесты с токеном); в `announcementCreate.test.ts` анонимный `POST /api/announcements` теперь 401 (с токеном по-прежнему 404). Клиенты сверены: Flutter — общий Dio из `ApiConfig` с `setToken`, объявления грузятся только после входа; admin-web — `apiClient` с токеном. Ревью: privacy — CRITICAL/HIGH нет, `authorId` не отдаётся; LOW (`print` в `announcement_service.dart`) → FL-03. docs: `api_and_interfaces.md` (2.7).
 
-## BE-33 Закрыть `GET /users/teachers` авторизацией [ ]
+## BE-33 Закрыть `GET /users/teachers` авторизацией [x]
 - Зачем: список учителей с контактами доступен анонимно.
 - Где: `userRoutes.ts:52`
 - Готово, когда: без токена → 401; API-тест.
 - Размер: trivial; Риск-флаги: ПДн, breaking; Зависит от: —
+- 2026-12-10 · тесты 1023/1023 (+33 skipped без БД) · `authMiddleware` на `GET /users/teachers` (`userRoutes.ts:53`); `user.test.ts` (+5: 401 без токена и с невалидным, 200 для STUDENT/TEACHER/ADMIN, состав полей ответа — только `id`, `firstName`, `lastName`, `fullName`). Расхождение: контактов эндпоинт и раньше не отдавал (белый список в `UserController.getTeachers`). Клиенты сверены: Flutter — `UserService` через общий Dio из `ApiConfig` с токеном, вызывается только с экрана рейтингов после входа; admin-web маршрут не использует (учителя — через `/admin/users?role=TEACHER`). Ревью: privacy — CRITICAL/HIGH/MEDIUM нет. docs: `api_and_interfaces.md` (2.2).
 
 ## BE-34 Закрыть `/canteen/*`, `/rooms/*`, `GET /stories` авторизацией [ ]
 - Зачем: решение владельца — публичных GET не остаётся.

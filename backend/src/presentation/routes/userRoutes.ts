@@ -49,8 +49,8 @@ export const userRoutes = (
     new SearchUsersDirectoryUseCase(repository)
   );
 
-  // Публичный — список учителей для рейтингов
-  router.get("/teachers", controller.getTeachers);
+  // Список учителей для рейтингов — только для вошедших (BE-33)
+  router.get("/teachers",                    authMiddleware, controller.getTeachers);
 
   // Защищённые — работа с профилем текущего пользователя
   router.get("/me",                        authMiddleware, controller.getMe);

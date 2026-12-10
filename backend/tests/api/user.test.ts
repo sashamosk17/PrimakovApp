@@ -24,15 +24,45 @@ function makeToken(userId = "user-1", role: "STUDENT" | "TEACHER" | "ADMIN" = "S
 }
 
 describe("GET /api/users/teachers", () => {
-  it("200 и список преподавателей", async () => {
+  it("401 без токена авторизации", async () => {
     const { app } = createApp();
     const res = await request(app).get("/api/users/teachers");
+
+    expect(res.status).toBe(401);
+    expect(res.body).not.toHaveProperty("data");
+  });
+
+  it("401 с невалидным токеном", async () => {
+    const { app } = createApp();
+    const res = await request(app)
+      .get("/api/users/teachers")
+      .set("Authorization", "Bearer not-a-jwt");
+
+    expect(res.status).toBe(401);
+  });
+
+  it.each(["STUDENT", "TEACHER", "ADMIN"] as const)("200 для роли %s", async (role) => {
+    const { app } = createApp();
+    const res = await request(app)
+      .get("/api/users/teachers")
+      .set("Authorization", `Bearer ${makeToken("user-1", role)}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("success");
+  });
+
+  it("200 и список преподавателей с токеном", async () => {
+    const { app } = createApp();
+    const res = await request(app)
+      .get("/api/users/teachers")
+      .set("Authorization", `Bearer ${makeToken()}`);
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
     expect(Array.isArray(res.body.data)).toBe(true);
     expect(res.body.data.length).toBeGreaterThan(0);
     expect(res.body.data[0]).toHaveProperty("fullName");
+    expect(Object.keys(res.body.data[0]).sort()).toEqual(["firstName", "fullName", "id", "lastName"]);
   });
 });
 
