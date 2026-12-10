@@ -12,7 +12,8 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | [backend/src/main.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/main.ts) | Точка входа сервера: валидация env, инициализация пула PostgreSQL, запуск SQL-миграций, сборка DI-контейнера репозиториев, подключение роутов и middleware, graceful shutdown. | `startServer()` |
-| [backend/src/infrastructure/config/validateEnv.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS в production, DEMO_MODE). | `validateEnvironment()`, `isDemoMode()` |
+| [backend/src/infrastructure/config/validateEnv.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS в production, DEMO_MODE, MIN_APP_VERSION). | `validateEnvironment()`, `isDemoMode()` |
+| backend/src/infrastructure/config/appVersion.ts | Версия сервера из `package.json` и минимальная версия приложения из `MIN_APP_VERSION` (BE-40). | `getAppVersion()`, `getMinAppVersion()`, `isValidAppVersion()` |
 | [backend/src/infrastructure/config/processErrorHandlers.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/processErrorHandlers.ts) | Обработчики `uncaughtException`/`unhandledRejection`: лог с типом события и стеком, graceful shutdown с кодом 1, принудительный выход по таймауту. | `registerProcessErrorHandlers()`, `createProcessErrorHandlers()` |
 | [backend/src/infrastructure/database/demo/seedDemo.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/demo/seedDemo.ts) | Демо-учётки (BE-07a): только при DEMO_MODE=true, миграции + upsert учёток из 007 + восстановление отключённых 033. Идемпотентен. | `seedDemo()`, `DEMO_ACCOUNTS`, `DEMO_PASSWORD_HASH` |
 | backend/src/infrastructure/database/demo/demoContent.ts | Демо-меню, расписание и сторис (BE-07b); не трогает даты, на которые данные уже есть. | `seedDemoContent()` |
@@ -139,6 +140,7 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | `presentation/routes/authRoutes.ts` | Роуты аутентификации (`/api/auth/login`; `/register` всегда отвечает `403 REGISTRATION_DISABLED`). | `authRoutes()` |
+| `presentation/routes/versionRoutes.ts` | Публичный `GET /api/version` → `{ version, minAppVersion }` (BE-40). | `versionRoutes()` |
 | `presentation/routes/userRoutes.ts` | Роуты профиля и учителей (`/api/users/me`, `/teachers`). | `userRoutes()` |
 | `presentation/routes/scheduleRoutes.ts` | Роуты расписания (`/api/schedule/user/:userId/:date`, `/:groupId`). | `scheduleRoutes()` |
 | `presentation/routes/deadlineRoutes.ts` | Роуты дедлайнов (`/api/deadlines`, `/:id/complete`). | `deadlineRoutes()` |

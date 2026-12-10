@@ -1,3 +1,5 @@
+import { isValidAppVersion } from './appVersion';
+
 export class ConfigurationError extends Error {
   constructor(message: string) {
     super(message);
@@ -81,6 +83,11 @@ export const validateEnvironment = (): void => {
 
   if (parseRetentionDays(process.env.DELETED_USER_RETENTION_DAYS, DEFAULT_DELETED_USER_RETENTION_DAYS) === null) {
     errors.push('DELETED_USER_RETENTION_DAYS must be a positive integer (days)');
+  }
+
+  const minAppVersion = process.env.MIN_APP_VERSION;
+  if (minAppVersion && !isValidAppVersion(minAppVersion)) {
+    errors.push('MIN_APP_VERSION must be a version like 1.2.3 (or not set)');
   }
 
   if (errors.length > 0) {

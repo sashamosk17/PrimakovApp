@@ -385,11 +385,12 @@
 - Готово, когда: `logging: json-file` с `max-size`/`max-file` у всех сервисов; `docker compose config` это показывает.
 - Размер: trivial; Риск-флаги: deploy; Зависит от: BE-01
 
-## BE-40 `/api/version` и `minAppVersion` [ ]
+## BE-40 `/api/version` и `minAppVersion` [x]
 - Зачем: старые APK должны узнавать о несовместимости, версия не захардкожена.
 - Где: `main.ts:144`, новый роут `versionRoutes.ts`
 - Готово, когда: `GET /api/version` → `{ version, minAppVersion }`; версия из `package.json`, `minAppVersion` из env; API-тест. (Клиентская часть — вне backend-бэклога.)
 - Размер: small; Риск-флаги: —; Зависит от: —
+- 2026-12-10 · тесты 1075/1075 (+33 skipped без БД) · новый `infrastructure/config/appVersion.ts` (версия из `backend/package.json`, путь работает из `src` и `dist`; `MIN_APP_VERSION` формата `X.Y.Z`, по умолчанию `0.0.0`, другой формат — отказ старта в `validateEnvironment`); публичный `presentation/routes/versionRoutes.ts`, смонтирован в `main.ts` до `sessionGuard`; `/health` тоже берёт версию из `package.json` вместо захардкоженной `0.2.0`. Тесты: `tests/unit/appVersion.test.ts`, `tests/api/version.test.ts` (+15). tsc чистый, ESLint без новых замечаний. Ревью: `code-reviewer`: APPROVE, только LOW. docs: `api_and_interfaces.md`, `file_catalog.md`, `docs/README.md`, `.env.example`, `.env.server.example`. BE-39 пропущена: зависит от отложенной BE-01.
 
 ## BE-41 CSP через helmet [ ]
 - Зачем: админка хранит токен в `localStorage`, CSP выключен.

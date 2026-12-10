@@ -24,6 +24,8 @@ import { adminRoutes } from "./presentation/routes/adminRoutes";
 import { gradeRoutes } from "./presentation/routes/gradeRoutes";
 import { houseRoutes } from "./presentation/routes/houseRoutes";
 import { boardingRoutes } from "./presentation/routes/boardingRoutes";
+import { versionRoutes } from "./presentation/routes/versionRoutes";
+import { getAppVersion, getMinAppVersion } from "./infrastructure/config/appVersion";
 import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMiddleware";
 import { jsonBodyParser } from "./presentation/middleware/jsonBodyParser";
 import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
@@ -176,7 +178,7 @@ async function startServer() {
           uptime: process.uptime(),
           database: 'connected',
           timestamp: new Date().toISOString(),
-          version: '0.2.0',
+          version: getAppVersion(),
         });
       } catch (err: any) {
         res.status(503).json({
@@ -189,6 +191,9 @@ async function startServer() {
     };
     app.get('/health', healthHandler);
     app.get('/api/health', healthHandler);
+
+    // Версия сервера и минимальная версия приложения — публично, до проверки сессии (BE-40)
+    app.use("/api/version", versionRoutes({ version: getAppVersion(), minAppVersion: getMinAppVersion() }));
 
     // Проверка сессии по актуальному состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01)
     app.use("/api", sessionGuard(userRepository));
