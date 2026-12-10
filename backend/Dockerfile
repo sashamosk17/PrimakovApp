@@ -41,6 +41,10 @@ COPY --from=admin-builder /admin-web/dist /admin-web/dist
 
 ENV NODE_ENV=production
 
+# Процесс работает от непривилегированного пользователя node (uid 1000) из базового образа.
+# Файлы приложения остаются за root и доступны node только на чтение: на диск backend не пишет.
+USER node
+
 EXPOSE 3000
 
 CMD ["node", "dist/main.js"]

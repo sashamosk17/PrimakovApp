@@ -372,11 +372,12 @@
 - Размер: trivial; Риск-флаги: background job; Зависит от: —
 - 2026-12-10 · тесты 1060/1060 (+33 skipped без БД) · код закоммичен ранее (266716b) без отметки в бэклоге — сверен и закрыт: флаг `isTicking` в `application/deadline/DeadlineNotificationWorker.ts`, параллельный `tick()` возвращает `{ sentCount: 0, checkedCount: 0 }` без вызова use case, флаг снимается в `finally`; `setInterval` вызывает `void this.tick()`. `DeadlineNotificationWorkerOverlap.test.ts` (+3: параллельный вызов — один запуск, следующий тик после завершения выполняется, исключение снимает блокировку). tsc чистый, ESLint без замечаний по файлам. Ревью по чеклисту `/quality-gate` (trivial). docs: воркер в документации не описан, менять нечего.
 
-## BE-38 Контейнер backend не от root [ ]
+## BE-38 Контейнер backend не от root [x]
 - Зачем: компрометация процесса = root в контейнере.
 - Где: `backend/Dockerfile`
 - Готово, когда: `USER node`, права на рабочие каталоги; `docker run --rm <image> id -u` ≠ 0; приложение стартует и отвечает на `/api/health`.
 - Размер: trivial; Риск-флаги: deploy; Зависит от: —
+- 2026-12-10 · тесты 1062/1062 (+33 skipped без БД) · `backend/Dockerfile`: `USER node` в production-стадии перед `CMD`; файлы приложения остаются за root (только чтение), backend на диск не пишет и томов не монтирует, поэтому `chown` не нужен. Новый `DockerfileNonRoot.test.ts` (+2). Проверено локально: образ собран, `docker run --rm <image> id -u` → `1000`, контейнер на чистой БД применил миграции 001–035, `/health` и `/api/health` → `ok` (`database: connected`), процесс `node dist/main.js` от `node`. tsc чистый, ESLint без замечаний. Ревью по чеклисту `/quality-gate` (trivial). docs: `DEPLOYMENT_GUIDE.md`, `development_plan.md`.
 
 ## BE-39 Ротация логов контейнеров [ ]
 - Зачем: логи растут бесконечно.

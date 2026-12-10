@@ -40,7 +40,7 @@
 - **RBAC.** Перейти на единый `requireRoles` вместо копий проверок в роутах boarding, house, grade, story. Затем ROLE-01: роль STAFF (C3).
 - **Тесты.** SQL в 17 Postgres-репозиториях — интеграционные тесты на testcontainers или docker db. Покрытие веток поднять с 59,7% (boarding — 34%). С BE-17 в `jest.config.js` ratchet-порог (statements 84, branches 60, functions 89, lines 84), CI запускает тесты с `--coverage`.
 - **CI.** jest, tsc, `flutter analyze` и `flutter test`, oxlint. С BE-18 job `backend-db` поднимает `postgres:14` и гоняет `tests/integration` с `MIGRATION_TEST_DATABASE_URL` (миграции на чистой БД и поверх `init.sql`, демо-сиды); падает, если тесты на БД пропущены.
-- **Наблюдаемость.** Uptime-пинг `/api/health`, ротация логов, обработчик `unhandledRejection`, контейнер не от root. Обработчики `unhandledRejection`/`uncaughtException` сделаны (BE-36): лог со стеком, graceful shutdown с кодом 1, принудительный выход через 10 с.
+- **Наблюдаемость.** Uptime-пинг `/api/health`, ротация логов, обработчик `unhandledRejection`, контейнер не от root. Обработчики `unhandledRejection`/`uncaughtException` сделаны (BE-36): лог со стеком, graceful shutdown с кодом 1, принудительный выход через 10 с. Контейнер backend работает от `USER node` (BE-38).
 - **Версии клиентов.** `/api/version` и `minAppVersion` в приложении, чтобы старые APK не ломались молча.
 - **Гигиена репозитория.** Удалить 22 разовых скрипта и `backend.log` в `backend/`, а также `backend/scripts/migrations/`. Убрать пароли из 19 скриптов.
 - **Документация.** README: несуществующий `npm run migrate`, «369 tests» (реально 504); `docs/README.md`: число миграций; ссылки `file:///` в DEPLOYMENT_GUIDE.
