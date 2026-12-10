@@ -56,6 +56,17 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
       expect(profile.todayLessons[0].subject).toBeDefined();
     });
 
+    it("STAFF видит уроки ученика в профиле (BE-24e: чтение расписания)", async () => {
+      const result = await getUserProfileUseCase.execute({
+        targetUserId: "user-1",
+        viewer: { userId: "staff-1", role: "STAFF" },
+        date: "2026-11-02",
+      });
+
+      expect(result.isSuccess).toBe(true);
+      expect(result.value!.todayLessons.length).toBeGreaterThan(0);
+    });
+
     it("should return teacher profile with department and teacher schedule", async () => {
       const result = await getUserProfileUseCase.execute({
         targetUserId: "teacher-1",

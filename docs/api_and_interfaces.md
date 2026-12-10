@@ -224,9 +224,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/schedule/user/:userId/:date` | Да | Персональное расписание на дату: своё — любому; `TEACHER`/`ADMIN`/`SUPERADMIN` — любого; `STUDENT` — расписание учителей, но не других учеников (`403`, в том числе для неизвестного id) |
-| `GET` | `/api/schedule/:groupId` | Да, `TEACHER`/`ADMIN`/`SUPERADMIN` | Расписание по ключу группы. Ученикам закрыто (`403`): в схеме `schedules` нет строк «класса», поиск по классу вернул бы персональное расписание другого ученика. Расписание класса для учеников — после приведения схемы БД (задача E) |
-| `GET` | `/api/schedule/:groupId/:date` | Да, `TEACHER`/`ADMIN`/`SUPERADMIN` | То же на конкретную дату (YYYY-MM-DD) |
+| `GET` | `/api/schedule/user/:userId/:date` | Да | Персональное расписание на дату: своё — любому; `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` — любого (STAFF — только чтение, BE-24e); `STUDENT` — расписание учителей, но не других учеников (`403`, в том числе для неизвестного id) |
+| `GET` | `/api/schedule/:groupId` | Да, `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` | Расписание по ключу группы. Ученикам закрыто (`403`): в схеме `schedules` нет строк «класса», поиск по классу вернул бы персональное расписание другого ученика. Расписание класса для учеников — после приведения схемы БД (задача E) |
+| `GET` | `/api/schedule/:groupId/:date` | Да, `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` | То же на конкретную дату (YYYY-MM-DD) |
 
 #### Пример ответа `GET /api/schedule/user/:userId/2026-05-12` (HTTP 200)
 ```json
@@ -568,6 +568,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | `PATCH /api/requests/:id/status` (только `status`, `notes`) | только исполнитель | только исполнитель | 200 (любая заявка) | 200 | BE-24b |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
+| Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200 | 200 | BE-24e |
+| Объявления (чтение) | `GET /api/announcements`, `GET /api/announcements/category/:category` | 200 | 200 | 200 | 200 | BE-24e |
+| Расписание, объявления (изменение) | только `/api/admin/schedules*`, `/api/admin/announcements*`; в `/api/schedule` и `/api/announcements` мутирующих маршрутов нет (404) | 403 | 403 | 403 | 200 | BE-24e |
 | Дома | `POST /api/houses/award` (`GET /api/houses/standings` — любая роль) | 403 | 200 | 200 | 200 | BE-24d |
 | Столовая (меню) | `GET /api/admin/canteen/menu/:date`, `POST /api/admin/canteen/menu`, `POST/PUT/DELETE /api/admin/canteen/items[/:id]`, `POST /api/admin/canteen/copy-week`; мутации пишутся в аудит | 403 | 403 | 200 | 200 | BE-24c |
 | Админка, кроме столовой | остальные `/api/admin/*` (дашборд, аудит, заявки, отзывы, предметы, расписание, объявления, импорт оценок, реестр пансиона) | 403 | 403 | 403 | 200 | BE-24c |

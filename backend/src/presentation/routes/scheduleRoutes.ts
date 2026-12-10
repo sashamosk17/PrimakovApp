@@ -25,10 +25,10 @@ export const scheduleRoutes = (repository: IScheduleRepository, userRepository: 
   router.use(authMiddleware);
   router.get("/user/:userId/:date", controller.getScheduleByUserId);
   // Групповые маршруты: в схеме нет строк «класса», поиск по классу вернул бы персональное расписание
-  // какого-то ученика — поэтому только учителя и администрация (до приведения схемы, задача E)
-  const staffOnly = requireRoles("TEACHER", "ADMIN", "SUPERADMIN");
-  router.get("/:groupId", staffOnly, controller.getSchedule);
-  router.get("/:groupId/:date", staffOnly, controller.getScheduleByDate);
+  // какого-то ученика — поэтому только сотрудники школы (до приведения схемы, задача E); STAFF — BE-24e
+  const scheduleReaders = requireRoles("TEACHER", "STAFF", "ADMIN", "SUPERADMIN");
+  router.get("/:groupId", scheduleReaders, controller.getSchedule);
+  router.get("/:groupId/:date", scheduleReaders, controller.getScheduleByDate);
 
   return router;
 };

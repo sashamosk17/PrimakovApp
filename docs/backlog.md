@@ -267,11 +267,12 @@
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-23, BE-27
 - 2026-12-09 · тесты 785/785 (+33 skipped без БД) · ручная проверка роли в `houseRoutes.ts` заменена на `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (до валидации) — заодно убрана копия из сверки P1 «единый `requireRoles`»; `tests/api/houseStaffAccess.test.ts` (8 тестов: 200 и `awardedBy` из токена для четырёх ролей, STUDENT 403 и ничего не сохранено, без токена 401, STAFF с невалидным телом 400, STAFF читает таблицу); общий abuse-тест `staffAccess.test.ts` зелёный. Текст 403 сменился на `Permission denied` (никто на него не завязан). Ревью: security — CRITICAL/HIGH нет, LOW → BE-84. docs: `api_and_interfaces.md` (2.13, матрица 2.15).
 
-## BE-24e STAFF: расписание и объявления только на чтение [ ]
+## BE-24e STAFF: расписание и объявления только на чтение [x]
 - Зачем: сотрудникам нужно видеть расписание и объявления, но не менять их.
 - Где: `scheduleRoutes.ts`, `scheduleAccessPolicy.ts:12`, `announcementRoutes.ts`
 - Готово, когда: STAFF на GET расписания и объявлений → 200; на POST/PUT/PATCH/DELETE → 403; общий abuse-тест проходит.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-23, BE-32
+- 2026-12-10 · тесты 1018/1018 (+33 skipped без БД) · STAFF добавлен в `UNRESTRICTED_ROLES` (`scheduleAccessPolicy.ts`) и в `requireRoles` групповых маршрутов (`scheduleRoutes.ts`, `staffOnly` → `scheduleReaders`): STAFF читает персональное (любого) и групповое расписание; через тот же список — уроки ученика в `GET /users/:id/profile`. Объявления STAFF читал уже после BE-32 (любой авторизованный). Мутации — только `/api/admin/schedules*`, `/api/admin/announcements*` → STAFF 403. `tests/api/scheduleAnnouncementStaffAccess.test.ts` (23: 200 на 4 GET расписания и 2 GET объявлений, 403 на 8 мутаций в админке, нет мутаций вне админки, регрессия STUDENT 403), +1 в `UserProfileAndDirectory.test.ts` (профиль). Расхождение: в `scheduleRoutes`/`announcementRoutes` мутаций нет, изменения расписания и объявлений живут в `adminRoutes`. Ревью: code, security — CRITICAL/HIGH нет; текст ДЗ в ответе расписания → BE-96. docs: `api_and_interfaces.md` (2.3, матрица 2.15).
 
 ## Этап 3. P1: валидация, доступ, эксплуатация
 
@@ -739,6 +740,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `flutter/lib/services/api/announcement_service.dart:14,18,21` (и соседние сервисы — сверить)
 - Готово, когда: в `services/api` нет `print`; `flutter analyze` чистый.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-96 Текст ДЗ в расписании для STAFF [ ] — ждёт решения
+- Зачем: решение владельца — STAFF «ДЗ: нет доступа», но `GET /schedule/*` и профиль отдают `homeworkDescription`/`hasHomework` по урокам (ревью BE-24e). Это не ПДн; нужно решить — принять или скрывать для STAFF.
+- Где: `ScheduleController.ts:43-44`, `GetUserProfileUseCase.ts:88-89`
+- Готово, когда: решение записано в «Решения владельца»; если скрывать — STAFF получает уроки без полей ДЗ, API-тест.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-24e
 
 ## Перед выкладкой
 

@@ -8,8 +8,8 @@ export interface ScheduleRequester {
   role: Role;
 }
 
-/** Роли, которым доступно персональное расписание любого пользователя (VIS-01). */
-const UNRESTRICTED_ROLES: readonly Role[] = ["TEACHER", "ADMIN", "SUPERADMIN"];
+/** Роли, которым доступно персональное расписание любого пользователя (VIS-01; STAFF — только чтение, BE-24e). */
+const UNRESTRICTED_ROLES: readonly Role[] = ["TEACHER", "STAFF", "ADMIN", "SUPERADMIN"];
 
 /** Своё расписание или роль без ограничений — без обращения к БД. */
 export function canViewAnyScheduleOf(requester: ScheduleRequester, targetUserId: string): boolean {
