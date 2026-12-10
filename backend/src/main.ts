@@ -35,6 +35,7 @@ import { DEMO_PASSWORD_HASH } from "./infrastructure/database/demo/demoPassword"
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
 import { generalRateLimiter } from "./infrastructure/config/rateLimiter";
+import { registerProcessErrorHandlers } from "./infrastructure/config/processErrorHandlers";
 import {
   PostgresUserRepository,
   PostgresScheduleRepository,
@@ -244,20 +245,22 @@ async function startServer() {
     });
 
     // Graceful shutdown
-    const shutdown = async () => {
+    const shutdown = (exitCode = 0): void => {
       console.log("\nShutting down gracefully...");
       dataRetentionWorker.stop();
       boardingCurfewWorker.stop();
       slaWorker.stop();
       deadlineNotificationWorker.stop();
-      server.close(async () => {
-        await closeDatabasePool();
-        process.exit(0);
+      server.close(() => {
+        closeDatabasePool()
+          .catch((error: unknown) => console.error("Failed to close database pool:", error))
+          .finally(() => process.exit(exitCode));
       });
     };
 
-    process.on("SIGTERM", shutdown);
-    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", () => shutdown(0));
+    process.on("SIGINT", () => shutdown(0));
+    registerProcessErrorHandlers(process, { shutdown });
 
   } catch (error) {
     console.error("Failed to start server:", error);

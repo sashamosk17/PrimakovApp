@@ -46,7 +46,7 @@
 | P1 размер запроса | исправлен (BE-35): nginx `1m`, express `1mb` | `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `presentation/middleware/jsonBodyParser.ts` |
 | P1 единый `requireRoles` | частично: middleware есть, ручные копии в `boardingRoutes` и `houseRoutes` (`gradeRoutes`, `storyRoutes`, `adminRoutes` переведены, BE-20…BE-22) | `rbacMiddleware.ts:18`; копии `boardingRoutes.ts:25-55` (BE-72), `houseRoutes.ts:22` |
 | P1 STAFF | нет ни в домене, ни в CHECK БД; в БД и домене есть SUPERADMIN | `shared/types.ts:1`, `001_CreateUsersTable.sql:7` |
-| P1 `unhandledRejection` | актуален | `main.ts:224-225` (только SIGTERM/SIGINT) |
+| P1 `unhandledRejection` | исправлен (BE-36) | `infrastructure/config/processErrorHandlers.ts`, `main.ts` |
 | P1 контейнер не от root | актуален, нет `USER` | `backend/Dockerfile` |
 | P1 `/api/version`, `minAppVersion` | актуален; версия `0.2.0` захардкожена | `main.ts:144` |
 | P1 SQL-тесты на Postgres | частично: миграции и демо-сиды гоняются в CI на Postgres (BE-18); SQL репозиториев не покрыт | `.github/workflows/ci.yml` |
@@ -358,11 +358,12 @@
 - Размер: trivial; Риск-флаги: deploy; Зависит от: —
 - 2026-12-10 · тесты 1049/1049 (+33 skipped без БД) · `client_max_body_size 1m` в `backend/nginx/conf.d/app.conf` и `backend/nginx/ssl/app-ssl.conf` (путь в бэклоге без `backend/`); `express.json({ limit: "1mb" })` вынесен в `presentation/middleware/jsonBodyParser.ts` (`JSON_BODY_LIMIT`), подключён в `main.ts`. Расхождение: ошибки body-parser уходили в `errorHandlerMiddleware` как 500 — теперь 413 `PAYLOAD_TOO_LARGE` и 400 `INVALID_JSON` без текста исключения парсера. Новый `requestBodyLimit.test.ts` (+5: 500 КБ и ровно 1 МБ → 200, 1 МБ + 1 байт → 413, битый JSON → 400). `nginx -t` в `nginx:alpine` проходит для обоих конфигов (SSL — с временным самоподписанным сертификатом). tsc чистый, ESLint без новых warnings. Ревью по чеклисту `/quality-gate` (trivial). Фото профиля (200 000 символов) теперь укладывается в лимит — BE-85 остаётся на граничный тест. docs: `api_and_interfaces.md` (раздел 4: 400 INVALID_JSON, 413), `development_plan.md`.
 
-## BE-36 Обработчики `unhandledRejection` / `uncaughtException` [ ]
+## BE-36 Обработчики `unhandledRejection` / `uncaughtException` [x]
 - Зачем: необработанные ошибки роняют процесс без лога.
 - Где: `main.ts`
 - Готово, когда: ошибка логируется с контекстом, `uncaughtException` → корректный shutdown с ненулевым кодом; unit-тест вынесенного обработчика.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+- 2026-12-10 · тесты 1057/1057 (+33 skipped без БД) · новый `infrastructure/config/processErrorHandlers.ts`: оба события фатальны (как поведение Node по умолчанию) — лог `[FATAL] <событие>: <стек>`, `shutdown(1)` один раз (повторные ошибки только логируются), принудительный выход с кодом 1 через 10 с или при сбое shutdown. `main.ts`: `shutdown(exitCode)` вместо всегда `exit(0)`, ошибка `closeDatabasePool` логируется, SIGTERM/SIGINT → код 0. `processErrorHandlers.test.ts` (+8). tsc чистый, ESLint без новых warnings. Ревью по чеклисту `/quality-gate` (trivial). docs: `development_plan.md`, `file_catalog.md`.
 
 ## BE-37 Защита от перекрытия тиков `DeadlineNotificationWorker` [ ]
 - Зачем: в отличие от двух других воркеров, нет `isTicking`.
