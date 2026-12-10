@@ -418,6 +418,12 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
 - 2026-12-10 · тесты 1121/1121 (+57 skipped без БД), на Postgres 85/85 при TZ=UTC и TZ=Europe/Moscow · тест перенесён из `tests/integration/` в `tests/integration/postgres/` и расширен с 5 до 29: `save`/`findById`/`findByEmail` (все поля профиля и жизненного цикла пароля, регистр email, занятый email, не-UUID), `delete`, `findByRole`, `updatePassword`, `setActive`, `countWithPasswordHash`, `findAll` (фильтры, поиск, пагинация, границы), `countByRole`; `purgeDeletedBefore` уже покрыт `DeletedUserPurge.test.ts`. Найдено и исправлено: `birth_date` (DATE) читался на день раньше при зоне процесса восточнее UTC (`toISOString` → новый `formatDateColumn`, unit-тест `tests/unit/formatDateColumn.test.ts` +3); `%` и `_` в поиске `findAll` работали как подстановочные символы (`search=%` находил всех) — теперь экранируются. tsc чистый, ESLint без новых замечаний. Ревью: `code-reviewer` APPROVE, `database-reviewer` — CRITICAL/HIGH нет; оба MEDIUM в рамках задачи исправлены, остальное — BE-101, BE-102. docs: `CLAUDE.md`, `file_catalog.md`.
 
+## BE-43b SQL-тесты: grades (`PostgresGradeRepository`, `PostgresSubjectRepository`) [x]
+- Где: `tests/integration/postgres/PostgresGradeRepository.test.ts`
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+- 2026-12-10 · тесты 1121/1121 (+95 skipped без БД), на Postgres 67/67 при TZ=UTC и TZ=Europe/Moscow · новый `PostgresGradeRepository.test.ts` (+38): `saveBatch` (все поля, дробные значения, `ON CONFLICT` обновляет только значение/вес/тему, откат всего пакета при сбое, возврат соединения в пул), `findByStudentAndPeriod` (сортировка, чужие оценки, фильтр периода: триместры, «2», «Итог»/годовые, регистр, пустой период), `getStudentSummary` (взвешенное среднее, фильтр); предметы — `create`/`findById`/`findByName`/`findAll`/`delete` (дубликат имени, занятый id, не-UUID, каскад назначений), назначения учителей (`assign`/`remove`/`getTeacherSubjects`/`getAllAssignments`, каскад при удалении учителя). Код репозиториев не менялся. Найдено: фильтр периода совпадает по цифре года и по `%` → BE-103. tsc чистый, ESLint без замечаний. Ревью: `code-reviewer` APPROVE, LOW/MEDIUM учтены. docs: `file_catalog.md`.
+
 ## Этап 4. Чистка
 
 ## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
@@ -809,6 +815,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: эти файлы; проверить в рамках BE-43 (schedule, canteen)
 - Готово, когда: дата формируется из локальных компонентов (или передаётся строкой `YYYY-MM-DD`); SQL-тесты проходят при `TZ=Europe/Moscow`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43a
+
+## BE-103 Оценки: фильтр периода совпадает по любой цифре [ ]
+- Зачем: найдено в BE-43b. `PostgresGradeRepository.findByStudentAndPeriod` сравнивает период через `ILIKE '%' || $2 || '%'` и «есть цифра 1/2/3 в обеих строках»: `?period=2 триместр` возвращает оценки периода `1 триместр 2026` (цифра 2 в годе), `period=%` — все оценки ученика. Период при импорте МЭШ — свободный текст из CSV, поэтому такие значения возможны.
+- Где: `backend/src/infrastructure/database/postgres/PostgresGradeRepository.ts:17-19`
+- Готово, когда: номер триместра сравнивается как отдельное число (не цифра внутри года), `%`/`_` экранируются; тесты в `tests/integration/postgres/PostgresGradeRepository.test.ts` на `1 триместр 2026` и `%`.
+- Размер: small; Риск-флаги: —; Зависит от: BE-43b
 
 ## Перед выкладкой
 
