@@ -412,7 +412,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 ### 2.11. Модуль административной панели (`/api/admin`)
 Реализация: [adminRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/adminRoutes.ts) | [AdminController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/AdminController.ts)
-*Доступ строго ограничен ролями `ADMIN` и `SUPERADMIN` (проверяется через `requireAdmin` middleware).*
+*Доступ ограничен ролями `ADMIN` и `SUPERADMIN` (`requireRoles("ADMIN", "SUPERADMIN")`). Исключение — поддерево `/api/admin/canteen/*`: маршруты столовой объявлены до общей проверки со своей `requireRoles("STAFF", "ADMIN", "SUPERADMIN")` и аудитом, так что STAFF (столовая) управляет меню, а на любом другом `/api/admin/*` (включая несуществующие `/canteen/*`) получает 403 (BE-24c).*
 
 *Тела мутаций проверяются Zod-схемами из `domain/validation/adminUserSchemas.ts` и `adminContentSchemas.ts`; у всех строк и массивов есть верхний предел (BE-31): поля VARCHAR — по длине колонки (заголовок объявления 255, категория объявления 100, название блюда 255, предмет 150, класс 50, время урока 10, кабинет 50), TEXT — потолок (текст объявления 20 000, описание объявления и ДЗ 5000, описание блюда и предмета 2000, комментарий к замене 1000), URL ≤ 2048, id ≤ 100, аллергенов ≤ 30 по ≤ 100 символов. Превышение → `400 VALIDATION_ERROR`.*
 
@@ -421,7 +421,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии, график недельной активности, заявки и анонсы |
 | `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page`, `limit`), фильтром по `role` и `search` |
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
-| `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive? }`, пароль не принимается. Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли: `STUDENT`, `TEACHER`, `STAFF`, `ADMIN`, `SUPERADMIN`; `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`). `STAFF` к `/api/admin/*` не допускается (`403`); доступ STAFF к модулям — BE-24a…e |
+| `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive? }`, пароль не принимается. Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли: `STUDENT`, `TEACHER`, `STAFF`, `ADMIN`, `SUPERADMIN`; `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`). `STAFF` к `/api/admin/*` не допускается (`403`), кроме `/api/admin/canteen/*` (BE-24c); доступ STAFF к модулям — BE-24a…e |
 | `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). Пароль здесь не меняется — только через сброс. Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не свою роль (`403`) |
 | `POST` | `/api/admin/users/import` | Да (Admin) | Пакетная выдача учёток: `{ users: [{ email, firstName, lastName, role, isActive? }] }`, 1–200 строк (иначе `400` — чтобы импорт с bcrypt успел до таймаута nginx и пароли не потерялись). Каждая строка проверяется отдельно: неверные поля, дубликаты в пакете и в БД, роли, которые актор не может выдать, попадают в `errors[]`, остальные создаются. Ответ: `importedCount`, `failedCount`, `errors[]` и `credentials[]` — `{ email, temporaryPassword, temporaryPasswordExpiresAt }` (показываются один раз) |
 | `POST` | `/api/admin/users/:id/reset-password` | Да (Admin) | Сброс пароля: новый временный пароль `data: { temporaryPassword, temporaryPasswordExpiresAt }`, обязательная смена при входе, все сессии пользователя завершаются. Пароли `ADMIN`/`SUPERADMIN` сбрасывает только `SUPERADMIN` (`403`), неизвестный id → `404`. Rate limit 30/мин; в аудите — действие `RESET_USER_PASSWORD` с id пользователя |
@@ -441,12 +441,12 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Закрепление дисциплины за педагогом (аккредитация) |
 | `DELETE`| `/api/admin/teachers/:teacherId/subjects/:subjectId` | Да (Admin) | Снятие закрепления дисциплины с педагога |
 | `GET` | `/api/admin/teacher-assignments` | Да (Admin) | Полная сводная матрица закрепления преподавателей по предметам |
-| `GET` | `/api/admin/canteen/menu/:date` | Да (Admin) | Детальное меню столовой на дату со всеми приемами пищи и блюдами |
-| `POST` | `/api/admin/canteen/menu` | Да (Admin) | Создание или активация меню столовой на день |
-| `POST` | `/api/admin/canteen/items` | Да (Admin) | Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена) |
-| `PUT` | `/api/admin/canteen/items/:id` | Да (Admin) | Обновление параметров блюда |
-| `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin) | Удаление блюда из меню |
-| `POST` | `/api/admin/canteen/copy-week` | Да (Admin) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`) |
+| `GET` | `/api/admin/canteen/menu/:date` | Да (Admin, Staff) | Детальное меню столовой на дату со всеми приемами пищи и блюдами |
+| `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | Создание или активация меню столовой на день |
+| `POST` | `/api/admin/canteen/items` | Да (Admin, Staff) | Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена) |
+| `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Обновление параметров блюда |
+| `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню |
+| `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
 | `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании) |
@@ -567,6 +567,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
 | Дома | `POST /api/houses/award` (`GET /api/houses/standings` — любая роль) | 403 | 200 | 200 | 200 | BE-24d |
+| Столовая (меню) | `GET /api/admin/canteen/menu/:date`, `POST /api/admin/canteen/menu`, `POST/PUT/DELETE /api/admin/canteen/items[/:id]`, `POST /api/admin/canteen/copy-week`; мутации пишутся в аудит | 403 | 403 | 200 | 200 | BE-24c |
+| Админка, кроме столовой | остальные `/api/admin/*` (дашборд, аудит, заявки, отзывы, предметы, расписание, объявления, импорт оценок, реестр пансиона) | 403 | 403 | 403 | 200 | BE-24c |
 | Оценки | `POST /api/grades/admin/import` | 403 | 403 | 403 | 200 | abuse-тест |
 | Дедлайны | `POST /api/deadlines/check-alerts`; чужие дедлайны | 403 / нет доступа | 403 / нет доступа | 403 / нет доступа | 200 / нет доступа | abuse-тест |
 | Управление пользователями | `/api/admin/users*` | 403 | 403 | 403 | 200 (ADMIN/SUPERADMIN — только SUPERADMIN) | abuse-тест |

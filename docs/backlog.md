@@ -253,11 +253,12 @@
 - Размер: small; Риск-флаги: RBAC, ПДн; Зависит от: BE-23
 - 2026-12-09 · тесты 690/690 (+33 skipped без БД) · STAFF в `requireRoles` для `GET /requests/active`, `/requests/type/:type` и в `UpdateRequestStatusUseCase` (статус любой заявки, только `status`/`notes`); маршрута удаления нет (тест); общий abuse-тест `tests/api/staffAccess.test.ts` (оценки, дедлайны, `/admin/users*` → 403); docs: `api_and_interfaces.md` — таблица заявок и матрица «роль × эндпоинт» (раздел 2.15). Расхождение: в бэклоге матрица упомянута как существующая — создана в этой задаче; личные дедлайны (`POST /deadlines`, свой `PATCH .../complete`) доступны любой роли, abuse-тест проверяет только служебные и чужие.
 
-## BE-24c STAFF: меню столовой [ ]
+## BE-24c STAFF: меню столовой [x]
 - Зачем: работники столовой редактируют меню.
 - Где: `adminRoutes.ts:162` (`/admin/canteen/*`) — STAFF допускается только на поддерево столовой, не на весь админ-роутер
 - Готово, когда: STAFF создаёт, меняет, удаляет пункты меню → 200; STAFF на остальных `/admin/*` (кроме разрешённых в BE-24a/b) → 403; общий abuse-тест проходит.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-23, BE-31
+- 2026-12-10 · тесты 985/985 (+33 skipped без БД) · шесть маршрутов `/admin/canteen/*` перенесены в `adminRoutes.ts` до общей `requireRoles("ADMIN", "SUPERADMIN")`, у каждого своя цепочка `requireRoles("STAFF", "ADMIN", "SUPERADMIN")` + аудит (RBAC до валидации); несовпавшие `/canteen/*` и другие методы падают в общую проверку → 403. `tests/api/adminCanteenStaffAccess.test.ts` (26 тестов: STAFF CRUD меню/блюд и copy-week → 200, мутация STAFF в аудите как `CREATE_CANTEEN`, ADMIN — одна запись аудита, STUDENT/TEACHER 403, без токена 401, STAFF на 17 других `/admin/*` → 403 без записи в аудит); `staffAccess.test.ts` зелёный. Расхождение: BE-24a/b не открывали STAFF ничего под `/admin/*` (их маршруты в `/boarding/admin/*` и `/requests/*`). Ревью: code, security — CRITICAL/HIGH нет, LOW → BE-94, BE-95 (формат `:id` — уже BE-90). docs: `api_and_interfaces.md` (2.11, матрица 2.15).
 
 ## BE-24d STAFF: баллы Домов [x]
 - Зачем: хаус-мастеры начисляют баллы.
@@ -719,6 +720,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `adminUserSchemas.ts`, `adminContentSchemas.ts`; `admin-web/src` (AnnouncementsView, EditUserModal)
 - Готово, когда: сверено, какие поля шлёт admin-web; схемы `.strict()` и требуют хотя бы одно поле; в формах admin-web `maxLength` как в схемах; API-тест 400.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-31
+
+## BE-94 Столовая: защита `POST /admin/canteen/copy-week` [ ]
+- Зачем: после BE-24c копирование доступно STAFF; сейчас принимаются любые даты (`from == to`, не понедельник), повторный вызов размножает меню — ревью BE-24c.
+- Где: `copyWeekMenuSchema` в `src/domain/validation/adminContentSchemas.ts`, `AdminCopyWeekMenuUseCase.ts`
+- Готово, когда: `from != to`, обе даты — понедельник; повтор не создаёт дубли (или явный 409); API-тест.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-24c
+
+## BE-95 Аудит отказов доступа (403) [ ]
+- Зачем: попытки STAFF/STUDENT зайти в `/admin/*` отсекаются `requireRoles` до аудита и не оставляют следа — ревью BE-24c.
+- Где: `errorHandlerMiddleware.ts` (обработка `AuthorizationError`) или `rbacMiddleware.ts`
+- Готово, когда: 403 пишется в серверный лог/аудит с userId, ролью, методом и путём (без тела запроса); unit-тест.
+- Размер: small; Риск-флаги: ПДн (аудит); Зависит от: —
 
 ## Перед выкладкой
 

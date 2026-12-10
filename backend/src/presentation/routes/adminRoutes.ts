@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { RequestHandler, Router } from "express";
 import {
   createUserSchema,
   importUsersSchema,
@@ -66,15 +66,49 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     deps.auditRepository
   );
 
+  const audit: RequestHandler[] = deps.auditRepository
+    ? [createAuditMiddleware(deps.auditRepository)]
+    : [];
+
   // 1. Must be authenticated
   router.use(authMiddleware);
 
-  // 2. Must have ADMIN or SUPERADMIN role
+  // 2. Canteen Menu Management (Sprint 2 - ADM-01, BE-24c): единственное поддерево /admin, куда допущен STAFF.
+  //    Маршруты объявлены до общей проверки ADMIN/SUPERADMIN; несовпавший /canteen/* уходит в неё → 403.
+  const canteenAccess = [requireRoles("STAFF", "ADMIN", "SUPERADMIN"), ...audit];
+  router.get("/canteen/menu/:date", canteenAccess, controller.getCanteenMenuByDate);
+  router.post(
+    "/canteen/menu",
+    canteenAccess,
+    validate(createCanteenMenuSchema),
+    controller.createOrUpdateCanteenMenu
+  );
+  router.post(
+    "/canteen/items",
+    canteenAccess,
+    validate(canteenMenuItemSchema),
+    controller.addCanteenMenuItem
+  );
+  router.put(
+    "/canteen/items/:id",
+    canteenAccess,
+    validate(canteenMenuItemSchema),
+    controller.updateCanteenMenuItem
+  );
+  router.delete("/canteen/items/:id", canteenAccess, controller.deleteCanteenMenuItem);
+  router.post(
+    "/canteen/copy-week",
+    canteenAccess,
+    validate(copyWeekMenuSchema),
+    controller.copyWeekCanteenMenu
+  );
+
+  // 3. Everything else: ADMIN or SUPERADMIN only
   router.use(requireRoles("ADMIN", "SUPERADMIN"));
 
-  // 3. Universal Audit Middleware for all mutating admin actions
-  if (deps.auditRepository) {
-    router.use(createAuditMiddleware(deps.auditRepository));
+  // 4. Universal Audit Middleware for all mutating admin actions
+  if (audit.length > 0) {
+    router.use(audit);
   }
 
   // Dashboard Overview
@@ -147,22 +181,6 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   );
   router.put("/announcements/:id", validate(updateAnnouncementSchema), controller.updateAnnouncement);
   router.delete("/announcements/:id", controller.deleteAnnouncement);
-
-  // Canteen Menu Management (Sprint 2 - ADM-01)
-  router.get("/canteen/menu/:date", controller.getCanteenMenuByDate);
-  router.post(
-    "/canteen/menu",
-    validate(createCanteenMenuSchema),
-    controller.createOrUpdateCanteenMenu
-  );
-  router.post("/canteen/items", validate(canteenMenuItemSchema), controller.addCanteenMenuItem);
-  router.put(
-    "/canteen/items/:id",
-    validate(canteenMenuItemSchema),
-    controller.updateCanteenMenuItem
-  );
-  router.delete("/canteen/items/:id", controller.deleteCanteenMenuItem);
-  router.post("/canteen/copy-week", validate(copyWeekMenuSchema), controller.copyWeekCanteenMenu);
 
   // Mesh Grades Import (Sprint 3 / Block 1)
   router.post("/grades/import", validate(importMeshGradesSchema), controller.importMeshGrades);
