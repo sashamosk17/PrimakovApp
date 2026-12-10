@@ -365,11 +365,12 @@
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 - 2026-12-10 · тесты 1057/1057 (+33 skipped без БД) · новый `infrastructure/config/processErrorHandlers.ts`: оба события фатальны (как поведение Node по умолчанию) — лог `[FATAL] <событие>: <стек>`, `shutdown(1)` один раз (повторные ошибки только логируются), принудительный выход с кодом 1 через 10 с или при сбое shutdown. `main.ts`: `shutdown(exitCode)` вместо всегда `exit(0)`, ошибка `closeDatabasePool` логируется, SIGTERM/SIGINT → код 0. `processErrorHandlers.test.ts` (+8). tsc чистый, ESLint без новых warnings. Ревью по чеклисту `/quality-gate` (trivial). docs: `development_plan.md`, `file_catalog.md`.
 
-## BE-37 Защита от перекрытия тиков `DeadlineNotificationWorker` [ ]
+## BE-37 Защита от перекрытия тиков `DeadlineNotificationWorker` [x]
 - Зачем: в отличие от двух других воркеров, нет `isTicking`.
 - Где: `DeadlineNotificationWorker.ts`
 - Готово, когда: unit-тест: параллельный вызов `tick()` выполняется один раз.
 - Размер: trivial; Риск-флаги: background job; Зависит от: —
+- 2026-12-10 · тесты 1060/1060 (+33 skipped без БД) · код закоммичен ранее (266716b) без отметки в бэклоге — сверен и закрыт: флаг `isTicking` в `application/deadline/DeadlineNotificationWorker.ts`, параллельный `tick()` возвращает `{ sentCount: 0, checkedCount: 0 }` без вызова use case, флаг снимается в `finally`; `setInterval` вызывает `void this.tick()`. `DeadlineNotificationWorkerOverlap.test.ts` (+3: параллельный вызов — один запуск, следующий тик после завершения выполняется, исключение снимает блокировку). tsc чистый, ESLint без замечаний по файлам. Ревью по чеклисту `/quality-gate` (trivial). docs: воркер в документации не описан, менять нечего.
 
 ## BE-38 Контейнер backend не от root [ ]
 - Зачем: компрометация процесса = root в контейнере.
