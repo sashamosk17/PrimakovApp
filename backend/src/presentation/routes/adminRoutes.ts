@@ -1,6 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
-import { createUserSchema, importUsersSchema } from "../../domain/validation/adminUserSchemas";
+import {
+  createUserSchema,
+  importUsersSchema,
+  updateUserStatusSchema,
+  userIdParamsSchema,
+} from "../../domain/validation/adminUserSchemas";
+import { adminUpdateRequestSchema, requestIdParamsSchema } from "../../domain/validation/requestSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
@@ -17,7 +23,7 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
-import { validate } from "../middleware/validationMiddleware";
+import { validate, validateParams } from "../middleware/validationMiddleware";
 
 export interface AdminRoutesDependencies {
   userRepository: IUserRepository;
@@ -181,14 +187,24 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.post("/users", validate(createUserSchema), controller.createUser);
   router.put("/users/:id", validate(UpdateUserSchema), controller.updateUser);
   router.patch("/users/:id", validate(UpdateUserSchema), controller.updateUser);
-  router.patch("/users/:id/status", controller.updateUserStatus);
+  router.patch(
+    "/users/:id/status",
+    validateParams(userIdParamsSchema),
+    validate(updateUserStatusSchema),
+    controller.updateUserStatus
+  );
   router.delete("/users/:id", controller.deleteUser);
   router.post("/users/import", validate(importUsersSchema), controller.importUsers);
   router.post("/users/:id/reset-password", writeRateLimiter, controller.resetUserPassword);
 
   // Service Requests
   router.get("/requests", controller.getRequests);
-  router.patch("/requests/:id", controller.updateRequest);
+  router.patch(
+    "/requests/:id",
+    validateParams(requestIdParamsSchema),
+    validate(adminUpdateRequestSchema),
+    controller.updateRequest
+  );
 
   // Ratings Moderation
   router.get("/ratings", controller.getRatings);

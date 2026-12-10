@@ -58,7 +58,7 @@
 | `domain/services/DeadlineService.ts` | Доменный сервис управления жизненным циклом дедлайнов. | `class DeadlineService` |
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
-| `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`). | `createRequestSchema`, `updateRequestStatusSchema` |
+| `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`), изменения заявки администратором и UUID в `:id`. | `createRequestSchema`, `updateRequestStatusSchema`, `adminUpdateRequestSchema`, `requestIdParamsSchema` |
 | `domain/validation/ratingSchemas.ts` | Zod-схема `POST /ratings`: `.strict()`, оценка — целое 1–5, `teacherId` до 100, `comment` до 2000 символов. | `rateTeacherSchema`, `RATING_MIN`, `RATING_MAX` |
 | `domain/validation/gradeSchemas.ts` | Zod-схема импорта оценок МЭШ (`POST /grades/admin/import`, `POST /admin/grades/import`, `.strict()`): CSV до 100 000 символов и 1000 строк, период непустой до 100, фильтр класса до 50; лимиты строк для use case — длины колонок `grades`, вес, оценок в строке и в импорте, длина ФИО. | `importMeshGradesSchema`, `IMPORT_MAX_ROWS`, `MAX_GRADE_*`, `MAX_GRADES_PER_ROW`, `MAX_GRADES_PER_IMPORT`, `MIN_STUDENT_NAME_LENGTH` |
 | `domain/validation/houseSchemas.ts` | Zod-схема `POST /houses/award` (`.strict()`): Дом и категория — как CHECK в БД, баллы — целое 1–500, причина непустая до 500 символов, `studentId` — UUID или `null`. | `awardHousePointsSchema`, `MAX_HOUSE_POINTS` |

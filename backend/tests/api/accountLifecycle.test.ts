@@ -293,11 +293,16 @@ describe("Обязательная смена пароля при первом �
 
 describe("Сессии заблокированной учётки", () => {
   it("401: токен заблокированного пользователя больше не принимается", async () => {
-    const { app } = await createApp();
+    const { app, userRepo } = await createApp();
+    const studentId = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+    await userRepo.save(
+      new User(studentId, Email.create("blocked.student@primakov.school").value!, Password.fromHash(hashSync(SEED_PASSWORD, 4)), "Имя", "Фамилия", "STUDENT", new Date())
+    );
     const admin = await tokenOf(app, ADMIN);
-    const student = await tokenOf(app, STUDENT);
+    const student = await tokenOf(app, "blocked.student@primakov.school");
 
-    await request(app).patch("/api/admin/users/user-1/status").set(bearer(admin)).send({ isActive: false });
+    const block = await request(app).patch(`/api/admin/users/${studentId}/status`).set(bearer(admin)).send({ isActive: false });
+    expect(block.status).toBe(200);
 
     const res = await request(app).get("/api/users/me").set(bearer(student));
     expect(res.status).toBe(401);

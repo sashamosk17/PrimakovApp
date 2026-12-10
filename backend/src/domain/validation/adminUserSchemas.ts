@@ -19,3 +19,15 @@ export const importUsersSchema = z.object({
 });
 
 export type CreateUserRow = z.infer<typeof createUserSchema>;
+
+/** `:id` пользователя в маршрутах админки — UUID (z.guid: любой UUID, который примет Postgres). */
+export const userIdParamsSchema = z.object({
+  id: z.guid("Invalid user id"),
+});
+
+/** Блокировка/разблокировка: только `isActive`, лишние поля (role и т. п.) → 400. */
+export const updateUserStatusSchema = z
+  .object({
+    isActive: z.boolean(),
+  })
+  .strict();

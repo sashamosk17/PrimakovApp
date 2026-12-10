@@ -19,7 +19,7 @@ import { Password } from "../../src/domain/value-objects/Password";
 async function createApp() {
   const userRepo = new MockUserRepository();
   await userRepo.save(
-    new User("admin-2", Email.create("admin2@primakov.school").value!, Password.fromHash("x"), "Второй", "Админ", "ADMIN", new Date())
+    new User("5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f", Email.create("admin2@primakov.school").value!, Password.fromHash("x"), "Второй", "Админ", "ADMIN", new Date())
   );
   const app = express();
   app.use(express.json());
@@ -89,10 +89,10 @@ describe("Изменение существующих учёток", () => {
 
   it("403: ADMIN не может менять данные другого администратора", async () => {
     const { app, userRepo } = await createApp();
-    const res = await request(app).patch("/api/admin/users/admin-2").set(as("ADMIN")).send({ firstName: "Взлом", newPassword: "Hacked12345" });
+    const res = await request(app).patch("/api/admin/users/5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f").set(as("ADMIN")).send({ firstName: "Взлом", newPassword: "Hacked12345" });
 
     expect(res.status).toBe(403);
-    expect((await userRepo.findById("admin-2")).value?.firstName).toBe("Второй");
+    expect((await userRepo.findById("5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f")).value?.firstName).toBe("Второй");
   });
 
   it("ADMIN может менять собственное имя, но не собственную роль", async () => {
@@ -106,19 +106,19 @@ describe("Изменение существующих учёток", () => {
 
   it("403: ADMIN не может заблокировать другого администратора", async () => {
     const { app, userRepo } = await createApp();
-    const res = await request(app).patch("/api/admin/users/admin-2/status").set(as("ADMIN")).send({ isActive: false });
+    const res = await request(app).patch("/api/admin/users/5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f/status").set(as("ADMIN")).send({ isActive: false });
 
     expect(res.status).toBe(403);
-    expect((await userRepo.findById("admin-2")).value?.isActive).toBe(true);
+    expect((await userRepo.findById("5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f")).value?.isActive).toBe(true);
   });
 
   it("403: ADMIN не может удалить другого администратора, SUPERADMIN — может", async () => {
     const { app, userRepo } = await createApp();
-    const denied = await request(app).delete("/api/admin/users/admin-2").set(as("ADMIN"));
+    const denied = await request(app).delete("/api/admin/users/5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f").set(as("ADMIN"));
     expect(denied.status).toBe(403);
-    expect((await userRepo.findById("admin-2")).value).toBeTruthy();
+    expect((await userRepo.findById("5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f")).value).toBeTruthy();
 
-    const allowed = await request(app).delete("/api/admin/users/admin-2").set(as("SUPERADMIN"));
+    const allowed = await request(app).delete("/api/admin/users/5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f").set(as("SUPERADMIN"));
     expect(allowed.status).toBeLessThan(300);
   });
 });

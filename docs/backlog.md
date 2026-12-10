@@ -309,11 +309,12 @@
 - Размер: small; Риск-флаги: validation; Зависит от: BE-15
 - 2026-12-09 · тесты 865/865 (+33 skipped без БД) · `importMeshGradesSchema` (`.strict()`) в `validate(...)` на обоих маршрутах импорта — `/grades/admin/import` и `/admin/grades/import` (его вызывает admin-web): `csvData` непустая ≤ 100 000 символов и ≤ `IMPORT_MAX_ROWS` = 1000 строк (+ заголовок), `defaultPeriod` непустой ≤ 100, `classFilter` ≤ 50. Поля строк проверяет use case (строка → `errors`): предмет 1–255, период ≤ 100, ФИО ≥ 2 символов, ≤ 50 оценок, вес конечный в (0; 10] (`5(.)` писал NaN, `5(0)`/`5(100)` валили весь импорт ошибкой Postgres); > 10 000 оценок за импорт → 400; текст ошибки БД больше не уходит клиенту; эхо строки обрезано до 80 символов. 47 API-тестов в `tests/api/gradeImportValidation.test.ts` с лимитом тела как в `main.ts`. Расхождение: на входе не массив, а CSV-текст — лимит считается по строкам; маршрутов два. Ревью: code, security — CRITICAL/HIGH нет, MEDIUM исправлены, остаток → BE-88. docs: `api_and_interfaces.md` (2.12), `file_catalog.md`.
 
-## BE-30 Zod: `PATCH /admin/users/:id/status` и `PATCH /admin/requests/:id` [ ]
+## BE-30 Zod: `PATCH /admin/users/:id/status` и `PATCH /admin/requests/:id` [x]
 - Зачем: админские мутации без валидации.
 - Где: `adminRoutes.ts:189,196`, `adminUserSchemas.ts`, `requestSchemas.ts`
 - Готово, когда: enum статусов, uuid в `:id`; API-тесты 400.
 - Размер: small; Риск-флаги: validation, RBAC; Зависит от: BE-15
+- 2026-12-10 · тесты 885/885 (+33 skipped без БД) · `validateParams` с `z.guid` на `:id` обоих маршрутов; `updateUserStatusSchema` (`{ isActive: boolean }`, `.strict()`) — ручная проверка в `AdminController.updateUserStatus` убрана; `adminUpdateRequestSchema` (`.strict()`, хотя бы одно поле): `status`/`priority` — enum, `assigneeId` — UUID или `null`, `notes` ≤ 2000 или `null`. Раньше неизвестный статус (`DONE`) записывался в заявку. 21 API-тест в `tests/api/adminMutationValidation.test.ts`; в `admin.test.ts`, `adminUserEscalation.test.ts`, `accountLifecycle.test.ts` id моков `user-1`/`admin-2` заменены на UUID (в проде id — UUID). Расхождение: у статуса пользователя нет enum — это boolean `isActive`. Ревью: code, security — CRITICAL/HIGH нет, остаток → BE-89…BE-91. docs: `api_and_interfaces.md` (админ-таблица), `file_catalog.md`.
 
 ## BE-31 `.max()` во всех схемах админки [ ]
 - Зачем: `UpdateUserSchema`, `content`, `title`, `allergens` без лимитов.
@@ -687,6 +688,24 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `application/grades/AdminImportMeshGradesUseCase.ts`
 - Готово, когда: совпадение только по полному «Фамилия Имя»/«Имя Фамилия» (допускается отчество в CSV), неоднозначное совпадение → `errors`; нормализованные ФИО считаются один раз; API-тесты.
 - Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-29
+
+## BE-89 Заявки: проверять исполнителя при назначении [ ]
+- Зачем: `PATCH /admin/requests/:id` принимает `assigneeId` любого пользователя, включая STUDENT; несуществующий id даёт невнятный 400 от FK. Логика read-modify-write живёт в контроллере, без use case и Result Pattern — ревью BE-30.
+- Где: `AdminController.updateRequest`, новый use case в `application/requests/`
+- Готово, когда: исполнитель существует, активен и имеет роль STAFF/ADMIN/SUPERADMIN, иначе 400 «Invalid assignee»; логика в use case; клиенту — фиксированный текст ошибки; API-тесты.
+- Размер: small; Риск-флаги: RBAC; Зависит от: BE-30
+
+## BE-90 UUID в `:id` остальных маршрутов админки [ ]
+- Зачем: `PUT/PATCH/DELETE /admin/users/:id`, `/users/:id/reset-password`, `/users/:id/profile`, `/ratings/:id`, `/subjects/:id` и др. передают не-UUID в Postgres (ошибка 22P02 → 500/400) — ревью BE-30.
+- Где: `adminRoutes.ts`, `userIdParamsSchema` в `adminUserSchemas.ts`
+- Готово, когда: на всех маршрутах с `:id` стоит `validateParams`; API-тест 400 на не-UUID.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-30
+
+## BE-91 admin-web: снять исполнителя заявки [ ]
+- Зачем: пустой выбор исполнителя в `RequestsView.tsx:46` отправляется как `undefined`, поэтому снять назначение нельзя; бэкенд после BE-30 принимает `assigneeId: null`.
+- Где: `admin-web/src/pages/RequestsView.tsx`, `App.tsx:590`
+- Готово, когда: пустой выбор отправляет `null`, исполнитель снимается; `npm run build` и lint чистые.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-30
 
 ## Перед выкладкой
 

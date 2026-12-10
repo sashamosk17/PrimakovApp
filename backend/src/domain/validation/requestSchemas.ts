@@ -22,3 +22,24 @@ export const updateRequestStatusSchema = z.object({
 
 export type CreateRequestInput = z.infer<typeof createRequestSchema>;
 export type UpdateRequestStatusInput = z.infer<typeof updateRequestStatusSchema>;
+
+/** `:id` заявки — UUID. */
+export const requestIdParamsSchema = z.object({
+  id: z.guid("Invalid request id"),
+});
+
+/**
+ * Изменение заявки администратором (`PATCH /admin/requests/:id`): статус, приоритет,
+ * исполнитель, заметка. Хотя бы одно поле; лишние поля (creatorId, type и т. п.) → 400.
+ */
+export const adminUpdateRequestSchema = z
+  .object({
+    status: requestStatus.optional(),
+    priority: requestPriority.optional(),
+    assigneeId: z.guid("Invalid assignee id").nullable().optional(),
+    notes: z.string().max(2000, "Notes too long").nullable().optional(),
+  })
+  .strict()
+  .refine((body) => Object.keys(body).length > 0, { message: "Nothing to update" });
+
+export type AdminUpdateRequestInput = z.infer<typeof adminUpdateRequestSchema>;

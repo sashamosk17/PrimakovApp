@@ -239,14 +239,8 @@ export class AdminController {
   updateUserStatus = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { isActive } = req.body;
-
-      if (typeof isActive !== "boolean") {
-        return res.status(400).json({
-          status: "error",
-          error: { message: "isActive field must be a boolean" },
-        });
-      }
+      // Тело проверено updateUserStatusSchema в adminRoutes.
+      const { isActive } = req.body as { isActive: boolean };
 
       const result = await this.updateUserStatusUseCase.execute(id, isActive, actorOf(req));
       if (result.isFailure) {

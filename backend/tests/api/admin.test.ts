@@ -6,6 +6,9 @@ import { MockRequestRepository } from "../../src/infrastructure/database/memory/
 import { MockRatingRepository } from "../../src/infrastructure/database/memory/MockRatingRepository";
 import { MockAnnouncementRepository } from "../../src/infrastructure/database/memory/MockAnnouncementRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
+import { Password } from "../../src/domain/value-objects/Password";
 import { signToken } from "../../src/shared/utils/jwt";
 import { Role } from "../../src/shared/types";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
@@ -193,9 +196,13 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
   });
 
   it("PATCH /api/admin/users/:id/status toggles user active status", async () => {
-    const { app } = createAdminApp();
+    const { app, userRepo } = createAdminApp();
+    const userId = "e7f8a9b0-c1d2-4e3f-8a4b-5c6d7e8f9a01";
+    await userRepo.save(
+      new User(userId, Email.create("status.target@primakov.school").value!, Password.fromHash("x"), "Имя", "Фамилия", "STUDENT", new Date())
+    );
     const res = await request(app)
-      .patch("/api/admin/users/user-1/status")
+      .patch(`/api/admin/users/${userId}/status`)
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ isActive: false });
 
@@ -245,6 +252,8 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
 
 describe("Admin API - Requests Management (/api/admin/requests)", () => {
   const adminToken = makeToken("admin-1", "ADMIN");
+  const REQ_ID = "c4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f70";
+  const ASSIGNEE_ID = "d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f50";
 
   it("GET /api/admin/requests returns all service requests", async () => {
     const { app } = createAdminApp();
@@ -261,7 +270,7 @@ describe("Admin API - Requests Management (/api/admin/requests)", () => {
     const { app, requestRepo } = createAdminApp();
     // create a request first
     const newReq = {
-      id: "req-admin-test-1",
+      id: REQ_ID,
       type: "IT" as const,
       title: "Broken Projector",
       description: "Room 305 projector not turning on",
@@ -274,18 +283,18 @@ describe("Admin API - Requests Management (/api/admin/requests)", () => {
     await requestRepo.save(newReq);
 
     const res = await request(app)
-      .patch("/api/admin/requests/req-admin-test-1")
+      .patch(`/api/admin/requests/${REQ_ID}`)
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
         status: "IN_PROGRESS",
-        assigneeId: "admin-1",
+        assigneeId: ASSIGNEE_ID,
         notes: "Assigned technician",
       });
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
     expect(res.body.data.status).toBe("IN_PROGRESS");
-    expect(res.body.data.assigneeId).toBe("admin-1");
+    expect(res.body.data.assigneeId).toBe(ASSIGNEE_ID);
   });
 });
 
