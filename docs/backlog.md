@@ -43,7 +43,7 @@
 | P1 публичные GET | актуален | `announcementRoutes.ts:17,19`, `canteenRoutes.ts:9-11`, `roomRoutes.ts:9-12`, `storyRoutes.ts:42`, `userRoutes.ts:52` |
 | P1 CORS `*` + credentials | актуален | `config/cors.ts:46,64` |
 | P1 CSP | helmet есть, CSP выключен | `main.ts:113-116` |
-| P1 размер запроса | nginx 20M; express без явного лимита | `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `main.ts:124` |
+| P1 размер запроса | исправлен (BE-35): nginx `1m`, express `1mb` | `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `presentation/middleware/jsonBodyParser.ts` |
 | P1 единый `requireRoles` | частично: middleware есть, ручные копии в `boardingRoutes` и `houseRoutes` (`gradeRoutes`, `storyRoutes`, `adminRoutes` переведены, BE-20…BE-22) | `rbacMiddleware.ts:18`; копии `boardingRoutes.ts:25-55` (BE-72), `houseRoutes.ts:22` |
 | P1 STAFF | нет ни в домене, ни в CHECK БД; в БД и домене есть SUPERADMIN | `shared/types.ts:1`, `001_CreateUsersTable.sql:7` |
 | P1 `unhandledRejection` | актуален | `main.ts:224-225` (только SIGTERM/SIGINT) |
@@ -351,11 +351,12 @@
 - Размер: small; Риск-флаги: ПДн, breaking (старые APK); Зависит от: BE-32, BE-33
 - 2026-12-10 · тесты 1044/1044 (+33 skipped без БД) · `router.use(authMiddleware)` в `canteenRoutes.ts`, `roomRoutes.ts`, `storyRoutes.ts` (в сторис `authMiddleware` вынесен с отдельных маршрутов на роутер, `requireRoles` на POST/PUT/DELETE без изменений); новый `readRoutesAuth.test.ts` (+21: 401 без токена и с невалидным на 8 путях, 200 для пяти ролей); `canteen`/`room`/`story.test.ts` шлют токен. Клиенты сверены по коду: admin-web — `apiClient` с токеном (`App.tsx` сторис, `CanteenView.tsx`); Flutter — сторис через общий Dio из `ApiConfig`, а столовая и аудитории через собственные `Dio` в `canteen_provider.dart`/`room_provider.dart` с интерсептором токена из `tokenProvider` (расхождение с критерием «общий Dio»: токен уходит, но 401 не вызывает logout → FL-04); экраны открываются только после входа. Запуск UI не выполнялся (автономный режим) → «Перед выкладкой». Ревью: code-reviewer — APPROVE; privacy — HIGH до задачи: `GET /stories` отдаёт `viewedBy`/`author` любой роли (→ BE-97), MEDIUM фолбэк автора `"admin"` (→ BE-98). docs: `api_and_interfaces.md` (публичные маршруты, 2.6, 2.8, 2.10; роли управления сторис исправлены на Teacher/Admin/SuperAdmin).
 
-## BE-35 Лимит размера запроса [ ]
+## BE-35 Лимит размера запроса [x]
 - Зачем: nginx принимает 20M.
 - Где: `nginx/conf.d/app.conf:46`, `nginx/ssl/app-ssl.conf:54`, `main.ts:124`
 - Готово, когда: `client_max_body_size 1m` в обоих конфигах, `express.json({ limit: '1mb' })` явно; `docker run nginx -t` с конфигами проходит; API-тест на 413.
 - Размер: trivial; Риск-флаги: deploy; Зависит от: —
+- 2026-12-10 · тесты 1049/1049 (+33 skipped без БД) · `client_max_body_size 1m` в `backend/nginx/conf.d/app.conf` и `backend/nginx/ssl/app-ssl.conf` (путь в бэклоге без `backend/`); `express.json({ limit: "1mb" })` вынесен в `presentation/middleware/jsonBodyParser.ts` (`JSON_BODY_LIMIT`), подключён в `main.ts`. Расхождение: ошибки body-parser уходили в `errorHandlerMiddleware` как 500 — теперь 413 `PAYLOAD_TOO_LARGE` и 400 `INVALID_JSON` без текста исключения парсера. Новый `requestBodyLimit.test.ts` (+5: 500 КБ и ровно 1 МБ → 200, 1 МБ + 1 байт → 413, битый JSON → 400). `nginx -t` в `nginx:alpine` проходит для обоих конфигов (SSL — с временным самоподписанным сертификатом). tsc чистый, ESLint без новых warnings. Ревью по чеклисту `/quality-gate` (trivial). Фото профиля (200 000 символов) теперь укладывается в лимит — BE-85 остаётся на граничный тест. docs: `api_and_interfaces.md` (раздел 4: 400 INVALID_JSON, 413), `development_plan.md`.
 
 ## BE-36 Обработчики `unhandledRejection` / `uncaughtException` [ ]
 - Зачем: необработанные ошибки роняют процесс без лога.
@@ -779,3 +780,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Первый старт после выкладки BE-13 сразу и окончательно сотрёт учётки, удалённые больше 30 дней назад (`DELETED_USER_RETENTION_DAYS`), вместе с их оценками, дедлайнами, чекинами, отзывами, созданными заявками и объявлениями (CASCADE). Перед выкладкой — бэкап и проверка `SELECT id, role, deleted_at FROM users WHERE deleted_at < NOW() - INTERVAL '30 days'`; если кого-то нужно восстановить — сделать это до выкладки.
 - BE-32: после выкладки `GET /api/announcements` без токена отвечает 401. Проверить, что установленные APK загружают объявления только после входа: в текущем коде это так, старые сборки — проверить под учёткой на сервере.
 - BE-34: после выкладки меню столовой, аудитории и `GET /api/stories` без токена отвечают 401. Проверить под учёткой на локальном backend: Flutter (`flutter run --dart-define=API_BASE_URL=http://localhost:3000/api`) — главная со сторис, меню столовой, список аудиторий; admin-web (`npm run dev`) — страницы столовой и сторис без 401. Старые APK — проверить, что эти экраны грузятся только после входа.
+- BE-35: после выкладки nginx отклоняет тела больше 1 МБ (ответ 413 — HTML-страница nginx, не JSON). Самое крупное, что шлют клиенты, — фото профиля data URL (до 200 000 символов) и CSV импорта оценок; после выкладки сменить фото профиля и импортировать CSV на сервере. Конфиг применить через `nginx -t` и `nginx -s reload` (или перезапуск контейнера); `conf.d/app-ssl.conf` на сервере — копия, сделанная `scripts/server/init-ssl.sh`, сама не обновится: скопировать заново.

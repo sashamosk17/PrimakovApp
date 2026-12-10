@@ -25,6 +25,7 @@ import { gradeRoutes } from "./presentation/routes/gradeRoutes";
 import { houseRoutes } from "./presentation/routes/houseRoutes";
 import { boardingRoutes } from "./presentation/routes/boardingRoutes";
 import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMiddleware";
+import { jsonBodyParser } from "./presentation/middleware/jsonBodyParser";
 import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
@@ -154,7 +155,7 @@ async function startServer() {
     // General rate limiting
     app.use(generalRateLimiter);
 
-    app.use(express.json());
+    app.use(jsonBodyParser());
 
     // Input sanitization
     app.use(sanitizeInput);
