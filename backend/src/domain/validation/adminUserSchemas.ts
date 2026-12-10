@@ -20,6 +20,16 @@ export const importUsersSchema = z.object({
 
 export type CreateUserRow = z.infer<typeof createUserSchema>;
 
+/** Изменение учётки админом (PUT/PATCH /admin/users/:id); пределы — по VARCHAR в `users` (email — 254 по RFC 5321). */
+export const updateUserSchema = z.object({
+  email: z.string().email().max(254).optional(),
+  firstName: z.string().min(1).max(100).optional(),
+  lastName: z.string().min(1).max(100).optional(),
+  role: z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]).optional(),
+  groupName: z.string().max(50).optional(),
+  isActive: z.boolean().optional(),
+});
+
 /** `:id` пользователя в маршрутах админки — UUID (z.guid: любой UUID, который примет Postgres). */
 export const userIdParamsSchema = z.object({
   id: z.guid("Invalid user id"),

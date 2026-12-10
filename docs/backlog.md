@@ -316,11 +316,12 @@
 - Размер: small; Риск-флаги: validation, RBAC; Зависит от: BE-15
 - 2026-12-10 · тесты 885/885 (+33 skipped без БД) · `validateParams` с `z.guid` на `:id` обоих маршрутов; `updateUserStatusSchema` (`{ isActive: boolean }`, `.strict()`) — ручная проверка в `AdminController.updateUserStatus` убрана; `adminUpdateRequestSchema` (`.strict()`, хотя бы одно поле): `status`/`priority` — enum, `assigneeId` — UUID или `null`, `notes` ≤ 2000 или `null`. Раньше неизвестный статус (`DONE`) записывался в заявку. 21 API-тест в `tests/api/adminMutationValidation.test.ts`; в `admin.test.ts`, `adminUserEscalation.test.ts`, `accountLifecycle.test.ts` id моков `user-1`/`admin-2` заменены на UUID (в проде id — UUID). Расхождение: у статуса пользователя нет enum — это boolean `isActive`. Ревью: code, security — CRITICAL/HIGH нет, остаток → BE-89…BE-91. docs: `api_and_interfaces.md` (админ-таблица), `file_catalog.md`.
 
-## BE-31 `.max()` во всех схемах админки [ ]
+## BE-31 `.max()` во всех схемах админки [x]
 - Зачем: `UpdateUserSchema`, `content`, `title`, `allergens` без лимитов.
 - Где: `adminRoutes.ts:37-41,55-143` (вынести схемы в `presentation/validation/`)
 - Готово, когда: у всех строк и массивов есть `.max()`; unit-тест на граничные длины.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-30
+- 2026-12-10 · тесты 959/959 (+33 skipped без БД) · схемы вынесены из `adminRoutes.ts` в `src/domain/validation/adminContentSchemas.ts` (объявления, предметы, расписание/замены, меню, модерация отзывов) и `updateUserSchema` в `adminUserSchemas.ts`; у всех строк и массивов `.max()`: VARCHAR — по миграциям (категория объявления 100 по 029, имя/фамилия 100, класс 50, время урока 10, блюдо 255, предмет 150), TEXT — потолок (контент объявления 20 000, описание и ДЗ 5000, описание блюда/предмета 2000), URL ≤ 2048, id ≤ 100, аллергенов ≤ 30 по ≤ 100; две одинаковые схемы блюда слиты в `canteenMenuItemSchema`. 74 unit-теста граничных длин в `tests/unit/AdminSchemasLimits.test.ts`. Расхождение: схемы в `src/domain/validation/`, не в `presentation/validation/` (как в BE-25…BE-30). Ревью: code, typescript — CRITICAL/HIGH нет, MEDIUM (категория 50 при VARCHAR(100)) исправлен, остаток → BE-92, BE-93. docs: `api_and_interfaces.md` (2.11), `file_catalog.md`.
 
 ## BE-32 Закрыть `GET /announcements` авторизацией [ ]
 - Зачем: решено в плане — объявления не публичны.
@@ -706,6 +707,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `admin-web/src/pages/RequestsView.tsx`, `App.tsx:590`
 - Готово, когда: пустой выбор отправляет `null`, исполнитель снимается; `npm run build` и lint чистые.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-30
+
+## BE-92 Границы числовых полей в схемах админки [ ]
+- Зачем: `calories`, `protein`, `carbs`, `fat`, `weight`, `price`, `displayOrder` блюда и `floor` урока — `z.number()` без границ: отрицательная цена, дробный этаж, огромные числа (переполнение NUMERIC/INTEGER → 500) — ревью BE-31.
+- Где: `src/domain/validation/adminContentSchemas.ts`, типы колонок в `009_CreateCanteenMenuTables.sql`, `010a_AlignLegacySchemaForSeeds.sql`
+- Готово, когда: `.min(0)`, `.max()` по типу колонки, `.int()` для целых; unit-тест границ.
+- Размер: trivial; Риск-флаги: validation; Зависит от: BE-31
+
+## BE-93 `.strict()` и пустое тело в схемах изменения админки [ ]
+- Зачем: `updateUserSchema` и `updateAnnouncementSchema` молча отбрасывают лишние поля и принимают `{}`; в формах admin-web нет `maxLength` — о лимите пользователь узнаёт только по 400 — ревью BE-31.
+- Где: `adminUserSchemas.ts`, `adminContentSchemas.ts`; `admin-web/src` (AnnouncementsView, EditUserModal)
+- Готово, когда: сверено, какие поля шлёт admin-web; схемы `.strict()` и требуют хотя бы одно поле; в формах admin-web `maxLength` как в схемах; API-тест 400.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-31
 
 ## Перед выкладкой
 

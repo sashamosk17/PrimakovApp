@@ -414,6 +414,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 Реализация: [adminRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/adminRoutes.ts) | [AdminController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/AdminController.ts)
 *Доступ строго ограничен ролями `ADMIN` и `SUPERADMIN` (проверяется через `requireAdmin` middleware).*
 
+*Тела мутаций проверяются Zod-схемами из `domain/validation/adminUserSchemas.ts` и `adminContentSchemas.ts`; у всех строк и массивов есть верхний предел (BE-31): поля VARCHAR — по длине колонки (заголовок объявления 255, категория объявления 100, название блюда 255, предмет 150, класс 50, время урока 10, кабинет 50), TEXT — потолок (текст объявления 20 000, описание объявления и ДЗ 5000, описание блюда и предмета 2000, комментарий к замене 1000), URL ≤ 2048, id ≤ 100, аллергенов ≤ 30 по ≤ 100 символов. Превышение → `400 VALIDATION_ERROR`.*
+
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии, график недельной активности, заявки и анонсы |
