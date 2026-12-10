@@ -20,7 +20,7 @@
 | backend/src/infrastructure/database/demo/demoDates.ts | Даты демо-данных по Москве. | `moscowDate()`, `addDays()` |
 | [backend/src/cli/seedDemo.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/cli/seedDemo.ts) | CLI `npm run seed:demo` (из `dist`, работает в прод-контейнере). | — |
 | backend/eslint.config.js | ESLint (BE-15): typescript-eslint recommended + `no-floating-promises` (type-aware через `tsconfig.test.json`) для `src/` и `tests/`; разовые скрипты и `dist` игнорируются. Запуск: `npm run lint`. | — |
-| backend/tests/integration/helpers/pg.ts | Харнесс тестов Postgres-репозиториев (BE-19): временная БД из `MIGRATION_TEST_DATABASE_URL` с миграциями, очистка таблиц между тестами (кроме `migrations`), удаление БД. Без переменной наборы пропускаются. Запуск: `npm run test:pg`; тесты репозиториев — в `tests/integration/postgres/` (BE-43): `PostgresUserRepository.test.ts` (BE-43a), `PostgresGradeRepository.test.ts` — оценки и предметы (BE-43b). | `createTestDatabase()`, `describeWithDb`, `PgTestDatabase` |
+| backend/tests/integration/helpers/pg.ts | Харнесс тестов Postgres-репозиториев (BE-19): временная БД из `MIGRATION_TEST_DATABASE_URL` с миграциями, очистка таблиц между тестами (кроме `migrations`), удаление БД. Без переменной наборы пропускаются. Запуск: `npm run test:pg`; тесты репозиториев — в `tests/integration/postgres/` (BE-43): `PostgresUserRepository.test.ts` (BE-43a), `PostgresGradeRepository.test.ts` — оценки и предметы (BE-43b), `PostgresScheduleRepository.test.ts` — расписание и уроки (BE-43c). | `createTestDatabase()`, `describeWithDb`, `PgTestDatabase` |
 | [backend/src/infrastructure/config/database.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
 | [backend/src/infrastructure/config/cors.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing. | `corsConfig` |
 | [backend/src/infrastructure/config/rateLimiter.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/rateLimiter.ts) | Ограничители частоты запросов: general (100/мин), auth (5/мин), write (20/мин). | `generalRateLimiter`, `authRateLimiter`, `writeRateLimiter` |
@@ -184,7 +184,7 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |
-| `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (джойн с `lessons`, `rooms`, `users`). | `class PostgresScheduleRepository` |
+| `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. | `class PostgresScheduleRepository` |
 | `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). | `class PostgresDeadlineRepository` |
 | `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC. | `class PostgresRatingRepository` |
 | `postgres/PostgresStoryRepository.ts` | Реализация `IStoryRepository` с отсечением `deleted_at IS NULL`. | `class PostgresStoryRepository` |

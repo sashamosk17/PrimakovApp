@@ -12,6 +12,24 @@ import { IScheduleRepository } from "../../../domain/repositories/IScheduleRepos
 import { Result } from "../../../shared/Result";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
+import { formatDateColumn } from "./PostgresUserRepository";
+
+/**
+ * DATE расписания в домене — UTC-полночь календарного дня (как `new Date("YYYY-MM-DD")` в контроллере).
+ * pg отдаёт DATE как локальную полночь: без перевода при зоне восточнее UTC дата уезжала бы на день назад,
+ * а повторный save записывал бы сдвинутую дату в БД.
+ */
+function toUtcDay(value: Date | string): Date {
+  return new Date(`${formatDateColumn(value)}T00:00:00.000Z`);
+}
+
+interface ScheduleRow {
+  id: string;
+  group_name: string;
+  date: Date | string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
 
 export class PostgresScheduleRepository implements IScheduleRepository {
   constructor(private readonly pool: Pool) {}
@@ -32,19 +50,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
         return Result.ok(null);
       }
 
-      const scheduleRow = scheduleResult.rows[0];
-      const lessons = await this.getLessonsByScheduleId(scheduleRow.id);
-
-      const schedule = new Schedule(
-        scheduleRow.id,
-        scheduleRow.group_name,
-        new Date(scheduleRow.date),
-        lessons,
-        new Date(scheduleRow.created_at),
-        new Date(scheduleRow.updated_at)
-      );
-
-      return Result.ok(schedule);
+      return Result.ok(await this.loadSchedule(scheduleResult.rows[0]));
     } catch (error) {
       console.error("Error getting schedule by group:", error);
       return Result.fail("Failed to get schedule");
@@ -70,19 +76,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
         return Result.ok(null);
       }
 
-      const scheduleRow = scheduleResult.rows[0];
-      const lessons = await this.getLessonsByScheduleId(scheduleRow.id);
-
-      const schedule = new Schedule(
-        scheduleRow.id,
-        scheduleRow.group_name,
-        new Date(scheduleRow.date),
-        lessons,
-        new Date(scheduleRow.created_at),
-        new Date(scheduleRow.updated_at)
-      );
-
-      return Result.ok(schedule);
+      return Result.ok(await this.loadSchedule(scheduleResult.rows[0]));
     } catch (error) {
       console.error("Error getting schedule by date:", error);
       return Result.fail("Failed to get schedule");
@@ -117,16 +111,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       `;
       const result = await this.pool.query(scheduleQuery, [id]);
       if (result.rows.length === 0) return undefined;
-      const row = result.rows[0];
-      const lessons = await this.getLessonsByScheduleId(row.id);
-      return new Schedule(
-        row.id,
-        row.group_name,
-        new Date(row.date),
-        lessons,
-        new Date(row.created_at),
-        new Date(row.updated_at)
-      );
+      return await this.loadSchedule(result.rows[0]);
     } catch (error) {
       console.error("Error finding schedule by id:", error);
       return undefined;
@@ -143,17 +128,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       const res = await this.pool.query(query);
       const schedules: Schedule[] = [];
       for (const row of res.rows) {
-        const lessons = await this.getLessonsByScheduleId(row.id);
-        schedules.push(
-          new Schedule(
-            row.id,
-            row.group_name,
-            new Date(row.date),
-            lessons,
-            new Date(row.created_at),
-            new Date(row.updated_at)
-          )
-        );
+        schedules.push(await this.loadSchedule(row));
       }
       return Result.ok(schedules);
     } catch (error) {
@@ -226,6 +201,19 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     }
   }
 
+  /** Строка schedules (id, group_name, date, created_at, updated_at) + её уроки → Schedule. */
+  private async loadSchedule(row: ScheduleRow): Promise<Schedule> {
+    const lessons = await this.getLessonsByScheduleId(row.id);
+    return new Schedule(
+      row.id,
+      row.group_name,
+      toUtcDay(row.date),
+      lessons,
+      new Date(row.created_at),
+      new Date(row.updated_at)
+    );
+  }
+
   /**
    * Get all lessons for a schedule
    */
@@ -233,7 +221,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     const query = `
       SELECT l.id, l.schedule_id, l.subject, l.teacher_id, l.start_time, l.end_time,
              l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.created_at,
-             CONCAT(u.first_name, ' ', u.last_name) AS teacher_name
+             NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
       FROM lessons l
       LEFT JOIN users u ON l.teacher_id = u.id
       WHERE l.schedule_id = $1

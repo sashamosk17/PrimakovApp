@@ -424,6 +424,12 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
 - 2026-12-10 · тесты 1121/1121 (+95 skipped без БД), на Postgres 67/67 при TZ=UTC и TZ=Europe/Moscow · новый `PostgresGradeRepository.test.ts` (+38): `saveBatch` (все поля, дробные значения, `ON CONFLICT` обновляет только значение/вес/тему, откат всего пакета при сбое, возврат соединения в пул), `findByStudentAndPeriod` (сортировка, чужие оценки, фильтр периода: триместры, «2», «Итог»/годовые, регистр, пустой период), `getStudentSummary` (взвешенное среднее, фильтр); предметы — `create`/`findById`/`findByName`/`findAll`/`delete` (дубликат имени, занятый id, не-UUID, каскад назначений), назначения учителей (`assign`/`remove`/`getTeacherSubjects`/`getAllAssignments`, каскад при удалении учителя). Код репозиториев не менялся. Найдено: фильтр периода совпадает по цифре года и по `%` → BE-103. tsc чистый, ESLint без замечаний. Ревью: `code-reviewer` APPROVE, LOW/MEDIUM учтены. docs: `file_catalog.md`.
 
+## BE-43c SQL-тесты: schedule (`PostgresScheduleRepository`) [x]
+- Где: `tests/integration/postgres/PostgresScheduleRepository.test.ts`
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+- 2026-12-10 · тесты 1121/1121 (+120 skipped без БД), на Postgres 148/148 при TZ=Europe/Moscow; новый набор 25/25 при TZ=UTC, Europe/Moscow, America/New_York · новый `PostgresScheduleRepository.test.ts` (+25): `save`/`update` (все поля уроков, замена уроков, откат нового и обновляемого расписания при сбое, возврат соединения в пул), `findById` (не-UUID), `getScheduleByGroup` (последняя дата, ничья по `updated_at`, точное имя класса, испорченный урок → fail), `getScheduleByDate`, `getScheduleByUserId` (удалённый, без класса, не-UUID), `getAll`. Найдено и исправлено: DATE читался как локальная полночь — при зоне восточнее UTC API отдавал дату на день раньше, а повторный `save` прочитанного расписания сдвигал дату в БД на день назад (новый `toUtcDay`, часть BE-102 по schedule); урок без учителя в `users` получал имя `" "` вместо пустого. Чтение строки расписания сведено в `loadSchedule`. tsc чистый, ESLint без новых замечаний. Ревью: `code-reviewer` APPROVE; MEDIUM про `setHours` в автосинхронизации ДЗ → BE-104. docs: `file_catalog.md`.
+
 ## Этап 4. Чистка
 
 ## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
@@ -812,7 +818,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 
 ## BE-102 Даты DATE в canteen/schedule через `toISOString` [ ]
 - Зачем: в BE-43a `birth_date` сдвигался на день при зоне восточнее UTC из-за `toISOString()`; тот же приём в `PostgresCanteenMenuRepository.ts:42,68,104,143` и `PostgresScheduleRepository.ts:57,192,207` — при TZ процесса восточнее UTC меню и расписание могут уехать на день.
-- Где: эти файлы; проверить в рамках BE-43 (schedule, canteen)
+- Где: эти файлы; проверить в рамках BE-43 (schedule, canteen). Schedule исправлен в BE-43c (`toUtcDay`), осталась столовая.
 - Готово, когда: дата формируется из локальных компонентов (или передаётся строкой `YYYY-MM-DD`); SQL-тесты проходят при `TZ=Europe/Moscow`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43a
 
@@ -821,6 +827,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/infrastructure/database/postgres/PostgresGradeRepository.ts:17-19`
 - Готово, когда: номер триместра сравнивается как отдельное число (не цифра внутри года), `%`/`_` экранируются; тесты в `tests/integration/postgres/PostgresGradeRepository.test.ts` на `1 триместр 2026` и `%`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43b
+
+## BE-104 Автосинхронизация ДЗ: время урока по зоне процесса [ ]
+- Зачем: ревью BE-43c. `AutoHomeworkSyncUseCase.findNextLessonDueDate` берёт `schedule.date` (UTC-полночь дня) и ставит время урока через локальный `setHours`: при TZ процесса западнее UTC срок ДЗ уходит на день раньше, а при TZ=UTC урок «09:00» становится 09:00 UTC (12:00 МСК). Время уроков — школьное, МСК.
+- Где: `backend/src/application/schedule/AutoHomeworkSyncUseCase.ts:101-112`; `MockScheduleRepository` хранит даты как локальную полночь — привести к UTC-полуночи, как в Postgres.
+- Готово, когда: срок ДЗ = дата урока + время начала по Europe/Moscow независимо от TZ процесса; unit-тест с фиксированным временем при разных TZ.
+- Размер: small; Риск-флаги: —; Зависит от: BE-43c
 
 ## Перед выкладкой
 
