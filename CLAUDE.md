@@ -113,7 +113,7 @@ SQL-файлы в `src/infrastructure/database/migrations/`, выполняют�
 
 ### Тесты
 
-API-тесты не поднимают `main.ts`: они собирают собственный Express из фабрики роутов, мок-репозиториев и `errorHandlerMiddleware` (пример — `tests/api/grades.test.ts`). Моки лежат в двух каталогах — `infrastructure/database/memory` и `infrastructure/database/mock`; оба используются, поэтому при изменении интерфейса репозитория проверяй оба. SQL Postgres-репозиториев покрыт частично: тесты на настоящей БД пишутся через харнесс `tests/integration/helpers/pg.ts` (`createTestDatabase` — временная БД с миграциями, `truncateAll` между тестами, `drop`; пример — `tests/integration/PostgresUserRepository.test.ts`); без `MIGRATION_TEST_DATABASE_URL` они пропускаются.
+API-тесты не поднимают `main.ts`: они собирают собственный Express из фабрики роутов, мок-репозиториев и `errorHandlerMiddleware` (пример — `tests/api/grades.test.ts`). Моки лежат в двух каталогах — `infrastructure/database/memory` и `infrastructure/database/mock`; оба используются, поэтому при изменении интерфейса репозитория проверяй оба. SQL Postgres-репозиториев покрыт частично: тесты на настоящей БД пишутся через харнесс `tests/integration/helpers/pg.ts` (`createTestDatabase` — временная БД с миграциями, `truncateAll` между тестами, `drop`; тесты репозиториев — `tests/integration/postgres/<Repo>.test.ts`, пример — `PostgresUserRepository.test.ts`); без `MIGRATION_TEST_DATABASE_URL` они пропускаются.
 
 ### Клиенты
 

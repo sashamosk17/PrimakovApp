@@ -13,6 +13,17 @@ import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 
+/**
+ * DATE без зоны: pg отдаёт его как Date на локальную полночь, поэтому берём локальные компоненты.
+ * toISOString() перевёл бы в UTC и при зоне восточнее UTC сдвинул бы дату на день назад.
+ */
+export function formatDateColumn(value: Date | string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  if (typeof value === "string") return value;
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
 export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) { }
 
@@ -234,7 +245,8 @@ export class PostgresUserRepository implements IUserRepository {
 
       if (filter?.search) {
         conditions.push(`(first_name ILIKE $${paramIndex} OR last_name ILIKE $${paramIndex} OR email ILIKE $${paramIndex})`);
-        params.push(`%${filter.search}%`);
+        // % и _ из запроса ищутся буквально: экранируем их и сам \ (escape-символ LIKE по умолчанию).
+        params.push(`%${filter.search.replace(/[\\%_]/g, "\\$&")}%`);
         paramIndex++;
       }
 
@@ -363,7 +375,7 @@ export class PostgresUserRepository implements IUserRepository {
       row.two_factor_enabled ?? false,
       row.deleted_at ? new Date(row.deleted_at) : undefined,
       row.group_name || undefined,
-      row.birth_date ? (typeof row.birth_date === 'string' ? row.birth_date : row.birth_date.toISOString().slice(0, 10)) : undefined,
+      formatDateColumn(row.birth_date),
       row.phone || undefined,
       row.telegram || undefined,
       row.house || undefined,

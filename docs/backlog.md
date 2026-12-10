@@ -412,6 +412,12 @@
 - Готово, когда: каждый публичный метод репозитория вызван на реальной БД; `npm run test:pg` зелёный в CI.
 - Размер: small (на задачу); Риск-флаги: —; Зависит от: BE-19
 
+## BE-43a SQL-тесты: users/auth (`PostgresUserRepository`) [x]
+- Где: `tests/integration/postgres/PostgresUserRepository.test.ts`
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+- 2026-12-10 · тесты 1121/1121 (+57 skipped без БД), на Postgres 85/85 при TZ=UTC и TZ=Europe/Moscow · тест перенесён из `tests/integration/` в `tests/integration/postgres/` и расширен с 5 до 29: `save`/`findById`/`findByEmail` (все поля профиля и жизненного цикла пароля, регистр email, занятый email, не-UUID), `delete`, `findByRole`, `updatePassword`, `setActive`, `countWithPasswordHash`, `findAll` (фильтры, поиск, пагинация, границы), `countByRole`; `purgeDeletedBefore` уже покрыт `DeletedUserPurge.test.ts`. Найдено и исправлено: `birth_date` (DATE) читался на день раньше при зоне процесса восточнее UTC (`toISOString` → новый `formatDateColumn`, unit-тест `tests/unit/formatDateColumn.test.ts` +3); `%` и `_` в поиске `findAll` работали как подстановочные символы (`search=%` находил всех) — теперь экранируются. tsc чистый, ESLint без новых замечаний. Ревью: `code-reviewer` APPROVE, `database-reviewer` — CRITICAL/HIGH нет; оба MEDIUM в рамках задачи исправлены, остальное — BE-101, BE-102. docs: `CLAUDE.md`, `file_catalog.md`.
+
 ## Этап 4. Чистка
 
 ## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
@@ -791,6 +797,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/tests` (найти через `npx jest --coverage --json` в нескольких прогонах)
 - Готово, когда: найден тест, причина устранена; 5 прогонов подряд с `--coverage` зелёные.
 - Размер: small; Риск-флаги: —; Зависит от: —
+
+## BE-101 `PostgresUserRepository`: пагинация, повторное удаление, мёртвый маппинг [ ]
+- Зачем: ревью BE-43a. `findAll` сортирует только по `created_at DESC` — при одинаковом времени (массовый импорт) строки повторяются или пропадают между страницами; `delete` без `deleted_at IS NULL` — повторное удаление сдвигает срок окончательного удаления и возвращает ok для несуществующего id; `save` при существующем удалённом пользователе молча обновляет удалённую строку; `mapRowToUser` читает `house`, `is_boarding`, `room_number`, `deleted_at`, которых нет ни в одном SELECT.
+- Где: `backend/src/infrastructure/database/postgres/PostgresUserRepository.ts`
+- Готово, когда: `ORDER BY created_at DESC, id`; повторный `delete` не меняет `deleted_at`; маппинг соответствует SELECT; тесты в `tests/integration/postgres/PostgresUserRepository.test.ts`.
+- Размер: small; Риск-флаги: —; Зависит от: BE-43a
+
+## BE-102 Даты DATE в canteen/schedule через `toISOString` [ ]
+- Зачем: в BE-43a `birth_date` сдвигался на день при зоне восточнее UTC из-за `toISOString()`; тот же приём в `PostgresCanteenMenuRepository.ts:42,68,104,143` и `PostgresScheduleRepository.ts:57,192,207` — при TZ процесса восточнее UTC меню и расписание могут уехать на день.
+- Где: эти файлы; проверить в рамках BE-43 (schedule, canteen)
+- Готово, когда: дата формируется из локальных компонентов (или передаётся строкой `YYYY-MM-DD`); SQL-тесты проходят при `TZ=Europe/Moscow`.
+- Размер: small; Риск-флаги: —; Зависит от: BE-43a
 
 ## Перед выкладкой
 
