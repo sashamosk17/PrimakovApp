@@ -36,14 +36,17 @@ const auth = (userId: string, role: Role) => ({
 const body = { title: "Собрание", category: "IMPORTANT", content: "В пятницу в 18:30", authorId: "forged-author" };
 
 async function titles(app: express.Express): Promise<string[]> {
-  const res = await request(app).get("/api/announcements");
+  const res = await request(app).get("/api/announcements").set(auth("reader-1", "STUDENT"));
   return res.body.data.map((a: any) => a.title);
 }
 
 describe("Создание объявлений", () => {
   it("публичный POST /api/announcements отсутствует и ничего не создаёт", async () => {
     const { app } = createApp();
-    const res = await request(app).post("/api/announcements").send(body);
+    const anonymous = await request(app).post("/api/announcements").send(body);
+    expect(anonymous.status).toBe(401);
+
+    const res = await request(app).post("/api/announcements").set(auth("admin-7", "ADMIN")).send(body);
 
     expect(res.status).toBe(404);
     expect(await titles(app)).not.toContain("Собрание");

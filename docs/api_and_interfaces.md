@@ -348,10 +348,12 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/announcements` | Нет | Получение списка всех актуальных объявлений |
-| `GET` | `/api/announcements/category/:category` | Нет | Фильтрация объявлений (`ACADEMIC`, `EVENT`, `GENERAL`, `URGENT`, `Кампус` и др.) |
+| `GET` | `/api/announcements` | Да (любая роль) | Получение списка всех актуальных объявлений |
+| `GET` | `/api/announcements/category/:category` | Да (любая роль) | Фильтрация объявлений (`ACADEMIC`, `EVENT`, `GENERAL`, `URGENT`, `Кампус` и др.) |
 
 Создание объявлений — только через `POST /api/admin/announcements` (прежний `POST /api/announcements` был заглушкой без сохранения и удалён).
+
+Чтение объявлений требует JWT (BE-32, `authMiddleware` на весь роутер): без токена или с невалидным токеном → `401`, в том числе на несуществующие методы (`POST /api/announcements` без токена → `401`, с токеном → `404`). Flutter (общий Dio из `ApiConfig`) и admin-web (`apiClient`) отправляют токен. Тесты — `backend/tests/api/announcement.test.ts`, `announcementCreate.test.ts`.
 
 ---
 

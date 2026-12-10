@@ -3,6 +3,18 @@ import express from "express";
 import { announcementRoutes } from "../../src/presentation/routes/announcementRoutes";
 import { MockAnnouncementRepository } from "../../src/infrastructure/database/mock/MockAnnouncementRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
+import { signToken } from "../../src/shared/utils/jwt";
+import { Role } from "../../src/shared/types";
+
+function authHeader(role: Role = "STUDENT"): string {
+  const token = signToken({
+    userId: `${role.toLowerCase()}-ann-1`,
+    email: `${role.toLowerCase()}.ann@primakov.school`,
+    role,
+    permissions: [],
+  });
+  return `Bearer ${token}`;
+}
 
 function createApp() {
   const repo = new MockAnnouncementRepository();
@@ -16,7 +28,7 @@ function createApp() {
 describe("GET /api/announcements", () => {
   it("200 и список всех объявлений", async () => {
     const { app } = createApp();
-    const res = await request(app).get("/api/announcements");
+    const res = await request(app).get("/api/announcements").set("Authorization", authHeader());
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
@@ -29,7 +41,7 @@ describe("GET /api/announcements", () => {
 
   it("200 и фильтрация объявлений по категории через URL path /category/:category", async () => {
     const { app } = createApp();
-    const res = await request(app).get("/api/announcements/category/IMPORTANT");
+    const res = await request(app).get("/api/announcements/category/IMPORTANT").set("Authorization", authHeader());
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
@@ -39,7 +51,7 @@ describe("GET /api/announcements", () => {
 
   it("200 и пустой массив для несуществующей категории", async () => {
     const { app } = createApp();
-    const res = await request(app).get("/api/announcements/category/NON_EXISTENT_CAT");
+    const res = await request(app).get("/api/announcements/category/NON_EXISTENT_CAT").set("Authorization", authHeader());
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
@@ -60,7 +72,7 @@ describe("GET /api/announcements", () => {
       authorId: "admin-1",
     });
 
-    const res = await request(app).get("/api/announcements");
+    const res = await request(app).get("/api/announcements").set("Authorization", authHeader());
     expect(res.status).toBe(200);
     const found = res.body.data.find((a: any) => a.id === "announcement-long-1");
     expect(found).toBeDefined();
@@ -69,3 +81,33 @@ describe("GET /api/announcements", () => {
   });
 });
 
+describe("GET /api/announcements — только с авторизацией (BE-32)", () => {
+  const paths = ["/api/announcements", "/api/announcements/category/IMPORTANT"];
+
+  it.each(paths)("%s без токена → 401", async (path) => {
+    const { app } = createApp();
+    const res = await request(app).get(path);
+
+    expect(res.status).toBe(401);
+    expect(res.body.data).toBeUndefined();
+  });
+
+  it.each(paths)("%s с невалидным токеном → 401", async (path) => {
+    const { app } = createApp();
+    const res = await request(app).get(path).set("Authorization", "Bearer not-a-jwt");
+
+    expect(res.status).toBe(401);
+    expect(res.body.data).toBeUndefined();
+  });
+
+  it.each<Role>(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"])(
+    "%s с токеном читает объявления → 200",
+    async (role) => {
+      const { app } = createApp();
+      const res = await request(app).get("/api/announcements").set("Authorization", authHeader(role));
+
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.data)).toBe(true);
+    },
+  );
+});

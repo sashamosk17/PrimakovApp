@@ -7,6 +7,7 @@ import { AnnouncementController } from "../controllers/AnnouncementController";
 import { GetAnnouncementsUseCase } from "../../application/announcement/GetAnnouncementsUseCase";
 import { GetAnnouncementByCategoryUseCase } from "../../application/announcement/GetAnnouncementByCategoryUseCase";
 import type { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
+import { authMiddleware } from "../middleware/authMiddleware";
 
 export const announcementRoutes = (announcementRepository: IAnnouncementRepository) => {
   const router = Router();
@@ -14,6 +15,8 @@ export const announcementRoutes = (announcementRepository: IAnnouncementReposito
   const getAnnouncementByCategoryUseCase = new GetAnnouncementByCategoryUseCase(announcementRepository);
   const controller = new AnnouncementController(getAnnouncementsUseCase, getAnnouncementByCategoryUseCase);
 
+  // Объявления не публичны (BE-32): чтение — любой авторизованный пользователь
+  router.use(authMiddleware);
   router.get("/", controller.getAnnouncements);
   // Создание — только администрация: POST /api/admin/announcements
   router.get("/category/:category", controller.getByCategory);
