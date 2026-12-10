@@ -3,6 +3,7 @@ import { ProcessDeadlineNotificationsUseCase } from "./ProcessDeadlineNotificati
 export class DeadlineNotificationWorker {
   private timer: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
+  private isTicking = false;
 
   constructor(
     private readonly useCase: ProcessDeadlineNotificationsUseCase,
@@ -14,7 +15,7 @@ export class DeadlineNotificationWorker {
     this.isRunning = true;
     // Initial run
     void this.tick();
-    this.timer = setInterval(() => this.tick(), this.intervalMs);
+    this.timer = setInterval(() => void this.tick(),this.intervalMs);
     console.log(`[DeadlineNotificationWorker] Started with interval ${this.intervalMs}ms`);
   }
 
@@ -28,6 +29,12 @@ export class DeadlineNotificationWorker {
   }
 
   public async tick(referenceTime?: Date): Promise<{ sentCount: number; checkedCount: number }> {
+    // Тик может длиться дольше интервала (медленная БД, push): второй параллельный запуск пропускаем
+    if (this.isTicking) {
+      return { sentCount: 0, checkedCount: 0 };
+    }
+
+    this.isTicking = true;
     try {
       const res = await this.useCase.execute({ referenceTime });
       if (res.isSuccess) {
@@ -44,6 +51,8 @@ export class DeadlineNotificationWorker {
     } catch (err) {
       console.error("[DeadlineNotificationWorker] Unexpected tick error:", err);
       return { sentCount: 0, checkedCount: 0 };
+    } finally {
+      this.isTicking = false;
     }
   }
 
