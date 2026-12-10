@@ -18,7 +18,8 @@ function createApp() {
 describe("GET /api/stories", () => {
   it("200 и массив активных сторис", async () => {
     const { app } = createApp();
-    const res = await request(app).get("/api/stories");
+    const token = signToken({ userId: "user-1", email: "student@test.ru", role: "STUDENT", permissions: [] });
+    const res = await request(app).get("/api/stories").set("Authorization", `Bearer ${token}`);
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");

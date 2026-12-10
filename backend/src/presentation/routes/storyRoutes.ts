@@ -31,14 +31,15 @@ export const storyRoutes = (storyRepository: IStoryRepository) => {
 
   const storyManagers = requireRoles("ADMIN", "SUPERADMIN", "TEACHER");
 
-  // Public/Student routes
+  // Сторис не публичны (BE-34): все маршруты — только с токеном
+  router.use(authMiddleware);
   router.get("/", controller.getStories);
-  router.post("/:storyId/view", authMiddleware, controller.markAsViewed);
+  router.post("/:storyId/view", controller.markAsViewed);
 
-  // Admin/Teacher management routes
-  router.post("/", authMiddleware, storyManagers, controller.createStory);
-  router.put("/:storyId", authMiddleware, storyManagers, controller.updateStory);
-  router.delete("/:storyId", authMiddleware, storyManagers, controller.deleteStory);
+  // Управление — администрация и учителя
+  router.post("/", storyManagers, controller.createStory);
+  router.put("/:storyId", storyManagers, controller.updateStory);
+  router.delete("/:storyId", storyManagers, controller.deleteStory);
 
   return router;
 };

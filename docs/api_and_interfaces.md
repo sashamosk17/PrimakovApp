@@ -86,6 +86,9 @@
 - **Ошибки**: `400 Bad Request` (ошибка валидации Zod, в том числе неверный формат email), `401 Unauthorized` с `error.code`: `INVALID_CREDENTIALS` (неверный логин/пароль), `ACCOUNT_DISABLED`, `TEMPORARY_PASSWORD_EXPIRED`; `429 Too Many Requests`.
 - **Токен** (JWT, 7 дней) содержит `userId`, `email`, `role`, `permissions` и `pv` — версию пароля (время последней смены/сброса в мс). Токен с устаревшей версией отклоняется.
 
+#### Публичные маршруты (BE-34)
+Без токена доступны только `GET /health`, `GET /api/health`, `POST /api/auth/login` (и `POST /api/auth/register`, который всегда отвечает `403 REGISTRATION_DISABLED`); после BE-40 — `/api/version`. Все остальные маршруты `/api/*` требуют JWT: без токена или с невалидным токеном → `401` (объявления — BE-32, список учителей — BE-33, столовая, аудитории и сторис — BE-34).
+
 #### Проверка сессии (`sessionGuard`, ACC-01)
 Middleware смонтирован на `/api` до всех роутов (кроме `/api/auth/*` и `/api/health`). Для запросов с валидным `Authorization: Bearer <token>` он загружает учётку и:
 - `401` `SESSION_REVOKED` — учётка удалена или заблокирована, роль в токене не совпадает с текущей ролью учётки (например, после понижения администратора), либо пароль сменён/сброшен после выдачи токена (`pv` не совпадает);
@@ -321,11 +324,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/stories` | Нет | Получение активных историй гимназии |
+| `GET` | `/api/stories` | Да | Получение активных историй гимназии (любая вошедшая роль; без токена — `401`, BE-34) |
 | `POST` | `/api/stories/:storyId/view` | Да | Отметка истории как просмотренной владельцем токена (`userId` из тела игнорируется) |
-| `POST` | `/api/stories` | Да (Staff/Admin) | Создание новой истории (title, description, imageUrl, linkUrl, linkText, expiresInDays) |
-| `PUT` | `/api/stories/:storyId` | Да (Staff/Admin) | Редактирование существующей истории |
-| `DELETE`| `/api/stories/:storyId` | Да (Staff/Admin) | Удаление истории (мягкое удаление `deleted_at`) |
+| `POST` | `/api/stories` | Да (Teacher/Admin/SuperAdmin) | Создание новой истории (title, description, imageUrl, linkUrl, linkText, expiresInDays) |
+| `PUT` | `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Редактирование существующей истории |
+| `DELETE`| `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Удаление истории (мягкое удаление `deleted_at`) |
 
 #### Пример элемента Stories (HTTP 200)
 ```json
@@ -362,10 +365,12 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/rooms` | Нет | Полный реестр аудиторий кампуса |
-| `GET` | `/api/rooms/:number` | Нет | Поиск аудитории по номеру (например, `304`) |
-| `GET` | `/api/rooms/building/:building` | Нет | Аудитории корпуса (`A`, `B`, `Main`) |
-| `GET` | `/api/rooms/building/:building/floor/:floor` | Нет | Аудитории конкретного этажа |
+| `GET` | `/api/rooms` | Да | Полный реестр аудиторий кампуса |
+| `GET` | `/api/rooms/:number` | Да | Поиск аудитории по номеру (например, `304`) |
+| `GET` | `/api/rooms/building/:building` | Да | Аудитории корпуса (`A`, `B`, `Main`) |
+| `GET` | `/api/rooms/building/:building/floor/:floor` | Да | Аудитории конкретного этажа |
+
+Все маршруты аудиторий — для любой вошедшей роли; без токена или с невалидным токеном → `401` (BE-34, `authMiddleware` на весь роутер).
 
 ---
 
@@ -388,9 +393,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/canteen/menu/today` | Нет | Меню школьной столовой на сегодняшний день |
-| `GET` | `/api/canteen/menu/:date` | Нет | Меню на произвольную дату (YYYY-MM-DD) |
-| `GET` | `/api/canteen/menu/:date/:mealType` | Нет | Меню на прием пищи (`BREAKFAST`, `LUNCH`, `DINNER`, `SNACK`) |
+| `GET` | `/api/canteen/menu/today` | Да | Меню школьной столовой на сегодняшний день |
+| `GET` | `/api/canteen/menu/:date` | Да | Меню на произвольную дату (YYYY-MM-DD) |
+| `GET` | `/api/canteen/menu/:date/:mealType` | Да | Меню на прием пищи (`BREAKFAST`, `LUNCH`, `DINNER`, `SNACK`) |
+
+Чтение меню — любая вошедшая роль; без токена или с невалидным токеном → `401` (BE-34). Тесты — `backend/tests/api/readRoutesAuth.test.ts`.
 
 #### Пример ответа позиции меню:
 ```json

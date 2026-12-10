@@ -339,7 +339,7 @@
 - Размер: trivial; Риск-флаги: ПДн, breaking; Зависит от: —
 - 2026-12-10 · тесты 1023/1023 (+33 skipped без БД) · `authMiddleware` на `GET /users/teachers` (`userRoutes.ts:53`); `user.test.ts` (+5: 401 без токена и с невалидным, 200 для STUDENT/TEACHER/ADMIN, состав полей ответа — только `id`, `firstName`, `lastName`, `fullName`). Расхождение: контактов эндпоинт и раньше не отдавал (белый список в `UserController.getTeachers`). Клиенты сверены: Flutter — `UserService` через общий Dio из `ApiConfig` с токеном, вызывается только с экрана рейтингов после входа; admin-web маршрут не использует (учителя — через `/admin/users?role=TEACHER`). Ревью: privacy — CRITICAL/HIGH/MEDIUM нет. docs: `api_and_interfaces.md` (2.2).
 
-## BE-34 Закрыть `/canteen/*`, `/rooms/*`, `GET /stories` авторизацией [ ]
+## BE-34 Закрыть `/canteen/*`, `/rooms/*`, `GET /stories` авторизацией [x]
 - Зачем: решение владельца — публичных GET не остаётся.
 - Где: `canteenRoutes.ts:9-11`, `roomRoutes.ts:9-12`, `storyRoutes.ts:42`; проверка клиентов — `flutter/lib/services/api`, `admin-web/src/api`
 - Готово, когда:
@@ -349,6 +349,7 @@
   - admin-web: те же запросы идут через `src/api/client.ts` с токеном, страницы столовой/комнат/сторис открываются без 401 (`npm run dev`);
   - если клиент не отправляет токен — исправление выносится в отдельную задачу в `flutter/` или `admin-web/` и выполняется до выкладки BE-34.
 - Размер: small; Риск-флаги: ПДн, breaking (старые APK); Зависит от: BE-32, BE-33
+- 2026-12-10 · тесты 1044/1044 (+33 skipped без БД) · `router.use(authMiddleware)` в `canteenRoutes.ts`, `roomRoutes.ts`, `storyRoutes.ts` (в сторис `authMiddleware` вынесен с отдельных маршрутов на роутер, `requireRoles` на POST/PUT/DELETE без изменений); новый `readRoutesAuth.test.ts` (+21: 401 без токена и с невалидным на 8 путях, 200 для пяти ролей); `canteen`/`room`/`story.test.ts` шлют токен. Клиенты сверены по коду: admin-web — `apiClient` с токеном (`App.tsx` сторис, `CanteenView.tsx`); Flutter — сторис через общий Dio из `ApiConfig`, а столовая и аудитории через собственные `Dio` в `canteen_provider.dart`/`room_provider.dart` с интерсептором токена из `tokenProvider` (расхождение с критерием «общий Dio»: токен уходит, но 401 не вызывает logout → FL-04); экраны открываются только после входа. Запуск UI не выполнялся (автономный режим) → «Перед выкладкой». Ревью: code-reviewer — APPROVE; privacy — HIGH до задачи: `GET /stories` отдаёт `viewedBy`/`author` любой роли (→ BE-97), MEDIUM фолбэк автора `"admin"` (→ BE-98). docs: `api_and_interfaces.md` (публичные маршруты, 2.6, 2.8, 2.10; роли управления сторис исправлены на Teacher/Admin/SuperAdmin).
 
 ## BE-35 Лимит размера запроса [ ]
 - Зачем: nginx принимает 20M.
@@ -748,6 +749,24 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: решение записано в «Решения владельца»; если скрывать — STAFF получает уроки без полей ДЗ, API-тест.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-24e
 
+## BE-97 Сторис: не отдавать `viewedBy` и `author` всем ролям [ ] — ждёт решения
+- Зачем: privacy-ревью BE-34 (HIGH): `GET /api/stories` отдаёт любой вошедшей роли UUID всех просмотревших и автора — ученики видят, кто из одноклассников смотрел сторис. Решение владельца: видит ли TEACHER список просмотревших или только ADMIN/SUPERADMIN (рекомендация — ученику только свой флаг `viewed`, персоналу — счётчик).
+- Где: `StoryController.getStories`, `GetStoriesUseCase.ts`, `PostgresStoryRepository.ts:20-34`; Flutter — `api_models.dart:325`, `story_provider.dart:66`
+- Готово, когда: ответ — DTO без `viewedBy`/`author`, с `viewed` для `req.user`; API-тест на состав полей по ролям; Flutter читает `viewed` (со старым полем как фолбэк для совместимости).
+- Размер: small; Риск-флаги: ПДн, breaking (старые APK); Зависит от: BE-34
+
+## BE-98 Сторис: убрать фолбэк автора `"admin"` [ ]
+- Зачем: privacy-ревью BE-34 (MEDIUM): при отсутствии `userId` автором пишется строка `"admin"` вместо UUID; маршрут за `authMiddleware`, фолбэк не нужен и маскирует ошибки. Заодно `(req as any)` → `AuthenticatedRequest`.
+- Где: `StoryController.ts:53`
+- Готово, когда: автор — только `req.user.userId`; тест, что автор созданной сторис — владелец токена.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## FL-04 Flutter: столовая и аудитории через общий Dio из `ApiConfig` [ ]
+- Зачем: `canteenServiceProvider` и `roomServiceProvider` создают свой `Dio` с токеном из `tokenProvider`; после BE-34 ответ 401 (отозванная сессия) не вызывает logout и `PASSWORD_CHANGE_REQUIRED` не обрабатывается.
+- Где: `flutter/lib/providers/canteen_provider.dart:100-118`, `room_provider.dart:62-80`
+- Готово, когда: оба сервиса получают `ApiConfig.createDio()`; `flutter analyze` и `flutter test` чистые.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-34
+
 ## Перед выкладкой
 
 - Не выкладывать `033` (BE-06), пока хотя бы у одного ADMIN на сервере не свой пароль: иначе в админку не войдёт никто. На демо-сервере после выкладки — `DEMO_MODE=true` и `docker compose -f docker-compose.prod.yml exec backend npm run seed:demo` (BE-07a).
@@ -759,3 +778,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Первый старт после выкладки BE-14 сразу удалит отзывы, созданные больше 730 дней назад (`REVIEW_RETENTION_DAYS`). Бэкапы БД хранят удалённые отзывы до своей ротации — убедиться, что срок хранения бэкапов не дольше сроков retention.
 - Первый старт после выкладки BE-13 сразу и окончательно сотрёт учётки, удалённые больше 30 дней назад (`DELETED_USER_RETENTION_DAYS`), вместе с их оценками, дедлайнами, чекинами, отзывами, созданными заявками и объявлениями (CASCADE). Перед выкладкой — бэкап и проверка `SELECT id, role, deleted_at FROM users WHERE deleted_at < NOW() - INTERVAL '30 days'`; если кого-то нужно восстановить — сделать это до выкладки.
 - BE-32: после выкладки `GET /api/announcements` без токена отвечает 401. Проверить, что установленные APK загружают объявления только после входа: в текущем коде это так, старые сборки — проверить под учёткой на сервере.
+- BE-34: после выкладки меню столовой, аудитории и `GET /api/stories` без токена отвечают 401. Проверить под учёткой на локальном backend: Flutter (`flutter run --dart-define=API_BASE_URL=http://localhost:3000/api`) — главная со сторис, меню столовой, список аудиторий; admin-web (`npm run dev`) — страницы столовой и сторис без 401. Старые APK — проверить, что эти экраны грузятся только после входа.
