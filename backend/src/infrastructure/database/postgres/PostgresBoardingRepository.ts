@@ -119,7 +119,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
         ORDER BY check_in_time DESC 
         LIMIT 1
       ) c ON true
-      WHERE u.role = 'STUDENT' AND u.is_boarding = true
+      WHERE u.role = 'STUDENT' AND u.is_boarding = true AND u.deleted_at IS NULL
       ORDER BY u.last_name, u.first_name
     `;
 

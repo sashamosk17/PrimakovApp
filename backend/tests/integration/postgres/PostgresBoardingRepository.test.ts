@@ -1,0 +1,382 @@
+/**
+ * SQL PostgresBoardingRepository на настоящем Postgres (BE-43d).
+ * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
+ * Поведение, которое меняют отдельные задачи, здесь не закрепляется: реестр по всем чекинам, а не по
+ * текущей ночи (BE-61); `hasActiveLeave` без учёта дат (BE-82); смена статуса без проверки id (BE-79).
+ */
+import { randomUUID } from "crypto";
+import { Pool } from "pg";
+import { PostgresBoardingRepository } from "../../../src/infrastructure/database/postgres/PostgresBoardingRepository";
+import { BoardingCheckIn, CheckInStatus } from "../../../src/domain/entities/BoardingCheckIn";
+import {
+  LeaveStatus,
+  LeaveTransportType,
+  WeekendLeaveRequest,
+} from "../../../src/domain/entities/WeekendLeaveRequest";
+import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
+
+const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
+
+interface UserOptions {
+  role?: string;
+  firstName?: string;
+  lastName?: string;
+  groupName?: string | null;
+  boarding?: boolean;
+  deleted?: boolean;
+}
+
+async function insertUser(pool: Pool, options: UserOptions = {}): Promise<string> {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, is_boarding, deleted_at, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())`,
+    [
+      id,
+      `${id}@primakov.school`,
+      PASSWORD_HASH,
+      options.firstName ?? "Иван",
+      options.lastName ?? "Петров",
+      options.role ?? "STUDENT",
+      options.groupName === undefined ? "10-А" : options.groupName,
+      options.boarding ?? true,
+      options.deleted ? new Date() : null,
+    ],
+  );
+  return id;
+}
+
+function makeCheckIn(studentId: string, iso: string, status: CheckInStatus = "PRESENT", notes?: string): BoardingCheckIn {
+  return new BoardingCheckIn(randomUUID(), studentId, new Date(iso), status, notes);
+}
+
+interface LeaveOptions {
+  status?: LeaveStatus;
+  createdAt?: string;
+  departureDate?: string;
+  returnDate?: string;
+  transportType?: LeaveTransportType;
+  guardianConfirmed?: boolean;
+}
+
+function makeLeave(studentId: string, options: LeaveOptions = {}): WeekendLeaveRequest {
+  return new WeekendLeaveRequest(
+    randomUUID(),
+    studentId,
+    options.departureDate ?? "2026-10-02T16:00",
+    options.returnDate ?? "2026-10-04T19:00",
+    options.transportType ?? "PARENTS",
+    options.status ?? "PENDING",
+    options.guardianConfirmed ?? false,
+    new Date(options.createdAt ?? "2026-10-01T10:00:00.000Z"),
+  );
+}
+
+describeWithDb("PostgresBoardingRepository (Postgres)", () => {
+  let db: PgTestDatabase;
+  let repo: PostgresBoardingRepository;
+  let studentId: string;
+
+  beforeAll(async () => {
+    db = await createTestDatabase("boarding_repo");
+    repo = new PostgresBoardingRepository(db.pool);
+  }, 180_000);
+
+  beforeEach(async () => {
+    await db.truncateAll();
+    studentId = await insertUser(db.pool);
+  });
+
+  afterAll(async () => {
+    await db?.drop();
+  });
+
+  describe("checkIn и getStudentStatus", () => {
+    it("сохраняет чекин со всеми полями и читает его обратно", async () => {
+      const checkIn = makeCheckIn(studentId, "2026-10-01T18:45:30.123Z", "LATE", "Опоздал с тренировки");
+
+      await repo.checkIn(checkIn);
+      const status = await repo.getStudentStatus(studentId);
+
+      expect(status.recentCheckIns).toHaveLength(1);
+      const saved = status.lastCheckIn!;
+      expect(saved).toBeInstanceOf(BoardingCheckIn);
+      expect(saved.id).toBe(checkIn.id);
+      expect(saved.studentId).toBe(studentId);
+      expect(saved.checkInTime.toISOString()).toBe("2026-10-01T18:45:30.123Z");
+      expect(saved.status).toBe("LATE");
+      expect(saved.notes).toBe("Опоздал с тренировки");
+    });
+
+    it("пустые заметки сохраняются как NULL и читаются как undefined", async () => {
+      await repo.checkIn(makeCheckIn(studentId, "2026-10-01T18:00:00.000Z", "PRESENT", ""));
+
+      const { rows } = await db.pool.query("SELECT notes, created_at FROM boarding_checkins");
+      const status = await repo.getStudentStatus(studentId);
+
+      expect(rows[0].notes).toBeNull();
+      expect(rows[0].created_at).toBeInstanceOf(Date);
+      expect(status.lastCheckIn!.notes).toBeUndefined();
+    });
+
+    it("отклоняет чекин несуществующего ученика (FK)", async () => {
+      await expect(repo.checkIn(makeCheckIn(randomUUID(), "2026-10-01T18:00:00.000Z"))).rejects.toThrow();
+    });
+
+    it("отклоняет неизвестный статус (CHECK)", async () => {
+      const bad = makeCheckIn(studentId, "2026-10-01T18:00:00.000Z", "SLEEPING" as CheckInStatus);
+
+      await expect(repo.checkIn(bad)).rejects.toThrow();
+    });
+
+    it("отклоняет повторный id", async () => {
+      const checkIn = makeCheckIn(studentId, "2026-10-01T18:00:00.000Z");
+      await repo.checkIn(checkIn);
+
+      await expect(repo.checkIn(checkIn)).rejects.toThrow();
+    });
+
+    it("отдаёт 10 последних чекинов ученика от новых к старым, без чужих", async () => {
+      const other = await insertUser(db.pool, { lastName: "Сидоров" });
+      for (let day = 1; day <= 12; day++) {
+        const dd = String(day).padStart(2, "0");
+        await repo.checkIn(makeCheckIn(studentId, `2026-10-${dd}T18:00:00.000Z`));
+      }
+      await repo.checkIn(makeCheckIn(other, "2026-10-20T18:00:00.000Z", "ABSENT"));
+
+      const status = await repo.getStudentStatus(studentId);
+
+      const days = status.recentCheckIns!.map((c) => c.checkInTime.toISOString().slice(0, 10));
+      expect(days).toEqual([
+        "2026-10-12", "2026-10-11", "2026-10-10", "2026-10-09", "2026-10-08",
+        "2026-10-07", "2026-10-06", "2026-10-05", "2026-10-04", "2026-10-03",
+      ]);
+      expect(status.lastCheckIn!.checkInTime.toISOString()).toBe("2026-10-12T18:00:00.000Z");
+      expect(status.recentCheckIns!.every((c) => c.studentId === studentId)).toBe(true);
+    });
+
+    it("порядок — по времени чекина, а не по времени вставки", async () => {
+      await repo.checkIn(makeCheckIn(studentId, "2026-10-05T18:00:00.000Z", "LATE"));
+      await repo.checkIn(makeCheckIn(studentId, "2026-10-03T18:00:00.000Z", "PRESENT"));
+
+      const status = await repo.getStudentStatus(studentId);
+
+      expect(status.lastCheckIn!.status).toBe("LATE");
+    });
+
+    it("ученик без чекинов и заявок — пустой статус", async () => {
+      const status = await repo.getStudentStatus(studentId);
+
+      expect(status).toEqual({ lastCheckIn: undefined, activeLeave: undefined, recentCheckIns: [] });
+    });
+
+    it("activeLeave — последняя по созданию одобренная заявка ученика", async () => {
+      const other = await insertUser(db.pool, { lastName: "Сидоров" });
+      const older = makeLeave(studentId, { status: "APPROVED", createdAt: "2026-09-20T10:00:00.000Z" });
+      const newest = makeLeave(studentId, {
+        status: "APPROVED",
+        createdAt: "2026-10-01T10:00:00.000Z",
+        transportType: "SHUTTLE",
+        guardianConfirmed: true,
+      });
+      await repo.createLeaveRequest(newest);
+      await repo.createLeaveRequest(older);
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "PENDING", createdAt: "2026-10-05T10:00:00.000Z" }));
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "REJECTED", createdAt: "2026-10-06T10:00:00.000Z" }));
+      await repo.createLeaveRequest(makeLeave(other, { status: "APPROVED", createdAt: "2026-10-07T10:00:00.000Z" }));
+
+      const status = await repo.getStudentStatus(studentId);
+
+      expect(status.activeLeave).toBeInstanceOf(WeekendLeaveRequest);
+      expect(status.activeLeave!.id).toBe(newest.id);
+      expect(status.activeLeave!.transportType).toBe("SHUTTLE");
+      expect(status.activeLeave!.guardianConfirmed).toBe(true);
+    });
+
+    it("без одобренных заявок activeLeave нет", async () => {
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "PENDING" }));
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "REJECTED" }));
+
+      const status = await repo.getStudentStatus(studentId);
+
+      expect(status.activeLeave).toBeUndefined();
+    });
+
+    it("не-UUID id ученика — ошибка запроса", async () => {
+      await expect(repo.getStudentStatus("not-a-uuid")).rejects.toThrow();
+    });
+  });
+
+  describe("createLeaveRequest и getLeaveRequests", () => {
+    it("сохраняет заявку со всеми полями и читает её обратно", async () => {
+      const leave = makeLeave(studentId, {
+        departureDate: "2026-10-02T16:00",
+        returnDate: "2026-10-04T19:30",
+        transportType: "INDEPENDENT",
+        guardianConfirmed: true,
+        createdAt: "2026-10-01T10:15:45.678Z",
+      });
+
+      await repo.createLeaveRequest(leave);
+      const [saved] = await repo.getLeaveRequests(studentId);
+
+      expect(saved).toBeInstanceOf(WeekendLeaveRequest);
+      expect(saved.toJSON()).toEqual({
+        id: leave.id,
+        studentId,
+        departureDate: "2026-10-02T16:00",
+        returnDate: "2026-10-04T19:30",
+        transportType: "INDEPENDENT",
+        status: "PENDING",
+        guardianConfirmed: true,
+        createdAt: "2026-10-01T10:15:45.678Z",
+      });
+    });
+
+    it("отклоняет заявку несуществующего ученика (FK)", async () => {
+      await expect(repo.createLeaveRequest(makeLeave(randomUUID()))).rejects.toThrow();
+    });
+
+    it("отклоняет неизвестный способ транспорта (CHECK)", async () => {
+      const bad = makeLeave(studentId, { transportType: "PLANE" as LeaveTransportType });
+
+      await expect(repo.createLeaveRequest(bad)).rejects.toThrow();
+    });
+
+    it("без фильтра отдаёт заявки всех учеников от новых к старым", async () => {
+      const other = await insertUser(db.pool, { lastName: "Сидоров" });
+      const a = makeLeave(studentId, { createdAt: "2026-10-01T10:00:00.000Z" });
+      const b = makeLeave(other, { createdAt: "2026-10-03T10:00:00.000Z" });
+      const c = makeLeave(studentId, { createdAt: "2026-10-02T10:00:00.000Z" });
+      for (const leave of [a, b, c]) await repo.createLeaveRequest(leave);
+
+      const all = await repo.getLeaveRequests();
+
+      expect(all.map((l) => l.id)).toEqual([b.id, c.id, a.id]);
+    });
+
+    it("с фильтром отдаёт только заявки ученика", async () => {
+      const other = await insertUser(db.pool, { lastName: "Сидоров" });
+      const mine = makeLeave(studentId);
+      await repo.createLeaveRequest(mine);
+      await repo.createLeaveRequest(makeLeave(other));
+
+      const result = await repo.getLeaveRequests(studentId);
+
+      expect(result.map((l) => l.id)).toEqual([mine.id]);
+    });
+
+    it("без заявок — пустой список", async () => {
+      await expect(repo.getLeaveRequests()).resolves.toEqual([]);
+      await expect(repo.getLeaveRequests(studentId)).resolves.toEqual([]);
+    });
+
+    it("заявки удаляются вместе с учеником (CASCADE)", async () => {
+      await repo.createLeaveRequest(makeLeave(studentId));
+      await repo.checkIn(makeCheckIn(studentId, "2026-10-01T18:00:00.000Z"));
+
+      await db.pool.query("DELETE FROM users WHERE id = $1", [studentId]);
+
+      await expect(repo.getLeaveRequests()).resolves.toEqual([]);
+      const { rows } = await db.pool.query("SELECT count(*)::int AS n FROM boarding_checkins");
+      expect(rows[0].n).toBe(0);
+    });
+  });
+
+  describe("updateLeaveRequestStatus", () => {
+    it("меняет статус только указанной заявки", async () => {
+      const target = makeLeave(studentId, { createdAt: "2026-10-02T10:00:00.000Z" });
+      const untouched = makeLeave(studentId, { createdAt: "2026-10-01T10:00:00.000Z" });
+      await repo.createLeaveRequest(target);
+      await repo.createLeaveRequest(untouched);
+
+      await repo.updateLeaveRequestStatus(target.id, "APPROVED");
+
+      const [first, second] = await repo.getLeaveRequests(studentId);
+      expect(first).toMatchObject({ id: target.id, status: "APPROVED" });
+      expect(second).toMatchObject({ id: untouched.id, status: "PENDING" });
+    });
+
+    it("отклонение заявки", async () => {
+      const leave = makeLeave(studentId);
+      await repo.createLeaveRequest(leave);
+
+      await repo.updateLeaveRequestStatus(leave.id, "REJECTED");
+
+      const [saved] = await repo.getLeaveRequests(studentId);
+      expect(saved.status).toBe("REJECTED");
+    });
+  });
+
+  describe("getBoardingRoster", () => {
+    it("отдаёт только живущих в пансионе учеников, отсортированных по фамилии и имени", async () => {
+      await db.pool.query("DELETE FROM users");
+      const b = await insertUser(db.pool, { lastName: "Борисов", firstName: "Пётр" });
+      const a2 = await insertUser(db.pool, { lastName: "Антонов", firstName: "Яков" });
+      const a1 = await insertUser(db.pool, { lastName: "Антонов", firstName: "Андрей" });
+      await insertUser(db.pool, { lastName: "Аааев", boarding: false });
+      await insertUser(db.pool, { lastName: "Аабаев", role: "TEACHER" });
+      await insertUser(db.pool, { lastName: "Аавин", role: "STAFF" });
+
+      const roster = await repo.getBoardingRoster();
+
+      expect(roster.map((r) => r.studentId)).toEqual([a1, a2, b]);
+      expect(roster[0]).toMatchObject({ studentName: "Антонов Андрей", groupName: "10-А" });
+    });
+
+    it("не включает удалённых учеников", async () => {
+      const deleted = await insertUser(db.pool, { lastName: "Удалённый", deleted: true });
+
+      const roster = await repo.getBoardingRoster();
+
+      expect(roster.map((r) => r.studentId)).toEqual([studentId]);
+      expect(roster.map((r) => r.studentId)).not.toContain(deleted);
+    });
+
+    it("статус и время — из последнего чекина ученика", async () => {
+      await repo.checkIn(makeCheckIn(studentId, "2026-10-01T18:00:00.000Z", "PRESENT"));
+      await repo.checkIn(makeCheckIn(studentId, "2026-10-02T19:15:00.000Z", "LATE"));
+
+      const [item] = await repo.getBoardingRoster();
+
+      expect(item).toEqual({
+        studentId,
+        studentName: "Петров Иван",
+        groupName: "10-А",
+        status: "LATE",
+        lastCheckInTime: "2026-10-02T19:15:00.000Z",
+        hasActiveLeave: false,
+      });
+    });
+
+    it("ученик без чекинов — ABSENT без времени; без класса — пустая группа", async () => {
+      await db.pool.query("UPDATE users SET group_name = NULL WHERE id = $1", [studentId]);
+
+      const [item] = await repo.getBoardingRoster();
+
+      expect(item.status).toBe("ABSENT");
+      expect(item.lastCheckInTime).toBeUndefined();
+      expect(item.groupName).toBe("");
+    });
+
+    it("hasActiveLeave истинно только при одобренной заявке ученика", async () => {
+      const other = await insertUser(db.pool, { lastName: "Яковлев" });
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED" }));
+      await repo.createLeaveRequest(makeLeave(other, { status: "PENDING" }));
+      await repo.createLeaveRequest(makeLeave(other, { status: "REJECTED" }));
+
+      const roster = await repo.getBoardingRoster();
+
+      expect(roster.map((r) => [r.studentId, r.hasActiveLeave])).toEqual([
+        [studentId, true],
+        [other, false],
+      ]);
+    });
+
+    it("без учеников пансиона — пустой реестр", async () => {
+      await db.pool.query("UPDATE users SET is_boarding = false");
+
+      await expect(repo.getBoardingRoster()).resolves.toEqual([]);
+    });
+  });
+});
