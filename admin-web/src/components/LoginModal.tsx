@@ -154,7 +154,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLogin, onDemoLogin }) 
 
         <div className="mt-5 pt-4 border-t border-slate-100 text-center">
           <p className="text-[11px] text-slate-400">
-            {language === "en" ? "Access restricted to accounts with ADMIN / SUPERADMIN roles" : "Доступ строго для учетных записей с ролью ADMIN / SUPERADMIN"}
+            {language === "en" ? "Access restricted to accounts with ADMIN / SUPERADMIN / STAFF roles" : "Доступ только для учетных записей с ролью ADMIN / SUPERADMIN / STAFF"}
           </p>
         </div>
       </div>

@@ -5,6 +5,7 @@ import primakovLogo from "../assets/primakov_logo.png";
 interface SidebarProps {
   currentTab: string;
   onTabChange: (tab: string) => void;
+  requestsOnly?: boolean;
   onOpenAddUser?: () => void;
   onLogout: () => void;
   userEmail?: string;
@@ -15,6 +16,7 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({
   currentTab,
   onTabChange,
+  requestsOnly = false,
   onLogout,
   isMobileOpen = false,
   onCloseMobile,
@@ -83,7 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <nav className="flex-1 space-y-1.5">
-          {navItems.map((item) => {
+          {navItems.filter((item) => !requestsOnly || item.id === "requests").map((item) => {
             const isActive = currentTab === item.id;
             return (
               <button

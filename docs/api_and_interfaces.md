@@ -597,6 +597,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | --- | --- | --- | --- | --- | --- | --- |
 | Заявки | `GET /api/requests/active`, `GET /api/requests/type/:type` | 403 | 403 | 200 | 200 | BE-24b |
 | Заявки | `PATCH /api/requests/:id/status` (только `status`, `notes`) | только исполнитель | только исполнитель | 200 (любая заявка) | 200 | BE-24b |
+| Заявки (admin-web) | STAFF входит в панель и видит только «Заявки»: `GET /api/requests/active` + `PATCH /api/requests/:id/status`; `/api/admin/requests*` ему закрыт | вход закрыт | вход закрыт | только очередь | все разделы | BE-76 |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
 | Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200 | 200 | BE-24e |

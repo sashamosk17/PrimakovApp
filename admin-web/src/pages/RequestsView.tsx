@@ -6,6 +6,8 @@ import { useToast } from "../context/ToastContext";
 interface RequestsViewProps {
   requests: ServiceRequest[];
   onUpdateRequest: (id: string, status: string, notes?: string, assigneeId?: string) => Promise<void>;
+  /** STAFF (BE-76): только активная очередь, без назначения исполнителя */
+  isQueueOnly?: boolean;
 }
 
 // Закрытую заявку сервер не переоткрывает (BE-75)
@@ -14,6 +16,7 @@ const isClosed = (status: string) => status === "COMPLETED" || status === "CANCE
 export const RequestsView: React.FC<RequestsViewProps> = ({
   requests,
   onUpdateRequest,
+  isQueueOnly = false,
 }) => {
   const { t } = useLanguage();
   const { showToast } = useToast();
@@ -105,7 +108,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
           { id: "IN_PROGRESS", label: t("req.inProgress"), badge: "bg-blue-50 text-blue-800" },
           { id: "COMPLETED", label: t("req.completed"), badge: "bg-green-50 text-green-800" },
           { id: "CANCELLED", label: t("req.cancelled"), badge: "bg-slate-100 text-slate-600" },
-        ].map((s) => {
+        ].filter((s) => !isQueueOnly || !isClosed(s.id)).map((s) => {
           const isSelected = filterStatus === s.id;
           const count = s.id === "ALL" ? requests.length : requests.filter((r) => r.status === s.id).length;
           return (
@@ -171,7 +174,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                         Аудитория: {req.roomId}
                       </p>
                     )}
-                    {assignee ? (
+                    {isQueueOnly ? null : assignee ? (
                       <p className="text-[11px] text-primary flex items-center gap-1 font-bold">
                         <span className="material-symbols-outlined text-xs">engineering</span>
                         {assignee.name.split(" ")[0]} {assignee.name.split(" ")[1]}
@@ -210,7 +213,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                       className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1"
                     >
                       <span className="material-symbols-outlined text-xs">tune</span>
-                      Назначить / Заметка
+                      {isQueueOnly ? "Статус / Заметка" : "Назначить / Заметка"}
                     </button>
 
                     {!isClosed(req.status) && (
@@ -251,7 +254,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             </div>
 
             <div className="space-y-4 text-xs">
-              <div>
+              <div className={isQueueOnly ? "hidden" : ""}>
                 <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                   {t("req.assignee")}
                 </label>

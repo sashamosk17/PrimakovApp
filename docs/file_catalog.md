@@ -318,6 +318,8 @@
 | `src/main.tsx` | Точка входа React-приложения. | `createRoot` |
 | `src/App.tsx` | Главный компонент: роутинг табов, сессии, связывание состояний и fallback при недоступности API. | `App` |
 | `src/api/client.ts` | Axios-инстанс с инъекцией JWT Bearer, сохранением токена и селектором `localhost / VPS`. | `apiClient`, `getApiBaseUrl` |
+| `src/access.ts` | Что доступно роли в панели: кто входит, `STAFF` ограничен очередью заявок и её маршрутами (BE-76). | `canSignIn`, `isRequestsOnly`, `requestUpdateCall` |
+| `tests/access.test.ts` | Тесты `src/access.ts` на `node --test` (`npm test`, Node 22.6+). | — |
 | `src/types.ts` | TypeScript интерфейсы сущностей: `User`, `DashboardMetrics`, `ServiceRequest`, `TeacherRating`, `LessonType`, `Subject`, `Schedule`. | `Role`, `User`, `ServiceRequest`, `LessonType` |
 | `src/data/mockData.ts` | Реалистичный датасет гимназии для автономного Demo-режима (110+ учеников, 27 учителей, 24 класса). | `MOCK_METRICS`, `MOCK_USERS` |
 | `src/context/ToastContext.tsx` | Контекст глобальных Toast-уведомлений об успехе, предупреждениях и ошибках API. | `ToastProvider`, `useToast` |

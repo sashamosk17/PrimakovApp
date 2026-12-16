@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiClient } from "./api/client";
+import { canSignIn, isRequestsOnly, requestsListPath, requestUpdateCall } from "./access";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
 import { DashboardView } from "./pages/DashboardView";
@@ -89,6 +90,10 @@ export function App() {
   const [serverUnavailableWarning, setServerUnavailableWarning] = useState<string | null>(null);
 
   const [currentTab, setCurrentTab] = useState<string>("dashboard");
+  const role: string | undefined = currentUser?.role;
+  const requestsOnly = isRequestsOnly(role);
+  // STAFF остаётся на заявках, какой бы раздел ни был открыт до него
+  const activeTab = requestsOnly ? "requests" : currentTab;
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -157,8 +162,8 @@ export function App() {
   const handleLogin = async (email: string, pass: string) => {
     const res = await apiClient.post("/auth/login", { email, password: pass });
     const user = res.data.data.user;
-    if (user.role !== "ADMIN" && user.role !== "SUPERADMIN") {
-      throw new Error("Доступ разрешен только для администраторов");
+    if (!canSignIn(user.role)) {
+      throw new Error("Доступ разрешен только для администраторов и сотрудников");
     }
     const tokenVal = res.data.data.token;
     if (user.mustChangePassword) {
@@ -196,6 +201,8 @@ export function App() {
     setServerUnavailableWarning(null);
     setToken(null);
     setCurrentUser(null);
+    // Следующий в этой вкладке (например, STAFF) не должен видеть чужой список заявок (BE-76)
+    setAllRequests([]);
   };
 
   // Fetch Dashboard Stats
@@ -279,14 +286,14 @@ export function App() {
       return;
     }
     try {
-      const res = await apiClient.get("/admin/requests");
+      const res = await apiClient.get(requestsListPath(role));
       if (res.data.status === "success") {
         setAllRequests(res.data.data);
       }
     } catch (err) {
       console.warn("Failed to load requests from API", err);
     }
-  }, [isDemoMode]);
+  }, [isDemoMode, role]);
 
   // Fetch Ratings
   const loadRatingsData = useCallback(async () => {
@@ -434,7 +441,9 @@ export function App() {
 
   // Initial load when token is present
   useEffect(() => {
-    if (token) {
+    if (token && requestsOnly) {
+      loadRequestsData();
+    } else if (token) {
       loadDashboardData();
       loadUsersData(1, selectedRole);
       loadRequestsData();
@@ -448,6 +457,7 @@ export function App() {
     }
   }, [
     token,
+    requestsOnly,
     loadDashboardData,
     loadUsersData,
     loadRequestsData,
@@ -588,11 +598,12 @@ export function App() {
       return;
     }
     try {
-      await apiClient.patch(`/admin/requests/${id}`, { status, notes, assigneeId });
+      const call = requestUpdateCall(role, id, { status, notes, assigneeId });
+      await apiClient.patch(call.url, call.body);
     } finally {
       // И после отказа: заявку мог закрыть другой сотрудник
       loadRequestsData();
-      loadDashboardData();
+      if (!requestsOnly) loadDashboardData();
     }
   };
 
@@ -943,7 +954,8 @@ export function App() {
     <div className="min-h-screen bg-surface">
       {/* Sidebar (Responsive drawer on mobile, static on desktop) */}
       <Sidebar
-        currentTab={currentTab}
+        currentTab={activeTab}
+        requestsOnly={requestsOnly}
         onTabChange={(tab) => {
           setCurrentTab(tab);
           if (tab === "users") loadUsersData(1, selectedRole);
@@ -968,7 +980,7 @@ export function App() {
           searchQuery={searchQuery}
           onSearchChange={(q) => {
             setSearchQuery(q);
-            if (currentTab === "users") {
+            if (activeTab === "users") {
               loadUsersData(1, selectedRole, q);
             }
           }}
@@ -1010,7 +1022,7 @@ export function App() {
         {/* View Routing Canvas */}
         <div className="flex-1 px-4 sm:px-8 py-6">
           <ErrorBoundary fallbackMessage="Произошла ошибка при отрисовке раздела. Нажмите кнопку, чтобы повторить попытку.">
-            {currentTab === "dashboard" && (
+            {activeTab === "dashboard" && (
               <DashboardView
                 metrics={metrics}
                 weeklyActivity={weeklyActivity}
@@ -1022,7 +1034,7 @@ export function App() {
               />
             )}
 
-            {currentTab === "users" && (
+            {activeTab === "users" && (
               <UsersView
                 users={users}
                 totalUsers={totalUsers}
@@ -1048,7 +1060,7 @@ export function App() {
               />
             )}
 
-            {currentTab === "schedule" && (
+            {activeTab === "schedule" && (
               <ScheduleView
                 schedules={schedules}
                 subjects={subjects}
@@ -1068,18 +1080,19 @@ export function App() {
               />
             )}
 
-            {currentTab === "canteen" && (
+            {activeTab === "canteen" && (
               <CanteenView isDemoMode={isDemoMode} />
             )}
 
-            {currentTab === "requests" && (
+            {activeTab === "requests" && (
               <RequestsView
                 requests={allRequests}
                 onUpdateRequest={handleUpdateRequest}
+                isQueueOnly={requestsOnly}
               />
             )}
 
-            {currentTab === "ratings" && (
+            {activeTab === "ratings" && (
               <RatingsView
                 ratings={ratings}
                 teachers={scheduleTeachers.length > 0 ? scheduleTeachers : users.filter((u) => u.role === "TEACHER")}
@@ -1089,7 +1102,7 @@ export function App() {
               />
             )}
 
-            {currentTab === "announcements" && (
+            {activeTab === "announcements" && (
               <AnnouncementsView
                 announcements={announcements}
                 onCreateAnnouncement={handleCreateAnnouncement}
@@ -1098,7 +1111,7 @@ export function App() {
               />
             )}
 
-            {currentTab === "stories" && (
+            {activeTab === "stories" && (
               <StoriesView
                 stories={stories}
                 onCreateStory={handleCreateStory}
@@ -1107,7 +1120,7 @@ export function App() {
               />
             )}
 
-            {currentTab === "houses" && (
+            {activeTab === "houses" && (
               <HousesView
                 standings={houseStandings}
                 transactions={houseTransactions}
@@ -1115,7 +1128,7 @@ export function App() {
               />
             )}
 
-            {currentTab === "boarding" && (
+            {activeTab === "boarding" && (
               <BoardingView
                 roster={boardingRoster}
                 leaveRequests={boardingLeaves}
@@ -1124,7 +1137,7 @@ export function App() {
               />
             )}
 
-            {currentTab === "audit" && (
+            {activeTab === "audit" && (
               <AuditLogView
                 logs={auditLogs}
                 onRefresh={loadAuditLogsData}
@@ -1164,7 +1177,8 @@ export function App() {
         }}
       />
 
-      {/* Mobile Bottom Navigation Bar (Visible only on mobile lg:hidden) */}
+      {/* Mobile Bottom Navigation Bar (Visible only on mobile lg:hidden); у STAFF один раздел */}
+      {!requestsOnly && (
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-t border-slate-200/80 dark:border-slate-800 z-30 px-3 py-1.5 flex items-center justify-around shadow-lg">
         <button
           onClick={() => setCurrentTab("dashboard")}
@@ -1231,6 +1245,7 @@ export function App() {
           <span className="text-[10px] leading-tight">Еще</span>
         </button>
       </nav>
+      )}
     </div>
   );
 }
