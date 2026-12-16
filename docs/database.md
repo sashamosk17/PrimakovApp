@@ -121,7 +121,7 @@
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время отправки отзыва |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время изменения отзыва |
 
-*Индексы*: `CREATE INDEX idx_ratings_teacher ON ratings(teacher_id);`
+*Индексы*: `CREATE INDEX idx_ratings_teacher ON ratings(teacher_id);`, `idx_ratings_user ON (user_id)` (`039`).
 
 ---
 
@@ -155,7 +155,7 @@
 | `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Ссылка на просмотревшего пользователя |
 | `viewed_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время просмотра |
 
-*Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`
+*Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`, `idx_stories_author_fk ON stories(author_id)` (`039`).
 
 ---
 
@@ -175,6 +175,8 @@
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время публикации |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время обновления объявления |
 | `deleted_at` | `TIMESTAMPTZ` | Да | `NULL` | Мягкое удаление |
+
+*Индексы*: `idx_announcements_author_fk ON (author_id)` (`039`).
 
 ---
 
@@ -309,6 +311,8 @@
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время обновления настройки |
 | `updated_by` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Пользователь, изменивший настройку |
 
+*Индексы*: `idx_system_settings_updated_by ON (updated_by)` (`039`).
+
 ---
 
 ### 2.14. Таблица `deadline_notifications` (Логирование отправки push-уведомлений)
@@ -360,7 +364,7 @@
 | `student_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`034`) | Ученик, лично принесший баллы |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время начисления |
 
-*Индексы*: `idx_house_transactions_house ON (house)`, `idx_house_transactions_created_at ON (created_at DESC)`.
+*Индексы*: `idx_house_transactions_house ON (house)`, `idx_house_transactions_created_at ON (created_at DESC)`, `idx_house_transactions_awarded_by ON (awarded_by)`, `idx_house_transactions_student ON (student_id)` (`039`).
 
 ---
 
@@ -478,4 +482,5 @@
 | `036` | `036_AddRatingStatus.sql` | BE-55: столбец `ratings.status` (`APPROVED`/`HIDDEN`/`PENDING`, по умолчанию `APPROVED`) для модерации отзывов. |
 | `037` | `037_RemoveRatingBodyFromAuditLogs.sql` | BE-64: удаляет `details.body` из уже записанных строк `audit_logs` с `entity = 'RATING'`. |
 | `038` | `038_AddLessonTeacherForeignKey.sql` | BE-69: `lessons.teacher_id` теряет `NOT NULL`, ссылки на несуществующих пользователей обнуляются, ключ на `users` создаётся как `ON DELETE SET NULL` (старые находятся по столбцу), индекс `idx_lessons_teacher`. |
+| `039` | `039_AddUserForeignKeyIndexes.sql` | BE-70: полные индексы на все столбцы внешних ключей на `users`, у которых их не было (`announcements.author_id`, `stories.author_id`, `house_point_transactions.awarded_by` и `student_id`, `ratings.user_id`, `system_settings.updated_by`). |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

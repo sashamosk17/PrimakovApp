@@ -15,6 +15,7 @@ import { Schedule } from "../../src/domain/entities/Schedule";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { AuthService, INVALID_CREDENTIALS } from "../../src/domain/services/AuthService";
 import { Password } from "../../src/domain/value-objects/Password";
+import { listUserForeignKeys } from "./helpers/userForeignKeys";
 
 const migrationsDir = path.join(__dirname, "../../src/infrastructure/database/migrations");
 /** bcrypt-хеш `password123` из сидов 007 и 023. */
@@ -211,6 +212,11 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-23: роль STAFF принимается и на прод-томе из init.sql (enum user_role)", async () => {
     await expectStaffRoleAccepted(pool);
+  });
+
+  it("BE-70: частичные индексы из init.sql не мешают проиндексировать ключи на users", async () => {
+    const unindexed = (await listUserForeignKeys(pool)).filter((key) => !key.indexed).map((key) => key.fk);
+    expect(unindexed).toEqual([]);
   });
 
   it("033 отключает демо-пароль и на прод-томе из init.sql", async () => {

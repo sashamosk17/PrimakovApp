@@ -664,7 +664,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: у `lessons.teacher_id` есть FK, тест на Postgres: удаление учителя не оставляет сирот и не ломает чтение расписания.
 - Размер: small; Риск-флаги: migration; Зависит от: BE-13
 
-## BE-70 Индексы на FK-столбцы, ссылающиеся на `users` [ ]
+## BE-70 Индексы на FK-столбцы, ссылающиеся на `users` [x]
+- 2026-12-17 · тесты 1202/1202 без БД (254 skipped), на Postgres 282/282 (временный локальный PostgreSQL 16: Docker не запущен; TZ=Europe/Moscow), tsc, ESLint и сборка чистые · миграция `039`: 6 индексов (`announcements.author_id`, `stories.author_id`, `house_point_transactions.awarded_by`/`student_id`, `ratings.user_id`, `system_settings.updated_by`); `UserForeignKeyIndexes.test.ts` и проверка на старой схеме в `MigrationsCleanDatabase.test.ts`; `database.md`, `file_catalog.md`. Расхождение: `requests` и `audit_logs` уже были проиндексированы. Ревью: `database-reviewer` APPROVE, LOW → BE-128.
 - Зачем: `DELETE FROM users` (BE-13) для каждого удаляемого сканирует дочерние таблицы без индексов: `house_point_transactions.awarded_by/student_id`, `stories.author_id`, `announcements.author_id`, `requests.creator_id/assignee_id`, `audit_logs.user_id` и др. (ревью БД BE-13).
 - Где: новая миграция `CREATE INDEX IF NOT EXISTS`
 - Готово, когда: у каждого FK на `users` есть индекс (тест на Postgres через `pg_constraint`/`pg_index`).
@@ -1043,6 +1044,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`
 - Готово, когда: use case проверяет учителя и возвращает понятную ошибку; API-тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-69
+
+## BE-128 Убрать дублирующие частичные индексы старой схемы [ ]
+- Зачем: на прод-томе из `init.sql` частичные `idx_stories_author` и `idx_announcements_author` остаются рядом с индексами `_fk` из `039` — лишняя нагрузка на запись (ревью БД BE-70).
+- Где: новая миграция `DROP INDEX IF EXISTS`
+- Готово, когда: сверено, что запросы на них не опираются; тест на старой схеме в `MigrationsCleanDatabase.test.ts`.
+- Размер: trivial; Риск-флаги: migration; Зависит от: BE-70
 
 ## Перед выкладкой
 
