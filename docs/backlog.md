@@ -554,11 +554,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: статус сохраняется и читается, `DELETE /api/admin/ratings/:id` удаляет запись, скрытые отзывы не попадают в `GET /api/ratings`; тесты, включая интеграционный на Postgres.
 - Размер: small; Риск-флаги: migration, ПДн; Зависит от: —
 
-## BE-56 `POST /ratings`: только STUDENT и только об учителе [ ]
+## BE-56 `POST /ratings`: только STUDENT и только об учителе [x]
 - Зачем: оценку может отправить любая роль, `teacherId` не проверяется (ревью BE-05).
 - Где: `ratingRoutes.ts`, `RateTeacherUseCase`
 - Готово, когда: не-STUDENT → 403, `teacherId` не учителя → 400/404; API-тесты.
 - Размер: small; Риск-флаги: RBAC, validation; Зависит от: BE-25
+- 2026-12-16 · тесты 1153/1153 (+246 skipped без БД), tsc и сборка чистые, ESLint 0 errors · `requireRoles("STUDENT")` до валидации; `RateTeacherUseCase` проверяет, что `teacherId` — неудалённый TEACHER (404, сбой проверки — 500); `teacherId` — только UUID (400), иначе Postgres отвечал бы ошибкой типа; тесты `rating.test.ts`; `api_and_interfaces.md`, `architecture.md`. Ревью: code, security — CRITICAL/HIGH нет, LOW → BE-118. Flutter уже показывает форму только STUDENT.
 
 ## BE-57 Автор отзыва в `GET /api/admin/ratings` [ ] — ждёт решения
 - Зачем: админский список отдаёт `userId` автора (так описано в `api_and_interfaces.md`), а комментарий в `RatingController` обещает, что автор не раскрывается никому.
@@ -957,6 +958,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `infrastructure/database/memory/MockRatingRepository.ts`, `AdminController` (модерация и удаление), `adminRoutes.ts`
 - Готово, когда: мок ведёт себя как Postgres; сбой БД → 500, неизвестный отзыв → 404, не-UUID → 400; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-55
+
+## BE-118 Отзывы: заблокированный учитель и ошибка сохранения [ ]
+- Зачем: ревью BE-56. Учителя с `is_active = false` можно оценить; сбой сохранения отзыва даёт `400` с текстом ошибки репозитория вместо `500`.
+- Где: `application/rating/RateTeacherUseCase.ts`, `presentation/controllers/RatingController.ts`
+- Готово, когда: заблокированный учитель → 404; сбой сохранения → 500 без текста репозитория; API-тесты.
+- Размер: trivial; Риск-флаги: validation; Зависит от: BE-56
 
 ## Перед выкладкой
 

@@ -311,7 +311,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/ratings` | Да (Admin, SuperAdmin) | Оценки и отзывы по учителю (`?teacherId=`); остальным ролям — 403 |
-| `POST` | `/api/ratings` | Да | Отправка оценки (1-5) и анонимного отзыва |
+| `POST` | `/api/ratings` | Да (Student) | Отправка оценки (1-5) и анонимного отзыва об учителе; остальным ролям — 403 |
 
 #### `POST /api/ratings`
 - **Запрос Body**:
@@ -322,7 +322,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
     "comment": "Превосходно объясняет сложный материал!"
   }
   ```
-- **Валидация** (`rateTeacherSchema`, `backend/src/domain/validation/ratingSchemas.ts`, `.strict()`): `teacherId` — непустая строка до 100 символов; `rate` — целое 1–5 (как CHECK в `ratings.value`); `comment` — необязательная строка до 2000 символов. Лишние поля (`userId`, `status`, `id`, `ipHash` и любые другие) отклоняются. Ошибка → `400` с `error.code = "VALIDATION_ERROR"` и `error.details[].field`.
+- **Валидация** (`rateTeacherSchema`, `backend/src/domain/validation/ratingSchemas.ts`, `.strict()`): `teacherId` — UUID; `rate` — целое 1–5 (как CHECK в `ratings.value`); `comment` — необязательная строка до 2000 символов. Лишние поля (`userId`, `status`, `id`, `ipHash` и любые другие) отклоняются. Ошибка → `400` с `error.code = "VALIDATION_ERROR"` и `error.details[].field`.
+- **Учитель**: `teacherId` должен принадлежать неудалённой учётке с ролью `TEACHER`, иначе `404` (`error.code = "NOT_FOUND"`); сбой проверки — `500`. Роль отправителя проверяется до валидации тела.
 - **Особенности**: Идентификатор ученика `studentId` сохраняется в БД для контроля повторного голосования, но **не выдается** в ответах `GET /api/ratings` (анонимность); чтение рейтингов доступно только `ADMIN` / `SUPERADMIN`. Внутренне генерируется `ip_hash`.
 - **Модерация**: `GET /api/ratings` отдаёт только отзывы в статусе `APPROVED`. Повторная оценка того же учителя обновляет текст и балл, но не меняет статус, заданный модератором.
 

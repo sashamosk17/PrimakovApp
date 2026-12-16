@@ -6,17 +6,22 @@ import { MockRatingRepository } from "../../src/infrastructure/database/mock/Moc
 import { RateTeacherUseCase } from "../../src/application/rating/RateTeacherUseCase";
 import { GetTeacherRatingsUseCase } from "../../src/application/rating/GetTeacherRatingsUseCase";
 import { Rating } from "../../src/domain/entities/Rating";
+import type { User } from "../../src/domain/entities/User";
+import { Result } from "../../src/shared/Result";
 
 import { GetAnnouncementsUseCase } from "../../src/application/announcement/GetAnnouncementsUseCase";
 import { GetAnnouncementByCategoryUseCase } from "../../src/application/announcement/GetAnnouncementByCategoryUseCase";
 import { MockAnnouncementRepository } from "../../src/infrastructure/database/mock/MockAnnouncementRepository";
+
+// Проверка учителя покрыта в tests/api/rating.test.ts
+const anyTeacher = { findById: async () => Result.ok({ role: "TEACHER" } as User) };
 
 function makeRatingSetup() {
   const repo = new MockRatingRepository();
   const service = new RatingService(repo);
   return {
     repo,
-    rate: new RateTeacherUseCase(service),
+    rate: new RateTeacherUseCase(service, anyTeacher),
     getRatings: new GetTeacherRatingsUseCase(service),
   };
 }

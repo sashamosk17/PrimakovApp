@@ -10,7 +10,8 @@ export const RATING_MAX = 5;
  */
 export const rateTeacherSchema = z
   .object({
-    teacherId: z.string().trim().min(1, "teacherId is required").max(100, "teacherId too long"),
+    // UUID: иначе поиск учителя на Postgres падает с ошибкой типа
+    teacherId: z.guid("teacherId must be a UUID"),
     rate: z.number().int("rate must be an integer").min(RATING_MIN).max(RATING_MAX),
     comment: z.string().max(2000, "Comment too long").optional(),
   })

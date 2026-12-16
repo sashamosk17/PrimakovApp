@@ -235,10 +235,11 @@ sequenceDiagram
 
     Student->>App: Выбор учителя, оценка (1-5), комментарий
     App->>Route: POST /api/ratings { teacherId, rate, comment }
-    Route->>Route: authMiddleware (валидация авторизации)
+    Route->>Route: authMiddleware, requireRoles(STUDENT), Zod
     Route->>Ctrl: rateTeacher(req, res)
     Ctrl->>Ctrl: Вычисление SHA-256 хеша IP-адреса (ip_hash)
     Ctrl->>UC: execute({ teacherId, studentId, rate, comment, ipHash })
+    UC->>UC: teacherId принадлежит учётке TEACHER (IUserRepository), иначе 404
     UC->>Repo: save(rating)
     Note over Repo, DB: Оптимистическая блокировка (version check)
     Repo->>DB: INSERT INTO ratings (teacher_id, user_id, value, comment, ip_hash, version) <br/>VALUES ($1, $2, $3, $4, $5, 1) <br/>ON CONFLICT ...

@@ -11,19 +11,39 @@ import { MockRatingRepository } from "../../src/infrastructure/database/mock/Moc
 import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
+import { Password } from "../../src/domain/value-objects/Password";
+import { Result } from "../../src/shared/Result";
 
-function createApp() {
+const TEACHER_ID = "d820f4b1-8b83-4929-a1b7-a3cfcf5c09e3";
+const STUDENT_ID = "7b0f3a52-1c9d-4f0e-9a44-2f6d1f0c8a11";
+const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
+
+const makeUser = (id: string, role: "STUDENT" | "TEACHER"): User =>
+  new User(
+    id,
+    Email.create(`${role.toLowerCase()}.be56@primakov.school`).value,
+    Password.fromHash("$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWevjoa3tnC"),
+    "Тест",
+    "Тестов",
+    role,
+    new Date("2024-01-01"),
+  );
+
+function createApp(userRepo = new MockUserRepository()) {
   const ratingRepo = new MockRatingRepository();
-  const userRepo = new MockUserRepository();
+  void userRepo.save(makeUser(TEACHER_ID, "TEACHER"));
+  void userRepo.save(makeUser(STUDENT_ID, "STUDENT"));
   const app = express();
   app.use(express.json());
   app.use("/api/auth", authRoutes(userRepo));
-  app.use("/api/ratings", ratingRoutes(ratingRepo));
+  app.use("/api/ratings", ratingRoutes(ratingRepo, userRepo));
   app.use(errorHandlerMiddleware);
   return app;
 }
 
-const authAs = (userId: string, role: "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN") =>
+const authAs = (userId: string, role: "STUDENT" | "TEACHER" | "ADMIN" | "SUPERADMIN" | "STAFF") =>
   `Bearer ${signToken({ userId, email: `${userId}@primakov.school`, role, permissions: [] })}`;
 
 function studentToken(): string {
@@ -120,7 +140,7 @@ describe("POST /api/ratings", () => {
   it("401 если токен не передан", async () => {
     const res = await request(createApp())
       .post("/api/ratings")
-      .send({ teacherId: "teacher-1", rate: 5 });
+      .send({ teacherId: TEACHER_ID, rate: 5 });
 
     expect(res.status).toBe(401);
   });
@@ -129,11 +149,11 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 4, comment: "Хорошо" });
+      .send({ teacherId: TEACHER_ID, rate: 4, comment: "Хорошо" });
 
     expect(res.status).toBe(201);
     expect(res.body.status).toBe("success");
-    expect(res.body.data.teacherId).toBe("teacher-1");
+    expect(res.body.data.teacherId).toBe(TEACHER_ID);
     expect(res.body.data.rate).toBe(4);
     expect(res.body.data).not.toHaveProperty("studentId");
     expect(res.body.data).not.toHaveProperty("userId");
@@ -143,7 +163,7 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 3, comment: "Интересные уроки" });
+      .send({ teacherId: TEACHER_ID, rate: 3, comment: "Интересные уроки" });
 
     expect(res.body.data.comment).toBe("Интересные уроки");
   });
@@ -152,7 +172,7 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 5 });
+      .send({ teacherId: TEACHER_ID, rate: 5 });
 
     expect(typeof res.body.data.createdAt).toBe("string");
     expect(() => new Date(res.body.data.createdAt)).not.toThrow();
@@ -172,7 +192,7 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1" });
+      .send({ teacherId: TEACHER_ID });
 
     expect(res.status).toBe(400);
   });
@@ -181,14 +201,14 @@ describe("POST /api/ratings", () => {
     const res = await request(createApp())
       .post("/api/ratings")
       .set("Authorization", `Bearer ${studentToken()}`)
-      .send({ teacherId: "teacher-1", rate: 1 });
+      .send({ teacherId: TEACHER_ID, rate: 1 });
 
     expect(res.status).toBe(201);
   });
 
   it("новая оценка появляется в GET /api/ratings", async () => {
     const app = createApp();
-    const teacherId = "teacher-fresh";
+    const teacherId = TEACHER_ID;
 
     await request(app)
       .post("/api/ratings")
@@ -227,7 +247,7 @@ describe("POST /api/ratings — валидация тела", () => {
     ["строка", "5"],
     ["null", null],
   ])("400 VALIDATION_ERROR, если rate = %s", async (_label, rate) => {
-    const res = await post({ teacherId: "teacher-1", rate });
+    const res = await post({ teacherId: TEACHER_ID, rate });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
@@ -235,20 +255,20 @@ describe("POST /api/ratings — валидация тела", () => {
   });
 
   it.each([1, 5])("201 для граничной оценки %s", async (rate) => {
-    const res = await post({ teacherId: "teacher-1", rate });
+    const res = await post({ teacherId: TEACHER_ID, rate });
 
     expect(res.status).toBe(201);
   });
 
   it("400, если комментарий длиннее 2000 символов", async () => {
-    const res = await post({ teacherId: "teacher-1", rate: 5, comment: "а".repeat(2001) });
+    const res = await post({ teacherId: TEACHER_ID, rate: 5, comment: "а".repeat(2001) });
 
     expect(res.status).toBe(400);
     expect(fieldsOf(res)).toContain("comment");
   });
 
   it("201 для комментария ровно 2000 символов", async () => {
-    const res = await post({ teacherId: "teacher-1", rate: 5, comment: "а".repeat(2000) });
+    const res = await post({ teacherId: TEACHER_ID, rate: 5, comment: "а".repeat(2000) });
 
     expect(res.status).toBe(201);
   });
@@ -271,7 +291,7 @@ describe("POST /api/ratings — валидация тела", () => {
   );
 
   it("400, если comment не строка", async () => {
-    const res = await post({ teacherId: "teacher-1", rate: 5, comment: { $ne: "" } });
+    const res = await post({ teacherId: TEACHER_ID, rate: 5, comment: { $ne: "" } });
 
     expect(res.status).toBe(400);
     expect(fieldsOf(res)).toContain("comment");
@@ -283,7 +303,7 @@ describe("POST /api/ratings — валидация тела", () => {
     ["id", { id: "00000000-0000-0000-0000-000000000000" }],
     ["ipHash", { ipHash: "x" }],
   ])("400 на лишнее поле %s (mass assignment)", async (_field, extra) => {
-    const res = await post({ teacherId: "teacher-1", rate: 5, ...extra });
+    const res = await post({ teacherId: TEACHER_ID, rate: 5, ...extra });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
@@ -291,7 +311,7 @@ describe("POST /api/ratings — валидация тела", () => {
 
   it("невалидное тело не сохраняет оценку", async () => {
     const app = createApp();
-    const teacherId = "teacher-invalid";
+    const teacherId = TEACHER_ID;
 
     await request(app)
       .post("/api/ratings")
@@ -304,5 +324,85 @@ describe("POST /api/ratings — валидация тела", () => {
       .query({ teacherId });
 
     expect(getRes.body.data).toEqual([]);
+  });
+});
+
+// ───────────────────────────────────────────
+// POST /api/ratings — кто и о ком (BE-56)
+// ───────────────────────────────────────────
+describe("POST /api/ratings — кто и о ком", () => {
+  const publishedFor = async (app: express.Express, teacherId: string) => {
+    const res = await request(app)
+      .get("/api/ratings")
+      .set("Authorization", authAs("admin-1", "ADMIN"))
+      .query({ teacherId });
+    return res.body.data;
+  };
+
+  it.each(["TEACHER", "ADMIN", "SUPERADMIN", "STAFF"] as const)(
+    "403 для %s, отзыв не сохраняется",
+    async (role) => {
+      const app = createApp();
+
+      const res = await request(app)
+        .post("/api/ratings")
+        .set("Authorization", authAs("someone", role))
+        .send({ teacherId: TEACHER_ID, rate: 5 });
+
+      expect(res.status).toBe(403);
+      expect(await publishedFor(app, TEACHER_ID)).toEqual([]);
+    },
+  );
+
+  it("403 для не-ученика раньше валидации тела", async () => {
+    const res = await request(createApp())
+      .post("/api/ratings")
+      .set("Authorization", authAs("teacher-1", "TEACHER"))
+      .send({ rate: 99 });
+
+    expect(res.status).toBe(403);
+  });
+
+  it.each([
+    ["несуществующий id", UNKNOWN_ID],
+    ["id ученика", STUDENT_ID],
+  ])("404, если teacherId — %s; отзыв не сохраняется", async (_label, teacherId) => {
+    const app = createApp();
+
+    const res = await request(app)
+      .post("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
+      .send({ teacherId, rate: 5 });
+
+    expect(res.status).toBe(404);
+    expect(await publishedFor(app, teacherId)).toEqual([]);
+  });
+
+  it.each([
+    ["не UUID", "teacher-1"],
+    ["UUID с пробелами", ` ${TEACHER_ID} `],
+  ])("400, если teacherId — %s", async (_label, teacherId) => {
+    const res = await request(createApp())
+      .post("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
+      .send({ teacherId, rate: 5 });
+
+    expect(res.status).toBe(400);
+    expect(fieldsOf(res)).toContain("teacherId");
+  });
+
+  it("500 без текста ошибки БД, если учителя не удалось проверить", async () => {
+    const userRepo = new MockUserRepository();
+    jest.spyOn(userRepo, "findById").mockResolvedValue(Result.fail("connection refused"));
+    const app = createApp(userRepo);
+
+    const res = await request(app)
+      .post("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
+      .send({ teacherId: TEACHER_ID, rate: 5 });
+
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain("connection refused");
+    expect(await publishedFor(app, TEACHER_ID)).toEqual([]);
   });
 });

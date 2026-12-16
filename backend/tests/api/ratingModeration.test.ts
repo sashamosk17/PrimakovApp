@@ -28,7 +28,7 @@ function createApp() {
   const ratingRepository = new MockRatingRepository([makeRating("visible"), makeRating("target")]);
   const app = express();
   app.use(express.json());
-  app.use("/api/ratings", ratingRoutes(ratingRepository));
+  app.use("/api/ratings", ratingRoutes(ratingRepository, new MockUserRepository()));
   app.use(
     "/api/admin",
     adminRoutes({
