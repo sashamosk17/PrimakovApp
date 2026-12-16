@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { BoardingCheckIn, CheckInStatus } from "../../domain/entities/BoardingCheckIn";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface BoardingCheckInRequest {
   studentId: string;
@@ -38,8 +39,8 @@ export class BoardingCheckInUseCase {
       await this.boardingRepository.checkIn(checkIn);
 
       return Result.ok<BoardingCheckIn>(checkIn);
-    } catch (err: any) {
-      return Result.fail(err.message || "Failed to record boarding check-in");
+    } catch (err) {
+      return Result.fail(errorMessage(err) || "Failed to record boarding check-in");
     }
   }
 }

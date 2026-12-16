@@ -6,6 +6,7 @@ import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetS
 import { CreateWeekendLeaveRequestUseCase } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
 import { UpdateLeaveRequestStatusUseCase } from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
+import { errorMessage } from "../../shared/errorMessage";
 
 export class BoardingController {
   constructor(private readonly boardingRepository: IBoardingRepository) {}
@@ -126,10 +127,10 @@ export class BoardingController {
         status: "success",
         data: requests.map((r) => r.toJSON()),
       });
-    } catch (error: any) {
+    } catch (error) {
       return res.status(400).json({
         status: "error",
-        error: { message: error.message || "Failed to load leave requests" },
+        error: { message: errorMessage(error) || "Failed to load leave requests" },
       });
     }
   };

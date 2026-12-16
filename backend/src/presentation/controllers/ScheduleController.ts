@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from "express";
+import { Response, NextFunction } from "express";
 import { GetScheduleUseCase } from "../../application/schedule/GetScheduleUseCase";
 import { GetScheduleByDateUseCase } from "../../application/schedule/GetScheduleByDateUseCase";
 import { GetScheduleByUserIdUseCase } from "../../application/schedule/GetScheduleByUserIdUseCase";

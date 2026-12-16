@@ -5,7 +5,7 @@
  * Implements optimistic locking via version field.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { Rating } from "../../../domain/entities/Rating";
 import { IRatingRepository } from "../../../domain/repositories/IRatingRepository";
 import { Result } from "../../../shared/Result";
@@ -91,7 +91,7 @@ export class PostgresRatingRepository implements IRatingRepository {
               updated_at = EXCLUDED.updated_at
       `;
 
-      const result = await this.pool.query(query, [
+      await this.pool.query(query, [
         rating.id,
         rating.teacherId,
         rating.userId,
@@ -159,7 +159,7 @@ export class PostgresRatingRepository implements IRatingRepository {
   /**
    * Map database row to Rating entity
    */
-  private mapRowToRating(row: any): Rating {
+  private mapRowToRating(row: QueryResultRow): Rating {
     return new Rating(
       row.id,
       row.teacher_id,

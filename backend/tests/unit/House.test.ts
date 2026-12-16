@@ -1,4 +1,4 @@
-import { HousePointTransaction } from "../../src/domain/entities/HousePointTransaction";
+import { HouseName, HousePointTransaction } from "../../src/domain/entities/HousePointTransaction";
 import { MockHouseRepository } from "../../src/infrastructure/database/memory/MockHouseRepository";
 import { GetHouseCupStandingsUseCase } from "../../src/application/house/GetHouseCupStandingsUseCase";
 import { AwardHousePointsUseCase } from "../../src/application/house/AwardHousePointsUseCase";
@@ -70,7 +70,7 @@ describe("House System Domain & Use Cases", () => {
       const useCase = new AwardHousePointsUseCase(houseRepository);
 
       const result = await useCase.execute({
-        house: "INVALID_HOUSE" as any,
+        house: "INVALID_HOUSE" as unknown as HouseName,
         points: 10,
         category: "SPORTS",
         reason: "Тест",

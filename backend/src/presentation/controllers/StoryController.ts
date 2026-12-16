@@ -50,7 +50,7 @@ export class StoryController {
   public createStory = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { title, description, imageUrl, videoUrl, linkUrl, linkText, expiresInDays } = req.body;
-      const author = (req as any).user?.userId || (req as any).user?.id || "admin";
+      const author = (req as AuthenticatedRequest).user?.userId || "admin";
       const result = await this.createStoryUseCase.execute({
         title,
         description,

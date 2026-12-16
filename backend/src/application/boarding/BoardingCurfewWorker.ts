@@ -9,6 +9,7 @@ import {
   parseMinutes,
   rosterCheckInCutoff,
 } from "./curfewClock";
+import { errorMessage } from "../../shared/errorMessage";
 
 export { isWithinCurfewWindow };
 
@@ -152,9 +153,9 @@ export class BoardingCurfewWorker {
         onLeaveCount,
         unaccountedAbsences,
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error("BoardingCurfewWorker error:", err);
-      return Result.fail(err?.message || "Failed to execute curfew check");
+      return Result.fail(errorMessage(err) || "Failed to execute curfew check");
     } finally {
       this.isTicking = false;
     }

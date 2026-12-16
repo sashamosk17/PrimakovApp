@@ -1,7 +1,8 @@
 import { IAuditRepository, AuditLogEntry, AuditQueryOptions } from "../../domain/repositories/IAuditRepository";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
-export interface GetAuditLogsInput extends AuditQueryOptions {}
+export type GetAuditLogsInput = AuditQueryOptions;
 
 export interface GetAuditLogsOutput {
   logs: AuditLogEntry[];
@@ -25,8 +26,8 @@ export class GetAuditLogsUseCase {
         logs: logsRes.value,
         total,
       });
-    } catch (err: any) {
-      return Result.fail(err?.message || "Failed to retrieve audit logs");
+    } catch (err) {
+      return Result.fail(errorMessage(err) || "Failed to retrieve audit logs");
     }
   }
 }

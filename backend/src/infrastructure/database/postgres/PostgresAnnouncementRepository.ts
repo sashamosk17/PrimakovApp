@@ -5,7 +5,7 @@
  * Implements soft delete functionality.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { Announcement } from "../../../domain/entities/Announcement";
 import { IAnnouncementRepository } from "../../../domain/repositories/IAnnouncementRepository";
 import { Result } from "../../../shared/Result";
@@ -132,7 +132,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
   /**
    * Map database row to Announcement entity
    */
-  private mapRowToAnnouncement(row: any): Announcement {
+  private mapRowToAnnouncement(row: QueryResultRow): Announcement {
     return {
       id: row.id,
       title: row.title,

@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { splitSqlStatements } from "../../src/infrastructure/database/migrations/migrationRunner";
 
 describe("splitSqlStatements", () => {
@@ -44,8 +46,6 @@ describe("splitSqlStatements", () => {
   });
 
   it("correctly parses 029_SeedComprehensiveSyntheticData.sql without fragmenting DO blocks", () => {
-    const fs = require("fs");
-    const path = require("path");
     const migrationPath = path.resolve(__dirname, "../../src/infrastructure/database/migrations/029_SeedComprehensiveSyntheticData.sql");
     const sql = fs.readFileSync(migrationPath, "utf-8");
     const statements = splitSqlStatements(sql);

@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { WeekendLeaveRequest, LeaveTransportType } from "../../domain/entities/WeekendLeaveRequest";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface CreateWeekendLeaveRequestDTO {
   studentId: string;
@@ -42,8 +43,8 @@ export class CreateWeekendLeaveRequestUseCase {
       await this.boardingRepository.createLeaveRequest(leaveRequest);
 
       return Result.ok<WeekendLeaveRequest>(leaveRequest);
-    } catch (err: any) {
-      return Result.fail(err.message || "Failed to create leave request");
+    } catch (err) {
+      return Result.fail(errorMessage(err) || "Failed to create leave request");
     }
   }
 }

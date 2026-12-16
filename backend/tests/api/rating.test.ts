@@ -84,7 +84,7 @@ describe("GET /api/ratings", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBeGreaterThan(0);
-    res.body.data.forEach((r: any) => {
+    res.body.data.forEach((r: Record<string, unknown>) => {
       expect(r).not.toHaveProperty("studentId");
       expect(r).not.toHaveProperty("userId");
     });
@@ -108,7 +108,7 @@ describe("GET /api/ratings", () => {
       .set("Authorization", authAs("admin-1", "ADMIN"))
       .query({ teacherId: "teacher-1" });
 
-    res.body.data.forEach((r: any) => {
+    res.body.data.forEach((r: Record<string, unknown>) => {
       expect(r.teacherId).toBe("teacher-1");
       expect(typeof r.rate).toBe("number");
     });

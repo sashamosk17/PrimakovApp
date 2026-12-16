@@ -12,7 +12,6 @@ import { Room } from "../../src/domain/value-objects/Room";
 import { Email } from "../../src/domain/value-objects/Email";
 import { Password } from "../../src/domain/value-objects/Password";
 import { User } from "../../src/domain/entities/User";
-import { randomUUID } from "crypto";
 
 describe("Schedule Collision Guard & Auto Homework Sync", () => {
   let scheduleRepo: MockScheduleRepository;

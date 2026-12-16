@@ -5,6 +5,7 @@ import {
   AuditQueryOptions,
   IAuditRepository,
 } from "../../../domain/repositories/IAuditRepository";
+import { errorMessage } from "../../../shared/errorMessage";
 
 /** Общий фильтр getRecent и count: total должен совпадать с выборкой. Таблица — под псевдонимом `a`. */
 function buildWhere(options: AuditQueryOptions): { whereClause: string; params: unknown[] } {
@@ -58,9 +59,9 @@ export class PostgresAuditRepository implements IAuditRepository {
         ipAddress: row.ip_address,
         createdAt: new Date(row.created_at),
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error("[PostgresAuditRepository] Error recording audit log:", err);
-      return Result.fail(err?.message || "Failed to record audit log");
+      return Result.fail(errorMessage(err) || "Failed to record audit log");
     }
   }
 
@@ -109,9 +110,9 @@ export class PostgresAuditRepository implements IAuditRepository {
       }));
 
       return Result.ok(entries);
-    } catch (err: any) {
+    } catch (err) {
       console.error("[PostgresAuditRepository] Error fetching audit logs:", err);
-      return Result.fail(err?.message || "Failed to fetch audit logs");
+      return Result.fail(errorMessage(err) || "Failed to fetch audit logs");
     }
   }
 
@@ -123,9 +124,9 @@ export class PostgresAuditRepository implements IAuditRepository {
         [action, since],
       );
       return Result.ok(res.rows.map((row) => row.entity_id));
-    } catch (err: any) {
+    } catch (err) {
       console.error("[PostgresAuditRepository] Error reading audited entity ids:", err);
-      return Result.fail(err?.message || "Failed to read audited entity ids");
+      return Result.fail(errorMessage(err) || "Failed to read audited entity ids");
     }
   }
 
@@ -133,9 +134,9 @@ export class PostgresAuditRepository implements IAuditRepository {
     try {
       const res = await this.pool.query("DELETE FROM audit_logs WHERE created_at < $1", [cutoff]);
       return Result.ok(res.rowCount ?? 0);
-    } catch (err: any) {
+    } catch (err) {
       console.error("[PostgresAuditRepository] Error deleting expired audit logs:", err);
-      return Result.fail(err?.message || "Failed to delete expired audit logs");
+      return Result.fail(errorMessage(err) || "Failed to delete expired audit logs");
     }
   }
 
@@ -146,8 +147,8 @@ export class PostgresAuditRepository implements IAuditRepository {
 
       const res = await this.pool.query(query, params);
       return Result.ok(res.rows[0]?.count || 0);
-    } catch (err: any) {
-      return Result.fail(err?.message || "Failed to count audit logs");
+    } catch (err) {
+      return Result.fail(errorMessage(err) || "Failed to count audit logs");
     }
   }
 }

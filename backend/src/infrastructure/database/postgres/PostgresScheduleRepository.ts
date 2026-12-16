@@ -5,7 +5,7 @@
  * Manages the one-to-many relationship between schedules and lessons.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Schedule } from "../../../domain/entities/Schedule";
 import { Lesson } from "../../../domain/entities/Lesson";
 import { IScheduleRepository } from "../../../domain/repositories/IScheduleRepository";
@@ -235,7 +235,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   /**
    * Save a single lesson
    */
-  private async saveLesson(client: any, lesson: Lesson, scheduleId: string): Promise<void> {
+  private async saveLesson(client: PoolClient, lesson: Lesson, scheduleId: string): Promise<void> {
     const query = `
       INSERT INTO lessons (id, schedule_id, subject, teacher_id, start_time, end_time,
                           room_number, room_building, floor, has_homework, homework_description, created_at)
@@ -261,7 +261,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
    * Map database row to Lesson entity
    * Reconstructs TimeSlot and Room value objects
    */
-  private mapRowToLesson(row: any): Lesson {
+  private mapRowToLesson(row: QueryResultRow): Lesson {
     const timeSlotResult = TimeSlot.create(row.start_time, row.end_time);
     if (timeSlotResult.isFailure) {
       throw new Error(`Invalid time slot in database: ${row.start_time} - ${row.end_time}`);

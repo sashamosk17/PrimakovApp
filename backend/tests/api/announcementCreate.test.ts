@@ -37,7 +37,7 @@ const body = { title: "Собрание", category: "IMPORTANT", content: "В п
 
 async function titles(app: express.Express): Promise<string[]> {
   const res = await request(app).get("/api/announcements").set(auth("reader-1", "STUDENT"));
-  return res.body.data.map((a: any) => a.title);
+  return res.body.data.map((a: { title: string }) => a.title);
 }
 
 describe("Создание объявлений", () => {

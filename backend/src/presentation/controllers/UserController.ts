@@ -11,6 +11,7 @@ import { UpdateNotificationSettingsUseCase } from "../../application/user/Update
 import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase";
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
+import { Role } from "../../shared/types";
 
 export class UserController {
   constructor(
@@ -285,7 +286,7 @@ export class UserController {
 
       const result = await this.searchUsersDirectoryUseCase.execute({
         query: query ? String(query) : undefined,
-        role: role as any,
+        role: role as Role | undefined,
         groupName: groupName ? String(groupName) : undefined,
         page: page ? parseInt(String(page), 10) : undefined,
         limit: limit ? parseInt(String(limit), 10) : undefined,

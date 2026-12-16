@@ -98,7 +98,7 @@ describe("GET /api/requests", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBeGreaterThan(0);
-    res.body.data.forEach((r: any) => expect(r.creatorId).toBe("user-1"));
+    res.body.data.forEach((r: { creatorId: string; assigneeId: string; status: string; type: string }) => expect(r.creatorId).toBe("user-1"));
   });
 });
 
@@ -109,7 +109,7 @@ describe("GET /api/requests/assigned", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBeGreaterThan(0);
-    res.body.data.forEach((r: any) => expect(r.assigneeId).toBe("user-1"));
+    res.body.data.forEach((r: { creatorId: string; assigneeId: string; status: string; type: string }) => expect(r.assigneeId).toBe("user-1"));
   });
 });
 
@@ -126,7 +126,7 @@ describe("GET /api/requests/active", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBeGreaterThan(0);
-    res.body.data.forEach((r: any) => expect(["COMPLETED", "CANCELLED"]).not.toContain(r.status));
+    res.body.data.forEach((r: { creatorId: string; assigneeId: string; status: string; type: string }) => expect(["COMPLETED", "CANCELLED"]).not.toContain(r.status));
   });
 });
 
@@ -142,7 +142,7 @@ describe("GET /api/requests/type/:type", () => {
     const res = await request(app).get("/api/requests/type/IT").set(auth("admin-1", role));
 
     expect(res.status).toBe(200);
-    res.body.data.forEach((r: any) => expect(r.type).toBe("IT"));
+    res.body.data.forEach((r: { creatorId: string; assigneeId: string; status: string; type: string }) => expect(r.type).toBe("IT"));
   });
 
   it("400 при передаче невалидного типа заявки", async () => {

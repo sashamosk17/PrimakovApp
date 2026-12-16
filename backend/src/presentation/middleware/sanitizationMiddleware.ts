@@ -11,7 +11,7 @@ export const sanitizeInput = (req: Request, _res: Response, next: NextFunction) 
   next();
 };
 
-function sanitizeObject(obj: any): any {
+function sanitizeObject(obj: unknown): unknown {
   if (typeof obj === 'string') {
     return sanitizeString(obj);
   }
@@ -21,9 +21,10 @@ function sanitizeObject(obj: any): any {
   }
 
   if (obj && typeof obj === 'object') {
-    const sanitized: any = {};
-    for (const key in obj) {
-      sanitized[key] = sanitizeObject(obj[key]);
+    const sanitized: Record<string, unknown> = {};
+    const source = obj as Record<string, unknown>;
+    for (const key in source) {
+      sanitized[key] = sanitizeObject(source[key]);
     }
     return sanitized;
   }

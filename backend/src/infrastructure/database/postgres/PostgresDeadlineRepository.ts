@@ -4,7 +4,7 @@
  * Handles deadline persistence with PostgreSQL database.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { Deadline } from "../../../domain/entities/Deadline";
 import { IDeadlineRepository } from "../../../domain/repositories/IDeadlineRepository";
 import { Result } from "../../../shared/Result";
@@ -134,7 +134,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
   /**
    * Map database row to Deadline entity
    */
-  private mapRowToDeadline(row: any): Deadline {
+  private mapRowToDeadline(row: QueryResultRow): Deadline {
     return new Deadline(
       row.id,
       row.title,

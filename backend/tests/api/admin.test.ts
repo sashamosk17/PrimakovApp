@@ -150,7 +150,7 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
-    expect(res.body.data.users.every((u: any) => u.role === "STUDENT")).toBe(true);
+    expect(res.body.data.users.every((u: { role: string }) => u.role === "STUDENT")).toBe(true);
   });
 
   it("POST /api/admin/users creates a new user successfully", async () => {

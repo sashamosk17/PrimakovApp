@@ -11,7 +11,7 @@ export interface PushNotificationPayload {
     title: string;
     subject?: string;
     dueDate?: string;
-    [key: string]: any;
+    [key: string]: unknown;
   };
 }
 

@@ -65,6 +65,7 @@ import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
 import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
 import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
 import { PurgeDeletedUsersUseCase } from "./application/user/PurgeDeletedUsersUseCase";
+import { errorMessage } from "./shared/errorMessage";
 
 async function startServer() {
   try {
@@ -177,11 +178,11 @@ async function startServer() {
           timestamp: new Date().toISOString(),
           version: getAppVersion(),
         });
-      } catch (err: any) {
+      } catch (err) {
         res.status(503).json({
           status: 'degraded',
           database: 'disconnected',
-          error: err.message,
+          error: errorMessage(err),
           timestamp: new Date().toISOString(),
         });
       }

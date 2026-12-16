@@ -139,7 +139,7 @@ describe("GetUserDeadlinesUseCase", () => {
   });
 
   it("только что созданный дедлайн должен появляться в списке", async () => {
-    const { repo, create, getByUser } = makeUseCases();
+    const { create, getByUser } = makeUseCases();
     const userId = "fresh-user";
     const deadline = makeFutureDeadline("fresh-d", userId);
 
@@ -151,7 +151,7 @@ describe("GetUserDeadlinesUseCase", () => {
   });
 
   it("завершённые дедлайны должны включаться в результат", async () => {
-    const { repo, complete, getByUser } = makeUseCases();
+    const { complete, getByUser } = makeUseCases();
     const userId = "user-1";
 
     // Из тестовых данных берём первый дедлайн user-1

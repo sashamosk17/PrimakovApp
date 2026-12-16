@@ -39,7 +39,7 @@ export class TicketAutoRouter {
   /**
    * Determines department routing for ticket based on type.
    */
-  public static determineRouting(type: RequestType, title = "", description = ""): DepartmentRouting {
+  public static determineRouting(type: RequestType): DepartmentRouting {
     switch (type) {
       case "IT":
         return {

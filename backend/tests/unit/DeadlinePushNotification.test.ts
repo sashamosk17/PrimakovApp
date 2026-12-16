@@ -20,7 +20,7 @@ describe("ProcessDeadlineNotificationsUseCase (Push Alerts for 24h and 2h)", () 
   beforeEach(() => {
     deadlineRepo = new MockDeadlineRepository();
     // clear default mock deadlines for deterministic testing
-    (deadlineRepo as any).deadlines = [];
+    Reflect.set(deadlineRepo, "deadlines", []);
     notificationRepo = new MockNotificationPreferencesRepository();
     logRepo = new MockDeadlineNotificationLogRepository();
     pushService = new MockPushNotificationService();

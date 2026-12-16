@@ -3,9 +3,9 @@ import { AuthenticatedRequest } from "../types";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 
 // Sanitize payload to strip sensitive credentials from audit logs
-function sanitizeAuditPayload(body: any): any {
+function sanitizeAuditPayload(body: unknown): unknown {
   if (!body || typeof body !== "object") return body;
-  const clone = { ...body };
+  const clone: Record<string, unknown> = { ...body };
   const sensitiveKeys = ["password", "token", "refreshToken", "secret", "hash", "salt"];
   for (const key of Object.keys(clone)) {
     if (sensitiveKeys.some((s) => key.toLowerCase().includes(s))) {

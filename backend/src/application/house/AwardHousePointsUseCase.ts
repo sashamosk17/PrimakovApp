@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { HousePointTransaction, HouseName, HouseCategory } from "../../domain/entities/HousePointTransaction";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface AwardHousePointsRequest {
   house: HouseName;
@@ -44,8 +45,8 @@ export class AwardHousePointsUseCase {
       await this.houseRepository.addPoints(transaction);
 
       return Result.ok<HousePointTransaction>(transaction);
-    } catch (err: any) {
-      return Result.fail(err.message || "Failed to award house points");
+    } catch (err) {
+      return Result.fail(errorMessage(err) || "Failed to award house points");
     }
   }
 }

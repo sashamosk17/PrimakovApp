@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { Grade } from "../../../domain/entities/Grade";
 import { SubjectGradeSummary } from "../../../domain/entities/SubjectGradeSummary";
 import { IGradeRepository } from "../../../domain/repositories/IGradeRepository";
@@ -12,7 +12,7 @@ export class PostgresGradeRepository implements IGradeRepository {
       FROM grades
       WHERE student_id = $1
     `;
-    const params: any[] = [studentId];
+    const params: unknown[] = [studentId];
 
     if (period) {
       query += ` AND (period = $2 OR period ILIKE $2 || '%' OR period ILIKE '%' || $2 || '%' OR ($2 LIKE '%1%' AND period LIKE '%1%') OR ($2 LIKE '%2%' AND period LIKE '%2%') OR ($2 LIKE '%3%' AND period LIKE '%3%') OR ($2 ILIKE '%Итог%' AND (period ILIKE '%Итог%' OR period ILIKE '%Год%')))`;
@@ -79,7 +79,7 @@ export class PostgresGradeRepository implements IGradeRepository {
     return summaries;
   }
 
-  private mapRowToGrade(row: any): Grade {
+  private mapRowToGrade(row: QueryResultRow): Grade {
     return new Grade(
       row.id,
       row.student_id,

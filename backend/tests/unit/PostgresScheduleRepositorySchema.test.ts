@@ -5,6 +5,7 @@
  */
 import { PostgresScheduleRepository } from "../../src/infrastructure/database/postgres/PostgresScheduleRepository";
 import { Schedule } from "../../src/domain/entities/Schedule";
+import { Pool } from "pg";
 
 function fakePool() {
   const queries: Array<{ text: string; values: unknown[] }> = [];
@@ -13,7 +14,7 @@ function fakePool() {
     return { rows: [], rowCount: 0 };
   });
   const client = { query, release: jest.fn() };
-  const pool: any = { query, connect: jest.fn(async () => client) };
+  const pool = { query, connect: jest.fn(async () => client) } as unknown as Pool;
   return { pool, queries };
 }
 

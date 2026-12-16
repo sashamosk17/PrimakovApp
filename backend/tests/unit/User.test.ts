@@ -102,8 +102,6 @@ describe("User Entity", () => {
     it("должен обновить updatedAt", () => {
       const user = makeUser();
       const oldUpdatedAt = user.updatedAt.getTime();
-      // Небольшая задержка чтобы время изменилось
-      const later = new Date(Date.now() + 100);
       user.updatedAt = new Date(oldUpdatedAt - 1000); // делаем updatedAt в прошлом
 
       user.updateLastLogin();

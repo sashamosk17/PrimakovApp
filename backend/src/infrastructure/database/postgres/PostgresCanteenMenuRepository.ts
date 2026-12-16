@@ -4,7 +4,7 @@
  * Handles canteen menu and menu items with nutritional information.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Result } from "../../../shared/Result";
 import { formatDateColumn } from "./PostgresUserRepository";
 import {
@@ -274,7 +274,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   /**
    * Save a single menu item
    */
-  private async saveMenuItem(client: any, item: MenuItem, menuId: string): Promise<void> {
+  private async saveMenuItem(client: Pool | PoolClient, item: MenuItem, menuId: string): Promise<void> {
     const query = `
       INSERT INTO menu_items (id, menu_id, name, description, category, calories, protein, carbs, fat,
                              weight, price, image_url, is_vegetarian, is_vegan, allergens, display_order, created_at)
@@ -304,7 +304,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   /**
    * Map database row to CanteenMenu object
    */
-  private mapRowToMenu(row: any, items: MenuItem[]): CanteenMenu {
+  private mapRowToMenu(row: QueryResultRow, items: MenuItem[]): CanteenMenu {
     return {
       id: row.id,
       date: toUtcDay(row.date),
@@ -319,7 +319,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   /**
    * Map database row to MenuItem object
    */
-  private mapRowToMenuItem(row: any): MenuItem {
+  private mapRowToMenuItem(row: QueryResultRow): MenuItem {
     return {
       id: row.id,
       menuId: row.menu_id,

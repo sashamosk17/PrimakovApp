@@ -2,6 +2,8 @@ import { MockAuditRepository } from "../../src/infrastructure/database/memory/Mo
 import { GetAuditLogsUseCase } from "../../src/application/admin/GetAuditLogsUseCase";
 import { createAuditMiddleware } from "../../src/presentation/middleware/auditMiddleware";
 import { EventEmitter } from "events";
+import { Response } from "express";
+import { AuthenticatedRequest } from "../../src/presentation/types";
 
 describe("Audit Logging & Control System", () => {
   let auditRepo: MockAuditRepository;
@@ -68,8 +70,8 @@ describe("Audit Logging & Control System", () => {
   describe("createAuditMiddleware", () => {
     it("should ignore GET requests without recording audit", () => {
       const middleware = createAuditMiddleware(auditRepo);
-      const req: any = { method: "GET", path: "/api/admin/users" };
-      const res: any = new EventEmitter();
+      const req = { method: "GET", path: "/api/admin/users" } as unknown as AuthenticatedRequest;
+      const res = new EventEmitter() as unknown as Response;
       const next = jest.fn();
 
       middleware(req, res, next);
@@ -78,14 +80,13 @@ describe("Audit Logging & Control System", () => {
 
     it("should intercept POST requests without storing the request body", async () => {
       const middleware = createAuditMiddleware(auditRepo);
-      const req: any = {
+      const req = {
         method: "POST",
         path: "/api/admin/users",
         body: { email: "student@primakov.school", password: "SecretPassword123!" },
         user: { userId: "admin-uuid", email: "admin@primakov.school" },
-      };
-      const res: any = new EventEmitter();
-      res.statusCode = 201;
+      } as unknown as AuthenticatedRequest;
+      const res = Object.assign(new EventEmitter(), { statusCode: 201 }) as unknown as Response;
       const next = jest.fn();
 
       middleware(req, res, next);
@@ -108,11 +109,10 @@ describe("Audit Logging & Control System", () => {
 
 
 describe("Аудит сброса пароля и IP-адреса (ACC-01, ревью безопасности)", () => {
-  async function recordOf(req: any, statusCode = 200) {
+  async function recordOf(req: Record<string, unknown>, statusCode = 200) {
     const auditRepo = new MockAuditRepository();
-    const res: any = new EventEmitter();
-    res.statusCode = statusCode;
-    createAuditMiddleware(auditRepo)(req, res, jest.fn());
+    const res = Object.assign(new EventEmitter(), { statusCode }) as unknown as Response;
+    createAuditMiddleware(auditRepo)(req as unknown as AuthenticatedRequest, res, jest.fn());
     res.emit("finish");
     await new Promise((resolve) => setTimeout(resolve, 20));
     return (await auditRepo.getRecent()).value[0];

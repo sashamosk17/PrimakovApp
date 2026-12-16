@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { HousePointTransaction, HouseName, HouseCategory } from "../../../domain/entities/HousePointTransaction";
 import { IHouseRepository, HouseStanding } from "../../../domain/repositories/IHouseRepository";
 
@@ -54,7 +54,7 @@ export class PostgresHouseRepository implements IHouseRepository {
     }));
   }
 
-  private mapRowToTransaction(row: any): HousePointTransaction {
+  private mapRowToTransaction(row: QueryResultRow): HousePointTransaction {
     return new HousePointTransaction(
       row.id,
       row.house as HouseName,

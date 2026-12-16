@@ -1,11 +1,13 @@
 import { rosterCheckInCutoff } from "../boarding/curfewClock";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
-import { IRequestRepository } from "../../domain/repositories/IRequestRepository";
+import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
+import { Announcement } from "../../domain/entities/Announcement";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface DashboardStatsOutput {
   metrics: {
@@ -28,8 +30,8 @@ export interface DashboardStatsOutput {
     boardingPresentRate: number;
   };
   weeklyActivity: Array<{ day: string; count: number }>;
-  recentRequests: any[];
-  recentAnnouncements: any[];
+  recentRequests: Request[];
+  recentAnnouncements: Announcement[];
 }
 
 export class AdminGetDashboardStatsUseCase {
@@ -69,9 +71,9 @@ export class AdminGetDashboardStatsUseCase {
       let activeRequests = 0;
       let urgentRequestsCount = 0;
       let slaComplianceRate = 96.5;
-      let recentRequests: any[] = [];
+      let recentRequests: Request[] = [];
 
-      let allRequestsList: any[] = [];
+      let allRequestsList: Request[] = [];
       if (this.requestRepo.getAll) {
         const allRes = await this.requestRepo.getAll();
         if (allRes.isSuccess && allRes.value) {
@@ -134,7 +136,7 @@ export class AdminGetDashboardStatsUseCase {
       }
 
       // 6. Announcements
-      let recentAnnouncements: any[] = [];
+      let recentAnnouncements: Announcement[] = [];
       if (this.announcementRepo) {
         const annRes = await this.announcementRepo.getAll();
         if (annRes.isSuccess && annRes.value) {
@@ -180,8 +182,8 @@ export class AdminGetDashboardStatsUseCase {
         recentRequests,
         recentAnnouncements,
       });
-    } catch (error: any) {
-      return Result.fail(error?.message || "Failed to get dashboard stats");
+    } catch (error) {
+      return Result.fail(errorMessage(error) || "Failed to get dashboard stats");
     }
   }
 }

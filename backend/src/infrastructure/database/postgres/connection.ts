@@ -81,7 +81,7 @@ export async function testConnection(): Promise<boolean> {
  * Execute a query with automatic connection handling
  * Useful for simple queries that don't need transaction control
  */
-export async function query(text: string, params?: any[]) {
+export async function query(text: string, params?: unknown[]) {
   const pool = getPool();
   return pool.query(text, params);
 }

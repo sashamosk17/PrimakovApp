@@ -45,7 +45,7 @@ export class MockBoardingRepository implements IBoardingRepository {
   async updateLeaveRequestStatus(requestId: string, status: "APPROVED" | "REJECTED"): Promise<void> {
     const req = this.leaveRequests.find((r) => r.id === requestId);
     if (req) {
-      (req as any).status = status;
+      Object.assign(req, { status });
     }
   }
 

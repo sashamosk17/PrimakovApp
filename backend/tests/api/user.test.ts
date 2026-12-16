@@ -326,7 +326,7 @@ describe("GET /api/users/directory — видимость контактов", (
     const { app } = createApp();
     return request(app).get(`/api/users/directory${query}`).set("Authorization", authAs(userId, role));
   }
-  const find = (res: request.Response, id: string) => res.body.data.users.find((u: any) => u.id === id);
+  const find = (res: request.Response, id: string) => res.body.data.users.find((u: { id: string }) => u.id === id);
 
   it("401 без токена", async () => {
     const { app } = createApp();
@@ -433,7 +433,7 @@ describe("Ревью приватности: косвенные утечки", (
   it("isBirthdayToday не отдаётся чужим пользователям (иначе за год восстанавливается дата рождения)", async () => {
     const { app } = createApp();
     const res = await request(app).get("/api/users/directory?groupName=10-А").set("Authorization", authAs("user-1", "STUDENT"));
-    const other = res.body.data.users.find((u: any) => u.id === "user-2");
+    const other = res.body.data.users.find((u: { id: string }) => u.id === "user-2");
     expect(other).not.toHaveProperty("isBirthdayToday");
   });
 

@@ -1,5 +1,6 @@
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface UpdateLeaveRequestStatusDTO {
   requestId: string;
@@ -21,8 +22,8 @@ export class UpdateLeaveRequestStatusUseCase {
     try {
       await this.boardingRepository.updateLeaveRequestStatus(dto.requestId, dto.status);
       return Result.ok();
-    } catch (error: any) {
-      return Result.fail(error.message || "Failed to update leave request status");
+    } catch (error) {
+      return Result.fail(errorMessage(error) || "Failed to update leave request status");
     }
   }
 }

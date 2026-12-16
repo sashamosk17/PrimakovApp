@@ -4,15 +4,16 @@
 import { EventEmitter } from "events";
 import { MockAuditRepository } from "../../src/infrastructure/database/memory/MockAuditRepository";
 import { createAuditMiddleware } from "../../src/presentation/middleware/auditMiddleware";
+import { Response } from "express";
+import { AuthenticatedRequest } from "../../src/presentation/types";
 
 const ID = "3f2b9c1a-8d4e-4f6a-9b2c-1a2b3c4d5e6f";
 
 async function recordOf(req: Record<string, unknown>, statusCode = 200) {
   const auditRepo = new MockAuditRepository();
-  const res: any = new EventEmitter();
-  res.statusCode = statusCode;
+  const res = Object.assign(new EventEmitter(), { statusCode }) as unknown as Response;
   createAuditMiddleware(auditRepo)(
-    { params: {}, ip: "203.0.113.7", user: { userId: "admin-1" }, ...req } as any,
+    { params: {}, ip: "203.0.113.7", user: { userId: "admin-1" }, ...req } as unknown as AuthenticatedRequest,
     res,
     jest.fn()
   );

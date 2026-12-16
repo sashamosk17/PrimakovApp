@@ -36,7 +36,7 @@ export const optionalAuthMiddleware = (req: AuthenticatedRequest, _res: Response
     }
     req.user = verifyToken(token);
     return next();
-  } catch (error) {
+  } catch {
     return next();
   }
 };

@@ -152,7 +152,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
         .set("Authorization", `Bearer ${adminToken}`);
 
       expect(getRes.status).toBe(200);
-      expect(getRes.body.data.some((s: any) => s.id === targetSubject.id)).toBe(true);
+      expect(getRes.body.data.some((s: { id: string }) => s.id === targetSubject.id)).toBe(true);
     });
 
     it("DELETE /api/admin/teachers/:teacherId/subjects/:subjectId unassigns teacher", async () => {
@@ -240,7 +240,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
   describe("Deadline Alert Worker Check API", () => {
     it("POST /api/deadlines/check-alerts triggers deadline alert worker check", async () => {
       const { app, deadlineRepo, pushService } = createFullApp();
-      (deadlineRepo as any).deadlines = [];
+      Reflect.set(deadlineRepo, "deadlines", []);
       const now = new Date();
       const dueDate = new Date(now.getTime() + 24 * 60 * 60 * 1000); // 24h away
 

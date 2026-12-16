@@ -6,7 +6,7 @@
  * Implements soft delete functionality.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Story } from "../../../domain/entities/Story";
 import { IStoryRepository } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
@@ -174,7 +174,7 @@ export class PostgresStoryRepository implements IStoryRepository {
   /**
    * Save a story view record
    */
-  private async saveStoryView(client: any, storyId: string, userId: string): Promise<void> {
+  private async saveStoryView(client: PoolClient, storyId: string, userId: string): Promise<void> {
     const query = `
       INSERT INTO story_views (story_id, user_id, viewed_at)
       VALUES ($1, $2, NOW())
@@ -188,7 +188,7 @@ export class PostgresStoryRepository implements IStoryRepository {
    * Map database row to Story entity
    * Converts viewed_by array from junction table to domain model format
    */
-  private mapRowToStory(row: any): Story {
+  private mapRowToStory(row: QueryResultRow): Story {
     return {
       id: row.id,
       title: row.title,

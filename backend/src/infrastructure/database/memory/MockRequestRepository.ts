@@ -1,7 +1,6 @@
 import {
   IRequestRepository,
   Request,
-  RequestPriority,
   RequestStatus,
   RequestType,
 } from "../../../domain/repositories/IRequestRepository";

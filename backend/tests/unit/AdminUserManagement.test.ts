@@ -1,6 +1,5 @@
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { AdminUpdateUserUseCase } from "../../src/application/admin/AdminUpdateUserUseCase";
-import { Password } from "../../src/domain/value-objects/Password";
 
 const actor = { userId: "admin-1", role: "ADMIN" as const };
 

@@ -33,7 +33,9 @@ function createFakePool({ acquired = true, failOn }: FakeOptions = {}) {
 async function run(pool: Pool): Promise<void> {
   let pending: Promise<void> = Promise.resolve();
   jest.isolateModules(() => {
-    const runner = require("../../src/infrastructure/database/migrations/migrationRunner");
+    const runner = jest.requireActual<typeof import("../../src/infrastructure/database/migrations/migrationRunner")>(
+      "../../src/infrastructure/database/migrations/migrationRunner"
+    );
     pending = runner.runMigrations(pool);
   });
   await pending;

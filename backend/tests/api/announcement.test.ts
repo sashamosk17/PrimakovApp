@@ -74,7 +74,7 @@ describe("GET /api/announcements", () => {
 
     const res = await request(app).get("/api/announcements").set("Authorization", authHeader());
     expect(res.status).toBe(200);
-    const found = res.body.data.find((a: any) => a.id === "announcement-long-1");
+    const found = res.body.data.find((a: { id: string }) => a.id === "announcement-long-1");
     expect(found).toBeDefined();
     expect(found.content).toBe(longText);
     expect(found.content.endsWith("...")).toBe(false);

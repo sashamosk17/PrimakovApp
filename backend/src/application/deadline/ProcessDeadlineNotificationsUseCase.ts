@@ -7,6 +7,7 @@ import {
 } from "../../domain/services/IPushNotificationService";
 import { Result } from "../../shared/Result";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface ProcessDeadlineNotificationsInput {
   referenceTime?: Date;
@@ -110,8 +111,8 @@ export class ProcessDeadlineNotificationsUseCase {
         sentCount: dispatched.length,
         notifications: dispatched,
       });
-    } catch (error: any) {
-      return Result.fail(`Error processing deadline notifications: ${error.message || error}`);
+    } catch (error) {
+      return Result.fail(`Error processing deadline notifications: ${errorMessage(error) || error}`);
     }
   }
 }

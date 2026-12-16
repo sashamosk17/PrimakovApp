@@ -60,7 +60,7 @@ export class RequestController {
   };
 
   getUserRequests = async (req: Request, res: Response) => {
-    const userId = (req as any).user?.userId || (req as any).user?.id;
+    const userId = (req as AuthenticatedRequest).user?.userId;
 
     if (!userId) {
       return res.status(401).json({
@@ -86,7 +86,7 @@ export class RequestController {
   };
 
   getAssignedRequests = async (req: Request, res: Response) => {
-    const assigneeId = (req as any).user?.userId || (req as any).user?.id;
+    const assigneeId = (req as AuthenticatedRequest).user?.userId;
 
     if (!assigneeId) {
       return res.status(401).json({

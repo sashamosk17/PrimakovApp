@@ -630,7 +630,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: ПДн, migration; Зависит от: —
 - 2026-12-17 · тесты 1192/1192 (+249 skipped без БД), на Postgres 277/277 (временный локальный PostgreSQL 16: Docker отвечал 500) · `auditMiddleware.ts`: тело запроса пишется только для `/canteen/*`, остальное — действие, сущность, id (id из тела — только UUID); миграция `037` стирает `details.body` у `RATING`; `AuditPayloadPrivacy.test.ts` +12, `AuditRatingBodyCleanup.test.ts` +1; `database.md`, `features.md`. Расхождение: `POST /api/ratings` не аудируется (middleware только в `adminRoutes`), текст отзыва туда не попадал; реальные ПДн были в телах других админских запросов. Ревью: code APPROVE; остаток → BE-121…BE-124.
 
-## BE-65 ESLint: убрать warnings и вернуть правила в error [ ]
+## BE-65 ESLint: убрать warnings и вернуть правила в error [x]
+- 2026-12-17 · тесты 1201/1201 без БД (249 skipped), на Postgres 277/277 (временный локальный PostgreSQL 16: Docker не запущен), tsc и сборка чистые, lint 0 замечаний (было 128 warnings) · правила снова `error`; `catch (e: any)` → `unknown` + `shared/errorMessage.ts`, строки БД — `QueryResultRow`, клиенты — `PoolClient`; новые `errorMessage.test.ts`, `lintConfig.test.ts`; убран мёртвый фолбэк `req.user.id` в `RequestController`/`StoryController`; `file_catalog.md`. Ревью: `code-reviewer` APPROVE, LOW → BE-125. Строка про «пока warning» в `CLAUDE.md` устарела — правит владелец.
 - Зачем: после BE-15 в `src/` и `tests/` 127 warnings (`no-explicit-any` 110, `no-unused-vars` ~13, `no-require-imports` 3, `no-empty-object-type` 1), правила понижены до warn.
 - Где: `backend/eslint.config.js`, файлы с нарушениями (`npm run lint`)
 - Готово, когда: нарушения исправлены, правила снова `error`, `npm run lint` — 0 warnings; тесты и `tsc` зелёные.
@@ -1021,6 +1022,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `presentation/middleware/auditMiddleware.ts`
 - Готово, когда: не-UUID в id не попадает в журнал, действие при этом записывается; из тела меню сохраняются только поля схемы; unit-тесты.
 - Размер: small; Риск-флаги: ПДн; Зависит от: BE-64
+
+## BE-125 `GET /users/directory`: `role` из query не проверяется [ ]
+- Зачем: найдено в ревью BE-65. `UserController.getDirectory` приводит строку из query к `Role` без проверки.
+- Где: `presentation/controllers/UserController.ts`, `userRoutes.ts`, схема query в `src/domain/validation/userSchemas.ts`
+- Готово, когда: неизвестная роль → 400; API-тест.
+- Размер: trivial; Риск-флаги: validation; Зависит от: —
 
 ## Перед выкладкой
 

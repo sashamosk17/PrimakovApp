@@ -7,16 +7,17 @@ import { PostgresUserRepository } from "../../src/infrastructure/database/postgr
 import { User } from "../../src/domain/entities/User";
 import { Email } from "../../src/domain/value-objects/Email";
 import { Password } from "../../src/domain/value-objects/Password";
+import { Pool } from "pg";
 
 function fakePool(existing: boolean) {
   const queries: Array<{ text: string; values: unknown[] }> = [];
-  const pool: any = {
+  const pool = {
     query: jest.fn(async (text: string, values: unknown[] = []) => {
       queries.push({ text, values });
       if (/SELECT id FROM users WHERE id/.test(text)) return { rows: existing ? [{ id: "u1" }] : [] };
       return { rows: [], rowCount: 1 };
     }),
-  };
+  } as unknown as Pool;
   return { pool, queries };
 }
 
@@ -59,7 +60,7 @@ describe("PostgresUserRepository: раздельная запись профил
   });
 
   it("findById при ошибке БД возвращает сбой, а не урезанную учётку без полей пароля", async () => {
-    const pool: any = { query: jest.fn(async () => { throw Object.assign(new Error("column does not exist"), { code: "42703" }); }) };
+    const pool = { query: jest.fn(async () => { throw Object.assign(new Error("column does not exist"), { code: "42703" }); }) } as unknown as Pool;
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
     const result = await new PostgresUserRepository(pool).findById("u1");

@@ -1,6 +1,7 @@
 import { SubjectGradeSummary } from "../../domain/entities/SubjectGradeSummary";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface GetStudentGradesRequest {
   studentId: string;
@@ -24,8 +25,8 @@ export class GetStudentGradesUseCase {
       );
 
       return Result.ok<SubjectGradeSummary[]>(summaries);
-    } catch (err: any) {
-      return Result.fail(err.message || "Failed to retrieve student grades");
+    } catch (err) {
+      return Result.fail(errorMessage(err) || "Failed to retrieve student grades");
     }
   }
 }

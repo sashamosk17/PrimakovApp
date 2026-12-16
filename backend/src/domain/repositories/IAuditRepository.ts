@@ -8,7 +8,7 @@ export interface AuditLogEntry {
   action: string;
   entity: string;
   entityId?: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
   ipAddress?: string;
   createdAt: Date;
 }

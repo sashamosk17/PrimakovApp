@@ -13,6 +13,8 @@ import { MockUserRepository } from "../../src/infrastructure/database/mock/MockU
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
 import { Result } from "../../src/shared/Result";
+import { authMiddleware } from "../../src/presentation/middleware/authMiddleware";
+import { AuthenticatedRequest } from "../../src/presentation/types";
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -63,7 +65,7 @@ describe("GET /api/deadlines", () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
     expect(res.body.data.length).toBeGreaterThan(0);
-    res.body.data.forEach((d: any) => {
+    res.body.data.forEach((d: { id: string; title: string; status: string; userId: string; dueDate: string }) => {
       expect(d.id).toBeDefined();
       expect(d.title).toBeDefined();
       expect(d.dueDate).toBeDefined();
@@ -114,7 +116,7 @@ describe("POST /api/deadlines", () => {
     expect(res.body.data.userId).toBe(OWNER);
 
     const list = await request(app).get("/api/deadlines").set(auth(OWNER));
-    expect(list.body.data.map((d: any) => d.title)).toContain("Новый тестовый дедлайн");
+    expect(list.body.data.map((d: { id: string; title: string; status: string; userId: string; dueDate: string }) => d.title)).toContain("Новый тестовый дедлайн");
   });
 
   it("IDOR: userId в теле не позволяет создать дедлайн другому пользователю", async () => {
@@ -128,7 +130,7 @@ describe("POST /api/deadlines", () => {
     expect(res.status).toBe(201);
     expect(res.body.data.userId).toBe("intruder-1");
     const ownerList = await request(app).get("/api/deadlines").set(auth(OWNER));
-    expect(ownerList.body.data.map((d: any) => d.title)).not.toContain(title);
+    expect(ownerList.body.data.map((d: { id: string; title: string; status: string; userId: string; dueDate: string }) => d.title)).not.toContain(title);
   });
 });
 
@@ -138,7 +140,7 @@ describe("POST /api/deadlines", () => {
 describe("PATCH /api/deadlines/:deadlineId/complete", () => {
   async function pendingOf(deadlineRepo: MockDeadlineRepository) {
     const all = await deadlineRepo.getByUser(OWNER);
-    const pending = all.value?.find((d: any) => d.status === "PENDING");
+    const pending = all.value?.find((d) => d.status === "PENDING");
     if (!pending) throw new Error("Нет pending дедлайна в тестовых данных");
     return pending;
   }
@@ -270,10 +272,8 @@ describe("authMiddleware", () => {
     const app = express();
     app.use(express.json());
 
-    const { authMiddleware } = require("../../src/presentation/middleware/authMiddleware");
-
-    app.get("/protected", authMiddleware, (_req: any, res: any) => {
-      res.json({ status: "success", userId: _req.user.userId });
+    app.get("/protected", authMiddleware, (_req: AuthenticatedRequest, res: express.Response) => {
+      res.json({ status: "success", userId: _req.user?.userId });
     });
     app.use(errorHandlerMiddleware);
     return app;

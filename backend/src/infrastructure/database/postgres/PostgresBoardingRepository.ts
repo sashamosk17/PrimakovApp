@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { BoardingCheckIn, CheckInStatus } from "../../../domain/entities/BoardingCheckIn";
 import {
   WeekendLeaveRequest,
@@ -81,7 +81,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
       FROM weekend_leave_requests
     `;
-    const params: any[] = [];
+    const params: unknown[] = [];
     if (studentId) {
       query += ` WHERE student_id = $1`;
       params.push(studentId);
@@ -134,7 +134,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     }));
   }
 
-  private mapRowToCheckIn(row: any): BoardingCheckIn {
+  private mapRowToCheckIn(row: QueryResultRow): BoardingCheckIn {
     return new BoardingCheckIn(
       row.id,
       row.student_id,
@@ -144,7 +144,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     );
   }
 
-  private mapRowToLeave(row: any): WeekendLeaveRequest {
+  private mapRowToLeave(row: QueryResultRow): WeekendLeaveRequest {
     return new WeekendLeaveRequest(
       row.id,
       row.student_id,

@@ -143,7 +143,7 @@ describe("Boarding API", () => {
         .set("Authorization", `Bearer ${adminToken}`);
 
       expect(listRes.status).toBe(200);
-      expect(listRes.body.data.some((r: any) => r.id === requestId)).toBe(true);
+      expect(listRes.body.data.some((r: { id: string }) => r.id === requestId)).toBe(true);
 
       // Staff approves leave request
       const updateRes = await request(app)

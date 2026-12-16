@@ -64,7 +64,7 @@ describe("Admin Canteen API Endpoints (/api/admin/canteen)", () => {
   });
 
   it("POST /api/admin/canteen/items - добавляет блюдо с КБЖУ и аллергенами", async () => {
-    const { app, canteenRepo } = createCanteenApp();
+    const { app } = createCanteenApp();
     const token = makeToken("admin-1", "ADMIN");
 
     // Сначала создаем меню

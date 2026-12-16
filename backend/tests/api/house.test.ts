@@ -87,7 +87,7 @@ describe("House System API", () => {
       const standingsRes = await request(app)
         .get("/api/houses/standings")
         .set("Authorization", `Bearer ${teacherToken}`);
-      const north = standingsRes.body.data.standings.find((s: any) => s.house === "NORTH");
+      const north = standingsRes.body.data.standings.find((s: { house: string }) => s.house === "NORTH");
       expect(north.totalPoints).toBe(50);
     });
   });

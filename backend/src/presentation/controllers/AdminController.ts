@@ -17,7 +17,8 @@ import { GetAllSchedulesAdminUseCase } from "../../application/admin/GetAllSched
 import { CreateScheduleUseCase } from "../../application/admin/CreateScheduleUseCase";
 import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
-import { IRequestRepository, RequestStatus, RequestPriority } from "../../domain/repositories/IRequestRepository";
+import { IRequestRepository, RequestStatus, RequestPriority, Request } from "../../domain/repositories/IRequestRepository";
+import { Rating } from "../../domain/entities/Rating";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
@@ -368,7 +369,7 @@ export class AdminController {
 
   getRequests = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      let requests: any[] = [];
+      let requests: Request[] = [];
       if (this.requestRepo.getAll) {
         const allRes = await this.requestRepo.getAll();
         requests = allRes.value || [];
@@ -428,7 +429,7 @@ export class AdminController {
 
   getRatings = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      let ratings: any[] = [];
+      let ratings: ReturnType<Rating["toJSON"]>[] = [];
       if (this.ratingRepo.getAll) {
         const result = await this.ratingRepo.getAll();
         ratings = (result.value || []).map((r) => r.toJSON());

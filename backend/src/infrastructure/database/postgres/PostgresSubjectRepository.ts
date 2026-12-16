@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import { ISubjectRepository, TeacherAssignment } from "../../../domain/repositories/ISubjectRepository";
 import { Subject } from "../../../domain/entities/Subject";
 import { Result } from "../../../shared/Result";
+import { errorMessage } from "../../../shared/errorMessage";
 
 export class PostgresSubjectRepository implements ISubjectRepository {
   constructor(private readonly pool: Pool) {}
@@ -107,9 +108,9 @@ export class PostgresSubjectRepository implements ISubjectRepository {
           new Date(r.updated_at)
         )
       );
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error creating subject:", error);
-      return Result.fail(error.message || "Failed to create subject");
+      return Result.fail(errorMessage(error) || "Failed to create subject");
     }
   }
 
@@ -118,9 +119,9 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       const query = `DELETE FROM subjects WHERE id = $1`;
       await this.pool.query(query, [id]);
       return Result.ok();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error deleting subject:", error);
-      return Result.fail(error.message || "Failed to delete subject");
+      return Result.fail(errorMessage(error) || "Failed to delete subject");
     }
   }
 
@@ -170,9 +171,9 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       `;
       await this.pool.query(query, [teacherId, subjectId]);
       return Result.ok();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error assigning teacher subject:", error);
-      return Result.fail(error.message || "Failed to assign teacher subject");
+      return Result.fail(errorMessage(error) || "Failed to assign teacher subject");
     }
   }
 
@@ -189,9 +190,9 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       `;
       await this.pool.query(query, [teacherId, subjectId]);
       return Result.ok();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error removing teacher subject:", error);
-      return Result.fail(error.message || "Failed to remove teacher subject");
+      return Result.fail(errorMessage(error) || "Failed to remove teacher subject");
     }
   }
 

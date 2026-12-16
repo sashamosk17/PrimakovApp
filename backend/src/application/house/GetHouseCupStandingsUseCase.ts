@@ -1,6 +1,7 @@
 import { IHouseRepository, HouseStanding } from "../../domain/repositories/IHouseRepository";
 import { HousePointTransaction } from "../../domain/entities/HousePointTransaction";
 import { Result } from "../../shared/Result";
+import { errorMessage } from "../../shared/errorMessage";
 
 export interface HouseCupStandingsResponse {
   standings: HouseStanding[];
@@ -19,8 +20,8 @@ export class GetHouseCupStandingsUseCase {
         standings,
         recentTransactions,
       });
-    } catch (err: any) {
-      return Result.fail(err.message || "Failed to retrieve house standings");
+    } catch (err) {
+      return Result.fail(errorMessage(err) || "Failed to retrieve house standings");
     }
   }
 }

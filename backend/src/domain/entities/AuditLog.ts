@@ -6,7 +6,7 @@ export class AuditLog {
     public readonly createdAt: Date = new Date(),
     public readonly userId?: string,
     public readonly entityId?: string,
-    public readonly details?: Record<string, any>,
+    public readonly details?: Record<string, unknown>,
     public readonly ipAddress?: string
   ) {}
 

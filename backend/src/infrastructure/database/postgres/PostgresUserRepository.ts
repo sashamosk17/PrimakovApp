@@ -5,7 +5,7 @@
  * Maps between database rows and User domain entities.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { User } from "../../../domain/entities/User";
 import { IUserRepository, UserFilter, PaginatedUsers } from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
@@ -46,7 +46,7 @@ export class PostgresUserRepository implements IUserRepository {
 
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error finding user by id:", error);
       return Result.fail("Failed to find user");
     }
@@ -71,7 +71,7 @@ export class PostgresUserRepository implements IUserRepository {
 
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error finding user by email:", error);
       return Result.fail("Failed to find user");
     }
@@ -93,7 +93,7 @@ export class PostgresUserRepository implements IUserRepository {
       const users = result.rows.map(row => this.mapRowToUser(row));
 
       return Result.ok(users);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error finding users by role:", error);
       return Result.fail("Failed to find users by role");
     }
@@ -222,7 +222,7 @@ export class PostgresUserRepository implements IUserRepository {
   async findAll(filter?: UserFilter): Promise<Result<PaginatedUsers>> {
     try {
       const conditions: string[] = ["deleted_at IS NULL"];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (filter?.role) {
@@ -349,7 +349,7 @@ export class PostgresUserRepository implements IUserRepository {
    * Map database row to User entity
    * Reconstructs value objects (Email, Password) from stored data
    */
-  private mapRowToUser(row: any): User {
+  private mapRowToUser(row: QueryResultRow): User {
     const emailResult = Email.create(row.email);
     if (emailResult.isFailure) {
       throw new Error(`Invalid email in database: ${row.email}`);

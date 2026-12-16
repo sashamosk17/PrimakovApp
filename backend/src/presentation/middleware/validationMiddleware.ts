@@ -15,7 +15,7 @@ const validatePart = (part: RequestPart) => (schema: ZodSchema) => {
           error: {
             code: "VALIDATION_ERROR",
             message: "Invalid input data",
-            details: error.issues.map((e: any) => ({
+            details: error.issues.map((e) => ({
               field: e.path.join('.'),
               message: e.message,
             })),

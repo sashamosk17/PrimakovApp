@@ -1,6 +1,7 @@
 import { Pool, PoolClient } from "pg";
 import fs from "fs";
 import path from "path";
+import { errorMessage } from "../../../shared/errorMessage";
 
 async function executeWithRetry<T>(
   fn: () => Promise<T>,
@@ -10,12 +11,12 @@ async function executeWithRetry<T>(
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       return await fn();
-    } catch (error: any) {
+    } catch (error) {
       const isConnectionError =
-        error.message?.includes('Connection terminated') ||
-        error.message?.includes('terminating connection') ||
-        error.message?.includes('ECONNRESET') ||
-        error.message?.includes('ETIMEDOUT');
+        errorMessage(error)?.includes('Connection terminated') ||
+        errorMessage(error)?.includes('terminating connection') ||
+        errorMessage(error)?.includes('ECONNRESET') ||
+        errorMessage(error)?.includes('ETIMEDOUT');
 
       if (!isConnectionError || attempt === maxRetries) {
         throw error;
@@ -241,9 +242,9 @@ export async function runMigrations(pool: Pool): Promise<void> {
             console.log(`    → Statement ${i + 1}/${statements.length}...`);
             try {
               await migrationClient.query(statements[i]);
-            } catch (stmtError: any) {
+            } catch (stmtError) {
               console.error(`    ❌ Failed on statement ${i + 1}/${statements.length}:`);
-              console.error(`       Error: ${stmtError?.message || stmtError}`);
+              console.error(`       Error: ${errorMessage(stmtError) || stmtError}`);
               console.error(`       Snippet: ${statements[i].slice(0, 200).replace(/\s+/g, " ")}...`);
               throw stmtError;
             }

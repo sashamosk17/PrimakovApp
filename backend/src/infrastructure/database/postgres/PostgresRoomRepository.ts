@@ -5,7 +5,7 @@
  * Used for campus navigation and schedule management.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { Result } from "../../../shared/Result";
 import { Room, IRoomRepository } from "../../../domain/repositories/IRoomRepository";
 export { Room, IRoomRepository };
@@ -189,7 +189,7 @@ export class PostgresRoomRepository implements IRoomRepository {
   /**
    * Map database row to Room object
    */
-  private mapRowToRoom(row: any): Room {
+  private mapRowToRoom(row: QueryResultRow): Room {
     return {
       id: row.id,
       number: row.number,

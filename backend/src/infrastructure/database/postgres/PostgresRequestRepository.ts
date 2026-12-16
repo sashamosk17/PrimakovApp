@@ -4,7 +4,7 @@
  * Handles IT, maintenance, and cleaning request tickets.
  */
 
-import { Pool } from "pg";
+import { Pool, QueryResultRow } from "pg";
 import { Result } from "../../../shared/Result";
 import {
   Request,
@@ -262,7 +262,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   /**
    * Map database row to Request object
    */
-  private mapRowToRequest(row: any): Request {
+  private mapRowToRequest(row: QueryResultRow): Request {
     return {
       id: row.id,
       type: row.type as RequestType,

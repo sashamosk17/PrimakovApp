@@ -1,5 +1,4 @@
 import { Schedule } from "../entities/Schedule";
-import { Lesson } from "../entities/Lesson";
 import { TimeSlot } from "../value-objects/TimeSlot";
 import { Room } from "../value-objects/Room";
 import { Result } from "../../shared/Result";

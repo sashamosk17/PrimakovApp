@@ -55,7 +55,7 @@ describe("GET /api/rooms", () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
     expect(res.body.data.length).toBeGreaterThan(0);
-    res.body.data.forEach((r: any) => expect(r.building.toLowerCase()).toBe("main"));
+    res.body.data.forEach((r: { building: string; capacity: number; isAvailable: boolean; floor: number }) => expect(r.building.toLowerCase()).toBe("main"));
   });
 
   it("200 и фильтрация аудиторий по этажу /building/:building/floor/:floor", async () => {
@@ -65,7 +65,7 @@ describe("GET /api/rooms", () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
     expect(res.body.data.length).toBeGreaterThan(0);
-    res.body.data.forEach((r: any) => {
+    res.body.data.forEach((r: { building: string; capacity: number; isAvailable: boolean; floor: number }) => {
       expect(r.building.toLowerCase()).toBe("main");
       expect(r.floor).toBe(1);
     });
