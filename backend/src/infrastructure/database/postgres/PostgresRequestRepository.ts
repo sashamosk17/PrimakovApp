@@ -15,6 +15,10 @@ import {
 } from "../../../domain/repositories/IRequestRepository";
 export { Request, RequestType, RequestStatus, RequestPriority, IRequestRepository };
 
+/** `priority` — VARCHAR: сортировка по самой строке ставит HIGH после LOW. */
+const PRIORITY_RANK =
+  "CASE priority WHEN 'URGENT' THEN 4 WHEN 'HIGH' THEN 3 WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 1 ELSE 0 END";
+
 export class PostgresRequestRepository implements IRequestRepository {
   constructor(private readonly pool: Pool) {}
 
@@ -24,7 +28,7 @@ export class PostgresRequestRepository implements IRequestRepository {
         SELECT id, type, title, description, status, priority, creator_id, assignee_id,
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
-        ORDER BY priority DESC, created_at DESC
+        ORDER BY ${PRIORITY_RANK} DESC, created_at DESC
       `;
 
       const result = await this.pool.query(query);
@@ -87,7 +91,7 @@ export class PostgresRequestRepository implements IRequestRepository {
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE assignee_id = $1
-        ORDER BY priority DESC, created_at ASC
+        ORDER BY ${PRIORITY_RANK} DESC, created_at ASC
       `;
 
       const result = await this.pool.query(query, [assigneeId]);
@@ -107,7 +111,7 @@ export class PostgresRequestRepository implements IRequestRepository {
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE status = $1
-        ORDER BY priority DESC, created_at ASC
+        ORDER BY ${PRIORITY_RANK} DESC, created_at ASC
       `;
 
       const result = await this.pool.query(query, [status]);
@@ -127,7 +131,7 @@ export class PostgresRequestRepository implements IRequestRepository {
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE type = $1
-        ORDER BY priority DESC, created_at DESC
+        ORDER BY ${PRIORITY_RANK} DESC, created_at DESC
       `;
 
       const result = await this.pool.query(query, [type]);
@@ -167,7 +171,7 @@ export class PostgresRequestRepository implements IRequestRepository {
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE status NOT IN ('COMPLETED', 'CANCELLED')
-        ORDER BY priority DESC, created_at ASC
+        ORDER BY ${PRIORITY_RANK} DESC, created_at ASC
       `;
 
       const result = await this.pool.query(query);

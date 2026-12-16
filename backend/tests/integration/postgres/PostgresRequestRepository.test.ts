@@ -1,0 +1,293 @@
+/**
+ * SQL PostgresRequestRepository на настоящем Postgres (BE-43e).
+ * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
+ */
+import { randomUUID } from "crypto";
+import { Pool } from "pg";
+import { PostgresRequestRepository } from "../../../src/infrastructure/database/postgres/PostgresRequestRepository";
+import { Request, RequestPriority } from "../../../src/domain/repositories/IRequestRepository";
+import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
+
+const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
+
+async function insertUser(pool: Pool): Promise<string> {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+     VALUES ($1, $2, $3, 'Иван', 'Петров', 'STUDENT', NOW(), NOW())`,
+    [id, `${id}@primakov.school`, PASSWORD_HASH],
+  );
+  return id;
+}
+
+function makeRequest(creatorId: string, overrides: Partial<Request> = {}): Request {
+  return {
+    id: randomUUID(),
+    type: "IT",
+    title: "Не работает проектор",
+    description: "Не включается с пульта",
+    status: "PENDING",
+    priority: "MEDIUM",
+    creatorId,
+    createdAt: new Date("2026-10-01T10:00:00.000Z"),
+    updatedAt: new Date("2026-10-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+const at = (day: number): Date => new Date(Date.UTC(2026, 9, day, 10, 0, 0));
+const PRIORITIES_HIGHEST_FIRST: RequestPriority[] = ["URGENT", "HIGH", "MEDIUM", "LOW"];
+
+describeWithDb("PostgresRequestRepository (Postgres)", () => {
+  let db: PgTestDatabase;
+  let repo: PostgresRequestRepository;
+  let creatorId: string;
+
+  beforeAll(async () => {
+    db = await createTestDatabase("request_repo");
+    repo = new PostgresRequestRepository(db.pool);
+  }, 180_000);
+
+  beforeEach(async () => {
+    await db.truncateAll();
+    creatorId = await insertUser(db.pool);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  afterAll(async () => {
+    await db?.drop();
+  });
+
+  async function seed(...requests: Request[]): Promise<Request[]> {
+    for (const request of requests) {
+      const result = await repo.save(request);
+      expect(result.isSuccess).toBe(true);
+    }
+    return requests;
+  }
+
+  const ids = (requests: Request[]): string[] => requests.map((r) => r.id);
+
+  describe("save / getById", () => {
+    it("сохраняет и читает все поля", async () => {
+      const assigneeId = await insertUser(db.pool);
+      const request = makeRequest(creatorId, {
+        type: "MAINTENANCE",
+        status: "COMPLETED",
+        priority: "URGENT",
+        assigneeId,
+        roomId: "305-A",
+        completedAt: at(3),
+        notes: "Заменили лампу",
+        slaDeadlineAt: at(2),
+        slaBreached: true,
+      });
+      await seed(request);
+
+      const found = await repo.getById(request.id);
+
+      expect(found.value).toEqual(request);
+    });
+
+    it("отдаёт заявку без необязательных полей", async () => {
+      const [request] = await seed(makeRequest(creatorId));
+
+      const found = (await repo.getById(request.id)).value;
+
+      expect(found).toMatchObject({ assigneeId: null, roomId: null, notes: null, slaBreached: false });
+      expect(found?.completedAt).toBeUndefined();
+      expect(found?.slaDeadlineAt).toBeUndefined();
+    });
+
+    it("возвращает null для неизвестного id", async () => {
+      const found = await repo.getById(randomUUID());
+
+      expect(found.isSuccess).toBe(true);
+      expect(found.value).toBeNull();
+    });
+
+    it("не принимает повторный id и заявку от несуществующего автора", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const [request] = await seed(makeRequest(creatorId));
+
+      const duplicate = await repo.save(request);
+      const orphan = await repo.save(makeRequest(randomUUID()));
+
+      expect(duplicate.isFailure).toBe(true);
+      expect(orphan.isFailure).toBe(true);
+    });
+  });
+
+  describe("update", () => {
+    it("меняет изменяемые поля, ставит updated_at и не трогает автора и дату создания", async () => {
+      const [request] = await seed(makeRequest(creatorId));
+      const [other] = await seed(makeRequest(creatorId));
+      const assigneeId = await insertUser(db.pool);
+      const changed: Request = {
+        ...request,
+        type: "CLEANING",
+        title: "Новый заголовок",
+        description: "Новое описание",
+        status: "COMPLETED",
+        priority: "LOW",
+        assigneeId,
+        roomId: "Атриум",
+        completedAt: at(4),
+        notes: "Готово",
+        slaDeadlineAt: at(5),
+        slaBreached: true,
+        creatorId: randomUUID(),
+        createdAt: at(20),
+      };
+
+      const result = await repo.update(changed);
+
+      expect(result.isSuccess).toBe(true);
+      const found = (await repo.getById(request.id)).value!;
+      expect(found).toEqual({ ...changed, creatorId, createdAt: request.createdAt, updatedAt: found.updatedAt });
+      expect(found.updatedAt.getTime()).toBeGreaterThan(request.updatedAt.getTime());
+      expect((await repo.getById(other.id)).value?.title).toBe(other.title);
+    });
+
+    it("снимает исполнителя, аудиторию, заметки и даты", async () => {
+      const assigneeId = await insertUser(db.pool);
+      const [request] = await seed(
+        makeRequest(creatorId, { assigneeId, roomId: "1", notes: "x", completedAt: at(2), slaDeadlineAt: at(3) }),
+      );
+
+      await repo.update(makeRequest(creatorId, { id: request.id }));
+
+      const found = (await repo.getById(request.id)).value!;
+      expect(found).toMatchObject({ assigneeId: null, roomId: null, notes: null });
+      expect(found.completedAt).toBeUndefined();
+      expect(found.slaDeadlineAt).toBeUndefined();
+    });
+
+    it("возвращает ошибку, если исполнителя нет в users", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const [request] = await seed(makeRequest(creatorId));
+
+      const result = await repo.update({ ...request, assigneeId: randomUUID() });
+
+      expect(result.isFailure).toBe(true);
+    });
+  });
+
+  describe("списки", () => {
+    it("getByCreator — только свои, новые первыми", async () => {
+      const otherId = await insertUser(db.pool);
+      const [older, newer] = await seed(
+        makeRequest(creatorId, { createdAt: at(1), priority: "URGENT" }),
+        makeRequest(creatorId, { createdAt: at(2), priority: "LOW" }),
+        makeRequest(otherId),
+      );
+
+      const result = await repo.getByCreator(creatorId);
+
+      expect(ids(result.value)).toEqual([newer.id, older.id]);
+    });
+
+    it("getByRoom — только эта аудитория, новые первыми", async () => {
+      const [older, newer] = await seed(
+        makeRequest(creatorId, { roomId: "305-A", createdAt: at(1) }),
+        makeRequest(creatorId, { roomId: "305-A", createdAt: at(2) }),
+        makeRequest(creatorId, { roomId: "201-A" }),
+      );
+
+      const result = await repo.getByRoom("305-A");
+
+      expect(ids(result.value)).toEqual([newer.id, older.id]);
+    });
+
+    const prioritized = (overrides: Partial<Request>): Request[] =>
+      (["LOW", "HIGH", "URGENT", "MEDIUM"] as RequestPriority[]).map((priority) =>
+        makeRequest(creatorId, { priority, ...overrides }),
+      );
+    const priorities = (requests: Request[]): RequestPriority[] => requests.map((r) => r.priority);
+
+    it("getAll — все заявки от срочных к низким", async () => {
+      await seed(...prioritized({}));
+
+      const result = await repo.getAll();
+
+      expect(priorities(result.value)).toEqual(PRIORITIES_HIGHEST_FIRST);
+    });
+
+    it("getActive — без закрытых и отменённых, от срочных к низким", async () => {
+      await seed(
+        ...prioritized({ status: "IN_PROGRESS" }),
+        makeRequest(creatorId, { status: "COMPLETED", priority: "URGENT" }),
+        makeRequest(creatorId, { status: "CANCELLED", priority: "URGENT" }),
+      );
+
+      const result = await repo.getActive();
+
+      expect(priorities(result.value)).toEqual(PRIORITIES_HIGHEST_FIRST);
+    });
+
+    it("getByStatus — только этот статус, от срочных к низким", async () => {
+      await seed(...prioritized({}), makeRequest(creatorId, { status: "COMPLETED" }));
+
+      const result = await repo.getByStatus("PENDING");
+
+      expect(priorities(result.value)).toEqual(PRIORITIES_HIGHEST_FIRST);
+    });
+
+    it("getByType — только этот тип, от срочных к низким", async () => {
+      await seed(...prioritized({ type: "CLEANING" }), makeRequest(creatorId, { type: "IT" }));
+
+      const result = await repo.getByType("CLEANING");
+
+      expect(priorities(result.value)).toEqual(PRIORITIES_HIGHEST_FIRST);
+    });
+
+    it("getByAssignee — только назначенные ему, от срочных к низким", async () => {
+      const assigneeId = await insertUser(db.pool);
+      await seed(...prioritized({ assigneeId }), makeRequest(creatorId));
+
+      const result = await repo.getByAssignee(assigneeId);
+
+      expect(priorities(result.value)).toEqual(PRIORITIES_HIGHEST_FIRST);
+    });
+
+    it("при равном приоритете очереди отдают старые первыми, а getAll и getByType — новые", async () => {
+      const assigneeId = await insertUser(db.pool);
+      const [older, newer] = await seed(
+        makeRequest(creatorId, { assigneeId, createdAt: at(1) }),
+        makeRequest(creatorId, { assigneeId, createdAt: at(2) }),
+      );
+      const oldestFirst = [older.id, newer.id];
+      const newestFirst = [newer.id, older.id];
+
+      expect(ids((await repo.getActive()).value)).toEqual(oldestFirst);
+      expect(ids((await repo.getByStatus("PENDING")).value)).toEqual(oldestFirst);
+      expect(ids((await repo.getByAssignee(assigneeId)).value)).toEqual(oldestFirst);
+      expect(ids((await repo.getAll()).value)).toEqual(newestFirst);
+      expect(ids((await repo.getByType("IT")).value)).toEqual(newestFirst);
+    });
+  });
+
+  it("каждый метод возвращает ошибку Result, а не бросает, при сбое БД", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(db.pool, "query").mockImplementation(async () => {
+      throw new Error("connection lost");
+    });
+    const request = makeRequest(creatorId);
+
+    const results = await Promise.all([
+      repo.getAll(),
+      repo.getById(request.id),
+      repo.getByCreator(creatorId),
+      repo.getByAssignee(creatorId),
+      repo.getByStatus("PENDING"),
+      repo.getByType("IT"),
+      repo.getByRoom("1"),
+      repo.getActive(),
+      repo.save(request),
+      repo.update(request),
+    ]);
+
+    expect(results.map((r) => r.isFailure)).toEqual(Array(10).fill(true));
+  });
+});

@@ -407,7 +407,7 @@
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Уникальный идентификатор заявки |
-| `type` | `VARCHAR(30)` | Нет | `CHECK in ('IT', 'MAINTENANCE', 'CLEANING')` | Тип службы-исполнителя |
+| `type` | `VARCHAR(30)` | Нет | — (значения проверяет API) | Тип службы: `IT`, `MAINTENANCE`, `CLEANING` |
 | `title` | `VARCHAR(255)` | Нет | — | Краткая формулировка проблемы |
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'` | Статус (`PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`) |
@@ -423,6 +423,8 @@
 | `notes` | `TEXT` | Да | `NULL` | Внутренние служебные примечания исполнителя |
 
 *Индексы*: `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`, `idx_requests_room`.
+
+*Сортировка очередей*: по рангу приоритета `URGENT` → `HIGH` → `MEDIUM` → `LOW` (столбец строковый, `ORDER BY priority` дал бы алфавитный порядок).
 
 ---
 

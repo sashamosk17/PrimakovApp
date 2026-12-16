@@ -436,6 +436,12 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
 - 2026-12-11 · тесты 1121/1121 (+146 skipped без БД), на Postgres 174/174 при TZ=Europe/Moscow; новый набор 26/26 при TZ=UTC, Europe/Moscow, America/New_York · новый `PostgresBoardingRepository.test.ts` (+26): `checkIn` (все поля, пустые заметки → NULL, FK, CHECK статуса, повторный id), `getStudentStatus` (10 последних по времени чекина, чужие не попадают, `activeLeave` — последняя APPROVED, пустой статус, не-UUID), `createLeaveRequest`/`getLeaveRequests` (все поля, FK, CHECK транспорта, сортировка, фильтр, CASCADE при удалении ученика), `updateLeaveRequestStatus`, `getBoardingRoster` (только STUDENT с `is_boarding`, сортировка, статус и время последнего чекина, ABSENT по умолчанию, пустой класс, `hasActiveLeave`). Найдено и исправлено: удалённые (`deleted_at`) ученики оставались в реестре, и `BoardingCurfewWorker` фиксировал бы на них нарушения — `getBoardingRoster` их исключает. Поведение из BE-61, BE-79, BE-82 тестами не закреплено. tsc чистый, ESLint без новых замечаний. Ревью: агент `code-reviewer` прервался на лимите API — ревью по чеклисту `/quality-gate` вручную. docs: `file_catalog.md`.
 
+## BE-43e SQL-тесты: requests (`PostgresRequestRepository`) [x]
+- Где: `tests/integration/postgres/PostgresRequestRepository.test.ts`
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+- 2026-12-16 · тесты 1121/1121 (+162 skipped без БД), на Postgres 190/190 при TZ=Europe/Moscow; новый набор 16/16 при TZ=UTC, Europe/Moscow, America/New_York · новый `PostgresRequestRepository.test.ts` (+16): `save`/`getById` (все поля, необязательные, повторный id, FK автора), `update` (изменяемые поля, `updated_at`, автор и дата создания не меняются, снятие исполнителя), все списки (фильтры и сортировка), ошибка `Result` при сбое БД. Найдено и исправлено: `priority` — VARCHAR, `ORDER BY priority DESC` давал URGENT, MEDIUM, LOW, HIGH, и HIGH-заявки оказывались в конце очереди; пять списков сортируют по рангу. tsc чистый. Ревью: `code-reviewer` APPROVE, LOW про view `active_requests` → BE-106. docs: `database.md`, `file_catalog.md`.
+
 ## Этап 4. Чистка
 
 ## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
@@ -839,6 +845,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/application/schedule/AutoHomeworkSyncUseCase.ts:101-112`; `MockScheduleRepository` хранит даты как локальную полночь — привести к UTC-полуночи, как в Postgres.
 - Готово, когда: срок ДЗ = дата урока + время начала по Europe/Moscow независимо от TZ процесса; unit-тест с фиксированным временем при разных TZ.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43c
+
+## BE-105 `requests`: нет CHECK на `type`, `status`, `priority` [ ]
+- Зачем: найдено в BE-43e. Миграции 028/029 перевели столбцы из enum в VARCHAR без ограничений — БД примет любое значение. `docs/database.md` (раздел 2.9) всё ещё описывает CHECK, `room_id UUID` и FK на `rooms`, которых нет.
+- Где: новая миграция (привести неизвестные значения, затем CHECK), `docs/database.md`
+- Готово, когда: БД отклоняет неизвестные значения (тест на Postgres); раздел 2.9 соответствует схеме.
+- Размер: small; Риск-флаги: migration; Зависит от: BE-43e
+
+## BE-106 View `active_requests` сортирует приоритет по алфавиту [ ]
+- Зачем: ревью BE-43e. View из миграций 028/029 даёт порядок URGENT, MEDIUM, LOW, HIGH; код backend view не читает.
+- Где: новая миграция: пересоздать view с сортировкой по рангу или удалить вместе с `service_requests`
+- Готово, когда: view удалён или сортирует по рангу; `MigrationsCleanDatabase.test.ts` зелёный.
+- Размер: trivial; Риск-флаги: migration; Зависит от: BE-43e
 
 ## Перед выкладкой
 
