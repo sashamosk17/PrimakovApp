@@ -533,7 +533,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: auth, security, deploy; Зависит от: BE-03
 - 2026-12-16 · тесты 1135/1135 (+239 skipped без БД) · `validateEnv.ts`: список опубликованных значений `JWT_SECRET` (обе заглушки из `.env*.example`, прежняя из кода и ещё одна из `docs/README.md`, которой в бэклоге не было); `validateEnv.test.ts` +4 (значения из example-файлов читаются из самих файлов); пометки в example-файлах, `docs/README.md`, `DEPLOYMENT_GUIDE.md`. tsc чистый, ESLint 0 errors. Ревью по чеклисту `/quality-gate` (trivial).
 
-## BE-53 Удалить неиспользуемый `infrastructure/config/environment.ts` [ ]
+## BE-53 Удалить неиспользуемый `infrastructure/config/environment.ts` [x]
+- 2026-12-16 · тесты 1135/1135 (+239 skipped без БД) · файл удалён, импортов не было; `tsc`, сборка и покрытие зелёные, ESLint 0 errors. Ревью по чеклисту `/quality-gate` (trivial). Docs не меняются: упоминания остались только в историческом аудите `docs/remediation_plan.md`.
 - Зачем: файл никем не импортируется, по умолчанию подставляет `NODE_ENV=development`.
 - Где: `backend/src/infrastructure/config/environment.ts`
 - Готово, когда: файл удалён; `tsc` и тесты зелёные.
