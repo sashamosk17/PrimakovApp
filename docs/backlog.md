@@ -574,7 +574,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: алгоритм задан явно; unit-тест: токен с другим алгоритмом отклоняется.
 - Размер: trivial; Риск-флаги: auth; Зависит от: —
 
-## FL-01 Flutter: не запрашивать отзывы не-администраторам [ ]
+## FL-01 Flutter: не запрашивать отзывы не-администраторам [x]
+- 2026-12-16 · тесты Flutter 82/82 (новый `teacher_ratings_screen_test.dart` +3), `flutter analyze` без errors и warnings (остались info) · `_loadTeacherRatings` выходит без запроса для всех, кроме ADMIN/SUPERADMIN — и при выборе учителя, и после отправки оценки; то же условие управляет блоком «Отзывы»; `frontend.md`. Ревью по чеклисту `/quality-gate` (trivial). SUPERADMIN во Flutter разбирается как STUDENT → FL-05.
 - Зачем: после BE-05 экран рейтингов у STUDENT и TEACHER делает лишний запрос с ответом 403 (на экране не виден).
 - Где: `flutter/lib/screens/teacher_ratings_screen.dart` (`_loadTeacherRatings`)
 - Готово, когда: запрос списка идёт только для ADMIN/SUPERADMIN; widget-тест; `flutter analyze` и `flutter test` зелёные.
@@ -965,6 +966,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `application/rating/RateTeacherUseCase.ts`, `presentation/controllers/RatingController.ts`
 - Готово, когда: заблокированный учитель → 404; сбой сохранения → 500 без текста репозитория; API-тесты.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-56
+
+## FL-05 Flutter: SUPERADMIN разбирается как STUDENT [ ]
+- Зачем: найдено при FL-01. В `UserRole` только STUDENT, TEACHER, ADMIN (`flutter/lib/models/api_models.dart:141`), неизвестная роль становится STUDENT: суперадмин видит экраны ученика, а проверки `role == 'SUPERADMIN'` никогда не срабатывают. STAFF — в BE-74.
+- Где: `api_models.dart` (`UserRole`, разбор роли), `auth_provider.dart`, проверки роли на экранах
+- Готово, когда: SUPERADMIN разбирается и из ответа API, и из кэша и получает админские экраны; тесты; `flutter analyze` и `flutter test` зелёные.
+- Размер: small; Риск-флаги: RBAC; Зависит от: —
 
 ## Перед выкладкой
 

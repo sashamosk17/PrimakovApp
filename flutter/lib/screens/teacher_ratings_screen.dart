@@ -32,7 +32,11 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
     super.dispose();
   }
 
+  /// Список отзывов сервер отдаёт только администрации, остальным — 403.
+  bool _canViewReviews(String? role) => role == 'ADMIN' || role == 'SUPERADMIN';
+
   void _loadTeacherRatings(String teacherId) {
+    if (!_canViewReviews(ref.read(authProvider).role)) return;
     ref.read(ratingProvider.notifier).fetchTeacherRatings(teacherId);
   }
 
@@ -393,8 +397,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             ],
 
             // Rating List (only for admins)
-            if (_selectedTeacherId != null &&
-                (userRole == 'ADMIN' || userRole == 'SUPERADMIN')) ...[
+            if (_selectedTeacherId != null && _canViewReviews(userRole)) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
