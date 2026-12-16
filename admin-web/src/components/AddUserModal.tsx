@@ -121,6 +121,7 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
             >
               <option value="STUDENT">{language === "en" ? "Student" : "Ученик (STUDENT)"}</option>
               <option value="TEACHER">{language === "en" ? "Teacher" : "Учитель (TEACHER)"}</option>
+              <option value="STAFF">{language === "en" ? "Staff" : "Сотрудник (STAFF)"}</option>
               <option value="ADMIN">{language === "en" ? "Administrator" : "Администратор (ADMIN)"}</option>
             </select>
           </div>

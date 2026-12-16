@@ -364,7 +364,11 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  user.role == UserRole.TEACHER ? 'Учитель' : 'Ученик',
+                  switch (user.role) {
+                    UserRole.TEACHER => 'Учитель',
+                    UserRole.STAFF => 'Сотрудник',
+                    _ => 'Ученик',
+                  },
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,

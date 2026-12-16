@@ -460,6 +460,8 @@ class _LessonCard extends StatelessWidget {
 
   void _showHomeworkDialog(BuildContext context) {
     HapticFeedback.lightImpact();
+    final role = ProviderScope.containerOf(context).read(authProvider).userRole;
+    final hasStudentFeatures = role?.hasStudentFeatures ?? true;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     showModalBottomSheet(
@@ -551,7 +553,7 @@ class _LessonCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
-              SizedBox(
+              if (hasStudentFeatures) SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: () {

@@ -58,6 +58,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
     { label: t("users.all") },
     { label: t("users.students"), value: "STUDENT" },
     { label: t("users.teachers"), value: "TEACHER" },
+    { label: t("users.staff"), value: "STAFF" },
     { label: t("users.admins"), value: "ADMIN" },
   ];
 
@@ -283,6 +284,8 @@ export const UsersView: React.FC<UsersViewProps> = ({
                                 ? "bg-red-50 text-red-800 border border-red-200"
                                 : u.role === "TEACHER"
                                 ? "bg-purple-50 text-purple-800 border border-purple-200"
+                                : u.role === "STAFF"
+                                ? "bg-amber-50 text-amber-800 border border-amber-200"
                                 : "bg-blue-50 text-blue-800 border border-blue-200"
                             }`}
                           >

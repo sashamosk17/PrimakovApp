@@ -187,7 +187,9 @@ class _HouseCupScreenState extends ConsumerState<HouseCupScreen>
     final cardBg = isDark ? AppColors.darkBackgroundSecondary : AppColors.surfaceContainerLowest;
 
     final user = ref.watch(currentUserProvider);
-    final isStaff = user?.role == UserRole.TEACHER || user?.role == UserRole.ADMIN;
+    final isStaff = user?.role == UserRole.TEACHER ||
+        user?.role == UserRole.STAFF ||
+        user?.role == UserRole.ADMIN;
     final houseAsync = ref.watch(houseProvider);
 
     return Scaffold(

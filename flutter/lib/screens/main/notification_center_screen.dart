@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../services/notifications/push_notification_service.dart';
 import 'deadline_screen.dart';
@@ -40,8 +41,14 @@ class _NotificationCenterScreenState
     final primaryColor =
         isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed;
 
+    final hasStudentFeatures =
+        ref.watch(currentUserProvider)?.role.hasStudentFeatures ?? true;
+
     // Filter items
     final filteredNotifications = state.notifications.where((n) {
+      if (!hasStudentFeatures && n.payload['type'] == 'DEADLINE_ALERT') {
+        return false;
+      }
       if (_selectedFilter == 'ALL') return true;
       if (_selectedFilter == 'URGENT') {
         return n.priority == NotificationAlertPriority.urgent;
@@ -117,8 +124,10 @@ class _NotificationCenterScreenState
                 _buildFilterChip('Все', 'ALL', isDark),
                 const SizedBox(width: 8),
                 _buildFilterChip('Срочные 2ч', 'URGENT', isDark, isUrgentBadge: true),
-                const SizedBox(width: 8),
-                _buildFilterChip('Дедлайны 24ч', 'DEADLINE_24', isDark),
+                if (hasStudentFeatures) ...[
+                  const SizedBox(width: 8),
+                  _buildFilterChip('Дедлайны 24ч', 'DEADLINE_24', isDark),
+                ],
                 const SizedBox(width: 8),
                 _buildFilterChip('Расписание', 'SCHEDULE', isDark),
               ],

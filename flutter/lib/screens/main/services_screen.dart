@@ -20,6 +20,7 @@ import 'user_profile_detail_screen.dart';
 import 'grades_screen.dart';
 import 'house_cup_screen.dart';
 import 'boarding_screen.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../models/api_models.dart';
 
@@ -48,6 +49,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final role = ref.watch(currentUserProvider)?.role;
+    final hasStudentFeatures = role?.hasStudentFeatures ?? true;
 
     return Scaffold(
       backgroundColor: scaffoldBg,
@@ -343,7 +346,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           );
                         },
                       ).animate().fadeIn(duration: 250.ms, delay: 180.ms).slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      if (hasStudentFeatures) _InteractiveBentoTile(
                         icon: LucideIcons.graduationCap,
                         title: 'Успеваемость',
                         subtitle: 'Оценки и GPA симулятор',
@@ -371,7 +374,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           );
                         },
                       ).animate().fadeIn(duration: 250.ms, delay: 240.ms).slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      if (hasStudentFeatures) _InteractiveBentoTile(
                         icon: LucideIcons.building,
                         title: 'Пансион',
                         subtitle: 'Школа-пансион Раздоры',
@@ -552,6 +555,8 @@ class _UserResultCard extends StatelessWidget {
       roleLabel = 'Преподаватель';
     } else if (user.role == UserRole.ADMIN) {
       roleLabel = 'Администрация';
+    } else if (user.role == UserRole.STAFF) {
+      roleLabel = 'Сотрудник';
     }
     if (user.groupName != null && user.groupName!.isNotEmpty) {
       roleLabel = '$roleLabel • ${user.groupName}';

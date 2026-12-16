@@ -50,6 +50,8 @@ class User {
     final roleStr = json['role'] as String? ?? 'STUDENT';
     if (roleStr == 'TEACHER') {
       roleVal = UserRole.TEACHER;
+    } else if (roleStr == 'STAFF') {
+      roleVal = UserRole.STAFF;
     } else if (roleStr == 'ADMIN' || roleStr == 'SUPERADMIN') {
       roleVal = UserRole.ADMIN;
     }
@@ -138,7 +140,15 @@ class User {
   String get fullName => '$firstName $lastName'.trim();
 }
 
-enum UserRole { STUDENT, TEACHER, ADMIN }
+enum UserRole {
+  STUDENT,
+  TEACHER,
+  STAFF,
+  ADMIN;
+
+  /// Оценки, дедлайны и ученический экран пансиона: STAFF они не показываются.
+  bool get hasStudentFeatures => this != UserRole.STAFF;
+}
 
 class UserProfileData {
   final User user;

@@ -49,6 +49,7 @@ class AppLocalizations {
       // Roles
       'roleStudent': 'Ученик',
       'roleTeacher': 'Учитель',
+      'roleStaff': 'Сотрудник',
       'roleAdmin': 'Администратор',
       'roleSuperadmin': 'Директорат',
 
@@ -315,6 +316,7 @@ class AppLocalizations {
       // Roles
       'roleStudent': 'Student',
       'roleTeacher': 'Teacher',
+      'roleStaff': 'Staff',
       'roleAdmin': 'Administrator',
       'roleSuperadmin': 'Directorate',
 
@@ -619,6 +621,7 @@ class AppLocalizations {
   String get lightMode => translate('lightMode');
   String get roleStudent => translate('roleStudent');
   String get roleTeacher => translate('roleTeacher');
+  String get roleStaff => translate('roleStaff');
   String get roleAdmin => translate('roleAdmin');
   String get roleSuperadmin => translate('roleSuperadmin');
   String get confirmLogoutTitle => translate('confirmLogoutTitle');

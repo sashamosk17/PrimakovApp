@@ -136,7 +136,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         try {
           final user = await _userService.getCurrentUser();
           await _saveUserCache(user);
-          state = state.copyWith(currentUser: user);
+          state = state.copyWith(currentUser: user, userRole: user.role);
         } catch (e) {
           final errStr = e.toString().toLowerCase();
           if (errStr.contains('401') || errStr.contains('token expired') || errStr.contains('auth_error')) {
@@ -155,6 +155,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_userNameKey, user.fullName);
+      // Роль могли изменить после входа (или старая версия сохранила STAFF как STUDENT)
+      await prefs.setString(_userRoleKey, user.role.name);
       await prefs.setString(_userEmailKey, user.email);
       await prefs.setBool(_mustChangePasswordKey, user.mustChangePassword);
     } catch (_) {}
@@ -206,7 +208,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final user = await _userService.getCurrentUser();
       await _saveUserCache(user);
-      state = state.copyWith(currentUser: user);
+      state = state.copyWith(currentUser: user, userRole: user.role);
     } catch (e) {
       final errStr = e.toString().toLowerCase();
       if (errStr.contains('401') || errStr.contains('token expired')) {

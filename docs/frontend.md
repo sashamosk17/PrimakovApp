@@ -53,6 +53,8 @@ graph TD
     3. **Tab 2 (`Services`)**: [ServicesScreen](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/screens/main/services_screen.dart) — Каталог гимназических сервисов (Меню столовой, Рейтинг учителей, Аудитории кампуса, Заявки, Объявления, Дедлайны).
     4. **Tab 3 (`Profile`)**: [ProfileScreen](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/screens/main/profile_screen.dart) — Профиль пользователя, роль, смена пароля, переключение темной темы и выход.
 
+**Роль `STAFF` (сотрудник, BE-74).** `UserRole.STAFF` разбирается из ответа сервера; `UserRole.hasStudentFeatures` для неё `false`: на `Home` нет карточек дедлайнов, успеваемости и пансиона (и соответствующих запросов), в `Services` нет плиток «Успеваемость» и «Пансион», в диалоге ДЗ расписания нет перехода в дедлайны. Кнопка начисления баллов Домов в `HouseCupScreen` у STAFF есть (BE-24d). Роль подписана «Сотрудник» в шапке, профиле и справочнике. Экранов обработки пансиона для STAFF в клиентах пока нет. Тест — `flutter/test/staff_role_test.dart`.
+
 ---
 
 ## 2. Поэкранная декомпозиция (Screens Directory)
@@ -250,7 +252,7 @@ graph TD
 | **ImportMeshGradesModal** | [ImportMeshGradesModal.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/components/ImportMeshGradesModal.tsx) | Модальное окно импорта ведомостей МЭШ: Drag-and-Drop загрузка CSV-файлов или ручная вставка текста, автоматический парсинг формата `Класс, ФИО, Предмет, Оценки с весами, Период`, интерактивная таблица предпросмотра сопоставленных учеников и кнопка пакетного импорта в `POST /api/admin/grades/import`. |
 | **ScheduleView** | [ScheduleView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/ScheduleView.tsx) | Управление расписанием 24 параллелей гимназии (1–11), индивидуальные учебные планы (ИУП), сквозной поиск любого ученика по фамилии, карточки-аккордеоны, замена преподавателей, справочник предметов и матрица закрепления. |
 | **CanteenView** | [CanteenView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/CanteenView.tsx) | Управление меню столовой: создание рациона (Завтрак/Обед/Полдник/Ужин), расчет КБЖУ, аллергены, дублирование недельных меню. |
-| **UsersView** | [UsersView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/UsersView.tsx) | Реестр пользователей: фильтры по ролям, активация/деактивация, модалка детального профиля, экспорт и импорт CSV. |
+| **UsersView** | [UsersView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/UsersView.tsx) | Реестр пользователей: фильтры по ролям (в т.ч. «Сотрудники»; роль `STAFF` выбирается при создании и изменении учётки, вход в панель ей закрыт), активация/деактивация, модалка детального профиля, экспорт и импорт CSV. |
 | **RequestsView** | [RequestsView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/RequestsView.tsx) | Сервисный Helpdesk: канбан/реестр тикетов, смена статусов, добавление заметок. |
 | **RatingsView** | [RatingsView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/RatingsView.tsx) | Мониторинг оценок педагогов с прозрачным аудитом для администрации. |
 

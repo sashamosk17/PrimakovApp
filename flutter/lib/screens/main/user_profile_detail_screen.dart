@@ -224,7 +224,11 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          user.role == UserRole.TEACHER ? 'Преподаватель' : 'Учащийся',
+                          switch (user.role) {
+                            UserRole.TEACHER => 'Преподаватель',
+                            UserRole.STAFF => 'Сотрудник',
+                            _ => 'Учащийся',
+                          },
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,

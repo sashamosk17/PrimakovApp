@@ -176,6 +176,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       ? "bg-red-500/20 text-red-200 border border-red-400/30"
                       : user.role === "TEACHER"
                       ? "bg-purple-500/20 text-purple-200 border border-purple-400/30"
+                      : user.role === "STAFF"
+                      ? "bg-amber-500/20 text-amber-200 border border-amber-400/30"
                       : "bg-blue-500/20 text-blue-200 border border-blue-400/30"
                   }`}
                 >

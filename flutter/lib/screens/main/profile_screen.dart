@@ -970,13 +970,15 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
         userName = prefix;
       }
     } else if (authState.isAuthenticated) {
-      userName = userRole == UserRole.STUDENT ? 'Иван Петров' : loc.roleTeacher;
+      userName = userRole == UserRole.STUDENT
+          ? 'Иван Петров'
+          : (userRole == UserRole.STAFF ? loc.roleStaff : loc.roleTeacher);
     }
     final userClass = currentUser?.groupName != null
         ? '${currentUser!.groupName} ${currentLocale.languageCode == 'en' ? 'Grade' : 'класс'}'
         : (userRole == UserRole.STUDENT
             ? (currentLocale.languageCode == 'en' ? '10-A Grade' : '10-А класс')
-            : loc.roleTeacher);
+            : (userRole == UserRole.STAFF ? loc.roleStaff : loc.roleTeacher));
 
     final rawBirth = currentUser?.birthDate;
     final isStudent = userRole == UserRole.STUDENT;
@@ -1725,6 +1727,8 @@ class _ProfileHeader extends StatelessWidget {
         return 'СТУДЕНТ • $className';
       case UserRole.TEACHER:
         return 'УЧИТЕЛЬ';
+      case UserRole.STAFF:
+        return 'СОТРУДНИК';
       case UserRole.ADMIN:
         return 'АДМИНИСТРАТОР';
     }

@@ -154,6 +154,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
               >
                 <option value="STUDENT">{language === "en" ? "Student" : "Ученик (Student)"}</option>
                 <option value="TEACHER">{language === "en" ? "Teacher / Faculty" : "Преподаватель (Teacher)"}</option>
+                <option value="STAFF">{language === "en" ? "Staff" : "Сотрудник (Staff)"}</option>
                 <option value="ADMIN">{language === "en" ? "Administrator" : "Администратор (Admin)"}</option>
                 <option value="SUPERADMIN">{language === "en" ? "Directorate / Superadmin" : "Директорат (Superadmin)"}</option>
               </select>

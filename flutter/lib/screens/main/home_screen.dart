@@ -56,12 +56,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _loadData() async {
     final userId = ref.read(authProvider).userId ?? 'user-1';
+    final role = ref.read(currentUserProvider)?.role ?? ref.read(authProvider).userRole;
+    final hasStudentFeatures = role?.hasStudentFeatures ?? true;
 
     // Load stories
     ref.read(storyProvider.notifier).fetchStories();
 
     // Load deadlines
-    ref.read(deadlineProvider.notifier).fetchDeadlines(userId);
+    if (hasStudentFeatures) {
+      ref.read(deadlineProvider.notifier).fetchDeadlines(userId);
+    }
 
     // Load today's schedule
     final today = DateTime.now();
@@ -73,8 +77,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref.read(canteenProvider.notifier).fetchTodayMenu();
 
     // Load academic grades & boarding status
-    ref.read(gradesProvider.notifier).loadGrades();
-    ref.read(boardingProvider.notifier).loadStatus();
+    if (hasStudentFeatures) {
+      ref.read(gradesProvider.notifier).loadGrades();
+      ref.read(boardingProvider.notifier).loadStatus();
+    }
   }
 
   @override
@@ -85,6 +91,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? '${currentUser.lastName} ${currentUser.firstName}'
         : '';
     final userRole = currentUser != null ? _roleLabel(currentUser.role, loc) : '';
+    final hasStudentFeatures = currentUser?.role.hasStudentFeatures ?? true;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -103,7 +110,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // Dynamic Day Glance (Contextual Card)
               SliverToBoxAdapter(
-                child: _buildDynamicDayGlance(),
+                child: _buildDynamicDayGlance(hasStudentFeatures),
               ),
 
               // Stories Section
@@ -128,10 +135,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: _buildDeadlinesCard(),
-                          ),
-                          const SizedBox(width: 14),
+                          if (hasStudentFeatures) ...[
+                            Expanded(
+                              child: _buildDeadlinesCard(),
+                            ),
+                            const SizedBox(width: 14),
+                          ],
                           Expanded(
                             child: _buildCafeteriaCard(),
                           ),
@@ -143,14 +152,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2.5: Academic GPA Simulator Bento Card
-                      _buildAcademicGpaCard()
-                          .animate()
-                          .fadeIn(duration: 300.ms, delay: 120.ms)
-                          .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
-                      const SizedBox(height: AppSpacing.md),
+                      if (hasStudentFeatures) ...[
+                        _buildAcademicGpaCard()
+                            .animate()
+                            .fadeIn(duration: 300.ms, delay: 120.ms)
+                            .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
 
                       // Optional Row: Boarding Life Widget (for boarding students)
-                      if (currentUser?.isBoarding == true) ...[
+                      if (hasStudentFeatures && currentUser?.isBoarding == true) ...[
                         _buildBoardingHomeWidget()
                             .animate()
                             .fadeIn(duration: 300.ms, delay: 160.ms)
@@ -190,6 +201,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         return loc.roleStudent;
       case UserRole.TEACHER:
         return loc.roleTeacher;
+      case UserRole.STAFF:
+        return loc.roleStaff;
       case UserRole.ADMIN:
         return loc.roleAdmin;
     }
@@ -303,10 +316,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildDynamicDayGlance() {
+  Widget _buildDynamicDayGlance(bool hasStudentFeatures) {
     final loc = AppLocalizations.of(context);
     final schedule = ref.watch(currentScheduleProvider);
-    final deadlines = ref.watch(allDeadlinesProvider);
+    final deadlines = hasStudentFeatures ? ref.watch(allDeadlinesProvider) : const <Deadline>[];
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final now = DateTime.now();
@@ -424,11 +437,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         detail = activeDeadlines > 0
             ? '$activeDeadlines ${loc.translate('activeDeadlinesCount')} • ${loc.translate('checkDeadlines')}'
             : loc.goodJobToday;
-        onTap = () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (context) => const DeadlineScreen()),
-          );
-        };
+        if (hasStudentFeatures) {
+          onTap = () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (context) => const DeadlineScreen()),
+            );
+          };
+        }
       }
     }
 
