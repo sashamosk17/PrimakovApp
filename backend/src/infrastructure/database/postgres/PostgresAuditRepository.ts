@@ -6,6 +6,24 @@ import {
   IAuditRepository,
 } from "../../../domain/repositories/IAuditRepository";
 
+/** Общий фильтр getRecent и count: total должен совпадать с выборкой. Таблица — под псевдонимом `a`. */
+function buildWhere(options: AuditQueryOptions): { whereClause: string; params: unknown[] } {
+  const filters: Array<[string, unknown]> = [
+    ["a.entity =", options.entity],
+    ["a.action =", options.action],
+    ["a.user_id =", options.userId],
+    ["a.created_at >=", options.fromDate],
+    ["a.created_at <=", options.toDate],
+  ];
+  const active = filters.filter(([, value]) => Boolean(value));
+  const conditions = active.map(([column], index) => `${column} $${index + 1}`);
+
+  return {
+    whereClause: conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "",
+    params: active.map(([, value]) => value),
+  };
+}
+
 export class PostgresAuditRepository implements IAuditRepository {
   constructor(private readonly pool: Pool) {}
 
@@ -51,32 +69,8 @@ export class PostgresAuditRepository implements IAuditRepository {
       const limit = Math.min(Math.max(options.limit || 50, 1), 200);
       const offset = Math.max(options.offset || 0, 0);
 
-      const conditions: string[] = [];
-      const params: any[] = [];
-      let paramIdx = 1;
-
-      if (options.entity) {
-        conditions.push(`a.entity = $${paramIdx++}`);
-        params.push(options.entity);
-      }
-      if (options.action) {
-        conditions.push(`a.action = $${paramIdx++}`);
-        params.push(options.action);
-      }
-      if (options.userId) {
-        conditions.push(`a.user_id = $${paramIdx++}`);
-        params.push(options.userId);
-      }
-      if (options.fromDate) {
-        conditions.push(`a.created_at >= $${paramIdx++}`);
-        params.push(options.fromDate);
-      }
-      if (options.toDate) {
-        conditions.push(`a.created_at <= $${paramIdx++}`);
-        params.push(options.toDate);
-      }
-
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const { whereClause, params } = buildWhere(options);
+      let paramIdx = params.length + 1;
 
       const query = `
         SELECT 
@@ -133,25 +127,8 @@ export class PostgresAuditRepository implements IAuditRepository {
 
   async count(options: AuditQueryOptions = {}): Promise<Result<number>> {
     try {
-      const conditions: string[] = [];
-      const params: any[] = [];
-      let paramIdx = 1;
-
-      if (options.entity) {
-        conditions.push(`entity = $${paramIdx++}`);
-        params.push(options.entity);
-      }
-      if (options.action) {
-        conditions.push(`action = $${paramIdx++}`);
-        params.push(options.action);
-      }
-      if (options.userId) {
-        conditions.push(`user_id = $${paramIdx++}`);
-        params.push(options.userId);
-      }
-
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-      const query = `SELECT COUNT(*)::int as count FROM audit_logs ${whereClause}`;
+      const { whereClause, params } = buildWhere(options);
+      const query = `SELECT COUNT(*)::int as count FROM audit_logs a ${whereClause}`;
 
       const res = await this.pool.query(query, params);
       return Result.ok(res.rows[0]?.count || 0);

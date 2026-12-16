@@ -406,7 +406,7 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-17, BE-26
 - 2026-12-10 · тесты 1118/1118 (+33 skipped без БД) · новый `tests/unit/BoardingBranches.test.ts` (+35): валидация, ошибки репозитория (с текстом и без), границы LATE/PRESENT, дефолты, воркер комендантского часа (вне окна, счётчики, повтор записи аудита после сбоя, пропуск перекрывающегося тика, `start`/`stop`, лог ошибки тика). Ветки `application/boarding` 54% → 96,6% (в бэклоге было 34% — замер устарел). `jest.config.js`: отдельный порог для `./src/application/boarding/` (statements 95, branches 90, functions 90, lines 95); такой ключ исключает модуль из `global`, поэтому global — по факту без boarding: 84/62/90/85 (было 84/60/89/84). tsc чистый, ESLint без замечаний. Ревью: `code-reviewer` APPROVE, LOW-замечание о порогах учтено. docs: `development_plan.md`.
 
-## BE-43.. SQL-тесты Postgres-репозиториев по модулям [ ]
+## BE-43.. SQL-тесты Postgres-репозиториев по модулям [x]
 - Зачем: SQL в 17 репозиториях не покрыт.
 - Где: `tests/integration/postgres/<Repo>.test.ts` — одна задача на 2–3 репозитория одного модуля (users/auth, grades, schedule, boarding, requests, deadlines, houses/ratings, canteen/rooms/stories, audit), нумеруются BE-43a…BE-43i при взятии.
 - Готово, когда: каждый публичный метод репозитория вызван на реальной БД; `npm run test:pg` зелёный в CI.
@@ -460,7 +460,8 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
 - 2026-12-16 · тесты 1121/1121 (+228 skipped без БД), на Postgres 253/253 при TZ=Europe/Moscow; новые наборы зелёные при TZ=UTC, Europe/Moscow, America/New_York · три новых набора; исправлено: дата меню читалась как локальная полночь и при `update` уезжала на день назад (это и BE-102); нулевые калории, БЖУ, вес, цена, координаты и вместимость сохранялись как NULL; меню дня шли по алфавиту (ужин раньше обеда). В job `backend-db` добавлен `TZ: Europe/Moscow`. tsc чистый, ESLint 0 errors. Ревью: `code-reviewer` APPROVE. docs: `file_catalog.md`.
 
-## BE-43i SQL-тесты: audit и announcements (`PostgresAuditRepository`, `PostgresAnnouncementRepository`) [ ]
+## BE-43i SQL-тесты: audit и announcements (`PostgresAuditRepository`, `PostgresAnnouncementRepository`) [x]
+- 2026-12-16 · тесты 1121/1121 (+239 skipped без БД), на Postgres 267/267 при TZ=Europe/Moscow · два новых набора; исправлено: `count` аудита не учитывал `fromDate`/`toDate` (total расходился с выборкой), `getAll` объявлений при недоступной БД бросал исключение вместо `Result.fail`. tsc чистый, ESLint 0 errors. Ревью: `code-reviewer` APPROVE, LOW → BE-111. Удаление объявлений на Postgres → BE-110. docs: `file_catalog.md`.
 - Где: `tests/integration/postgres/`; announcements не входили в список модулей BE-43.
 - Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
@@ -899,6 +900,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `PostgresCanteenMenuRepository.getTodaysMenu`, `MockCanteenMenuRepository` (там же не сортируются приёмы пищи в `getByDate`)
 - Готово, когда: «сегодня» считается по Europe/Moscow независимо от TZ процесса; тест с фиксированным временем 22:00 UTC.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-43h
+
+## BE-110 Удаление объявлений не работает на Postgres [ ]
+- Зачем: найдено в BE-43i. `PostgresAnnouncementRepository` не реализует `delete`, поэтому `DeleteAnnouncementUseCase` всегда возвращает «not supported»; `getAll`/`getById`/`getByCategory` не фильтруют `deleted_at`.
+- Где: `PostgresAnnouncementRepository.ts`, `IAnnouncementRepository` (сделать `delete` обязательным), оба мока
+- Готово, когда: удаление из админки скрывает объявление из всех чтений; тесты, включая `tests/integration/postgres/PostgresAnnouncementRepository.test.ts`.
+- Размер: small; Риск-флаги: —; Зависит от: BE-43i
+
+## BE-111 Аудит: порядок при равном времени и расхождение мока [ ]
+- Зачем: ревью BE-43i. `getRecent` сортирует только по `created_at` — записи могут повторяться или пропадать между страницами; `MockAuditRepository` не фильтрует по датам, а его `count` ограничен `limit`.
+- Где: `PostgresAuditRepository.getRecent`, `infrastructure/database/memory/MockAuditRepository.ts`
+- Готово, когда: `ORDER BY created_at DESC, id DESC`; мок фильтрует и считает как Postgres; тесты.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-43i
 
 ## Перед выкладкой
 
