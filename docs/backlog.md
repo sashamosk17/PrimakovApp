@@ -38,7 +38,7 @@
 | P0-2 уязвимый `proxy-addr` | исправлен `npm audit fix` (BE-16, express 4.22.3) | `backend/package-lock.json` |
 | P0-5 retention аудита, отзывов, удалённых | актуален, очистки нет | — |
 | P0-6 `BoardingCurfewWorker` | актуален: время и МСК не учитываются, дублей за ночь нет защиты, ФИО/комната в аудите | `application/boarding/BoardingCurfewWorker.ts:40,70-88` |
-| P0-9 `init.sql` в прод | в прод-compose уже не монтируется; baseline нет, `init.sql` остался | `backend/init.sql`, `docker-compose.prod.yml:12` |
+| P0-9 `init.sql` в прод | исправлен (BE-46): схему задают только миграции, старая схема — фикстура теста | `tests/integration/fixtures/legacy-init.sql` |
 | P1 Zod на мутациях | актуален для всех 9 перечисленных роутов; у части схем админки нет `.max()` | `ratingRoutes.ts:19`, `boardingRoutes.ts:15,21,50`, `houseRoutes.ts:18`, `userRoutes.ts:56,61`, `gradeRoutes.ts:23`, `adminRoutes.ts:37-41,55-143,189,196`, `deadlineRoutes.ts:32` |
 | P1 публичные GET | актуален | `announcementRoutes.ts:17,19`, `canteenRoutes.ts:9-11`, `roomRoutes.ts:9-12`, `storyRoutes.ts:42`, `userRoutes.ts:52` |
 | P1 CORS `*` + credentials | актуален | `config/cors.ts:46,64` |
@@ -481,7 +481,8 @@
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 - 2026-12-16 · тесты 1121/1121 (+239 skipped без БД) · удалены 4 файла `backend/scripts/migrations/` и запускавший только их `backend/scripts/run-migration-003.js`; упоминания убраны из `CLAUDE.md` и `development_plan.md` (строка остаётся только в этом бэклоге). Расхождение: `npm run build` падал ещё до задачи (с BE-19 `tests/integration/helpers/pg.ts` попадал в сборку вне `rootDir`) — в `tsconfig.json` добавлен `exclude: tests`, сборка, `tsc` и тесты зелёные.
 
-## BE-46 Отказ от `init.sql` в пользу миграций [ ]
+## BE-46 Отказ от `init.sql` в пользу миграций [x]
+- 2026-12-16 · тесты 1126/1126 (+239 skipped без БД), на Postgres 267/267 при TZ=Europe/Moscow · `backend/init.sql` перенесён в `tests/integration/fixtures/legacy-init.sql` (фикстура теста обновления прод-тома); новый `tests/unit/SingleSchemaSource.test.ts` (+5); `CLAUDE.md`, `ci.yml`, `database.md`, `development_plan.md`, `file_catalog.md`. Расхождение: dev-compose уже не монтировал `init.sql`. Ревью: `code-reviewer` APPROVE; комментарий в `schedule.test.ts` → BE-112. Зелёный CI на GitHub не проверен — нужен push.
 - Зачем: две параллельные схемы расходятся.
 - Где: `backend/init.sql`, `docker-compose.dev.yml`, `MigrationsCleanDatabase.test.ts` (ветка «поверх init.sql»)
 - Готово, когда: dev-БД поднимается только миграциями; `init.sql` удалён или заменён комментарием-указателем; тест миграций на чистой БД зелёный в CI.
@@ -913,6 +914,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `PostgresAuditRepository.getRecent`, `infrastructure/database/memory/MockAuditRepository.ts`
 - Готово, когда: `ORDER BY created_at DESC, id DESC`; мок фильтрует и считает как Postgres; тесты.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-43i
+
+## BE-112 Расписание: устаревшее обоснование ограничения групповых маршрутов [ ]
+- Зачем: ревью BE-46. Комментарий в `tests/api/schedule.test.ts:77-79` называет `init.sql` рабочей схемой и объясняет ограничение групповых маршрутов тем, что строк «класса» нет; после миграций `031` и BE-46 это не так.
+- Где: `backend/tests/api/schedule.test.ts`, при необходимости `scheduleRoutes.ts`
+- Готово, когда: комментарий соответствует схеме из миграций; если круг ролей на групповых маршрутах надо менять — это решение владельца, отдельной задачей.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-46
 
 ## Перед выкладкой
 

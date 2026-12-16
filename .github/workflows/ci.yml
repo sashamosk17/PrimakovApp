@@ -24,7 +24,7 @@ jobs:
       - run: npm test -- --ci --coverage
       # Только runtime-зависимости; dev-цепочка jest/glob (moderate) требует major-обновлений.
       - run: npm audit --omit=dev --audit-level=high
-  # Тесты на живом Postgres: миграции на чистой БД и поверх init.sql, демо-сиды.
+  # Тесты на живом Postgres: миграции на чистой БД и поверх старой схемы init.sql (фикстура), демо-сиды.
   backend-db:
     runs-on: ubuntu-latest
     timeout-minutes: 15

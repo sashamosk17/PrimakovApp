@@ -27,7 +27,7 @@
 | 6 | `BoardingCurfewWorker` круглосуточно каждые 5 минут пишет в аудит ФИО, класс и комнату ребёнка, `curfewTime` не учитывается | `application/boarding/BoardingCurfewWorker.ts` | HIGH | Проверять время по МСК, одно нарушение за ночь | S |
 | 7 | JWT во Flutter в `SharedPreferences`, `allowBackup` включён; офлайн-кэш Hive не шифруется и не очищается при выходе | `providers/auth_provider.dart`, `AndroidManifest.xml`, `offline_cache_service.dart` | HIGH | `flutter_secure_storage`, `allowBackup=false`, `clearAll()` при выходе (SEC-05) | S |
 | 8 | Бэкапы с ПДн не шифруются и лежат на том же хосте; восстановление не проверялось | `scripts/server/backup-db.sh` | HIGH | Шифрование, offsite-копия, ротация, репетиция restore | S |
-| 9 | `init.sql` монтируется в прод и расходится с миграциями (`schedules`) | `docker-compose.prod.yml:12` | HIGH | Задача E: baseline схемы, убрать `init.sql` из прод-compose | M |
+| 9 | `init.sql` монтируется в прод и расходится с миграциями (`schedules`) | `docker-compose.prod.yml:12` | HIGH | Сделано (BE-46): схему задают только миграции, `init.sql` остался фикстурой теста обновления | M |
 | 10 | Ложный успех и выдуманные данные: «Напомнить за 10 минут» ничего не делает; `_defaultTeachers` при ошибке API; mock-профиль в админке при ошибке | `lesson_detail_screen.dart:271`, `user_service.dart`, `UserProfileModal.tsx:53` | HIGH/MEDIUM | Убрать или реализовать; показывать ошибку | S |
 
 ## 3. Безопасность и качество (P1)
@@ -39,7 +39,7 @@
 - **Размер запроса.** `client_max_body_size 20M` → 1M. Сделано (BE-35): nginx `1m`, express `limit: "1mb"`, ответ 413 `PAYLOAD_TOO_LARGE`.
 - **RBAC.** Перейти на единый `requireRoles` вместо копий проверок в роутах boarding, house, grade, story. Затем ROLE-01: роль STAFF (C3).
 - **Тесты.** SQL в 17 Postgres-репозиториях — интеграционные тесты на testcontainers или docker db. Покрытие веток поднять с 59,7%; boarding поднят с 34% до 96,6% (BE-42), всего ветки 64% (2026-12-10). В `jest.config.js` ratchet-порог: global — statements 84, branches 62, functions 90, lines 85 (без boarding), `application/boarding` — branches 90; CI запускает тесты с `--coverage`.
-- **CI.** jest, tsc, `flutter analyze` и `flutter test`, oxlint. С BE-18 job `backend-db` поднимает `postgres:14` и гоняет `tests/integration` с `MIGRATION_TEST_DATABASE_URL` (миграции на чистой БД и поверх `init.sql`, демо-сиды); падает, если тесты на БД пропущены.
+- **CI.** jest, tsc, `flutter analyze` и `flutter test`, oxlint. С BE-18 job `backend-db` поднимает `postgres:14` и гоняет `tests/integration` с `MIGRATION_TEST_DATABASE_URL` (миграции на чистой БД и поверх старой схемы `backend/tests/integration/fixtures/legacy-init.sql`, демо-сиды); падает, если тесты на БД пропущены.
 - **Наблюдаемость.** Uptime-пинг `/api/health`, ротация логов, обработчик `unhandledRejection`, контейнер не от root. Обработчики `unhandledRejection`/`uncaughtException` сделаны (BE-36): лог со стеком, graceful shutdown с кодом 1, принудительный выход через 10 с. Контейнер backend работает от `USER node` (BE-38).
 - **Версии клиентов.** `/api/version` и `minAppVersion` в приложении, чтобы старые APK не ломались молча.
 - **Гигиена репозитория.** Удалить 22 разовых скрипта и `backend.log` в `backend/`. Убрать пароли из 19 скриптов. Старый набор миграций вне `src/` удалён (BE-45).
@@ -86,7 +86,7 @@
 | --- | --- | --- |
 | **C (завершить)** | C3 ROLE-01 (STAFF, единый `requireRoles`), C4 `npm audit fix` + закрыть порт 3000, P0 №1 (сиды) и №6 (воркер), №10 (заглушки) | 1–1,5 недели |
 | **D — HTTPS и клиенты** | TLS, 301, https в APK, `minAppVersion`, secure storage, `allowBackup=false`, очистка кэша | 1 неделя |
-| **E — БД и эксплуатация** | Baseline схемы, без `init.sql`, шифрованные offsite-бэкапы и restore, мониторинг, CI, интеграционные тесты SQL | 1,5 недели |
+| **E — БД и эксплуатация** | Baseline схемы, шифрованные offsite-бэкапы и restore, мониторинг, CI, интеграционные тесты SQL | 1,5 недели |
 | **P — Приватность** | Политика ПДн, согласия представителей, retention, Zod на всех мутирующих роутах, закрыть публичные GET | 1 неделя |
 | **v0.7.0** | MOD-01, DEMO-01 (демо-данные вне прод-миграций), I18N-02, DS-01 | как в features.md |
 | **v0.8.0** | FB-01 — анкеты по модулям (модель СОП ВШЭ), календарь 5 модулей | |

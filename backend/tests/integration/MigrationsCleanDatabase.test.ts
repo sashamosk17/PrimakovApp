@@ -192,7 +192,7 @@ describeWithDb("Миграции поверх БД из старого init.sql 
   beforeAll(async () => {
     admin = new Pool({ connectionString: adminUrl });
     pool = await createDatabase(admin, dbName);
-    await pool.query(fs.readFileSync(path.join(__dirname, "../../init.sql"), "utf-8"));
+    await pool.query(fs.readFileSync(path.join(__dirname, "fixtures/legacy-init.sql"), "utf-8"));
     await migrate(pool);
   }, 180_000);
 

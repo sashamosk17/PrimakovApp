@@ -438,7 +438,7 @@
 | :---: | :--- | :--- |
 | `001` | `001_CreateUsersTable.sql` | Создание базовой таблицы `users` со столбцами аутентификации и ролями. |
 | `001a`| `001a_AddGroupNameToUsers.sql` | Добавление столбца `group_name` для поддержки привязки к школьным классам. |
-| `001b`| `001b_AlignLegacySchedules.sql` | Для БД из старого `init.sql`: добавляет `schedules.group_id` (класс берётся из `users.group_name`) и снимает `NOT NULL` с `user_id`, иначе падала `002`. На чистой БД ничего не делает. |
+| `001b`| `001b_AlignLegacySchedules.sql` | Для БД из старого `init.sql` (удалён из `backend/`, BE-46): добавляет `schedules.group_id` (класс берётся из `users.group_name`) и снимает `NOT NULL` с `user_id`, иначе падала `002`. На чистой БД ничего не делает. |
 | `002` | `002_CreateSchedulesTable.sql` | Создание таблицы `schedules` с поддержкой `user_id` и `group_id`. |
 | `002a`| `002a_CreateLessonsTable.sql` | Создание таблицы `lessons` с внешними ключами на расписание, учителя и аудиторию. |
 | `003` | `003_CreateDeadlinesTable.sql` | Создание таблицы `deadlines` с индексами по пользователю и статусу задачи. |

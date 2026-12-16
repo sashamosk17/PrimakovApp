@@ -1,12 +1,10 @@
 -- ============================================================================
--- PrimakovApp Database Schema
--- PostgreSQL 14+
+-- УСТАРЕВШАЯ схема: фикстура теста обновления, не источник схемы (BE-46).
 -- ============================================================================
--- This script creates the complete database schema for PrimakovApp
--- including all tables, enums, indexes, and constraints.
---
--- Usage:
---   psql -U postgres -d primakov_app -f init.sql
+-- Бывший backend/init.sql: таким создавался прод-том Postgres до перехода на
+-- миграции. MigrationsCleanDatabase.test.ts накатывает миграции поверх него.
+-- Не запускать вручную и не менять: схему задают только файлы
+-- src/infrastructure/database/migrations/.
 -- ============================================================================
 
 -- Enable UUID extension
