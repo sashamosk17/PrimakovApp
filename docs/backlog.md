@@ -685,11 +685,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
 - 2026-12-09 · сделана в составе BE-24a (тот же коммит): `requireRoles` на трёх маршрутах, тест 401/403/200 — `tests/api/boardingStaffAccess.test.ts`.
 
-## BE-73 Единый `requireRoles` в `houseRoutes` [ ]
+## BE-73 Единый `requireRoles` в `houseRoutes` [x]
 - Зачем: ручная проверка `allowedRoles.includes(req.user.role)` (найдено при BE-22); STAFF (BE-24d) придётся добавлять в копию.
 - Где: `presentation/routes/houseRoutes.ts:22` (`POST /houses/award`)
 - Готово, когда: ручная проверка заменена на `requireRoles`; API-тест 401/403 STUDENT/200 для разрешённых ролей проходит.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: —
+- 2026-12-17 · тесты 1202/1202 (+257 skipped без БД) · сделана в составе BE-24d (коммит 8a8958c): `requireRoles` на `POST /houses/award`, тест 401/403/200 — `tests/api/houseStaffAccess.test.ts`; код и docs не менялись.
 
 ## BE-74 Клиенты: роль STAFF в Flutter и admin-web [ ]
 - Зачем: после BE-23 сервер отдаёт `role: "STAFF"`, а Flutter разбирает неизвестную роль как `STUDENT` (`flutter/lib/models/api_models.dart:49-55`) и покажет сотруднику экраны ученика; в admin-web `Role` без `STAFF` (`admin-web/src/types.ts:1`) — роль нельзя выбрать при создании учётки.
