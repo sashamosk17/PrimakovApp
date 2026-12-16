@@ -498,14 +498,16 @@
 
 P0-3 (HTTPS в клиентах), P0-4 (согласия и политика ПДн — новая функциональность), P0-7 (secure storage во Flutter), P0-8 (шифрованные offsite-бэкапы, `scripts/server/`), P0-10 (заглушки в клиентах), клиентская часть `minAppVersion`.
 
-## BE-48 HTTPS на :9443 доступен снаружи [ ]
+## BE-48 HTTPS на :9443 доступен снаружи [!]
+- 2026-12-16 · нужна проверка владельца: с телефона через мобильную сеть открыть `https://primakov.ddns.net:9443/health`. С этой машины `curl -sI` отдаёт 200 (проверка сертификата прошла); код и docs не менялись.
 - Зачем: перед закрытием порта 3000 (BE-01) клиентам нужен рабочий адрес через nginx; по словам владельца, `https://primakov.ddns.net:9443/api` с телефона, похоже, не открывается.
 - Где: сервер (`NGINX_HTTPS_PORT=9443` в `backend/.env`, firewall/панель VPS), `backend/nginx/ssl/app-ssl.conf`, `scripts/server/init-ssl.sh`
 - Готово, когда: с мобильной сети `curl -sI https://primakov.ddns.net:9443/health` отдаёт 200 с валидным сертификатом; найденная причина записана в `docs/DEPLOYMENT_GUIDE.md`.
 - Размер: small; Риск-флаги: deploy; Зависит от: —
 - Диагностика 2026-12-07: nginx слушает `0.0.0.0:9443->443`; с проводной сети `/health` 200, `/api/announcements` 200, сертификат LE валиден до 2027-03-05. `https://…:9443/api` (без маршрута) отдаёт 404 `Cannot GET /api` — вероятно, это и выглядело как «не работает». Осталось проверить `/health` с телефона через мобильную сеть.
 
-## BE-50 Удалить старый контейнер `primakovapp-backend` на сервере [ ]
+## BE-50 Удалить старый контейнер `primakovapp-backend` на сервере [!]
+- 2026-12-16 · нужно действие владельца на сервере (необратимое удаление): `docker ps -a` (сверить, что образ контейнера `primakovapp-backend` — `5a74233bbd74`), затем `docker rm -f primakovapp-backend && docker image rm 5a74233bbd74`, затем `docker ps -a` (`primakov-backend` healthy, `primakovapp-*` нет); код и docs не менялись.
 - Зачем: контейнер 7-месячной давности (образ `5a74233bbd74`) в цикле `Restarting (1)` — тратит ресурсы, в его окружении могут быть старые секреты.
 - Где: сервер (`docker ps -a`), `docs/SERVER_UPDATE_GUIDE.md`
 - Готово, когда: `docker rm -f primakovapp-backend` и `docker image rm 5a74233bbd74` выполнены, текущий `primakov-backend` healthy; в `docker ps -a` нет `primakovapp-*`.
@@ -517,11 +519,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: по умолчанию `https://primakov.ddns.net:9443/api`; `flutter analyze` и `flutter test` зелёные; новый APK собран и проверен на телефоне (логин, расписание).
 - Размер: small; Риск-флаги: deploy; Зависит от: BE-48
 
-## BE-51 CORS: шум в логе и режим по умолчанию [ ]
+## BE-51 CORS: шум в логе и режим по умолчанию [x]
 - Зачем: на каждый заблокированный origin `cors.ts` пишет в лог весь список разрешённых адресов; при незаданном `NODE_ENV` включается режим development (любой `localhost:<порт>`).
 - Где: `backend/src/infrastructure/config/cors.ts`
 - Готово, когда: в лог пишется только заблокированный origin; незаданный `NODE_ENV` трактуется как production (или проверяется в `validateEnv`); unit-тест в `tests/unit/cors.test.ts`.
 - Размер: trivial; Риск-флаги: security; Зависит от: BE-02
+- 2026-12-16 · тесты 1131/1131 (+239 skipped без БД) · `infrastructure/config/cors.ts` (в бэклоге путь верный): незаданный и пустой `NODE_ENV` — production, для отклонённого запроса в лог пишется только его origin; `cors.test.ts` +5; `DEPLOYMENT_GUIDE.md`. tsc чистый, ESLint 0 errors. Ревью: security — CRITICAL/HIGH нет, остаток → BE-113, BE-114.
 
 ## BE-52 Отклонять секреты-заглушки из `.env*.example` [ ]
 - Зачем: заглушки `JWT_SECRET` в `.env.example` и `.env.server.example` длиннее 32 символов и проходят `validateEnvironment` — сервер стартует с публично известным ключом подписи (HIGH, ревью BE-03).
@@ -921,6 +924,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: комментарий соответствует схеме из миграций; если круг ролей на групповых маршрутах надо менять — это решение владельца, отдельной задачей.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-46
 
+## BE-113 Прод-compose: `NODE_ENV` из `.env` не должен включать режим development [ ]
+- Зачем: ревью BE-51. `backend/docker-compose.yml` берёт `env_file: .env`, он перекрывает `ENV NODE_ENV=production` из Dockerfile; с `.env`, скопированным из `.env.example`, контейнер разрешит любой `localhost:<порт>`.
+- Где: `backend/docker-compose.yml`, `validateEnv.ts` (проверка `ALLOWED_ORIGINS` только при `NODE_ENV === 'production'`)
+- Готово, когда: compose задаёт `NODE_ENV: production` явно; `validateEnvironment` трактует незаданный `NODE_ENV` как production; unit-тест.
+- Размер: trivial; Риск-флаги: security, deploy; Зависит от: BE-51
+
+## BE-114 `.env.server.example`: `ALLOWED_ORIGINS` со звёздочкой [ ]
+- Зачем: ревью BE-51. Шаблон содержит `http://localhost:3000,*` — с `*` прод-сервер не стартует, `localhost` в проде лишний.
+- Где: `backend/.env.server.example`
+- Готово, когда: в шаблоне только явные прод-адреса; тест читает шаблон и проверяет, что `assertCorsConfig` принимает значение.
+- Размер: trivial; Риск-флаги: security, deploy; Зависит от: BE-51
+
 ## Перед выкладкой
 
 - Не выкладывать `033` (BE-06), пока хотя бы у одного ADMIN на сервере не свой пароль: иначе в админку не войдёт никто. На демо-сервере после выкладки — `DEMO_MODE=true` и `docker compose -f docker-compose.prod.yml exec backend npm run seed:demo` (BE-07a).
@@ -935,3 +950,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-34: после выкладки меню столовой, аудитории и `GET /api/stories` без токена отвечают 401. Проверить под учёткой на локальном backend: Flutter (`flutter run --dart-define=API_BASE_URL=http://localhost:3000/api`) — главная со сторис, меню столовой, список аудиторий; admin-web (`npm run dev`) — страницы столовой и сторис без 401. Старые APK — проверить, что эти экраны грузятся только после входа.
 - BE-35: после выкладки nginx отклоняет тела больше 1 МБ (ответ 413 — HTML-страница nginx, не JSON). Самое крупное, что шлют клиенты, — фото профиля data URL (до 200 000 символов) и CSV импорта оценок; после выкладки сменить фото профиля и импортировать CSV на сервере. Конфиг применить через `nginx -t` и `nginx -s reload` (или перезапуск контейнера); `conf.d/app-ssl.conf` на сервере — копия, сделанная `scripts/server/init-ssl.sh`, сама не обновится: скопировать заново.
 - BE-41: после выкладки открыть админку на сервере (через IP:3000 и через nginx) и проверить консоль браузера: нарушений CSP быть не должно. Если в `localStorage` сохранён `primakov_api_url` другого origin, запросы к API блокируются — очистить его (до AW-01).
+- BE-51: перед выкладкой проверить на сервере, что в `.env` нет `NODE_ENV=development`; если прод запускается не из Docker и `NODE_ENV` не задан, нужен `ALLOWED_ORIGINS`.

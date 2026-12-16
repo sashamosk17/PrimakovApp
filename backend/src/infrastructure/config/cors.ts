@@ -1,7 +1,8 @@
 import { CorsOptions } from 'cors';
 
 const getAllowedOrigins = (): { strings: string[], patterns: RegExp[] } => {
-  const env = process.env.NODE_ENV || 'development';
+  // Unset or empty NODE_ENV means production: the lax localhost rules must be asked for explicitly
+  const env = process.env.NODE_ENV || 'production';
 
   if (env === 'development') {
     return {
@@ -67,8 +68,6 @@ export const corsConfig: CorsOptions = {
       callback(null, true);
     } else {
       console.log('CORS blocked origin:', origin);
-      console.log('Allowed strings:', allowedStrings);
-      console.log('Allowed patterns:', allowedPatterns);
       callback(new Error('Not allowed by CORS'));
     }
   },

@@ -77,3 +77,58 @@ describe('CORS config in production', () => {
     expect(() => assertCorsConfig()).toThrow('ALLOWED_ORIGINS must be set in production');
   });
 });
+
+describe('CORS blocked origin logging', () => {
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
+  });
+
+  it('logs only the blocked origin, not the allow list', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.ALLOWED_ORIGINS = 'https://admin.example.com';
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    checkOrigin('https://evil.example.com');
+
+    expect(log.mock.calls).toEqual([['CORS blocked origin:', 'https://evil.example.com']]);
+  });
+});
+
+describe.each([
+  ['not set', undefined],
+  ['empty', ''],
+])('CORS config when NODE_ENV is %s', (_label, nodeEnv) => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    if (nodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = nodeEnv;
+    }
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
+  });
+
+  it('does not allow an arbitrary localhost port', () => {
+    process.env.ALLOWED_ORIGINS = 'https://admin.example.com';
+
+    const result = checkOrigin('http://localhost:5173');
+
+    expect(result.err).toBeInstanceOf(Error);
+    expect(result.allow).toBeUndefined();
+  });
+
+  it('requires ALLOWED_ORIGINS', () => {
+    delete process.env.ALLOWED_ORIGINS;
+
+    expect(() => assertCorsConfig()).toThrow('ALLOWED_ORIGINS must be set in production');
+  });
+});
