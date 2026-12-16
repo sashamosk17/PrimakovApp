@@ -95,6 +95,7 @@
    DB_POOL_MAX=20
    DB_POOL_IDLE_TIMEOUT=30000
    DB_POOL_CONNECTION_TIMEOUT=2000
+   # замените: openssl rand -hex 32; со значением ниже сервер не стартует
    JWT_SECRET=super_secret_jwt_key_at_least_32_chars_long
    JWT_EXPIRES_IN=7d
    CORS_ORIGIN=*

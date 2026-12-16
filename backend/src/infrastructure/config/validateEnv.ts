@@ -36,6 +36,14 @@ export const getDeletedUserRetentionDays = (): number =>
   parseRetentionDays(process.env.DELETED_USER_RETENTION_DAYS, DEFAULT_DELETED_USER_RETENTION_DAYS) ??
   DEFAULT_DELETED_USER_RETENTION_DAYS;
 
+// Значения из репозитория (.env*.example, docs) известны всем: подписывать ими токены нельзя.
+const PUBLIC_JWT_SECRETS: ReadonlySet<string> = new Set([
+  'your_jwt_secret_key_change_in_production',
+  'your_very_long_and_secure_jwt_secret_key_at_least_32_characters_long',
+  'super_secret_jwt_key_change_me_in_production_min_32_chars',
+  'super_secret_jwt_key_at_least_32_chars_long',
+]);
+
 export const validateEnvironment = (): void => {
   const errors: string[] = [];
 
@@ -43,8 +51,8 @@ export const validateEnvironment = (): void => {
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) {
     errors.push('JWT_SECRET is required but not set');
-  } else if (jwtSecret === 'your_jwt_secret_key_change_in_production') {
-    errors.push('JWT_SECRET must be changed from default value in production');
+  } else if (PUBLIC_JWT_SECRETS.has(jwtSecret.trim())) {
+    errors.push('JWT_SECRET is a public placeholder from the repository: generate your own (openssl rand -hex 32)');
   } else if (jwtSecret.length < 32) {
     errors.push('JWT_SECRET must be at least 32 characters long');
   }

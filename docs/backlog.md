@@ -526,11 +526,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: security; Зависит от: BE-02
 - 2026-12-16 · тесты 1131/1131 (+239 skipped без БД) · `infrastructure/config/cors.ts` (в бэклоге путь верный): незаданный и пустой `NODE_ENV` — production, для отклонённого запроса в лог пишется только его origin; `cors.test.ts` +5; `DEPLOYMENT_GUIDE.md`. tsc чистый, ESLint 0 errors. Ревью: security — CRITICAL/HIGH нет, остаток → BE-113, BE-114.
 
-## BE-52 Отклонять секреты-заглушки из `.env*.example` [ ]
+## BE-52 Отклонять секреты-заглушки из `.env*.example` [x]
 - Зачем: заглушки `JWT_SECRET` в `.env.example` и `.env.server.example` длиннее 32 символов и проходят `validateEnvironment` — сервер стартует с публично известным ключом подписи (HIGH, ревью BE-03).
 - Где: `backend/src/infrastructure/config/validateEnv.ts`, `backend/.env.example`, `backend/.env.server.example`
 - Готово, когда: обе заглушки дают ошибку старта; unit-тест в `tests/unit/validateEnv.test.ts`.
 - Размер: trivial; Риск-флаги: auth, security, deploy; Зависит от: BE-03
+- 2026-12-16 · тесты 1135/1135 (+239 skipped без БД) · `validateEnv.ts`: список опубликованных значений `JWT_SECRET` (обе заглушки из `.env*.example`, прежняя из кода и ещё одна из `docs/README.md`, которой в бэклоге не было); `validateEnv.test.ts` +4 (значения из example-файлов читаются из самих файлов); пометки в example-файлах, `docs/README.md`, `DEPLOYMENT_GUIDE.md`. tsc чистый, ESLint 0 errors. Ревью по чеклисту `/quality-gate` (trivial).
 
 ## BE-53 Удалить неиспользуемый `infrastructure/config/environment.ts` [ ]
 - Зачем: файл никем не импортируется, по умолчанию подставляет `NODE_ENV=development`.
@@ -940,7 +941,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 
 - Не выкладывать `033` (BE-06), пока хотя бы у одного ADMIN на сервере не свой пароль: иначе в админку не войдёт никто. На демо-сервере после выкладки — `DEMO_MODE=true` и `docker compose -f docker-compose.prod.yml exec backend npm run seed:demo` (BE-07a).
 - Проверить, нет ли на сервере учёток с `password123` под другим хешем (BE-59); сменить пароль БД, если он совпадает с указанным по умолчанию в `backend/check-auth.js`.
-- Проверить, что `JWT_SECRET` на сервере не равен заглушке из `.env.example` или `.env.server.example` (BE-52).
+- BE-52: до выкладки проверить, что `JWT_SECRET` на сервере не равен заглушке из `.env.example`, `.env.server.example` или `docs/README.md`, иначе backend не стартует. Замена секрета (`openssl rand -hex 32`) разлогинит всех пользователей.
 - `DEMO_MODE` на сервере: не задан, `true` или `false`; другое значение остановит старт (BE-03).
 - `seed:demo` (BE-07a) защищён только `DEMO_MODE=true`; на production-сервере убедиться, что `DEMO_MODE` не задан.
 - Первый старт после выкладки BE-12 сразу и окончательно удалит записи `audit_logs` старше 365 дней. Если они нужны (проверка, разбор инцидента) — сделать бэкап или задать больший `AUDIT_RETENTION_DAYS` до выкладки.

@@ -90,6 +90,9 @@ cd ~/Primakov_App/backend
 5. Проверяет ответ эндпоинта здоровья `/health`.
 
 > [!IMPORTANT]
+> **`JWT_SECRET` должен быть своим.** С заглушкой из `.env.example`, `.env.server.example` или `docs/README.md` сервер не стартует (BE-52). Перед обновлением проверьте `backend/.env` на сервере; новое значение — `openssl rand -hex 32`. После смены секрета всем пользователям нужно войти заново.
+
+> [!IMPORTANT]
 > **Рабочий каталог для Docker Compose**: Файл `docker-compose.prod.yml` расположен строго в подкаталоге `backend/`. Все команды управления контейнерами (`build`, `up`, `logs`, `ps`) необходимо выполнять из каталога `~/Primakov_App/backend`.
 
 ---

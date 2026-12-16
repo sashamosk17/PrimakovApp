@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   ConfigurationError,
   getAuditRetentionDays,
@@ -45,6 +47,25 @@ describe('validateEnvironment', () => {
 
     expect(() => validateEnvironment()).toThrow('at least 32 characters');
   });
+
+  // Значение читается из самого example-файла: новая заглушка там не пройдёт незамеченной.
+  it.each(['.env.example', '.env.server.example'])('с JWT_SECRET из %s — ошибка', (file) => {
+    const content = readFileSync(join(__dirname, '../..', file), 'utf8');
+    const placeholder = /^JWT_SECRET=(.+)$/m.exec(content)?.[1].trim();
+    expect(placeholder).toBeDefined();
+    process.env.JWT_SECRET = placeholder;
+
+    expect(() => validateEnvironment()).toThrow('JWT_SECRET is a public placeholder');
+  });
+
+  it.each(['your_jwt_secret_key_change_in_production', 'super_secret_jwt_key_at_least_32_chars_long'])(
+    'с опубликованной заглушкой "%s" — ошибка',
+    (placeholder) => {
+      process.env.JWT_SECRET = placeholder;
+
+      expect(() => validateEnvironment()).toThrow('JWT_SECRET is a public placeholder');
+    },
+  );
 
   it.each(['yes', '1', 'TRUE', ' true'])('с DEMO_MODE="%s" — ошибка', (value) => {
     process.env.DEMO_MODE = value;
