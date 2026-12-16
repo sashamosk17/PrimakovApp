@@ -43,7 +43,7 @@ export class PostgresHouseRepository implements IHouseRepository {
       ) AS h(house)
       LEFT JOIN house_point_transactions t ON t.house = h.house
       GROUP BY h.house
-      ORDER BY total_points DESC
+      ORDER BY total_points DESC, h.house
     `;
     const res = await this.pool.query(query);
 

@@ -448,6 +448,12 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
 - 2026-12-16 · тесты 1121/1121 (+177 skipped без БД), на Postgres 205/205 при TZ=Europe/Moscow; новый набор 15/15 при TZ=UTC, Europe/Moscow, America/New_York · новый `PostgresDeadlineRepository.test.ts` (+15): `save`/`findById`/`update`/`getByUser`/`getPendingDeadlines`, журнал уведомлений (пороги, повторная отметка, CASCADE), поведение при сбое БД. Найдено и исправлено: `getPendingDeadlines` отдавал дедлайны удалённых (`deleted_at`) пользователей, и воркер слал бы им уведомления. tsc чистый. docs: `file_catalog.md`.
 
+## BE-43g SQL-тесты: houses/ratings (`PostgresHouseRepository`, `PostgresRatingRepository`) [x]
+- Где: `tests/integration/postgres/PostgresHouseRepository.test.ts`, `PostgresRatingRepository.test.ts`
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+- 2026-12-16 · тесты 1121/1121 (+198 skipped без БД), на Postgres 226/226 при TZ=Europe/Moscow; новые наборы 21/21 при TZ=UTC, Europe/Moscow, America/New_York · два новых набора (+21): начисления (все поля, без ученика, стёртый автор, лимит), рейтинг Домов, отзывы (`save` с повторной оценкой, CHECK/FK, `update` с версией, `deleteOlderThan`, сбой БД). `getHouseStandings` при равенстве баллов не задавал порядок — добавлен вторичный ключ `h.house` (тест порядка проходил и до правки). tsc чистый. docs: `file_catalog.md`.
+
 ## Этап 4. Чистка
 
 ## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
@@ -869,6 +875,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `PostgresDeadlineNotificationLogRepository.ts`, `IDeadlineNotificationLogRepository`, `ProcessDeadlineNotificationsUseCase.ts`
 - Готово, когда: при сбое чтения журнала уведомление не отправляется (повтор на следующем тике); unit-тест.
 - Размер: trivial; Риск-флаги: background job; Зависит от: —
+
+## BE-108 Нестабильный тест `Rating.isOlderThan` на границе [ ]
+- Зачем: найдено в BE-43g — `tests/unit/Rating.test.ts:115` берёт `Date.now()` в тесте, а `isOlderThan` — своё текущее время; прошедшая миллисекунда делает «ровно 5 дней» «старше», полный прогон с `--coverage` упал. Возможно, это тест из BE-100.
+- Где: `backend/tests/unit/Rating.test.ts`
+- Готово, когда: время зафиксировано (`jest.useFakeTimers().setSystemTime`), тест не зависит от скорости прогона.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
 
 ## Перед выкладкой
 
