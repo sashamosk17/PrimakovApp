@@ -58,7 +58,7 @@ npm run dev                                  # ts-node-dev с --transpile-only: 
 npm run build                                # tsc + копирование .sql миграций в dist
 npm test                                     # все Jest-тесты, БД не нужна
 npm test -- --coverage                       # с порогом покрытия из jest.config.js (как в CI)
-npx jest tests/unit/Boarding.test.ts         # один файл
+npx jest --runTestsByPath tests/unit/Boarding.test.ts  # один файл по точному пути (Git Bash и PowerShell); без флага аргумент — регулярное выражение по путям
 npx jest tests/api/grades.test.ts -t "имя"   # один тест
 npx tsc --noEmit -p tsconfig.test.json       # проверка типов src + tests
 npm run lint                                 # ESLint (typescript-eslint + no-floating-promises) по src и tests
