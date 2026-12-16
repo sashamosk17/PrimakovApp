@@ -255,7 +255,7 @@
 ---
 
 ### 2.11. Таблица `audit_logs` (Журнал аудита действий администрации)
-Миграции: `019_CreateAuditLogsTable.sql`.
+Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -264,7 +264,7 @@
 | `action` | `VARCHAR(100)`| Нет | — | Тип операции (`CREATE_USER`, `DELETE_USER`, `SUBSTITUTE_TEACHER`...) |
 | `entity` | `VARCHAR(50)` | Нет | — | Затронутая сущность (`USER`, `SCHEDULE`, `SUBJECT`, `CANTEEN`...) |
 | `entity_id` | `VARCHAR(100)`| Да | — | ID затронутой сущности |
-| `details` | `JSONB` | Да | — | Дополнительный контекст операции в формате JSON |
+| `details` | `JSONB` | Да | — | Дополнительный контекст операции в формате JSON: метод, путь, статус ответа, id из параметров; тело запроса — только для `/canteen/*`, остальные запросы пишутся без него (BE-64, `037`) |
 | `ip_address` | `VARCHAR(45)` | Да | — | IP-адрес инициатора запроса |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фиксации действия в аудит-логе |
 
@@ -476,4 +476,5 @@
 | `034` | `034_ExplicitUserForeignKeyActions.sql` | BE-13: внешние ключи `house_point_transactions.awarded_by/student_id` и `stories.author_id` на `users` пересоздаются как `ON DELETE SET NULL NOT VALID` (старые находятся по столбцу, имя не важно); `awarded_by` теряет `NOT NULL`. После неё ни один ключ на `users` не блокирует окончательное удаление учётки. |
 | `035` | `035_AddStaffRole.sql` | BE-23: роль `STAFF` (сотрудники, которые не преподают). На чистой БД CHECK на `users.role` пересоздаётся как `users_role_check` (старый находится по столбцу); на томе из `init.sql` в enum `user_role` добавляется значение `STAFF`. |
 | `036` | `036_AddRatingStatus.sql` | BE-55: столбец `ratings.status` (`APPROVED`/`HIDDEN`/`PENDING`, по умолчанию `APPROVED`) для модерации отзывов. |
+| `037` | `037_RemoveRatingBodyFromAuditLogs.sql` | BE-64: удаляет `details.body` из уже записанных строк `audit_logs` с `entity = 'RATING'`. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

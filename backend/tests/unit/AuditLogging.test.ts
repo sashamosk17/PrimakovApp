@@ -76,7 +76,7 @@ describe("Audit Logging & Control System", () => {
       expect(next).toHaveBeenCalled();
     });
 
-    it("should intercept POST requests and sanitize passwords", async () => {
+    it("should intercept POST requests without storing the request body", async () => {
       const middleware = createAuditMiddleware(auditRepo);
       const req: any = {
         method: "POST",
@@ -101,8 +101,7 @@ describe("Audit Logging & Control System", () => {
       expect(logs.isSuccess).toBe(true);
       expect(logs.value.length).toBe(1);
       expect(logs.value[0].action).toBe("CREATE_USER");
-      expect(logs.value[0].details?.body.password).toBe("********");
-      expect(logs.value[0].details?.body.email).toBe("student@primakov.school");
+      expect(logs.value[0].details).not.toHaveProperty("body");
     });
   });
 });

@@ -30,6 +30,17 @@ function resolveEntityFromPath(path: string): string {
   return "SYSTEM";
 }
 
+// Тело запроса хранится в аудите только там, где в нём нет ПДн и свободного текста о людях (BE-64).
+// Новый маршрут по умолчанию пишется без тела: остаются действие, сущность и id.
+const PATHS_WITH_STORED_BODY = /^\/canteen\//;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// id из тела не проверен схемой: без проверки формата в журнал попал бы произвольный текст
+function resolveBodyId(body: unknown): string | undefined {
+  const id = (body as { id?: unknown } | null | undefined)?.id;
+  return typeof id === "string" && UUID_PATTERN.test(id) ? id : undefined;
+}
+
 const RESET_PASSWORD_PATH = /\/users\/([^/]+)\/reset-password\/?$/;
 
 function resolveActionName(method: string, path: string): string {
@@ -55,7 +66,8 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
     const path = req.path || req.originalUrl || "";
     // req.ip учитывает настройку trust proxy; сырой X-Forwarded-For подделывается клиентом
     const ipAddress = req.ip || req.socket?.remoteAddress || undefined;
-    const sanitizedBody = sanitizeAuditPayload(req.body);
+    const storedBody = PATHS_WITH_STORED_BODY.test(path) ? sanitizeAuditPayload(req.body) : undefined;
+    const bodyId = resolveBodyId(req.body);
 
     res.on("finish", () => {
       // Record in background after response finishes
@@ -64,7 +76,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
         const userEmail = req.user?.email || undefined;
         const entity = resolveEntityFromPath(path);
         const action = resolveActionName(method, path);
-        const entityId = (req.params?.id as string) || path.match(RESET_PASSWORD_PATH)?.[1] || req.body?.id || undefined;
+        const entityId = (req.params?.id as string) || path.match(RESET_PASSWORD_PATH)?.[1] || bodyId;
 
         auditRepository.record({
           userId,
@@ -77,7 +89,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
             path,
             statusCode: res.statusCode,
             params: req.params,
-            body: sanitizedBody,
+            ...(storedBody !== undefined && { body: storedBody }),
           },
           ipAddress,
         }).catch((err) => {
