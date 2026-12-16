@@ -7,7 +7,6 @@ import '../../config/app_spacing.dart';
 import '../models/api_models.dart';
 import '../providers/canteen_provider.dart';
 import '../widgets/soft_offline_badge.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 class CanteenMenuScreen extends ConsumerStatefulWidget {

@@ -52,7 +52,7 @@ class GradesNotifier extends StateNotifier<AsyncValue<List<SubjectGradeSummary>>
           await _cacheService!.saveCachedGrades(targetPeriod, synthetic);
         }
       }
-    } catch (e, st) {
+    } catch (e) {
       // If we already had cached data in state, keep it with flag isServedFromCache=true
       if (state.hasValue && (state.asData?.value.isNotEmpty ?? false)) {
         isServedFromCache = true;

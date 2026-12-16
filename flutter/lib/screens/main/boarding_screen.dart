@@ -4,10 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_spacing.dart';
-import '../../models/api_models.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/boarding_provider.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 class BoardingScreen extends ConsumerStatefulWidget {

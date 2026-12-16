@@ -7,7 +7,6 @@ import '../../config/app_spacing.dart';
 import '../../models/api_models.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/house_provider.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 class HouseCupScreen extends ConsumerStatefulWidget {

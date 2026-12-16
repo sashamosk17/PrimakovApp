@@ -9,7 +9,6 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_spacing.dart';
-import '../../config/app_typography.dart';
 import '../canteen_menu_screen.dart';
 import '../rooms_list_screen.dart';
 import '../create_request_screen.dart';
@@ -22,7 +21,6 @@ import 'grades_screen.dart';
 import 'house_cup_screen.dart';
 import 'boarding_screen.dart';
 import '../../providers/user_provider.dart';
-import '../../services/api/user_service.dart';
 import '../../models/api_models.dart';
 
 class ServicesScreen extends ConsumerStatefulWidget {

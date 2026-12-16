@@ -4,11 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_spacing.dart';
-import '../../config/app_typography.dart';
 import '../../models/api_models.dart';
 import '../../providers/grades_provider.dart';
 import '../../widgets/soft_offline_badge.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 class GradesScreen extends ConsumerStatefulWidget {

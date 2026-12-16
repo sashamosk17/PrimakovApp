@@ -25,7 +25,6 @@ import '../../providers/grades_provider.dart';
 import '../../providers/boarding_provider.dart';
 import '../../widgets/notification_bell_icon.dart';
 import '../../config/app_localizations.dart';
-import '../../providers/locale_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:intl/intl.dart';
@@ -1372,7 +1371,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildAcademicGpaCard() {
     final loc = AppLocalizations.of(context);
-    final gradesAsync = ref.watch(gradesProvider);
+    ref.watch(gradesProvider); // перестраивать карточку после загрузки оценок
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? AppColors.darkBackgroundSecondary : AppColors.backgroundSecondary;
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;

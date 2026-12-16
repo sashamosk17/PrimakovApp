@@ -14,7 +14,6 @@ import '../../providers/schedule_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/soft_offline_badge.dart';
 import '../../widgets/notification_bell_icon.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'lesson_detail_screen.dart';
 import 'deadline_screen.dart';

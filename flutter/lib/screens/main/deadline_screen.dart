@@ -11,7 +11,6 @@ import '../../providers/deadline_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/api_models.dart';
 import '../../widgets/notification_bell_icon.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'add_deadline_screen.dart';
 

@@ -16,7 +16,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  String _selectedLanguage = 'Русский';
   String _appVersion = '...';
 
   @override
@@ -213,9 +212,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               groupValue: currentLocale.languageCode,
               onChanged: (value) {
                 ref.read(localeProvider.notifier).setLocale(const Locale('ru', 'RU'));
-                setState(() {
-                  _selectedLanguage = 'Русский';
-                });
                 Navigator.of(context).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Язык приложения: Русский')),
@@ -228,9 +224,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               groupValue: currentLocale.languageCode,
               onChanged: (value) {
                 ref.read(localeProvider.notifier).setLocale(const Locale('en', 'US'));
-                setState(() {
-                  _selectedLanguage = 'English';
-                });
                 Navigator.of(context).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Application language: English (US)')),
