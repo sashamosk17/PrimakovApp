@@ -34,4 +34,31 @@ void main() {
     expect(find.text(loc.accountIssuedBySchool), findsOneWidget);
     expect(find.text(loc.registerButton), findsNothing);
   });
+
+  // FL-02: пароль не подставляется в форму — его вводит сам пользователь.
+  testWidgets('поле пароля при открытии экрана пустое', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const ProviderScope(
+      child: MaterialApp(
+        locale: Locale('ru', 'RU'),
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: [Locale('ru', 'RU'), Locale('en', 'US')],
+        home: LoginScreen(),
+      ),
+    ));
+    await tester.pump();
+
+    final passwordField = tester.widget<TextField>(
+      find.byWidgetPredicate((w) => w is TextField && w.obscureText),
+    );
+    expect(passwordField.controller?.text, isEmpty);
+  });
 }

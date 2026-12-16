@@ -595,7 +595,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: блокировка снимается явно; unit-тест в `tests/unit/MigrationRunner.test.ts`.
 - Размер: trivial; Риск-флаги: migration; Зависит от: —
 
-## FL-02 Flutter: убрать демо-пароль из формы входа [ ]
+## FL-02 Flutter: убрать демо-пароль из формы входа [x]
+- 2026-12-17 · тесты Flutter 83/83 (`login_no_self_registration_test.dart` +1), `flutter analyze` без errors и warnings (остались info) · поле пароля пустое в `login_screen.dart` и `login_screen_old.dart`; из неиспользуемого `_old` убрана и подсказка «Demo: … / password123». Ревью по чеклисту `/quality-gate` (trivial); docs не меняются: подстановка пароля в них не описана.
 - Зачем: `password123` подставляется в поле пароля; после `033` такой вход не работает.
 - Где: `flutter/lib/screens/auth/login_screen.dart:22`, `login_screen_old.dart`
 - Готово, когда: поле пустое; `flutter analyze` и `flutter test` зелёные.
@@ -987,6 +988,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `application/boarding/BoardingCheckInUseCase.ts`, `BoardingCurfewWorker.ts`, `AdminGetDashboardStatsUseCase.ts`
 - Готово, когда: LATE считается по Europe/Moscow через `curfewClock.ts`; LATE в реестре не считается отсутствием; unit-тесты с фиксированным временем при разных TZ.
 - Размер: small; Риск-флаги: background job; Зависит от: BE-61
+
+## FL-06 Flutter: убрать демо-email из формы входа, удалить мёртвый `login_screen_old.dart` [ ]
+- Зачем: найдено при FL-02. В поле email подставляется `ivan.petrov@primakov.school`; `login_screen_old.dart` нигде не импортируется.
+- Где: `flutter/lib/screens/auth/login_screen.dart`, `login_screen_old.dart`
+- Готово, когда: поле email пустое; старый файл удалён; `flutter analyze` и `flutter test` зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: FL-02
 
 ## Перед выкладкой
 

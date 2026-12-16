@@ -18,9 +18,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController(
     text: 'ivan.petrov@primakov.school',
   );
-  final _passwordController = TextEditingController(
-    text: 'password123',
-  );
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   String? _error;
 

@@ -16,9 +16,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController(
     text: 'ivan.petrov@primakov.school',
   );
-  final _passwordController = TextEditingController(
-    text: 'password123',
-  );
+  final _passwordController = TextEditingController();
   String? _error;
 
   @override
@@ -161,23 +159,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: TextStyle(
                       color: Color(0xFF1976D2),
                       fontSize: 14,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 48),
-                // Demo credentials
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F5F5),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'Demo: ivan.petrov@primakov.school / password123',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF666666),
                     ),
                   ),
                 ),
