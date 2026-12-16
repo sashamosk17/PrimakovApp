@@ -180,6 +180,7 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     // Schedule
     "schedule.title": "Расписание и учебные планы",
     "schedule.subtitle": "Управление общеклассным расписанием (1–11 параллели), индивидуальными планами (ИУП), справочником предметов и заменами.",
+    "schedule.noTeacher": "Без преподавателя",
     "schedule.tabTimetable": "Расписание уроков",
     "schedule.tabSubjects": "Справочник предметов",
     "schedule.tabAssignments": "Назначения учителей",
@@ -481,6 +482,7 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     // Schedule
     "schedule.title": "Schedules & Curriculum",
     "schedule.subtitle": "Manage class timetables (Grades 1–11), individual curriculum (IUP), subjects directory, and teacher substitutions.",
+    "schedule.noTeacher": "No teacher",
     "schedule.tabTimetable": "Class Timetables",
     "schedule.tabSubjects": "Subject Directory",
     "schedule.tabAssignments": "Faculty Assignments",

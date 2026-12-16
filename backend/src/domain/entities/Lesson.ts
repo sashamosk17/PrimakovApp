@@ -5,6 +5,7 @@ export class Lesson {
   constructor(
     public readonly id: string,
     public subject: string,
+    /** "" — урок без учителя: учётка окончательно удалена, в БД NULL. */
     public teacherId: string,
     public timeSlot: TimeSlot,
     public room: Room,

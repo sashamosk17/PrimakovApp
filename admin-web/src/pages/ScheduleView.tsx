@@ -183,8 +183,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
   // Helper: Get Teacher Name with fallback
   const getTeacherName = (teacherId: string) => {
-    const t = teachers.find((u) => u.id === teacherId) || allUsers?.find((u) => u.id === teacherId);
-    return t ? `${t.lastName} ${t.firstName}` : teacherId;
+    // Пустой teacherId — учётка учителя окончательно удалена
+    if (!teacherId) return t("schedule.noTeacher");
+    const teacher = teachers.find((u) => u.id === teacherId) || allUsers?.find((u) => u.id === teacherId);
+    return teacher ? `${teacher.lastName} ${teacher.firstName}` : teacherId;
   };
 
   // Helper: List of students matching the search and/or class filter
@@ -346,7 +348,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         .filter((s) => s.date === selectedDate)
         .forEach((s) => {
           s.lessons
-            .filter((l) => l.teacherId === selectedTeacherId)
+            .filter((l) => selectedTeacherId && l.teacherId === selectedTeacherId)
             .forEach((l) => {
               teacherLessons.push({
                 ...l,
@@ -369,6 +371,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     endTime: string,
     excludeLessonId?: string
   ) => {
+    // Уроки без учителя не конфликтуют между собой
+    if (!teacherId) return { hasConflict: false };
     for (const s of schedules) {
       if (s.date !== targetDate) continue;
       for (const l of s.lessons) {

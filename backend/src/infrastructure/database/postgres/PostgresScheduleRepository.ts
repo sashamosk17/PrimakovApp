@@ -246,7 +246,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       lesson.id,
       scheduleId,
       lesson.subject,
-      lesson.teacherId,
+      lesson.teacherId || null,
       lesson.timeSlot.startTime,
       lesson.timeSlot.endTime,
       lesson.room.number,
@@ -277,7 +277,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     return new Lesson(
       row.id,
       row.subject,
-      row.teacher_id,
+      row.teacher_id ?? '',
       timeSlotResult.value,
       roomResult.value,
       roomFloor,

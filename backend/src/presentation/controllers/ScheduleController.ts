@@ -12,7 +12,8 @@ async function serializeSchedule(schedule: Schedule | null, userRepository: IUse
   if (!schedule) return null;
 
   // Получаем всех учителей для уроков
-  const teacherIds = [...new Set(schedule.lessons.map(l => l.teacherId))];
+  // Пустой teacherId — урок без учителя (учётка стёрта, BE-69)
+  const teacherIds = [...new Set(schedule.lessons.map(l => l.teacherId).filter(Boolean))];
   const teachersMap = new Map<string, { firstName: string; lastName: string }>();
 
   for (const teacherId of teacherIds) {

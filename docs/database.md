@@ -65,14 +65,14 @@
 
 ### 2.3. Таблица `lessons` (Уроки / Занятия)
 Конкретные уроки, входящие в расписание дня.
-Миграции: `002a_CreateLessonsTable.sql`, `015_AddHomeworkDescriptionToLessons.sql`.
+Миграции: `002a_CreateLessonsTable.sql`, `015_AddHomeworkDescriptionToLessons.sql`, `038_AddLessonTeacherForeignKey.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор занятия |
 | `schedule_id` | `UUID` | Нет | `REFERENCES schedules(id) ON DELETE CASCADE` | Ссылка на день расписания |
 | `subject` | `VARCHAR(100)`| Нет | — | Название предмета (например, `Алгебра`) |
-| `teacher_id` | `UUID` | Нет | `REFERENCES users(id)` | Преподаватель, ведущий занятие |
+| `teacher_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL`, индекс `idx_lessons_teacher` (`038`) | Преподаватель, ведущий занятие; `NULL` — учётка учителя окончательно удалена (в API `teacherId: ""`) |
 | `start_time` | `TIME` | Нет | — | Время начала урока (например, `08:30:00`) |
 | `end_time` | `TIME` | Нет | — | Время окончания урока (например, `09:15:00`) |
 | `room_id` | `UUID` | Да | `REFERENCES rooms(id)` | Ссылка на аудиторию кампуса |
@@ -477,4 +477,5 @@
 | `035` | `035_AddStaffRole.sql` | BE-23: роль `STAFF` (сотрудники, которые не преподают). На чистой БД CHECK на `users.role` пересоздаётся как `users_role_check` (старый находится по столбцу); на томе из `init.sql` в enum `user_role` добавляется значение `STAFF`. |
 | `036` | `036_AddRatingStatus.sql` | BE-55: столбец `ratings.status` (`APPROVED`/`HIDDEN`/`PENDING`, по умолчанию `APPROVED`) для модерации отзывов. |
 | `037` | `037_RemoveRatingBodyFromAuditLogs.sql` | BE-64: удаляет `details.body` из уже записанных строк `audit_logs` с `entity = 'RATING'`. |
+| `038` | `038_AddLessonTeacherForeignKey.sql` | BE-69: `lessons.teacher_id` теряет `NOT NULL`, ссылки на несуществующих пользователей обнуляются, ключ на `users` создаётся как `ON DELETE SET NULL` (старые находятся по столбцу), индекс `idx_lessons_teacher`. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

@@ -143,12 +143,13 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       expect(found!.lessons[0].hasHomework).toBe(false);
     });
 
-    it("урок, учителя которого нет в users, читается без имени учителя", async () => {
-      const schedule = makeSchedule("10А", "2026-10-01", [makeLesson(randomUUID())]);
+    it("урок без учителя читается с пустым teacherId и без имени учителя", async () => {
+      const schedule = makeSchedule("10А", "2026-10-01", [makeLesson("")]);
 
       await saveOk(schedule);
       const found = await repo.findById(schedule.id);
 
+      expect(found!.lessons[0].teacherId).toBe("");
       expect(found!.lessons[0].teacherName).toBeUndefined();
     });
 
