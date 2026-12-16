@@ -102,6 +102,32 @@ export function splitSqlStatements(sql: string): string[] {
   return statements;
 }
 
+const MIGRATION_LOCK_ID = 123456789;
+
+/**
+ * A session-level advisory lock survives release() because the connection stays
+ * in the pool, so it has to be unlocked explicitly. If that fails, the
+ * connection is destroyed, which drops the lock on the server.
+ */
+async function releaseMigrationLock(client: PoolClient, lockAcquired: boolean): Promise<void> {
+  let destroy = false;
+  if (lockAcquired) {
+    try {
+      await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]);
+      console.log("  → Migration lock released");
+    } catch (unlockError) {
+      destroy = true;
+      console.error("  ⚠ Migration unlock failed, closing the connection:", unlockError);
+    }
+  }
+
+  try {
+    client.release(destroy);
+  } catch (releaseError) {
+    console.error("  ⚠ Lock client release failed:", releaseError);
+  }
+}
+
 let migrationRunning = false;
 let lastMigrationAttempt = 0;
 
@@ -122,21 +148,22 @@ export async function runMigrations(pool: Pool): Promise<void> {
 
   migrationRunning = true;
   let lockClient: PoolClient | null = null;
+  let lockAcquired = false;
 
   try {
     console.log("Running database migrations...");
 
-    // Use a dedicated client for the lock - session-level lock auto-releases on disconnect
+    // The advisory lock belongs to this connection's session
     lockClient = await pool.connect();
-    const lockId = 123456789;
 
     console.log("  → Acquiring migration lock...");
     const lockResult = await lockClient.query(
       "SELECT pg_try_advisory_lock($1) as acquired",
-      [lockId]
+      [MIGRATION_LOCK_ID]
     );
+    lockAcquired = Boolean(lockResult.rows[0].acquired);
 
-    if (!lockResult.rows[0].acquired) {
+    if (!lockAcquired) {
       console.log("  ⊘ Another migration process is running. Skipping...");
       return;
     }
@@ -258,14 +285,8 @@ export async function runMigrations(pool: Pool): Promise<void> {
     console.error("Migration error:", error);
     throw error;
   } finally {
-    // Release lock client - this also releases the advisory lock
     if (lockClient) {
-      try {
-        lockClient.release();
-        console.log("  → Migration lock released");
-      } catch (releaseError) {
-        console.error("  ⚠ Lock client release failed:", releaseError);
-      }
+      await releaseMigrationLock(lockClient, lockAcquired);
     }
     migrationRunning = false;
   }
