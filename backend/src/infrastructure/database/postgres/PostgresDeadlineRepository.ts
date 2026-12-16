@@ -57,26 +57,18 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
     }
   }
 
+  /** Сбой БД пробрасывается: иначе он неотличим от отсутствующего дедлайна (404). */
   async findById(id: string): Promise<Deadline | undefined> {
-    try {
-      const query = `
-        SELECT id, user_id, title, description, subject, due_date, status,
-               completed_at, created_at, updated_at
-        FROM deadlines
-        WHERE id = $1
-      `;
+    const query = `
+      SELECT id, user_id, title, description, subject, due_date, status,
+             completed_at, created_at, updated_at
+      FROM deadlines
+      WHERE id = $1
+    `;
 
-      const result = await this.pool.query(query, [id]);
+    const result = await this.pool.query(query, [id]);
 
-      if (result.rows.length === 0) {
-        return undefined;
-      }
-
-      return this.mapRowToDeadline(result.rows[0]);
-    } catch (error) {
-      console.error("Error finding deadline by id:", error);
-      return undefined;
-    }
+    return result.rows.length === 0 ? undefined : this.mapRowToDeadline(result.rows[0]);
   }
 
   async save(deadline: Deadline): Promise<Result<void>> {
@@ -118,7 +110,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
             status = $6,
             completed_at = $7,
             updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND user_id = $8
       `;
 
       await this.pool.query(query, [
@@ -129,6 +121,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
         deadline.dueDate,
         deadline.status,
         deadline.completedAt || null,
+        deadline.userId,
       ]);
 
       return Result.ok();

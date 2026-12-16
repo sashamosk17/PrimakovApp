@@ -8,7 +8,7 @@ import { ProcessDeadlineNotificationsUseCase } from "../../application/deadline/
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { Deadline } from "../../domain/entities/Deadline";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
-import { DEADLINE_NOT_FOUND } from "../../domain/services/DeadlineService";
+import { DEADLINE_NOT_FOUND, DEADLINE_UPDATE_FAILED } from "../../domain/services/DeadlineService";
 
 export class DeadlineController {
   constructor(
@@ -63,6 +63,10 @@ export class DeadlineController {
       if (result.isFailure) {
         if (result.error === DEADLINE_NOT_FOUND) {
           return res.status(404).json({ status: "error", error: { message: DEADLINE_NOT_FOUND } });
+        }
+        // Сбой хранилища — 500 через errorHandlerMiddleware, а не ошибка клиента
+        if (result.error === DEADLINE_UPDATE_FAILED) {
+          return next(new Error(DEADLINE_UPDATE_FAILED));
         }
         return res.status(400).json({ status: "error", error: { message: result.error } });
       }

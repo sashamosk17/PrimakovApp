@@ -9,4 +9,9 @@ export const createDeadlineSchema = z.object({
   subject: z.string().max(100, 'Subject too long').optional(),
 });
 
+/** `:deadlineId` — UUID (z.guid: любой UUID, который примет Postgres). */
+export const deadlineIdParamsSchema = z.object({
+  deadlineId: z.guid('Invalid deadline id'),
+});
+
 export type CreateDeadlineInput = z.infer<typeof createDeadlineSchema>;

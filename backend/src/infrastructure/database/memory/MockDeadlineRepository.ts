@@ -108,7 +108,9 @@ export class MockDeadlineRepository implements IDeadlineRepository {
   }
 
   async update(deadline: Deadline): Promise<Result<void>> {
-    const index = this.deadlines.findIndex((d) => d.id === deadline.id);
+    const index = this.deadlines.findIndex(
+      (d) => d.id === deadline.id && d.userId === deadline.userId
+    );
     if (index >= 0) {
       this.deadlines[index] = deadline;
     }

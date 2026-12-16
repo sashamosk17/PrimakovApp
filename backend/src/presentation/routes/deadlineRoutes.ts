@@ -7,8 +7,8 @@ import { ProcessDeadlineNotificationsUseCase } from "../../application/deadline/
 import { DeadlineService } from "../../domain/services/DeadlineService";
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
-import { validate } from "../middleware/validationMiddleware";
-import { createDeadlineSchema } from "../../domain/validation/deadlineSchemas";
+import { validate, validateParams } from "../middleware/validationMiddleware";
+import { createDeadlineSchema, deadlineIdParamsSchema } from "../../domain/validation/deadlineSchemas";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 
@@ -29,7 +29,13 @@ export const deadlineRoutes = (
   router.get("/", authMiddleware, controller.getDeadlines);
   router.post("/", authMiddleware, writeRateLimiter, validate(createDeadlineSchema), controller.createDeadline);
   router.post("/check-alerts", authMiddleware, requireRoles("ADMIN", "SUPERADMIN"), controller.checkAlerts);
-  router.patch("/:deadlineId/complete", authMiddleware, writeRateLimiter, controller.completeDeadline);
+  router.patch(
+    "/:deadlineId/complete",
+    authMiddleware,
+    writeRateLimiter,
+    validateParams(deadlineIdParamsSchema),
+    controller.completeDeadline
+  );
 
   return router;
 };

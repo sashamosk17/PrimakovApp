@@ -12,6 +12,9 @@ import { MockDeadlineRepository } from "../../src/infrastructure/database/mock/M
 import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
+import { Result } from "../../src/shared/Result";
+
+afterEach(() => jest.restoreAllMocks());
 
 function createApp() {
   const deadlineRepo = new MockDeadlineRepository();
@@ -191,17 +194,54 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     }
   );
 
-  it.each(["non-existent-id", "00000000-0000-4000-8000-000000000000"])(
-    "404 для невалидного или несуществующего deadlineId: %s",
+  it("404 для несуществующего deadlineId", async () => {
+    const { app } = createApp();
+    const res = await request(app)
+      .patch("/api/deadlines/00000000-0000-4000-8000-000000000000/complete")
+      .set(auth(OWNER));
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe("Deadline not found");
+  });
+
+  it.each(["non-existent-id", "1", "00000000-0000-4000-8000-00000000000z"])(
+    "400 для не-UUID deadlineId, репозиторий не вызывается: %s",
     async (deadlineId) => {
-      const { app } = createApp();
+      const { app, deadlineRepo } = createApp();
+      const find = jest.spyOn(deadlineRepo, "findById");
+
       const res = await request(app).patch(`/api/deadlines/${deadlineId}/complete`).set(auth(OWNER));
 
-      expect(res.status).toBe(404);
-      expect(res.body.status).toBe("error");
-      expect(res.body.error.message).toBe("Deadline not found");
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_ERROR");
+      expect(find).not.toHaveBeenCalled();
     }
   );
+
+  it("500 без текста ошибки БД, если чтение дедлайна упало", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(deadlineRepo, "findById").mockRejectedValue(new Error("db down"));
+
+    const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
+
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe("INTERNAL_ERROR");
+    expect(JSON.stringify(res.body)).not.toContain("db down");
+  });
+
+  it("500, если сохранение статуса упало", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(deadlineRepo, "update").mockResolvedValue(Result.fail("Failed to update deadline"));
+
+    const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
+
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe("INTERNAL_ERROR");
+  });
 });
 
 // ───────────────────────────────────────────

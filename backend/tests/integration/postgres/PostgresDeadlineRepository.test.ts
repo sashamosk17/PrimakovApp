@@ -118,15 +118,24 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
   });
 
   describe("update", () => {
-    it("меняет изменяемые поля и updated_at, владелец и дата создания остаются", async () => {
+    it("не меняет дедлайн, если в нём указан другой владелец", async () => {
       const [deadline] = await seed(makeDeadline(userId));
       const otherUserId = await insertUser(db.pool);
+      const foreign = makeDeadline(otherUserId, { title: "Чужое название" });
+
+      await repo.update(Object.assign(foreign, { id: deadline.id }));
+
+      expect((await repo.findById(deadline.id))?.title).toBe("Эссе по истории");
+    });
+
+    it("меняет изменяемые поля и updated_at, дата создания остаётся", async () => {
+      const [deadline] = await seed(makeDeadline(userId));
       const changed = new Deadline(
         deadline.id,
         "Новое название",
         "Новое описание",
         at(20),
-        otherUserId,
+        userId,
         DeadlineStatus.COMPLETED,
         at(15),
         at(1),
@@ -209,7 +218,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
   });
 
   describe("сбой БД", () => {
-    it("возвращает ошибку Result, а findById — undefined", async () => {
+    it("возвращает ошибку Result, а findById пробрасывает ошибку", async () => {
       muteConsole();
       const deadline = makeDeadline(userId);
       jest.spyOn(db.pool, "query").mockImplementation(() => Promise.reject(new Error("db down")));
@@ -218,7 +227,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       expect((await repo.getPendingDeadlines()).isFailure).toBe(true);
       expect((await repo.save(deadline)).isFailure).toBe(true);
       expect((await repo.update(deadline)).isFailure).toBe(true);
-      expect(await repo.findById(deadline.id)).toBeUndefined();
+      await expect(repo.findById(deadline.id)).rejects.toThrow("db down");
       expect((await log.markNotificationSent(deadline.id, 24, at(2))).isFailure).toBe(true);
       expect(await log.hasNotificationBeenSent(deadline.id, 24)).toBe(false);
     });

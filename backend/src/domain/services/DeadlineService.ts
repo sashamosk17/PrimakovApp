@@ -4,6 +4,7 @@ import { DeadlineStatus } from "../value-objects/DeadlineStatus";
 import { Result } from "../../shared/Result";
 
 export const DEADLINE_NOT_FOUND = "Deadline not found";
+export const DEADLINE_UPDATE_FAILED = "Failed to update deadline";
 
 export class DeadlineService {
   constructor(private readonly deadlineRepository: IDeadlineRepository) {}
@@ -38,7 +39,7 @@ export class DeadlineService {
 
     const updateResult = await this.deadlineRepository.update(deadline);
     if (updateResult.isFailure) {
-      return Result.fail(updateResult.error as string);
+      return Result.fail(DEADLINE_UPDATE_FAILED);
     }
 
     return Result.ok(deadline);
