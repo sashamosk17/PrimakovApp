@@ -219,6 +219,21 @@ describeWithDb("Миграции поверх БД из старого init.sql 
     expect(unindexed).toEqual([]);
   });
 
+  it("BE-71: ключи из 034 проверены и на прод-томе из init.sql", async () => {
+    const { rows } = await pool.query(
+      `SELECT conname FROM pg_constraint
+        WHERE contype = 'f' AND convalidated AND conname = ANY ($1) ORDER BY conname`,
+      [
+        [
+          "house_point_transactions_awarded_by_fkey",
+          "house_point_transactions_student_id_fkey",
+          "stories_author_id_fkey",
+        ],
+      ],
+    );
+    expect(rows).toHaveLength(3);
+  });
+
   it("033 отключает демо-пароль и на прод-томе из init.sql", async () => {
     const { rows } = await pool.query("SELECT email FROM users WHERE password_hash = $1", [DEMO_PASSWORD_HASH]);
     expect(rows).toEqual([]);
