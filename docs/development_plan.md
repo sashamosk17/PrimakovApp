@@ -42,7 +42,7 @@
 - **CI.** jest, tsc, `flutter analyze` и `flutter test`, oxlint. С BE-18 job `backend-db` поднимает `postgres:14` и гоняет `tests/integration` с `MIGRATION_TEST_DATABASE_URL` (миграции на чистой БД и поверх `init.sql`, демо-сиды); падает, если тесты на БД пропущены.
 - **Наблюдаемость.** Uptime-пинг `/api/health`, ротация логов, обработчик `unhandledRejection`, контейнер не от root. Обработчики `unhandledRejection`/`uncaughtException` сделаны (BE-36): лог со стеком, graceful shutdown с кодом 1, принудительный выход через 10 с. Контейнер backend работает от `USER node` (BE-38).
 - **Версии клиентов.** `/api/version` и `minAppVersion` в приложении, чтобы старые APK не ломались молча.
-- **Гигиена репозитория.** Удалить 22 разовых скрипта и `backend.log` в `backend/`, а также `backend/scripts/migrations/`. Убрать пароли из 19 скриптов.
+- **Гигиена репозитория.** Удалить 22 разовых скрипта и `backend.log` в `backend/`. Убрать пароли из 19 скриптов. Старый набор миграций вне `src/` удалён (BE-45).
 - **Документация.** README: несуществующий `npm run migrate`, «369 tests» (реально 504); `docs/README.md`: число миграций; ссылки `file:///` в DEPLOYMENT_GUIDE.
 
 ## 4. Что важно именно для Гимназии им. Е. М. Примакова

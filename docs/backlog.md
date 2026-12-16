@@ -474,11 +474,12 @@
 - Готово, когда: по итогам сверки скрипты удалены (сиды меню, расписания и сторис уже в BE-07, прочие нужные перенесены в `scripts/` и читают только env); `git grep -nE "postgres://[^$]+:[^@]+@|password\s*[:=]\s*['\"]" backend -- ':!*.test.ts'` пусто.
 - Размер: small (diff — удаления); Риск-флаги: secrets; Зависит от: BE-07, сверка миграций на сервере (вывод от владельца)
 
-## BE-45 Удалить `backend/scripts/migrations/` [ ]
+## BE-45 Удалить `backend/scripts/migrations/` [x]
 - Зачем: старый набор миграций, сервер его не читает, вводит в заблуждение.
 - Где: `backend/scripts/migrations/` (4 файла)
 - Готово, когда: каталог удалён; `grep -r "scripts/migrations" backend docs` пусто; `npm run build` и `npm test` зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+- 2026-12-16 · тесты 1121/1121 (+239 skipped без БД) · удалены 4 файла `backend/scripts/migrations/` и запускавший только их `backend/scripts/run-migration-003.js`; упоминания убраны из `CLAUDE.md` и `development_plan.md` (строка остаётся только в этом бэклоге). Расхождение: `npm run build` падал ещё до задачи (с BE-19 `tests/integration/helpers/pg.ts` попадал в сборку вне `rootDir`) — в `tsconfig.json` добавлен `exclude: tests`, сборка, `tsc` и тесты зелёные.
 
 ## BE-46 Отказ от `init.sql` в пользу миграций [ ]
 - Зачем: две параллельные схемы расходятся.
