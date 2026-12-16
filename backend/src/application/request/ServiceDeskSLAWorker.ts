@@ -94,8 +94,8 @@ export class ServiceDeskSLAWorker {
                   type: req.type,
                   slaDeadlineAt: slaDeadline.toISOString(),
                   breachedAt: now.toISOString(),
+                  source: "SYSTEM", // no fake client IP for a background job
                 },
-                ipAddress: "127.0.0.1",
               });
             }
           }

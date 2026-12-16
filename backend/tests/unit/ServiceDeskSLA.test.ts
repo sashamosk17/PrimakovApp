@@ -108,6 +108,36 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
       expect(breachLog?.details?.title).toBe("Не работает интерактивная доска");
     });
 
+    it("records the breach as a system event without client IP or author data", async () => {
+      // Arrange
+      const fiveHoursAgo = new Date(Date.now() - 5 * 60 * 60 * 1000);
+      await requestRepo.save({
+        id: "req-overdue-audit",
+        type: "IT",
+        title: "Не работает проектор",
+        description: "Кабинет 12, Иванов Иван",
+        status: "PENDING",
+        priority: "HIGH",
+        creatorId: "teacher-1",
+        createdAt: fiveHoursAgo,
+        updatedAt: fiveHoursAgo,
+        slaDeadlineAt: new Date(fiveHoursAgo.getTime() + 4 * 60 * 60 * 1000),
+        slaBreached: false,
+      });
+
+      // Act
+      await slaWorker.tick();
+
+      // Assert
+      const logs = (await auditRepo.getRecent()).value || [];
+      const breachLog = logs.find((l) => l.entityId === "req-overdue-audit");
+      expect(breachLog?.ipAddress).toBeUndefined();
+      expect(breachLog?.details?.source).toBe("SYSTEM");
+      expect(Object.keys(breachLog?.details ?? {}).sort()).toEqual(
+        ["breachedAt", "priority", "slaDeadlineAt", "source", "title", "type"]
+      );
+    });
+
     it("ignores completed or cancelled tickets even if past deadline", async () => {
       const longAgo = new Date(Date.now() - 100 * 60 * 60 * 1000);
       const completedTicket: Request = {

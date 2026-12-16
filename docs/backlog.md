@@ -616,7 +616,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: background job, БД; Зависит от: BE-10, BE-19
 - 2026-12-17 · тесты 1179/1179 без БД (248 skipped), на Postgres 276/276 (`tests/integration`, TZ=Europe/Moscow; 38 упали с `read ECONNRESET` и прошли повторным запуском) · кто уже записан за ночь, воркер берёт из журнала аудита (`IAuditRepository.getEntityIdsSince`, Postgres и мок), память процесса убрана; при сбое чтения тик не пишет и повторяет позже; `curfewNightKey` заменён на `curfewNightStart`; `SERVER_UPDATE_GUIDE.md`, `file_catalog.md`. tsc и сборка чистые, ESLint 0 errors. Ревью: code, database — CRITICAL/HIGH/MEDIUM нет.
 
-## BE-63 ServiceDeskSLAWorker: без поддельного IP в аудите [ ]
+## BE-63 ServiceDeskSLAWorker: без поддельного IP в аудите [x]
+- 2026-12-17 · тесты 1180/1180 (+248 skipped без БД; `ServiceDeskSLA.test.ts` +1, без фикса падает на `127.0.0.1`) · `ipAddress` не передаётся, в `details` добавлен `source: "SYSTEM"`; данных автора заявки в записи нет (тест проверяет точный набор ключей). tsc чистый, lint 0 errors, build ок. Ревью по чеклисту `/quality-gate` и самопроверка по ПДн (trivial). docs: `SERVER_UPDATE_GUIDE.md`. Свободный текст `title` в записи — BE-121.
 - Зачем: как в BE-11 — системное событие пишется с захардкоженным `ipAddress: "127.0.0.1"`, неотличимо от запроса с localhost.
 - Где: `application/request/ServiceDeskSLAWorker.ts:98`
 - Готово, когда: IP не передаётся, в `details` есть `source: "SYSTEM"`; в `details` нет ФИО автора заявки; unit-тест.
@@ -995,6 +996,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `flutter/lib/screens/auth/login_screen.dart`, `login_screen_old.dart`
 - Готово, когда: поле email пустое; старый файл удалён; `flutter analyze` и `flutter test` зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: FL-02
+
+## BE-121 Аудит SLA: не копировать заголовок заявки [ ]
+- Зачем: найдено при BE-63. `SLA_BREACH_DETECTED` сохраняет в `details.title` свободный текст пользователя (может содержать ФИО) на срок хранения аудита.
+- Где: `application/request/ServiceDeskSLAWorker.ts`, тест `tests/unit/ServiceDeskSLA.test.ts`
+- Готово, когда: в `details` нет `title` (заявка находится по `entityId`); проверено, что admin-web не теряет нужную информацию.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-63
 
 ## Перед выкладкой
 
