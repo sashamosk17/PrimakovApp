@@ -454,6 +454,17 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
 - 2026-12-16 · тесты 1121/1121 (+198 skipped без БД), на Postgres 226/226 при TZ=Europe/Moscow; новые наборы 21/21 при TZ=UTC, Europe/Moscow, America/New_York · два новых набора (+21): начисления (все поля, без ученика, стёртый автор, лимит), рейтинг Домов, отзывы (`save` с повторной оценкой, CHECK/FK, `update` с версией, `deleteOlderThan`, сбой БД). `getHouseStandings` при равенстве баллов не задавал порядок — добавлен вторичный ключ `h.house` (тест порядка проходил и до правки). tsc чистый. docs: `file_catalog.md`.
 
+## BE-43h SQL-тесты: canteen/rooms/stories (`PostgresCanteenMenuRepository`, `PostgresRoomRepository`, `PostgresStoryRepository`) [x]
+- Где: `tests/integration/postgres/`
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+- 2026-12-16 · тесты 1121/1121 (+228 skipped без БД), на Postgres 253/253 при TZ=Europe/Moscow; новые наборы зелёные при TZ=UTC, Europe/Moscow, America/New_York · три новых набора; исправлено: дата меню читалась как локальная полночь и при `update` уезжала на день назад (это и BE-102); нулевые калории, БЖУ, вес, цена, координаты и вместимость сохранялись как NULL; меню дня шли по алфавиту (ужин раньше обеда). В job `backend-db` добавлен `TZ: Europe/Moscow`. tsc чистый, ESLint 0 errors. Ревью: `code-reviewer` APPROVE. docs: `file_catalog.md`.
+
+## BE-43i SQL-тесты: audit и announcements (`PostgresAuditRepository`, `PostgresAnnouncementRepository`) [ ]
+- Где: `tests/integration/postgres/`; announcements не входили в список модулей BE-43.
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+
 ## Этап 4. Чистка
 
 ## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
@@ -840,7 +851,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `ORDER BY created_at DESC, id`; повторный `delete` не меняет `deleted_at`; маппинг соответствует SELECT; тесты в `tests/integration/postgres/PostgresUserRepository.test.ts`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43a
 
-## BE-102 Даты DATE в canteen/schedule через `toISOString` [ ]
+## BE-102 Даты DATE в canteen/schedule через `toISOString` [x]
+- 2026-12-16 · тесты 253/253 на Postgres · столовая исправлена в BE-43h (`toUtcDay`), расписание — в BE-43c.
 - Зачем: в BE-43a `birth_date` сдвигался на день при зоне восточнее UTC из-за `toISOString()`; тот же приём в `PostgresCanteenMenuRepository.ts:42,68,104,143` и `PostgresScheduleRepository.ts:57,192,207` — при TZ процесса восточнее UTC меню и расписание могут уехать на день.
 - Где: эти файлы; проверить в рамках BE-43 (schedule, canteen). Schedule исправлен в BE-43c (`toUtcDay`), осталась столовая.
 - Готово, когда: дата формируется из локальных компонентов (или передаётся строкой `YYYY-MM-DD`); SQL-тесты проходят при `TZ=Europe/Moscow`.
@@ -881,6 +893,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/tests/unit/Rating.test.ts`
 - Готово, когда: время зафиксировано (`jest.useFakeTimers().setSystemTime`), тест не зависит от скорости прогона.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-109 Столовая: «меню на сегодня» по московскому времени [ ]
+- Зачем: ревью BE-43h. `getTodaysMenu` берёт день по UTC: с 00:00 до 03:00 МСК отдаётся вчерашнее меню.
+- Где: `PostgresCanteenMenuRepository.getTodaysMenu`, `MockCanteenMenuRepository` (там же не сортируются приёмы пищи в `getByDate`)
+- Готово, когда: «сегодня» считается по Europe/Moscow независимо от TZ процесса; тест с фиксированным временем 22:00 UTC.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-43h
 
 ## Перед выкладкой
 

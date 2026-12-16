@@ -1,0 +1,141 @@
+/**
+ * SQL PostgresStoryRepository на настоящем Postgres (BE-43h).
+ * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
+ */
+import { randomUUID } from "crypto";
+import { Pool } from "pg";
+import { PostgresStoryRepository } from "../../../src/infrastructure/database/postgres/PostgresStoryRepository";
+import { Story } from "../../../src/domain/entities/Story";
+import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
+
+async function insertUser(pool: Pool): Promise<string> {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+     VALUES ($1, $2, 'hash', 'Иван', 'Петров', 'STUDENT', NOW(), NOW())`,
+    [id, `${id}@primakov.school`],
+  );
+  return id;
+}
+
+// Даты заведомо в прошлом и будущем: запросы сравнивают expires_at с NOW() базы.
+const PAST = new Date("2000-01-01T00:00:00.000Z");
+const FUTURE = new Date("2100-01-01T00:00:00.000Z");
+
+describeWithDb("PostgresStoryRepository (Postgres)", () => {
+  let db: PgTestDatabase;
+  let repo: PostgresStoryRepository;
+  let authorId: string;
+
+  function makeStory(fields: Partial<Story> = {}): Story {
+    return {
+      id: randomUUID(),
+      title: "Олимпиада",
+      description: "Поздравляем",
+      createdAt: new Date("2026-10-01T09:00:00.000Z"),
+      expiresAt: FUTURE,
+      viewedBy: [],
+      author: authorId,
+      ...fields,
+    };
+  }
+
+  beforeAll(async () => {
+    db = await createTestDatabase("story_repo");
+    repo = new PostgresStoryRepository(db.pool);
+  }, 180_000);
+
+  beforeEach(async () => {
+    await db.truncateAll();
+    authorId = await insertUser(db.pool);
+  });
+  afterEach(() => jest.restoreAllMocks());
+  afterAll(() => db?.drop());
+
+  const save = async (story: Story): Promise<Story> => {
+    expect((await repo.save(story)).isSuccess).toBe(true);
+    return story;
+  };
+
+  it("сохраняет и читает все поля вместе с просмотрами", async () => {
+    const viewer = await insertUser(db.pool);
+    const story = await save(
+      makeStory({
+        imageUrl: "https://example.org/a.png",
+        videoUrl: "https://example.org/a.mp4",
+        linkUrl: "https://example.org",
+        linkText: "Подробнее",
+        viewedBy: [viewer],
+      }),
+    );
+
+    expect((await repo.getById(story.id)).value).toEqual(story);
+  });
+
+  it("getAll: только действующие, новые первыми", async () => {
+    const older = await save(makeStory());
+    const newer = await save(makeStory({ createdAt: new Date("2026-10-02T09:00:00.000Z") }));
+    const expired = await save(makeStory({ expiresAt: PAST }));
+
+    const stories = (await repo.getAll()).value;
+
+    expect(stories.map((s) => s.id)).toEqual([newer.id, older.id]);
+    expect(stories[0].viewedBy).toEqual([]);
+    expect((await repo.getById(expired.id)).value?.id).toBe(expired.id);
+  });
+
+  it("save существующей сторис обновляет поля и список просмотров", async () => {
+    const [first, second] = [await insertUser(db.pool), await insertUser(db.pool)];
+    const story = await save(makeStory({ viewedBy: [first] }));
+
+    await save({ ...story, title: "Итоги", viewedBy: [second] });
+
+    expect((await repo.getById(story.id)).value).toMatchObject({
+      title: "Итоги",
+      viewedBy: [second],
+    });
+  });
+
+  it("markAsViewed добавляет просмотр один раз", async () => {
+    const story = await save(makeStory());
+
+    expect((await repo.markAsViewed(story.id, authorId)).isSuccess).toBe(true);
+    expect((await repo.markAsViewed(story.id, authorId)).isSuccess).toBe(true);
+
+    expect((await repo.getById(story.id)).value?.viewedBy).toEqual([authorId]);
+  });
+
+  it("delete скрывает сторис, не стирая строку", async () => {
+    const story = await save(makeStory());
+
+    expect((await repo.delete(story.id)).isSuccess).toBe(true);
+
+    expect((await repo.getById(story.id)).value).toBeNull();
+    expect((await repo.getAll()).value).toEqual([]);
+    const { rows } = await db.pool.query("SELECT deleted_at FROM stories");
+    expect(rows[0].deleted_at).toBeInstanceOf(Date);
+  });
+
+  it("save откатывается целиком при неизвестном зрителе и возвращает соединение", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const story = makeStory({ viewedBy: [randomUUID()] });
+
+    expect((await repo.save(story)).isFailure).toBe(true);
+
+    expect((await repo.getById(story.id)).value).toBeNull();
+    expect(db.pool.idleCount).toBe(db.pool.totalCount);
+  });
+
+  it("ошибки БД возвращаются как fail", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+
+    expect((await repo.getById("abc")).isFailure).toBe(true);
+    expect((await repo.delete("abc")).isFailure).toBe(true);
+    expect((await repo.markAsViewed(randomUUID(), authorId)).isFailure).toBe(true);
+
+    jest.spyOn(db.pool, "query").mockImplementation(() => {
+      throw new Error("db down");
+    });
+    expect((await repo.getAll()).isFailure).toBe(true);
+  });
+});

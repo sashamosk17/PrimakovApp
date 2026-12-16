@@ -6,6 +6,7 @@
 
 import { Pool } from "pg";
 import { Result } from "../../../shared/Result";
+import { formatDateColumn } from "./PostgresUserRepository";
 import {
   MealType,
   MenuItem,
@@ -13,6 +14,11 @@ import {
   ICanteenMenuRepository,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 export { MealType, MenuItem, CanteenMenu, ICanteenMenuRepository };
+
+/** DATE меню в домене — UTC-полночь календарного дня; pg отдаёт DATE как локальную полночь. */
+function toUtcDay(value: Date | string): Date {
+  return new Date(`${formatDateColumn(value)}T00:00:00.000Z`);
+}
 
 export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   constructor(private readonly pool: Pool) {}
@@ -45,7 +51,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
         SELECT id, date, meal_type, is_active, created_at, updated_at
         FROM canteen_menu
         WHERE date = $1 AND is_active = true
-        ORDER BY meal_type
+        ORDER BY array_position(ARRAY['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']::varchar[], meal_type)
       `;
 
       const menuResult = await this.pool.query(menuQuery, [dateString]);
@@ -219,12 +225,12 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
         item.name,
         item.description || null,
         item.category || null,
-        item.calories || null,
-        item.protein || null,
-        item.carbs || null,
-        item.fat || null,
-        item.weight || null,
-        item.price || null,
+        item.calories ?? null,
+        item.protein ?? null,
+        item.carbs ?? null,
+        item.fat ?? null,
+        item.weight ?? null,
+        item.price ?? null,
         item.imageUrl || null,
         item.isVegetarian,
         item.isVegan,
@@ -281,12 +287,12 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       item.name,
       item.description || null,
       item.category || null,
-      item.calories || null,
-      item.protein || null,
-      item.carbs || null,
-      item.fat || null,
-      item.weight || null,
-      item.price || null,
+      item.calories ?? null,
+      item.protein ?? null,
+      item.carbs ?? null,
+      item.fat ?? null,
+      item.weight ?? null,
+      item.price ?? null,
       item.imageUrl || null,
       item.isVegetarian,
       item.isVegan,
@@ -301,7 +307,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   private mapRowToMenu(row: any, items: MenuItem[]): CanteenMenu {
     return {
       id: row.id,
-      date: new Date(row.date),
+      date: toUtcDay(row.date),
       mealType: row.meal_type as MealType,
       isActive: row.is_active,
       items: items,
@@ -321,11 +327,11 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       description: row.description,
       category: row.category,
       calories: row.calories,
-      protein: row.protein ? parseFloat(row.protein) : undefined,
-      carbs: row.carbs ? parseFloat(row.carbs) : undefined,
-      fat: row.fat ? parseFloat(row.fat) : undefined,
+      protein: row.protein === null ? undefined : parseFloat(row.protein),
+      carbs: row.carbs === null ? undefined : parseFloat(row.carbs),
+      fat: row.fat === null ? undefined : parseFloat(row.fat),
       weight: row.weight,
-      price: row.price ? parseFloat(row.price) : undefined,
+      price: row.price === null ? undefined : parseFloat(row.price),
       imageUrl: row.image_url,
       isVegetarian: row.is_vegetarian,
       isVegan: row.is_vegan,
