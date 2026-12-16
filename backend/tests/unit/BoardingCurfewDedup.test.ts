@@ -23,7 +23,8 @@ describe("BoardingCurfewWorker: one violation per student per night", () => {
 
   beforeEach(async () => {
     boardingRepo = new MockBoardingRepository();
-    auditRepo = new MockAuditRepository();
+    // The audit log timestamps records with the same clock the worker reads.
+    auditRepo = new MockAuditRepository([], () => clock);
     await boardingRepo.checkIn(
       new BoardingCheckIn("chk-1", "student-absent-1", new Date("2026-12-08T10:00:00Z"), "ABSENT")
     );
@@ -98,6 +99,7 @@ describe("BoardingCurfewWorker: one violation per student per night", () => {
   it("retries on the next tick when the audit write fails", async () => {
     let failNext = true;
     const flakyAudit: IAuditRepository = {
+      getEntityIdsSince: (a, s) => auditRepo.getEntityIdsSince(a, s),
       record: async (entry) => {
         if (failNext) {
           failNext = false;
@@ -119,5 +121,51 @@ describe("BoardingCurfewWorker: one violation per student per night", () => {
     await worker.tick();
 
     expect(await violations()).toHaveLength(1);
+  });
+
+  it("a restarted worker does not repeat the violation of the same night", async () => {
+    clock = new Date("2026-12-08T19:00:00Z"); // 22:00 MSK
+    await newWorker().tick();
+    clock = new Date("2026-12-08T22:00:00Z"); // 01:00 MSK
+    await newWorker().tick();
+
+    expect(await violations()).toHaveLength(1);
+  });
+
+  it("two instances sharing the audit log record the violation once", async () => {
+    const first = newWorker();
+    const second = newWorker();
+    clock = new Date("2026-12-08T19:00:00Z");
+
+    await first.tick();
+    await second.tick();
+
+    expect(await violations()).toHaveLength(1);
+  });
+
+  it("counts a record made at the very start of the night, seconds before the tick's second", async () => {
+    clock = new Date("2026-12-08T18:30:05Z"); // 21:30:05 MSK
+    await newWorker().tick();
+    clock = new Date("2026-12-08T18:35:50Z"); // 21:35:50 MSK
+    await newWorker().tick();
+
+    expect(await violations()).toHaveLength(1);
+  });
+
+  it("does not write when the audit log cannot be read, and retries on the next tick", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    clock = new Date("2026-12-08T19:00:00Z");
+    const worker = newWorker();
+    const read = jest
+      .spyOn(auditRepo, "getEntityIdsSince")
+      .mockResolvedValueOnce(Result.fail("db down"));
+
+    const failed = await worker.tick();
+
+    expect(failed.value.unaccountedAbsences).toHaveLength(1);
+    expect(await violations()).toHaveLength(0);
+    await worker.tick();
+    expect(await violations()).toHaveLength(1);
+    read.mockRestore();
   });
 });

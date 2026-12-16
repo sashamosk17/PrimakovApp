@@ -131,6 +131,19 @@ describeWithDb("PostgresAuditRepository (Postgres)", () => {
     expect(await ids()).toEqual([newer.id, boundary.id]);
   });
 
+  it("getEntityIdsSince: id без повторов по действию, начиная с границы включительно", async () => {
+    await record({ action: "VIOLATION", entityId: "old" }, day(1));
+    await record({ action: "VIOLATION", entityId: "s-1" }, day(2));
+    await record({ action: "VIOLATION", entityId: "s-1" }, day(3));
+    await record({ action: "VIOLATION", entityId: "s-2" }, day(3));
+    await record({ action: "VIOLATION" }, day(3));
+    await record({ action: "OTHER", entityId: "s-3" }, day(3));
+
+    const result = await repo.getEntityIdsSince("VIOLATION", day(2));
+
+    expect([...result.value!].sort()).toEqual(["s-1", "s-2"]);
+  });
+
   it("ошибки БД возвращаются как fail", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -143,5 +156,6 @@ describeWithDb("PostgresAuditRepository (Postgres)", () => {
       throw new Error("db down");
     });
     expect((await repo.deleteOlderThan(day(1))).isFailure).toBe(true);
+    expect((await repo.getEntityIdsSince("X", day(1))).isFailure).toBe(true);
   });
 });

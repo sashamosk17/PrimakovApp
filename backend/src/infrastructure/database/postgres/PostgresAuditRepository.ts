@@ -115,6 +115,20 @@ export class PostgresAuditRepository implements IAuditRepository {
     }
   }
 
+  async getEntityIdsSince(action: string, since: Date): Promise<Result<string[]>> {
+    try {
+      const res = await this.pool.query(
+        `SELECT DISTINCT entity_id FROM audit_logs
+         WHERE action = $1 AND created_at >= $2 AND entity_id IS NOT NULL`,
+        [action, since],
+      );
+      return Result.ok(res.rows.map((row) => row.entity_id));
+    } catch (err: any) {
+      console.error("[PostgresAuditRepository] Error reading audited entity ids:", err);
+      return Result.fail(err?.message || "Failed to read audited entity ids");
+    }
+  }
+
   async deleteOlderThan(cutoff: Date): Promise<Result<number>> {
     try {
       const res = await this.pool.query("DELETE FROM audit_logs WHERE created_at < $1", [cutoff]);

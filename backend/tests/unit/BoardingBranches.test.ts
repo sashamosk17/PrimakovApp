@@ -31,8 +31,18 @@ const rosterItem = (studentId: string, status: string, hasActiveLeave = false): 
   hasActiveLeave,
 });
 
-const auditStub = (record: IAuditRepository["record"]): IAuditRepository =>
-  ({ record } as unknown as IAuditRepository);
+/** Remembers the ids of successful writes, as the real audit log does. */
+const auditStub = (record: IAuditRepository["record"]): IAuditRepository => {
+  const written: string[] = [];
+  return {
+    record: async (entry: Parameters<IAuditRepository["record"]>[0]) => {
+      const result = await record(entry);
+      if (result.isSuccess) written.push(entry.entityId!);
+      return result;
+    },
+    getEntityIdsSince: async () => Result.ok([...written]),
+  } as unknown as IAuditRepository;
+};
 
 // 23:00 MSK on 2026-12-08 (Moscow is UTC+3 all year)
 const IN_CURFEW = new Date("2026-12-08T20:00:00Z");

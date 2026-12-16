@@ -4,13 +4,13 @@ import { Result } from "../../shared/Result";
 import {
   DEFAULT_CURFEW_TIME,
   DEFAULT_WAKE_UP_TIME,
-  curfewNightKey,
+  curfewNightStart,
   isWithinCurfewWindow,
   parseMinutes,
   rosterCheckInCutoff,
 } from "./curfewClock";
 
-export { curfewNightKey, isWithinCurfewWindow };
+export { isWithinCurfewWindow };
 
 export interface CurfewCheckReport {
   totalBoardingStudents: number;
@@ -28,6 +28,8 @@ export interface CurfewWorkerOptions {
   wakeUpTime?: string;
 }
 
+const VIOLATION_ACTION = "BOARDING_CURFEW_VIOLATION";
+
 const emptyReport = (): CurfewCheckReport => ({
   totalBoardingStudents: 0,
   presentCount: 0,
@@ -41,12 +43,6 @@ export class BoardingCurfewWorker {
   private readonly now: () => Date;
   private readonly curfewTime: string;
   private readonly wakeUpTime: string;
-  /**
-   * Students already recorded for the current night (in memory; reset when the night changes).
-   * Assumes a single backend instance: a restart mid-night may write one duplicate.
-   */
-  private recordedNight: string | null = null;
-  private recordedStudents = new Set<string>();
 
   constructor(
     private readonly boardingRepo: IBoardingRepository,
@@ -80,6 +76,40 @@ export class BoardingCurfewWorker {
     }
   }
 
+  /**
+   * One record per student per night. The audit log itself says who is already recorded,
+   * so a restart or a second instance does not repeat the violation (ticks running at the
+   * very same moment in two instances are not covered).
+   */
+  private async recordViolations(absences: BoardingRosterItem[], checkedAt: Date): Promise<void> {
+    if (!this.auditRepo || absences.length === 0) return;
+
+    const recorded = await this.auditRepo.getEntityIdsSince(
+      VIOLATION_ACTION,
+      curfewNightStart(checkedAt, this.curfewTime)
+    );
+    if (recorded.isFailure) {
+      // Writing blindly would duplicate the night's records; the next tick retries.
+      console.error("BoardingCurfewWorker: cannot read recorded violations:", recorded.error);
+      return;
+    }
+    const alreadyRecorded = new Set(recorded.value);
+
+    for (const { studentId } of absences) {
+      if (alreadyRecorded.has(studentId)) continue;
+      await this.auditRepo.record({
+        userId: null,
+        userEmail: "boarding-curfew@primakov.school",
+        userName: "Boarding Curfew Monitor",
+        action: VIOLATION_ACTION,
+        entity: "BOARDING",
+        entityId: studentId,
+        // Data minimisation (minors): no name, group or room; no fake client IP.
+        details: { studentId, detectedAt: checkedAt.toISOString(), source: "SYSTEM" },
+      });
+    }
+  }
+
   public async tick(): Promise<Result<CurfewCheckReport>> {
     if (this.isTicking) {
       return Result.ok(emptyReport());
@@ -92,12 +122,6 @@ export class BoardingCurfewWorker {
 
     this.isTicking = true;
     try {
-      const nightKey = curfewNightKey(checkedAt, this.curfewTime);
-      if (nightKey !== this.recordedNight) {
-        this.recordedNight = nightKey;
-        this.recordedStudents = new Set<string>();
-      }
-
       const roster = await this.boardingRepo.getBoardingRoster(
         rosterCheckInCutoff(checkedAt, this.wakeUpTime)
       );
@@ -117,28 +141,10 @@ export class BoardingCurfewWorker {
         } else {
           // Unaccounted absence during curfew
           unaccountedAbsences.push(student);
-
-          if (this.auditRepo && !this.recordedStudents.has(student.studentId)) {
-            const recorded = await this.auditRepo.record({
-              userId: null,
-              userEmail: "boarding-curfew@primakov.school",
-              userName: "Boarding Curfew Monitor",
-              action: "BOARDING_CURFEW_VIOLATION",
-              entity: "BOARDING",
-              entityId: student.studentId,
-              // Data minimisation (minors): no name, group or room; no fake client IP.
-              details: {
-                studentId: student.studentId,
-                detectedAt: checkedAt.toISOString(),
-                source: "SYSTEM",
-              },
-            });
-            if (recorded.isSuccess) {
-              this.recordedStudents.add(student.studentId);
-            }
-          }
         }
       }
+
+      await this.recordViolations(unaccountedAbsences, checkedAt);
 
       return Result.ok({
         totalBoardingStudents,

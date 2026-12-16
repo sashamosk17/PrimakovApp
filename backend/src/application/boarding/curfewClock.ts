@@ -12,13 +12,6 @@ const moscowClockFormat = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
-const moscowDateFormat = new Intl.DateTimeFormat("en-CA", {
-  timeZone: CURFEW_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 export function parseMinutes(hhmm: string): number {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
   if (!match) {
@@ -39,13 +32,17 @@ function minutesSince(now: Date, hhmm: string): number {
   return (moscowMinutesOfDay(now) - parseMinutes(hhmm) + 1440) % 1440;
 }
 
+/** The latest moment, to the minute, at or before `now` when the Moscow clock showed `hhmm`. */
+function latestOccurrence(now: Date, hhmm: string): Date {
+  const wholeMinute = Math.floor(now.getTime() / 60_000) * 60_000;
+  return new Date(wholeMinute - minutesSince(now, hhmm) * 60_000);
+}
+
 /**
- * Moscow calendar date (YYYY-MM-DD) on which the night containing `now` began:
- * ticks before and after midnight map to the same key.
+ * Start of the night containing `now`: ticks before and after midnight map to the same moment.
  */
-export function curfewNightKey(now: Date, curfewTime: string): string {
-  const nightStart = new Date(now.getTime() - minutesSince(now, curfewTime) * 60_000);
-  return moscowDateFormat.format(nightStart);
+export function curfewNightStart(now: Date, curfewTime: string): Date {
+  return latestOccurrence(now, curfewTime);
 }
 
 /**
@@ -66,6 +63,5 @@ export function isWithinCurfewWindow(now: Date, curfewTime: string, wakeUpTime: 
  * Not the curfew start — students who check in earlier in the evening are on campus.
  */
 export function rosterCheckInCutoff(now: Date, wakeUpTime: string = DEFAULT_WAKE_UP_TIME): Date {
-  const wholeMinute = Math.floor(now.getTime() / 60_000) * 60_000;
-  return new Date(wholeMinute - minutesSince(now, wakeUpTime) * 60_000);
+  return latestOccurrence(now, wakeUpTime);
 }

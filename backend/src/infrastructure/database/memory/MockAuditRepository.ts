@@ -8,7 +8,7 @@ import {
 export class MockAuditRepository implements IAuditRepository {
   private logs: AuditLogEntry[] = [];
 
-  constructor(initialLogs: AuditLogEntry[] = []) {
+  constructor(initialLogs: AuditLogEntry[] = [], private readonly now: () => Date = () => new Date()) {
     this.logs = [...initialLogs];
   }
 
@@ -16,7 +16,7 @@ export class MockAuditRepository implements IAuditRepository {
     const newEntry: AuditLogEntry = {
       ...entry,
       id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      createdAt: new Date(),
+      createdAt: this.now(),
     };
     this.logs.unshift(newEntry);
     return Result.ok(newEntry);
@@ -39,6 +39,13 @@ export class MockAuditRepository implements IAuditRepository {
     const limit = options.limit || 50;
 
     return Result.ok(filtered.slice(offset, offset + limit));
+  }
+
+  async getEntityIdsSince(action: string, since: Date): Promise<Result<string[]>> {
+    const ids = this.logs
+      .filter((l) => l.action === action && l.createdAt.getTime() >= since.getTime())
+      .flatMap((l) => (l.entityId ? [l.entityId] : []));
+    return Result.ok([...new Set(ids)]);
   }
 
   async deleteOlderThan(cutoff: Date): Promise<Result<number>> {
