@@ -94,7 +94,7 @@
 | `application/deadline/GetUserDeadlinesUseCase.ts` | Сценарий выборки списка задач конкретного пользователя. | `class GetUserDeadlinesUseCase` |
 | `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным. | `class CompleteDeadlineUseCase` |
 | `application/rating/RateTeacherUseCase.ts` | Сценарий отправки анонимной оценки преподавателю. | `class RateTeacherUseCase` |
-| `application/rating/GetTeacherRatingsUseCase.ts` | Сценарий получения средних баллов преподавателей. | `class GetTeacherRatingsUseCase` |
+| `application/rating/GetTeacherRatingsUseCase.ts` | Отзывы по учителю; отдаёт только опубликованные (`APPROVED`). | `class GetTeacherRatingsUseCase` |
 | `application/rating/PurgeExpiredRatingsUseCase.ts` | Retention (BE-14): удаляет отзывы `ratings`, созданные раньше `REVIEW_RETENTION_DAYS` дней. | `class PurgeExpiredRatingsUseCase` |
 | `application/story/GetStoriesUseCase.ts` | Сценарий выборки актуальных историй гимназии. | `class GetStoriesUseCase` |
 | `application/story/MarkStoryAsViewedUseCase.ts` | Сценарий фиксации факта просмотра истории пользователем. | `class MarkStoryAsViewedUseCase` |
@@ -187,7 +187,7 @@
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |
 | `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. | `class PostgresScheduleRepository` |
 | `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). | `class PostgresDeadlineRepository` |
-| `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC. | `class PostgresRatingRepository` |
+| `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC, статусом модерации и удалением по id (BE-55). | `class PostgresRatingRepository` |
 | `postgres/PostgresStoryRepository.ts` | Реализация `IStoryRepository` с отсечением `deleted_at IS NULL`. | `class PostgresStoryRepository` |
 | `postgres/PostgresAnnouncementRepository.ts`| Реализация `IAnnouncementRepository` с фильтрами по категориям. | `class PostgresAnnouncementRepository` |
 | `postgres/PostgresRoomRepository.ts` | Реализация репозитория аудиторий (фильтры по корпусу/этажу). | `class PostgresRoomRepository` |

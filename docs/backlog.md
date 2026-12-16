@@ -547,7 +547,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: не-UUID `:deadlineId` отклоняется до запроса в БД (400/404); ошибка БД даёт 500; тесты на оба случая.
 - Размер: small; Риск-флаги: validation; Зависит от: —
 
-## BE-55 Модерация отзывов не работает на Postgres [ ]
+## BE-55 Модерация отзывов не работает на Postgres [x]
+- 2026-12-16 · тесты 1389/1389 (с Postgres, TZ=Europe/Moscow), tsc и сборка чистые, ESLint 0 errors · миграция `036_AddRatingStatus.sql`; `PostgresRatingRepository` читает и пишет `status`, реализует `getById`/`delete`; `GET /api/ratings` отдаёт только `APPROVED` (не `HIDDEN` и не `PENDING`); повторная оценка статус модератора не меняет; `getAll`/`getById`/`delete` в `IRatingRepository` обязательные; тесты `tests/api/ratingModeration.test.ts` и Postgres; `database.md`, `api_and_interfaces.md`, `file_catalog.md`. Ревью: `code-reviewer` APPROVE, LOW → BE-116, BE-117.
 - Зачем: `PostgresRatingRepository` не читает и не пишет `status` (колонки нет в миграциях) и не реализует `delete` — скрытие отзыва не сохраняется, удаление из админки возвращает ошибку.
 - Где: `PostgresRatingRepository.ts`, новая миграция, `GetTeacherRatingsUseCase`
 - Готово, когда: статус сохраняется и читается, `DELETE /api/admin/ratings/:id` удаляет запись, скрытые отзывы не попадают в `GET /api/ratings`; тесты, включая интеграционный на Postgres.
@@ -944,6 +945,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `DeadlineController.getDeadlines`, `createDeadline`
 - Готово, когда: оба случая дают 500 без текста ошибки БД; API-тесты.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-116 Отзывы: CSI на дашборде учитывает скрытые [ ] — ждёт решения
+- Зачем: ревью BE-55. `AdminGetDashboardStatsUseCase` считает средний балл по всем отзывам, включая `HIDDEN` и `PENDING`; скрытие текста не убирает балл из индекса.
+- Где: `application/admin/AdminGetDashboardStatsUseCase.ts`
+- Готово, когда: владелец решил, какие статусы входят в CSI; тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: решение владельца
+
+## BE-117 Отзывы: мок расходится с Postgres, ошибки модерации всегда 400 [ ]
+- Зачем: ревью BE-55. `MockRatingRepository` на неизвестный id в `delete`/`update` отвечает успехом, а `save` дублирует отзыв вместо обновления; сбой БД и не-UUID `:id` в админке дают 400 вместо 500 и `VALIDATION_ERROR`.
+- Где: `infrastructure/database/memory/MockRatingRepository.ts`, `AdminController` (модерация и удаление), `adminRoutes.ts`
+- Готово, когда: мок ведёт себя как Postgres; сбой БД → 500, неизвестный отзыв → 404, не-UUID → 400; API-тесты.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-55
 
 ## Перед выкладкой
 

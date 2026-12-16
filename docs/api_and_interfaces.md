@@ -324,6 +324,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
   ```
 - **Валидация** (`rateTeacherSchema`, `backend/src/domain/validation/ratingSchemas.ts`, `.strict()`): `teacherId` — непустая строка до 100 символов; `rate` — целое 1–5 (как CHECK в `ratings.value`); `comment` — необязательная строка до 2000 символов. Лишние поля (`userId`, `status`, `id`, `ipHash` и любые другие) отклоняются. Ошибка → `400` с `error.code = "VALIDATION_ERROR"` и `error.details[].field`.
 - **Особенности**: Идентификатор ученика `studentId` сохраняется в БД для контроля повторного голосования, но **не выдается** в ответах `GET /api/ratings` (анонимность); чтение рейтингов доступно только `ADMIN` / `SUPERADMIN`. Внутренне генерируется `ip_hash`.
+- **Модерация**: `GET /api/ratings` отдаёт только отзывы в статусе `APPROVED`. Повторная оценка того же учителя обновляет текст и балл, но не меняет статус, заданный модератором.
 
 ---
 
@@ -446,7 +447,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE`| `/api/admin/users/:id` | Да (Admin) | Мягкое удаление пользователя (`deleted_at`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `GET` | `/api/admin/requests` | Да (Admin) | Реестр всех сервисных заявок гимназии с данными заявителей |
 | `PATCH`| `/api/admin/requests/:id` | Да (Admin) | Модерация заявки: тело строго `{ status?, priority?, assigneeId?, notes? }` (`adminUpdateRequestSchema`) — `status` ∈ `PENDING`/`IN_PROGRESS`/`COMPLETED`/`CANCELLED`, `priority` ∈ `LOW`/`MEDIUM`/`HIGH`/`URGENT`, `assigneeId` — UUID или `null`, `notes` ≤ 2000 символов или `null`; хотя бы одно поле, лишние поля → `400`. `:id` — UUID (иначе `400 VALIDATION_ERROR`) |
-| `GET` | `/api/admin/ratings` | Да (Admin) | Модерация отзывов учеников о преподавателях (с раскрытием ID авторов для администрации) |
+| `GET` | `/api/admin/ratings` | Да (Admin) | Модерация отзывов учеников о преподавателях (с раскрытием ID авторов для администрации); все статусы |
+| `PATCH` | `/api/admin/ratings/:id/status` | Да (Admin) | `{ status }` — `APPROVED`/`HIDDEN`/`PENDING`; неизвестный отзыв → `400` |
+| `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `400` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
 | `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date`) |
 | `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП) |

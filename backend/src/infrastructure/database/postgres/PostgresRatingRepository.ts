@@ -16,7 +16,7 @@ export class PostgresRatingRepository implements IRatingRepository {
   async getByTeacher(teacherId: string): Promise<Result<Rating[]>> {
     try {
       const query = `
-        SELECT id, teacher_id, user_id, value, comment, version, ip_hash, created_at, updated_at
+        SELECT id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at
         FROM ratings
         WHERE teacher_id = $1
         ORDER BY created_at DESC
@@ -35,7 +35,7 @@ export class PostgresRatingRepository implements IRatingRepository {
   async getAll(): Promise<Result<Rating[]>> {
     try {
       const query = `
-        SELECT id, teacher_id, user_id, value, comment, version, ip_hash, created_at, updated_at
+        SELECT id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at
         FROM ratings
         ORDER BY created_at DESC
       `;
@@ -50,11 +50,40 @@ export class PostgresRatingRepository implements IRatingRepository {
     }
   }
 
+  async getById(id: string): Promise<Result<Rating | null>> {
+    try {
+      const query = `
+        SELECT id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at
+        FROM ratings
+        WHERE id = $1
+      `;
+
+      const result = await this.pool.query(query, [id]);
+      const row = result.rows[0];
+
+      return Result.ok(row ? this.mapRowToRating(row) : null);
+    } catch (error) {
+      console.error("Error getting rating by id:", error);
+      return Result.fail("Failed to get rating");
+    }
+  }
+
+  async delete(id: string): Promise<Result<void>> {
+    try {
+      const result = await this.pool.query("DELETE FROM ratings WHERE id = $1", [id]);
+      return result.rowCount ? Result.ok() : Result.fail("Rating not found");
+    } catch (error) {
+      console.error("Error deleting rating:", error);
+      return Result.fail("Failed to delete rating");
+    }
+  }
+
+  // Статус задаётся только при вставке: повторная оценка не снимает решение модератора.
   async save(rating: Rating): Promise<Result<void>> {
     try {
       const query = `
-        INSERT INTO ratings (id, teacher_id, user_id, value, comment, version, ip_hash, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        INSERT INTO ratings (id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         ON CONFLICT (user_id, teacher_id) DO UPDATE
           SET value = EXCLUDED.value,
               comment = EXCLUDED.comment,
@@ -70,6 +99,7 @@ export class PostgresRatingRepository implements IRatingRepository {
         rating.comment,
         rating.version,
         rating.ipHash || null,
+        rating.status,
         rating.createdAt,
         rating.updatedAt,
       ]);
@@ -100,6 +130,7 @@ export class PostgresRatingRepository implements IRatingRepository {
             comment = $3,
             version = version + 1,
             ip_hash = $4,
+            status = $6,
             updated_at = NOW()
         WHERE id = $1 AND version = $5
       `;
@@ -110,6 +141,7 @@ export class PostgresRatingRepository implements IRatingRepository {
         rating.comment,
         rating.ipHash || null,
         rating.version,
+        rating.status,
       ]);
 
       // Check if update was successful (version matched)
@@ -137,7 +169,8 @@ export class PostgresRatingRepository implements IRatingRepository {
       row.comment || '',
       new Date(row.updated_at),
       row.version,
-      row.ip_hash
+      row.ip_hash,
+      row.status
     );
   }
 }

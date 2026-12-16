@@ -106,7 +106,7 @@
 
 ### 2.5. Таблица `ratings` (Анонимный рейтинг учителей)
 Оценки преподавателей с защитой от флуда и оптимистической блокировкой.
-Миграции: `004_CreateRatingsTable.sql`, `013_AddCommentToRatings.sql`.
+Миграции: `004_CreateRatingsTable.sql`, `013_AddCommentToRatings.sql`, `036_AddRatingStatus.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -117,6 +117,7 @@
 | `comment` | `TEXT` | Да | `NULL` | Текстовый отзыв об уроке |
 | `version` | `INTEGER` | Нет | `DEFAULT 1` | Поле версионирования для OCC |
 | `ip_hash` | `VARCHAR(64)` | Да | — | SHA-256 хеш IP-адреса отправителя |
+| `status` | `VARCHAR(20)` | Нет | `DEFAULT 'APPROVED'`, `CHECK in ('APPROVED', 'HIDDEN', 'PENDING')` (`036`) | Статус модерации; в `GET /api/ratings` попадают только `APPROVED` |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время отправки отзыва |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время изменения отзыва |
 
@@ -474,4 +475,5 @@
 | `032` | `032_FixMalformedSeedEmail.sql` | Исправляет адрес `marina.cher nova@…` из сида `023` (пробел ронял `GET /api/admin/users`). |
 | `034` | `034_ExplicitUserForeignKeyActions.sql` | BE-13: внешние ключи `house_point_transactions.awarded_by/student_id` и `stories.author_id` на `users` пересоздаются как `ON DELETE SET NULL NOT VALID` (старые находятся по столбцу, имя не важно); `awarded_by` теряет `NOT NULL`. После неё ни один ключ на `users` не блокирует окончательное удаление учётки. |
 | `035` | `035_AddStaffRole.sql` | BE-23: роль `STAFF` (сотрудники, которые не преподают). На чистой БД CHECK на `users.role` пересоздаётся как `users_role_check` (старый находится по столбцу); на томе из `init.sql` в enum `user_role` добавляется значение `STAFF`. |
+| `036` | `036_AddRatingStatus.sql` | BE-55: столбец `ratings.status` (`APPROVED`/`HIDDEN`/`PENDING`, по умолчанию `APPROVED`) для модерации отзывов. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

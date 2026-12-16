@@ -1,7 +1,6 @@
 /**
  * SQL PostgresRatingRepository на настоящем Postgres (BE-43g).
  * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
- * Статус модерации и удаление по id репозиторий не поддерживает (BE-55).
  */
 import { randomUUID } from "crypto";
 import { Pool } from "pg";
@@ -189,6 +188,59 @@ describeWithDb("PostgresRatingRepository (Postgres)", () => {
     });
   });
 
+  describe("модерация (BE-55)", () => {
+    it("update сохраняет статус, и он читается из БД", async () => {
+      const rating = makeRating();
+      await repo.save(rating);
+      rating.moderate("HIDDEN");
+
+      expect((await repo.update(rating)).isSuccess).toBe(true);
+
+      expect((await stored())[0].status).toBe("HIDDEN");
+      expect((await repo.getByTeacher(teacherId)).value[0].status).toBe("HIDDEN");
+      expect((await repo.getById(rating.id)).value?.status).toBe("HIDDEN");
+    });
+
+    it("повторная оценка не снимает скрытие", async () => {
+      const rating = makeRating();
+      await repo.save(rating);
+      rating.moderate("HIDDEN");
+      await repo.update(rating);
+
+      await repo.save(makeRating({ comment: "Ещё раз" }));
+
+      expect((await stored())[0]).toMatchObject({ status: "HIDDEN", comment: "Ещё раз" });
+    });
+
+    it("БД отклоняет неизвестный статус", async () => {
+      await repo.save(makeRating());
+
+      await expect(db.pool.query("UPDATE ratings SET status = 'DELETED'")).rejects.toThrow();
+    });
+
+    it("getById возвращает null для несуществующего отзыва", async () => {
+      const result = await repo.getById(randomUUID());
+
+      expect(result.isSuccess).toBe(true);
+      expect(result.value).toBeNull();
+    });
+
+    it("delete удаляет только указанный отзыв", async () => {
+      const removed = makeRating();
+      const kept = makeRating({ userId: await insertUser(db.pool) });
+      await repo.save(removed);
+      await repo.save(kept);
+
+      expect((await repo.delete(removed.id)).isSuccess).toBe(true);
+
+      expect((await stored()).map((r) => r.id)).toEqual([kept.id]);
+    });
+
+    it("delete несуществующего отзыва — ошибка", async () => {
+      expect((await repo.delete(randomUUID())).error).toBe("Rating not found");
+    });
+  });
+
   describe("deleteOlderThan", () => {
     it("удаляет только отзывы, созданные строго раньше границы", async () => {
       const expired = makeRating({ createdAt: at(1), updatedAt: at(5) });
@@ -216,6 +268,8 @@ describeWithDb("PostgresRatingRepository (Postgres)", () => {
         await repo.save(makeRating()),
         await repo.update(makeRating()),
         await repo.deleteOlderThan(at(1)),
+        await repo.getById(randomUUID()),
+        await repo.delete(randomUUID()),
       ];
 
       expect(results.every((r) => r.isFailure)).toBe(true);
