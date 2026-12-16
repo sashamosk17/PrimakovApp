@@ -11,10 +11,9 @@ import { runMigrations } from "../migrations/migrationRunner";
 import { DemoContentSummary, seedDemoContent } from "./demoContent";
 import { moscowDate } from "./demoDates";
 
-export const DEMO_PASSWORD = "password123";
-import { DEMO_PASSWORD_HASH } from "./demoPassword";
+import { DEMO_PASSWORD, DEMO_PASSWORD_HASH } from "./demoPassword";
 
-export { DEMO_PASSWORD_HASH };
+export { DEMO_PASSWORD, DEMO_PASSWORD_HASH };
 /** Значение, которым миграция 033 заменила демо-хеш. */
 export const DISABLED_DEMO_PASSWORD_HASH = "!disabled-demo-password";
 export const DEMO_MODE_REQUIRED = "Демо-данные создаются только при DEMO_MODE=true";

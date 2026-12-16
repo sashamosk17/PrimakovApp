@@ -308,8 +308,8 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
     });
   });
 
-  describe("countWithPasswordHash", () => {
-    it("считает неудалённых пользователей с этим хешем", async () => {
+  describe("findPasswordHashes", () => {
+    it("отдаёт хеши всех неудалённых пользователей, включая заблокированных", async () => {
       const deleted = makeUser("h3@primakov.school");
       await saveAll(
         makeUser("h1@primakov.school"),
@@ -319,11 +319,9 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       );
       await repo.delete(deleted.id);
 
-      const result = await repo.countWithPasswordHash(PASSWORD_HASH);
-      const none = await repo.countWithPasswordHash("$2b$10$nonexistent");
+      const result = await repo.findPasswordHashes();
 
-      expect(result.value).toBe(2);
-      expect(none.value).toBe(0);
+      expect([...result.value!].sort()).toEqual([PASSWORD_HASH, PASSWORD_HASH, OTHER_HASH].sort());
     });
   });
 

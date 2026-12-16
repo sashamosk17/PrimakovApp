@@ -11,8 +11,13 @@ const SEED_PASSWORD_HASH = "$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWe
 export class MockUserRepository implements IUserRepository {
   private users: User[] = [];
 
-  constructor() {
-    this.initializeTestData();
+  /** Без аргумента — набор тестовых учёток; с аргументом — только переданные. */
+  constructor(initialUsers?: User[]) {
+    if (initialUsers) {
+      this.users = [...initialUsers];
+    } else {
+      this.initializeTestData();
+    }
   }
 
   private initializeTestData(): void {
@@ -205,8 +210,8 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
-  async countWithPasswordHash(passwordHash: string): Promise<Result<number>> {
-    return Result.ok(this.users.filter((u) => !u.deletedAt && u.password.hash === passwordHash).length);
+  async findPasswordHashes(): Promise<Result<string[]>> {
+    return Result.ok(this.users.filter((u) => !u.deletedAt).map((u) => u.password.hash));
   }
 
   async findAll(filter?: UserFilter): Promise<Result<PaginatedUsers>> {

@@ -29,8 +29,8 @@ export interface IUserRepository {
   updatePassword(user: User): Promise<Result<void>>;
   /** Атомарно меняет только статус активности учётки. */
   setActive(id: string, isActive: boolean): Promise<Result<void>>;
-  /** Число неудалённых учёток (в т.ч. заблокированных) с данным хешем пароля — для startup-guard BE-08. */
-  countWithPasswordHash(passwordHash: string): Promise<Result<number>>;
+  /** Хеши паролей всех неудалённых учёток (в т.ч. заблокированных) — только для startup-guard BE-08. */
+  findPasswordHashes(): Promise<Result<string[]>>;
   /** Физически удаляет учётки, мягко удалённые раньше cutoff (deleted_at < cutoff). Возвращает число удалённых. */
   purgeDeletedBefore(cutoff: Date): Promise<Result<number>>;
   findAll?(filter?: UserFilter): Promise<Result<PaginatedUsers>>;

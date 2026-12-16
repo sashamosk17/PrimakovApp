@@ -109,7 +109,7 @@ describeWithDb("Миграции на чистой БД", () => {
 
     expect(withDemoHash.rows).toEqual([]);
     // BE-08: startup-guard видит то же через репозиторий
-    expect((await new PostgresUserRepository(pool).countWithPasswordHash(DEMO_PASSWORD_HASH)).value).toBe(0);
+    expect((await new PostgresUserRepository(pool).findPasswordHashes()).value).not.toContain(DEMO_PASSWORD_HASH);
     expect(admin033.value!.passwordVersion).toBeGreaterThan(0);
   });
 

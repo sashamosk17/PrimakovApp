@@ -46,6 +46,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      # startup-guard (BE-59) проверяет bcrypt до открытия порта
+      start_period: 120s
     networks:
       - primakov_net
 

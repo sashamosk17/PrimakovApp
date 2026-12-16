@@ -33,7 +33,7 @@ import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware"
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
 import { getAuditRetentionDays, getDeletedUserRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
-import { DEMO_PASSWORD_HASH } from "./infrastructure/database/demo/demoPassword";
+import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
 import { generalRateLimiter } from "./infrastructure/config/rateLimiter";
@@ -82,7 +82,7 @@ async function startServer() {
     const userRepository = new PostgresUserRepository(pool);
 
     // BE-08: в production не стартуем, если у учёток остался демо-пароль
-    const demoGuard = await checkNoDemoPasswords(userRepository, isDemoMode(), DEMO_PASSWORD_HASH);
+    const demoGuard = await checkNoDemoPasswords(userRepository, isDemoMode(), DEMO_PASSWORD);
     if (demoGuard.isFailure) {
       throw new Error(demoGuard.error);
     }
