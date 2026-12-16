@@ -1,8 +1,7 @@
 /**
  * SQL PostgresBoardingRepository на настоящем Postgres (BE-43d).
  * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
- * Поведение, которое меняют отдельные задачи, здесь не закрепляется: реестр по всем чекинам, а не по
- * текущей ночи (BE-61); `hasActiveLeave` без учёта дат (BE-82); смена статуса без проверки id (BE-79).
+ * Поведение, которое меняют отдельные задачи, здесь не закрепляется: `hasActiveLeave` без учёта дат (BE-82); смена статуса без проверки id (BE-79).
  */
 import { randomUUID } from "crypto";
 import { Pool } from "pg";
@@ -16,6 +15,8 @@ import {
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
+
+const SINCE = new Date("2026-10-01T04:00:00.000Z");
 
 interface UserOptions {
   role?: string;
@@ -318,7 +319,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertUser(db.pool, { lastName: "Аабаев", role: "TEACHER" });
       await insertUser(db.pool, { lastName: "Аавин", role: "STAFF" });
 
-      const roster = await repo.getBoardingRoster();
+      const roster = await repo.getBoardingRoster(SINCE);
 
       expect(roster.map((r) => r.studentId)).toEqual([a1, a2, b]);
       expect(roster[0]).toMatchObject({ studentName: "Антонов Андрей", groupName: "10-А" });
@@ -327,7 +328,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     it("не включает удалённых учеников", async () => {
       const deleted = await insertUser(db.pool, { lastName: "Удалённый", deleted: true });
 
-      const roster = await repo.getBoardingRoster();
+      const roster = await repo.getBoardingRoster(SINCE);
 
       expect(roster.map((r) => r.studentId)).toEqual([studentId]);
       expect(roster.map((r) => r.studentId)).not.toContain(deleted);
@@ -337,7 +338,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.checkIn(makeCheckIn(studentId, "2026-10-01T18:00:00.000Z", "PRESENT"));
       await repo.checkIn(makeCheckIn(studentId, "2026-10-02T19:15:00.000Z", "LATE"));
 
-      const [item] = await repo.getBoardingRoster();
+      const [item] = await repo.getBoardingRoster(SINCE);
 
       expect(item).toEqual({
         studentId,
@@ -349,10 +350,23 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       });
     });
 
+    it("чекины раньше границы не учитываются, на самой границе — учитываются", async () => {
+      const onBoundary = await insertUser(db.pool, { lastName: "Яковлев" });
+      await repo.checkIn(makeCheckIn(studentId, "2026-10-01T03:59:59.999Z", "PRESENT"));
+      await repo.checkIn(makeCheckIn(onBoundary, SINCE.toISOString(), "PRESENT"));
+
+      const roster = await repo.getBoardingRoster(SINCE);
+
+      expect(roster.map((r) => [r.studentId, r.status, r.lastCheckInTime])).toEqual([
+        [studentId, "ABSENT", undefined],
+        [onBoundary, "PRESENT", SINCE.toISOString()],
+      ]);
+    });
+
     it("ученик без чекинов — ABSENT без времени; без класса — пустая группа", async () => {
       await db.pool.query("UPDATE users SET group_name = NULL WHERE id = $1", [studentId]);
 
-      const [item] = await repo.getBoardingRoster();
+      const [item] = await repo.getBoardingRoster(SINCE);
 
       expect(item.status).toBe("ABSENT");
       expect(item.lastCheckInTime).toBeUndefined();
@@ -365,7 +379,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.createLeaveRequest(makeLeave(other, { status: "PENDING" }));
       await repo.createLeaveRequest(makeLeave(other, { status: "REJECTED" }));
 
-      const roster = await repo.getBoardingRoster();
+      const roster = await repo.getBoardingRoster(SINCE);
 
       expect(roster.map((r) => [r.studentId, r.hasActiveLeave])).toEqual([
         [studentId, true],
@@ -376,7 +390,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     it("без учеников пансиона — пустой реестр", async () => {
       await db.pool.query("UPDATE users SET is_boarding = false");
 
-      await expect(repo.getBoardingRoster()).resolves.toEqual([]);
+      await expect(repo.getBoardingRoster(SINCE)).resolves.toEqual([]);
     });
   });
 });

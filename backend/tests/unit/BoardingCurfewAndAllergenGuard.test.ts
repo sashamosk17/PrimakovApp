@@ -27,10 +27,10 @@ describe("Campus & Boarding Controls (Curfew Watchdog & Allergen Safety Guard)",
     it("detects unaccounted student absences at curfew and logs security alerts", async () => {
       // Add one present student and one absent student without leave
       await boardingRepo.checkIn(
-        new BoardingCheckIn("chk-1", "student-p-1", new Date(), "PRESENT")
+        new BoardingCheckIn("chk-1", "student-p-1", new Date("2026-12-08T17:00:00Z"), "PRESENT")
       );
       await boardingRepo.checkIn(
-        new BoardingCheckIn("chk-2", "student-absent-1", new Date(), "ABSENT", "Не вернулся в кампус")
+        new BoardingCheckIn("chk-2", "student-absent-1", new Date("2026-12-08T17:00:00Z"), "ABSENT", "Не вернулся в кампус")
       );
 
       const result = await curfewWorker.tick();

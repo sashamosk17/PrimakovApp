@@ -907,11 +907,10 @@ export class AdminController {
     }
   };
 
-  getBoardingRoster = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  getBoardingRoster = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const date = req.query.date as string | undefined;
       const useCase = new GetBoardingRosterUseCase(this.boardingRepo);
-      const result = await useCase.execute(date);
+      const result = await useCase.execute();
 
       if (result.isFailure) {
         return res.status(400).json({ status: "error", error: { message: result.error } });

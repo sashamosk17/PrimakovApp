@@ -1,3 +1,4 @@
+import { rosterCheckInCutoff } from "../boarding/curfewClock";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IRequestRepository } from "../../domain/repositories/IRequestRepository";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
@@ -109,7 +110,7 @@ export class AdminGetDashboardStatsUseCase {
       let boardingPresentRate = 98.6;
       if (this.boardingRepo) {
         try {
-          const roster = await this.boardingRepo.getBoardingRoster();
+          const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(new Date()));
           if (roster && roster.length > 0) {
             const presentCount = roster.filter((r) => r.status?.toUpperCase() === "PRESENT").length;
             boardingPresentRate = Math.round((presentCount / roster.length) * 1000) / 10;

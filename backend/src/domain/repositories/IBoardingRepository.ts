@@ -24,6 +24,7 @@ export interface IBoardingRepository {
   createLeaveRequest(request: WeekendLeaveRequest): Promise<void>;
   getLeaveRequests(studentId?: string): Promise<WeekendLeaveRequest[]>;
   updateLeaveRequestStatus(requestId: string, status: "APPROVED" | "REJECTED"): Promise<void>;
-  getBoardingRoster(date?: string): Promise<BoardingRosterItem[]>;
+  /** Status and check-in time come from the latest check-in not older than `checkedInSince`. */
+  getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]>;
 }
 

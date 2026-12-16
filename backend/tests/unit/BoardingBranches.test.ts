@@ -146,13 +146,13 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
 });
 
 describe("GetBoardingRosterUseCase branches", () => {
-  it("passes the date to the repository and returns the roster", async () => {
+  it("asks for check-ins since the last wake-up and returns the roster", async () => {
     const roster = [rosterItem("s1", "PRESENT")];
     const repo = stubRepo({ getBoardingRoster: jest.fn().mockResolvedValue(roster) });
 
-    const result = await new GetBoardingRosterUseCase(repo).execute("2026-12-08");
+    const result = await new GetBoardingRosterUseCase(repo, () => IN_CURFEW).execute();
 
-    expect(repo.getBoardingRoster).toHaveBeenCalledWith("2026-12-08");
+    expect(repo.getBoardingRoster).toHaveBeenCalledWith(new Date("2026-12-08T04:00:00Z"));
     expect(result.value).toEqual(roster);
   });
 

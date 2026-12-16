@@ -99,7 +99,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     );
   }
 
-  async getBoardingRoster(_date?: string): Promise<BoardingRosterItem[]> {
+  async getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]> {
     const query = `
       SELECT 
         u.id as student_id,
@@ -115,7 +115,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       LEFT JOIN LATERAL (
         SELECT status, check_in_time 
         FROM boarding_checkins 
-        WHERE student_id = u.id 
+        WHERE student_id = u.id AND check_in_time >= $1
         ORDER BY check_in_time DESC 
         LIMIT 1
       ) c ON true
@@ -123,7 +123,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       ORDER BY u.last_name, u.first_name
     `;
 
-    const res = await this.pool.query(query);
+    const res = await this.pool.query(query, [checkedInSince]);
     return res.rows.map((row) => ({
       studentId: row.student_id,
       studentName: row.student_name,

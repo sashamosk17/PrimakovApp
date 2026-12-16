@@ -49,23 +49,9 @@ export class MockBoardingRepository implements IBoardingRepository {
     }
   }
 
-  async getBoardingRoster(_date?: string): Promise<BoardingRosterItem[]> {
-    const studentMap = new Map<string, BoardingRosterItem>();
-
-    for (const c of this.checkIns) {
-      if (!studentMap.has(c.studentId)) {
-        studentMap.set(c.studentId, {
-          studentId: c.studentId,
-          studentName: "Ученик Пансиона",
-          groupName: "10А",
-          status: c.status,
-          lastCheckInTime: c.checkInTime.toISOString(),
-          hasActiveLeave: false,
-        });
-      }
-    }
-
-    if (studentMap.size === 0) {
+  async getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]> {
+    // Demo student while nobody has ever checked in.
+    if (this.checkIns.length === 0) {
       return [
         {
           studentId: "student-b-1",
@@ -79,7 +65,20 @@ export class MockBoardingRepository implements IBoardingRepository {
       ];
     }
 
-    return Array.from(studentMap.values());
+    const studentIds = [...new Set(this.checkIns.map((c) => c.studentId))];
+    return studentIds.map((studentId) => {
+      const latest = this.checkIns
+        .filter((c) => c.studentId === studentId && c.checkInTime >= checkedInSince)
+        .sort((a, b) => b.checkInTime.getTime() - a.checkInTime.getTime())[0];
+      return {
+        studentId,
+        studentName: "Ученик Пансиона",
+        groupName: "10А",
+        status: latest?.status ?? "ABSENT",
+        lastCheckInTime: latest?.checkInTime.toISOString(),
+        hasActiveLeave: false,
+      };
+    });
   }
 
   clear(): void {

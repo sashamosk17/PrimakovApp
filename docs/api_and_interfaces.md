@@ -473,7 +473,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании) |
 | `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Удаление объявления |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
-| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Полная ведомость вечерней переклички пансиона |
+| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Полная ведомость вечерней переклички пансиона (статус — по отметкам после 07:00 МСК, иначе `ABSENT`) |
 | `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Список всех заявлений на выезд из пансиона |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Teacher/Admin) | Согласование/отклонение заявления на выезд |
 
@@ -565,7 +565,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/boarding/check-in` | Да (Student) | Регистрация вечерней отметки присутствия в пансионе с геолокацией и заметкой |
 | `GET` | `/api/boarding/my-status` | Да (Student) | Текущий статус присутствия гимназиста, последняя отметка и активный пропуск на выезд |
 | `POST` | `/api/boarding/leave-request` | Да (Student) | Подача заявления на выезд на выходные (даты, транспорт, подтверждение родителей) |
-| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам |
+| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (учитываются отметки после последнего подъёма, 07:00 МСК) |
 | `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Teacher/Admin) | Реестр всех поданных заявлений на выезд |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Teacher/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
 
