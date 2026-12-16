@@ -5,8 +5,11 @@ import { useToast } from "../context/ToastContext";
 
 interface RequestsViewProps {
   requests: ServiceRequest[];
-  onUpdateRequest: (id: string, status: string, notes?: string, assigneeId?: string) => void;
+  onUpdateRequest: (id: string, status: string, notes?: string, assigneeId?: string) => Promise<void>;
 }
+
+// Закрытую заявку сервер не переоткрывает (BE-75)
+const isClosed = (status: string) => status === "COMPLETED" || status === "CANCELLED";
 
 export const RequestsView: React.FC<RequestsViewProps> = ({
   requests,
@@ -40,12 +43,24 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
     setAssigneeInput(req.assigneeId || "");
   };
 
-  const handleSaveResolution = (newStatus?: string) => {
+  const saveRequest = async (id: string, status: string, notes?: string, assigneeId?: string) => {
+    try {
+      await onUpdateRequest(id, status, notes, assigneeId);
+      showToast("Статус и резолюция заявки сохранены", "success");
+      return true;
+    } catch (err) {
+      const message = (err as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message;
+      showToast(message ?? "Не удалось сохранить заявку", "error");
+      return false;
+    }
+  };
+
+  const handleSaveResolution = async (newStatus?: string) => {
     if (!editingRequest) return;
     const finalStatus = newStatus || editingRequest.status;
-    onUpdateRequest(editingRequest.id, finalStatus, notesInput, assigneeInput || undefined);
-    showToast("Статус и резолюция заявки сохранены", "success");
-    setEditingRequest(null);
+    const saved = await saveRequest(editingRequest.id, finalStatus, notesInput, assigneeInput || undefined);
+    // При отказе окно остаётся открытым, чтобы набранная заметка не пропала
+    if (saved) setEditingRequest(null);
   };
 
   return (
@@ -198,9 +213,9 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                       Назначить / Заметка
                     </button>
 
-                    {req.status !== "COMPLETED" && (
+                    {!isClosed(req.status) && (
                       <button
-                        onClick={() => onUpdateRequest(req.id, "COMPLETED")}
+                        onClick={() => void saveRequest(req.id, "COMPLETED")}
                         className="px-2.5 py-1 bg-green-50 text-green-700 hover:bg-green-100 rounded-lg text-[10px] font-bold transition-colors cursor-pointer"
                       >
                         ✓ Выполнено
@@ -268,7 +283,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                <div className="flex gap-2">
+                <div className={isClosed(editingRequest.status) ? "hidden" : "flex gap-2"}>
                   <button
                     type="button"
                     onClick={() => handleSaveResolution("IN_PROGRESS")}

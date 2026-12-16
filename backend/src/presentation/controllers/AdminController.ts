@@ -17,7 +17,9 @@ import { GetAllSchedulesAdminUseCase } from "../../application/admin/GetAllSched
 import { CreateScheduleUseCase } from "../../application/admin/CreateScheduleUseCase";
 import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
-import { IRequestRepository, RequestStatus, RequestPriority, Request } from "../../domain/repositories/IRequestRepository";
+import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
+import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
+import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
 import { Rating } from "../../domain/entities/Rating";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
@@ -389,38 +391,31 @@ export class AdminController {
 
   updateRequest = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
-      const { status, assigneeId, notes, priority } = req.body;
+      // Тело проверено adminUpdateRequestSchema
+      const { status, assigneeId, notes, priority } = req.body as AdminUpdateRequestInput;
+      const useCase = new UpdateRequestStatusUseCase(this.requestRepo, this.auditRepo);
+      const result = await useCase.execute({
+        id: req.params.id,
+        status,
+        assigneeId,
+        notes,
+        priority,
+        actorId: req.user!.userId,
+        actorRole: req.user!.role,
+        actorEmail: req.user!.email,
+        ipAddress: req.ip,
+      });
 
-      const existing = await this.requestRepo.getById(id);
-      if (existing.isFailure || !existing.value) {
-        return res.status(404).json({
+      if (result.isFailure) {
+        return res.status(result.error === REQUEST_NOT_FOUND ? 404 : 400).json({
           status: "error",
-          error: { message: "Request not found" },
-        });
-      }
-
-      const updatedRequest = {
-        ...existing.value,
-        status: status ? (status as RequestStatus) : existing.value.status,
-        assigneeId: assigneeId !== undefined ? assigneeId : existing.value.assigneeId,
-        notes: notes !== undefined ? notes : existing.value.notes,
-        priority: priority ? (priority as RequestPriority) : existing.value.priority,
-        updatedAt: new Date(),
-        completedAt: status === "COMPLETED" ? new Date() : existing.value.completedAt,
-      };
-
-      const saveRes = await this.requestRepo.update(updatedRequest);
-      if (saveRes.isFailure) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: saveRes.error },
+          error: { message: result.error },
         });
       }
 
       return res.status(200).json({
         status: "success",
-        data: updatedRequest,
+        data: result.value,
       });
     } catch (error) {
       next(error);

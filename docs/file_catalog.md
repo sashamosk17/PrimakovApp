@@ -63,6 +63,7 @@
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
 | `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`), изменения заявки администратором и UUID в `:id`. | `createRequestSchema`, `updateRequestStatusSchema`, `adminUpdateRequestSchema`, `requestIdParamsSchema` |
+| `domain/services/requestStatusPolicy.ts` | Правила переходов статусов заявки: `COMPLETED` и `CANCELLED` окончательные. | `isStatusTransitionAllowed` |
 | `domain/validation/adminUserSchemas.ts` | Zod-схемы учёток в админке: создание, пакетный импорт (≤ 200 строк), изменение (email ≤ 254, имя/фамилия ≤ 100, класс ≤ 50), статус `{ isActive }`, UUID в `:id`. | `createUserSchema`, `importUsersSchema`, `updateUserSchema`, `updateUserStatusSchema`, `userIdParamsSchema` |
 | `domain/validation/adminContentSchemas.ts` | Zod-схемы контента админки (BE-31): объявления, предметы, расписание и замены, меню столовой, модерация отзывов. У каждой строки и массива есть `.max()` — по VARCHAR в миграциях, для TEXT потолок (контент объявления ≤ 20 000, URL ≤ 2048, аллергенов ≤ 30 по ≤ 100). | `createAnnouncementSchema`, `updateAnnouncementSchema`, `createSubjectSchema`, `addLessonSchema`, `canteenMenuItemSchema` и др. |
 | `domain/validation/ratingSchemas.ts` | Zod-схема `POST /ratings`: `.strict()`, оценка — целое 1–5, `teacherId` до 100, `comment` до 2000 символов. | `rateTeacherSchema`, `RATING_MIN`, `RATING_MAX` |
@@ -335,7 +336,7 @@
 | `src/pages/UsersView.tsx` | Управление пользователями: фильтры ролей, таблица, переключатели активности, пагинация. | `UsersView` |
 | `src/pages/ScheduleView.tsx` | Расписание всех 24 параллелей гимназии (1–11), поддержка ИУП, поиск любого ученика по фамилии, карточки-аккордеоны, «Раскрыть для всех», замена учителей, справочник предметов и матрица закрепления. | `ScheduleView` |
 | `src/pages/CanteenView.tsx` | Управление столовой: меню дней, рационы (Завтрак/Обед/Полдник/Ужин), КБЖУ, аллергены, копирование недель. | `CanteenView` |
-| `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): канбан/реестр тикетов, смена статусов и добавление заметок. | `RequestsView` |
+| `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей с просмотром авторов отзывов для администрации. | `RatingsView` |
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
 | `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, редактирование, удаление. | `StoriesView` |

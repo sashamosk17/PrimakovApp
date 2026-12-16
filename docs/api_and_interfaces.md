@@ -394,9 +394,19 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/requests` | Да | Создание заявки на обслуживание/ремонт/IT. Тело валидируется Zod (`createRequestSchema`: `type`, `title`, `description`, `priority`, `roomId`, `notes`); `id`, `status`, `assigneeId`, `creatorId` из тела игнорируются |
 | `GET` | `/api/requests` | Да | Получение заявок, созданных текущим пользователем |
 | `GET` | `/api/requests/assigned` | Да | Заявки, назначенные на текущего исполнителя |
-| `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin или исполнитель) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных, `404` если заявки нет; при завершении выставляется `completedAt` |
+| `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin или исполнитель) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных, `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
 | `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
 | `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`) |
+
+**Переходы статусов заявки** (BE-75, `requestStatusPolicy.ts`, общие для `PATCH /api/requests/:id/status` и `PATCH /api/admin/requests/:id`):
+
+| Из | Можно перевести в |
+| --- | --- |
+| `PENDING` | `IN_PROGRESS`, `COMPLETED`, `CANCELLED` |
+| `IN_PROGRESS` | `PENDING`, `COMPLETED`, `CANCELLED` |
+| `COMPLETED`, `CANCELLED` | — (окончательные) |
+
+Тот же статус не считается переходом: заметку (а администратору и приоритет с исполнителем) можно менять и у закрытой заявки. Недопустимый переход → `400`, заявка не меняется. Каждая смена статуса пишется в аудит: `action = REQUEST_STATUS_CHANGED`, `entity = REQUEST`, кто сменил, `details = { from, to }`; текст заметок в журнал не попадает.
 
 ---
 
@@ -449,7 +459,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PATCH`| `/api/admin/users/:id/status`| Да (Admin) | Переключение статуса активности: тело строго `{ isActive: boolean }` (`updateUserStatusSchema`, лишние поля → `400`), `:id` — UUID (иначе `400 VALIDATION_ERROR`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `DELETE`| `/api/admin/users/:id` | Да (Admin) | Мягкое удаление пользователя (`deleted_at`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN` |
 | `GET` | `/api/admin/requests` | Да (Admin) | Реестр всех сервисных заявок гимназии с данными заявителей |
-| `PATCH`| `/api/admin/requests/:id` | Да (Admin) | Модерация заявки: тело строго `{ status?, priority?, assigneeId?, notes? }` (`adminUpdateRequestSchema`) — `status` ∈ `PENDING`/`IN_PROGRESS`/`COMPLETED`/`CANCELLED`, `priority` ∈ `LOW`/`MEDIUM`/`HIGH`/`URGENT`, `assigneeId` — UUID или `null`, `notes` ≤ 2000 символов или `null`; хотя бы одно поле, лишние поля → `400`. `:id` — UUID (иначе `400 VALIDATION_ERROR`) |
+| `PATCH`| `/api/admin/requests/:id` | Да (Admin) | Модерация заявки: тело строго `{ status?, priority?, assigneeId?, notes? }` (`adminUpdateRequestSchema`) — `status` ∈ `PENDING`/`IN_PROGRESS`/`COMPLETED`/`CANCELLED`, `priority` ∈ `LOW`/`MEDIUM`/`HIGH`/`URGENT`, `assigneeId` — UUID или `null`, `notes` ≤ 2000 символов или `null`; хотя бы одно поле, лишние поля → `400`. `:id` — UUID (иначе `400 VALIDATION_ERROR`); переходы статусов — по правилам раздела 2.9, смена статуса пишется в аудит |
 | `GET` | `/api/admin/ratings` | Да (Admin) | Модерация отзывов учеников о преподавателях (с раскрытием ID авторов для администрации); все статусы |
 | `PATCH` | `/api/admin/ratings/:id/status` | Да (Admin) | `{ status }` — `APPROVED`/`HIDDEN`/`PENDING`; неизвестный отзыв → `400` |
 | `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `400` |

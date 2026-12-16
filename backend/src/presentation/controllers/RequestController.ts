@@ -5,6 +5,7 @@ import {
   RequestType,
   Request as SupportRequest,
 } from "../../domain/repositories/IRequestRepository";
+import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { AuthenticatedRequest } from "../types";
 import { CreateRequestInput, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
 import { CreateRequestUseCase } from "../../application/request/CreateRequestUseCase";
@@ -19,7 +20,10 @@ import { GetActiveRequestsUseCase } from "../../application/request/GetActiveReq
 import { GetRequestsByTypeUseCase } from "../../application/request/GetRequestsByTypeUseCase";
 
 export class RequestController {
-  constructor(private repository: IRequestRepository) {}
+  constructor(
+    private repository: IRequestRepository,
+    private auditRepository?: IAuditRepository
+  ) {}
 
   create = async (req: AuthenticatedRequest, res: Response) => {
     // Тело проверено createRequestSchema; id, status, assigneeId и создатель клиентом не задаются
@@ -114,13 +118,15 @@ export class RequestController {
   updateStatus = async (req: AuthenticatedRequest, res: Response) => {
     const { status, notes } = req.body as UpdateRequestStatusInput;
 
-    const useCase = new UpdateRequestStatusUseCase(this.repository);
+    const useCase = new UpdateRequestStatusUseCase(this.repository, this.auditRepository);
     const result = await useCase.execute({
       id: req.params.id,
       status,
       notes,
       actorId: req.user!.userId,
       actorRole: req.user!.role,
+      actorEmail: req.user!.email,
+      ipAddress: req.ip,
     });
 
     if (result.isFailure) {

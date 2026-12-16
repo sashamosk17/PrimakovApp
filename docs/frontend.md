@@ -253,7 +253,7 @@ graph TD
 | **ScheduleView** | [ScheduleView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/ScheduleView.tsx) | Управление расписанием 24 параллелей гимназии (1–11), индивидуальные учебные планы (ИУП), сквозной поиск любого ученика по фамилии, карточки-аккордеоны, замена преподавателей, справочник предметов и матрица закрепления. |
 | **CanteenView** | [CanteenView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/CanteenView.tsx) | Управление меню столовой: создание рациона (Завтрак/Обед/Полдник/Ужин), расчет КБЖУ, аллергены, дублирование недельных меню. |
 | **UsersView** | [UsersView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/UsersView.tsx) | Реестр пользователей: фильтры по ролям (в т.ч. «Сотрудники»; роль `STAFF` выбирается при создании и изменении учётки, вход в панель ей закрыт), активация/деактивация, модалка детального профиля, экспорт и импорт CSV. |
-| **RequestsView** | [RequestsView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/RequestsView.tsx) | Сервисный Helpdesk: канбан/реестр тикетов, смена статусов, добавление заметок. |
+| **RequestsView** | [RequestsView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/RequestsView.tsx) | Сервисный Helpdesk: канбан/реестр тикетов, смена статусов, добавление заметок; у `COMPLETED`/`CANCELLED` кнопки статусов скрыты, отказ сервера показывается в тосте. |
 | **RatingsView** | [RatingsView.tsx](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web/src/pages/RatingsView.tsx) | Мониторинг оценок педагогов с прозрачным аудитом для администрации. |
 
 ### 7.2. Локализация и мультиязычность

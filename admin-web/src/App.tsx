@@ -587,9 +587,13 @@ export function App() {
       );
       return;
     }
-    await apiClient.patch(`/admin/requests/${id}`, { status, notes, assigneeId });
-    loadRequestsData();
-    loadDashboardData();
+    try {
+      await apiClient.patch(`/admin/requests/${id}`, { status, notes, assigneeId });
+    } finally {
+      // И после отказа: заявку мог закрыть другой сотрудник
+      loadRequestsData();
+      loadDashboardData();
+    }
   };
 
   const handleCreateAnnouncement = async (title: string, category: string, content: string) => {
