@@ -40,6 +40,10 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
                completed_at, created_at, updated_at
         FROM deadlines
         WHERE status = 'PENDING'
+          AND EXISTS (
+            SELECT 1 FROM users u
+            WHERE u.id = deadlines.user_id AND u.deleted_at IS NULL
+          )
         ORDER BY due_date ASC
       `;
 

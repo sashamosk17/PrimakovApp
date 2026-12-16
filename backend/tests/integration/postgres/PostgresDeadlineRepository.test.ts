@@ -1,0 +1,267 @@
+/**
+ * SQL PostgresDeadlineRepository и PostgresDeadlineNotificationLogRepository на настоящем Postgres (BE-43f).
+ * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
+ */
+import { randomUUID } from "crypto";
+import { Pool } from "pg";
+import { PostgresDeadlineRepository } from "../../../src/infrastructure/database/postgres/PostgresDeadlineRepository";
+import { PostgresDeadlineNotificationLogRepository } from "../../../src/infrastructure/database/postgres/PostgresDeadlineNotificationLogRepository";
+import { Deadline } from "../../../src/domain/entities/Deadline";
+import { DeadlineStatus } from "../../../src/domain/value-objects/DeadlineStatus";
+import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
+
+const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
+
+async function insertUser(pool: Pool): Promise<string> {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+     VALUES ($1, $2, $3, 'Иван', 'Петров', 'STUDENT', NOW(), NOW())`,
+    [id, `${id}@primakov.school`, PASSWORD_HASH],
+  );
+  return id;
+}
+
+const at = (day: number): Date => new Date(Date.UTC(2026, 9, day, 10, 0, 0));
+
+interface DeadlineFields {
+  title?: string;
+  dueDate?: Date;
+  status?: DeadlineStatus;
+  completedAt?: Date;
+  subject?: string;
+}
+
+function makeDeadline(userId: string, fields: DeadlineFields = {}): Deadline {
+  return new Deadline(
+    randomUUID(),
+    fields.title ?? "Эссе по истории",
+    "Две страницы",
+    fields.dueDate ?? at(10),
+    userId,
+    fields.status ?? DeadlineStatus.PENDING,
+    at(1),
+    at(1),
+    fields.completedAt,
+    fields.subject,
+  );
+}
+
+describeWithDb("PostgresDeadlineRepository и журнал уведомлений (Postgres)", () => {
+  let db: PgTestDatabase;
+  let repo: PostgresDeadlineRepository;
+  let log: PostgresDeadlineNotificationLogRepository;
+  let userId: string;
+
+  beforeAll(async () => {
+    db = await createTestDatabase("deadline_repo");
+    repo = new PostgresDeadlineRepository(db.pool);
+    log = new PostgresDeadlineNotificationLogRepository(db.pool);
+  }, 180_000);
+
+  beforeEach(async () => {
+    await db.truncateAll();
+    userId = await insertUser(db.pool);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  afterAll(async () => {
+    await db?.drop();
+  });
+
+  async function seed(...deadlines: Deadline[]): Promise<Deadline[]> {
+    for (const deadline of deadlines) {
+      const result = await repo.save(deadline);
+      expect(result.isSuccess).toBe(true);
+    }
+    return deadlines;
+  }
+
+  const ids = (deadlines: Deadline[] | undefined): string[] => (deadlines ?? []).map((d) => d.id);
+
+  const muteConsole = () => jest.spyOn(console, "error").mockImplementation(() => undefined);
+
+  describe("save / findById", () => {
+    it("сохраняет и читает все поля", async () => {
+      const [deadline] = await seed(
+        makeDeadline(userId, {
+          status: DeadlineStatus.COMPLETED,
+          completedAt: at(5),
+          subject: "История",
+        }),
+      );
+
+      expect(await repo.findById(deadline.id)).toEqual(deadline);
+    });
+
+    it("читает дедлайн без предмета и даты завершения", async () => {
+      const [deadline] = await seed(makeDeadline(userId));
+
+      const found = await repo.findById(deadline.id);
+
+      expect(found?.completedAt).toBeUndefined();
+      expect(found?.subject).toBeFalsy();
+    });
+
+    it("возвращает undefined для неизвестного id", async () => {
+      expect(await repo.findById(randomUUID())).toBeUndefined();
+    });
+
+    it("не сохраняет повторный id и дедлайн несуществующего пользователя", async () => {
+      muteConsole();
+      const [deadline] = await seed(makeDeadline(userId));
+
+      expect((await repo.save(deadline)).isFailure).toBe(true);
+      expect((await repo.save(makeDeadline(randomUUID()))).isFailure).toBe(true);
+    });
+  });
+
+  describe("update", () => {
+    it("меняет изменяемые поля и updated_at, владелец и дата создания остаются", async () => {
+      const [deadline] = await seed(makeDeadline(userId));
+      const otherUserId = await insertUser(db.pool);
+      const changed = new Deadline(
+        deadline.id,
+        "Новое название",
+        "Новое описание",
+        at(20),
+        otherUserId,
+        DeadlineStatus.COMPLETED,
+        at(15),
+        at(1),
+        at(6),
+        "Физика",
+      );
+
+      expect((await repo.update(changed)).isSuccess).toBe(true);
+
+      const found = await repo.findById(deadline.id);
+      expect(found).toMatchObject({
+        title: "Новое название",
+        description: "Новое описание",
+        dueDate: at(20),
+        status: DeadlineStatus.COMPLETED,
+        completedAt: at(6),
+        subject: "Физика",
+        userId,
+        createdAt: at(1),
+      });
+      expect(found!.updatedAt).not.toEqual(at(1));
+    });
+
+    it("снимает отметку о выполнении", async () => {
+      const [deadline] = await seed(
+        makeDeadline(userId, { status: DeadlineStatus.COMPLETED, completedAt: at(5) }),
+      );
+      expect(deadline.uncomplete().isSuccess).toBe(true);
+
+      await repo.update(deadline);
+
+      const found = await repo.findById(deadline.id);
+      expect(found?.status).toBe(DeadlineStatus.PENDING);
+      expect(found?.completedAt).toBeUndefined();
+    });
+  });
+
+  describe("getByUser", () => {
+    it("возвращает только дедлайны пользователя по возрастанию срока", async () => {
+      const otherUserId = await insertUser(db.pool);
+      const [later, sooner] = await seed(
+        makeDeadline(userId, { dueDate: at(20) }),
+        makeDeadline(userId, { dueDate: at(5), status: DeadlineStatus.COMPLETED }),
+        makeDeadline(otherUserId),
+      );
+
+      const result = await repo.getByUser(userId);
+
+      expect(ids(result.value)).toEqual([sooner.id, later.id]);
+    });
+
+    it("возвращает пустой список, если дедлайнов нет", async () => {
+      expect((await repo.getByUser(userId)).value).toEqual([]);
+    });
+  });
+
+  describe("getPendingDeadlines", () => {
+    it("возвращает только PENDING всех пользователей по возрастанию срока", async () => {
+      const otherUserId = await insertUser(db.pool);
+      const [later, , sooner] = await seed(
+        makeDeadline(userId, { dueDate: at(20) }),
+        makeDeadline(userId, { status: DeadlineStatus.COMPLETED }),
+        makeDeadline(otherUserId, { dueDate: at(5) }),
+      );
+
+      const result = await repo.getPendingDeadlines();
+
+      expect(ids(result.value)).toEqual([sooner.id, later.id]);
+    });
+
+    it("не возвращает дедлайны удалённых пользователей", async () => {
+      const deletedId = await insertUser(db.pool);
+      const [kept] = await seed(makeDeadline(userId), makeDeadline(deletedId));
+      await db.pool.query("UPDATE users SET deleted_at = NOW() WHERE id = $1", [deletedId]);
+
+      const result = await repo.getPendingDeadlines();
+
+      expect(ids(result.value)).toEqual([kept.id]);
+    });
+  });
+
+  describe("сбой БД", () => {
+    it("возвращает ошибку Result, а findById — undefined", async () => {
+      muteConsole();
+      const deadline = makeDeadline(userId);
+      jest.spyOn(db.pool, "query").mockImplementation(() => Promise.reject(new Error("db down")));
+
+      expect((await repo.getByUser(userId)).isFailure).toBe(true);
+      expect((await repo.getPendingDeadlines()).isFailure).toBe(true);
+      expect((await repo.save(deadline)).isFailure).toBe(true);
+      expect((await repo.update(deadline)).isFailure).toBe(true);
+      expect(await repo.findById(deadline.id)).toBeUndefined();
+      expect((await log.markNotificationSent(deadline.id, 24, at(2))).isFailure).toBe(true);
+      expect(await log.hasNotificationBeenSent(deadline.id, 24)).toBe(false);
+    });
+  });
+
+  describe("журнал уведомлений", () => {
+    it("отмечает отправку отдельно для каждого порога и дедлайна", async () => {
+      const [first, second] = await seed(makeDeadline(userId), makeDeadline(userId));
+      expect(await log.hasNotificationBeenSent(first.id, 24)).toBe(false);
+
+      expect((await log.markNotificationSent(first.id, 24, at(2))).isSuccess).toBe(true);
+
+      expect(await log.hasNotificationBeenSent(first.id, 24)).toBe(true);
+      expect(await log.hasNotificationBeenSent(first.id, 2)).toBe(false);
+      expect(await log.hasNotificationBeenSent(second.id, 24)).toBe(false);
+    });
+
+    it("повторная отметка не создаёт дубль и не меняет время отправки", async () => {
+      const [deadline] = await seed(makeDeadline(userId));
+      await log.markNotificationSent(deadline.id, 2, at(2));
+
+      expect((await log.markNotificationSent(deadline.id, 2, at(3))).isSuccess).toBe(true);
+
+      const { rows } = await db.pool.query(
+        "SELECT sent_at FROM deadline_notifications WHERE deadline_id = $1",
+        [deadline.id],
+      );
+      expect(rows).toEqual([{ sent_at: at(2) }]);
+    });
+
+    it("не отмечает отправку по несуществующему дедлайну", async () => {
+      muteConsole();
+
+      expect((await log.markNotificationSent(randomUUID(), 24, at(2))).isFailure).toBe(true);
+    });
+
+    it("записи удаляются вместе с дедлайном", async () => {
+      const [deadline] = await seed(makeDeadline(userId));
+      await log.markNotificationSent(deadline.id, 24, at(2));
+
+      await db.pool.query("DELETE FROM deadlines WHERE id = $1", [deadline.id]);
+
+      expect(await log.hasNotificationBeenSent(deadline.id, 24)).toBe(false);
+    });
+  });
+});

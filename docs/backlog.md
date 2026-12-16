@@ -442,6 +442,12 @@
 - Размер: small; Риск-флаги: —; Зависит от: BE-19
 - 2026-12-16 · тесты 1121/1121 (+162 skipped без БД), на Postgres 190/190 при TZ=Europe/Moscow; новый набор 16/16 при TZ=UTC, Europe/Moscow, America/New_York · новый `PostgresRequestRepository.test.ts` (+16): `save`/`getById` (все поля, необязательные, повторный id, FK автора), `update` (изменяемые поля, `updated_at`, автор и дата создания не меняются, снятие исполнителя), все списки (фильтры и сортировка), ошибка `Result` при сбое БД. Найдено и исправлено: `priority` — VARCHAR, `ORDER BY priority DESC` давал URGENT, MEDIUM, LOW, HIGH, и HIGH-заявки оказывались в конце очереди; пять списков сортируют по рангу. tsc чистый. Ревью: `code-reviewer` APPROVE, LOW про view `active_requests` → BE-106. docs: `database.md`, `file_catalog.md`.
 
+## BE-43f SQL-тесты: deadlines (`PostgresDeadlineRepository`, `PostgresDeadlineNotificationLogRepository`) [x]
+- Где: `tests/integration/postgres/PostgresDeadlineRepository.test.ts`
+- Готово, когда: каждый публичный метод вызван на реальной БД; `npm run test:pg` зелёный.
+- Размер: small; Риск-флаги: —; Зависит от: BE-19
+- 2026-12-16 · тесты 1121/1121 (+177 skipped без БД), на Postgres 205/205 при TZ=Europe/Moscow; новый набор 15/15 при TZ=UTC, Europe/Moscow, America/New_York · новый `PostgresDeadlineRepository.test.ts` (+15): `save`/`findById`/`update`/`getByUser`/`getPendingDeadlines`, журнал уведомлений (пороги, повторная отметка, CASCADE), поведение при сбое БД. Найдено и исправлено: `getPendingDeadlines` отдавал дедлайны удалённых (`deleted_at`) пользователей, и воркер слал бы им уведомления. tsc чистый. docs: `file_catalog.md`.
+
 ## Этап 4. Чистка
 
 ## BE-44 Удалить разовые скрипты из корня backend [ ] — ЗАБЛОКИРОВАНА
@@ -857,6 +863,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: новая миграция: пересоздать view с сортировкой по рангу или удалить вместе с `service_requests`
 - Готово, когда: view удалён или сортирует по рангу; `MigrationsCleanDatabase.test.ts` зелёный.
 - Размер: trivial; Риск-флаги: migration; Зависит от: BE-43e
+
+## BE-107 Уведомления о дедлайнах: сбой чтения журнала даёт повторный пуш [ ]
+- Зачем: найдено в BE-43f. `PostgresDeadlineNotificationLogRepository.hasNotificationBeenSent` при ошибке БД возвращает `false`, и use case отправляет уведомление ещё раз.
+- Где: `PostgresDeadlineNotificationLogRepository.ts`, `IDeadlineNotificationLogRepository`, `ProcessDeadlineNotificationsUseCase.ts`
+- Готово, когда: при сбое чтения журнала уведомление не отправляется (повтор на следующем тике); unit-тест.
+- Размер: trivial; Риск-флаги: background job; Зависит от: —
 
 ## Перед выкладкой
 
