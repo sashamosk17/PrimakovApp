@@ -379,7 +379,8 @@
 - Размер: trivial; Риск-флаги: deploy; Зависит от: —
 - 2026-12-10 · тесты 1062/1062 (+33 skipped без БД) · `backend/Dockerfile`: `USER node` в production-стадии перед `CMD`; файлы приложения остаются за root (только чтение), backend на диск не пишет и томов не монтирует, поэтому `chown` не нужен. Новый `DockerfileNonRoot.test.ts` (+2). Проверено локально: образ собран, `docker run --rm <image> id -u` → `1000`, контейнер на чистой БД применил миграции 001–035, `/health` и `/api/health` → `ok` (`database: connected`), процесс `node dist/main.js` от `node`. tsc чистый, ESLint без замечаний. Ревью по чеклисту `/quality-gate` (trivial). docs: `DEPLOYMENT_GUIDE.md`, `development_plan.md`.
 
-## BE-132 Сплошной проход по всем эндпоинтам: корнер-кейсы и безопасность [ ]
+## BE-132 Сплошной проход по всем эндпоинтам: корнер-кейсы и безопасность [x]
+- 2026-12-17 · код не менялся, тесты не прогонялись · аудит шестью агентами; список эндпоинтов и ролей — `docs/endpoint_audit.md`; новых задач 46: HIGH BE-133…BE-137 (выше остальных открытых), остальные BE-138…BE-176, AW-05, FL-08 в конце; недостающий эндпоинт — лента уведомлений (BE-176); BE-133…BE-136 и мок уведомлений сверены с кодом, BE-137 — с записью BE-61, остальное — по отчётам агентов.
 - Зачем: находки до сих пор появлялись по ходу отдельных задач; backend целиком не проверялся.
 - Где: все роуты `backend/src/presentation`, их контроллеры и use cases; вызовы API во Flutter и admin-web. Код не меняется — только бэклог.
 - Готово, когда:
@@ -388,6 +389,36 @@
   - отдельно перечислены недостающие эндпоинты — только там, где клиенту нечем выполнить свой сценарий;
   - каждая находка, которой ещё нет в бэклоге, записана новой задачей с приоритетом (CRITICAL/HIGH — выше остальных открытых).
 - Размер: large (аудит по модулям, несколькими субагентами); Риск-флаги: auth, ПДн; Зависит от: —
+
+## BE-133 Rate limit обходится через X-Forwarded-For на порту 3000 [ ]
+- Зачем: HIGH (аудит BE-132). `trust proxy 1` доверяет заголовку и при прямом заходе на открытый порт 3000: новый XFF в каждом запросе — новый `req.ip`, перебор паролей и общий лимит не ограничены.
+- Где: `backend/src/main.ts:148`, `infrastructure/config/rateLimiter.ts`, `docker-compose.prod.yml`
+- Готово, когда: доверяется только адрес nginx (не число прокси и не вся подсеть docker с шлюзом); запрос не от nginx с подменённым XFF получает `req.ip` сокета и 429 после лимита; тест настройки.
+- Размер: small; Риск-флаги: security, auth, deploy; Зависит от: —
+
+## BE-134 Дедлайн без описания не создаётся на Postgres [ ]
+- Зачем: HIGH (аудит BE-132). `description` в Zod необязателен и Flutter не шлёт пустой, а колонка `TEXT NOT NULL` — ответ 400 «Failed to save deadline».
+- Где: `DeadlineController.createDeadline`, `domain/validation/deadlineSchemas.ts`, `003_CreateDeadlinesTable.sql`
+- Готово, когда: `POST /deadlines` без `description` → 201, в БД пустая строка; API-тест и тест на Postgres.
+- Размер: trivial; Риск-флаги: validation; Зависит от: —
+
+## BE-135 Сторис: TEACHER меняет и удаляет чужие [ ]
+- Зачем: HIGH (аудит BE-132). `PUT`/`DELETE /stories/:storyId` не проверяют автора: учитель может подменить сторис администрации, она останется от её имени.
+- Где: `storyRoutes.ts`, `UpdateStoryUseCase.ts`, `DeleteStoryUseCase.ts`
+- Готово, когда: TEACHER на чужую сторис → 403, она не изменилась; на свою → 200; ADMIN/SUPERADMIN — любую; API-тесты.
+- Размер: small; Риск-флаги: RBAC; Зависит от: —
+
+## BE-136 Админка: нельзя лишиться последнего SUPERADMIN и действовать над собой [ ]
+- Зачем: HIGH (аудит BE-132). Единственный SUPERADMIN может удалить, заблокировать или понизить себя; два — удалить друг друга одновременно. ADMIN может заблокировать себя через `PUT` с `isActive:false`.
+- Где: `userManagementPolicy.ts`, `AdminDeleteUserUseCase`, `AdminUpdateUserStatusUseCase`, `AdminUpdateUserUseCase`, репозиторий пользователей и моки
+- Готово, когда: удаление, блокировка и смена роли своей учётки → 403; последнего активного SUPERADMIN нельзя убрать (409), в т.ч. двумя параллельными запросами; API-тесты и тест на Postgres.
+- Размер: small; Риск-флаги: RBAC, auth; Зависит от: —
+
+## BE-137 Пансион: утренняя отметка действует всю ночь, координаты не проверяются [ ] — ждёт решения
+- Зачем: HIGH (аудит BE-132). Ученик отмечается в 08:00, уходит — в 23:00 он «присутствует», нарушения нет. `latitude`/`longitude` принимаются и отбрасываются. Граница 07:00 выбрана в BE-61 и ждёт подтверждения воспитателей (см. «Перед выкладкой»).
+- Где: `application/boarding/curfewClock.ts` (`rosterCheckInCutoff`), `BoardingCheckInUseCase.ts`
+- Готово, когда: владелец назвал начало вечернего окна и нужна ли геозона; unit-тесты с фиксированным временем (отметка в 08:00 → в 23:00 отсутствует).
+- Размер: small; Риск-флаги: background job, ПДн; Зависит от: решение владельца
 
 ## BE-39 Ротация логов контейнеров [ ]
 - Зачем: логи растут бесконечно.
@@ -755,7 +786,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 
 ## BE-82 Пансион: `hasActiveLeave` учитывает даты выезда [ ]
 - Зачем: `hasActiveLeave` в реестре истинно для любой APPROVED заявки без проверки дат — после возвращения ученик числится в отъезде.
-- Где: `PostgresBoardingRepository.ts:111-113`, моки
+- Где: `PostgresBoardingRepository.ts:111-113`, моки; так же `activeLeave` в `getStudentStatus` (строки 42-49, аудит BE-132)
 - Готово, когда: активна только APPROVED заявка, у которой сейчас между выездом и возвратом; тест на Postgres с фиксированным временем.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
@@ -1107,6 +1138,252 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `admin-web/src/access.ts`, `App.tsx`, `Sidebar.tsx`, `CanteenView.tsx`
 - Готово, когда: STAFF открывает и редактирует меню в панели; тест в `tests/access.test.ts`; остальные разделы скрыты.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-76
+
+## BE-138 Лимит входа: раздельные счётчики и ограничение по учётке [ ]
+- Зачем: MEDIUM. `/login`, `/register`, `/me/password` делят 20 запросов на IP, успешные тоже считаются: за школьным NAT вход блокируется всем; подбор одной учётки с разных IP не ограничен.
+- Где: `rateLimiter.ts`, `authRoutes.ts`, `userRoutes.ts`
+- Готово, когда: отдельные лимитеры входа и смены пароля, `skipSuccessfulRequests`, лимит неудач по email; API-тесты.
+- Размер: small; Риск-флаги: auth, security; Зависит от: BE-133
+
+## BE-139 Изменение пользователя не перезаписывает всю строку [ ]
+- Зачем: MEDIUM. `PUT /users/me` и `PUT /admin/users/:id` делают read → `save()` всей строки: параллельная смена роли, email или класса откатывается (понижённый ADMIN может вернуть роль).
+- Где: `PostgresUserRepository.save`, `UpdateProfileUseCase`, `AdminUpdateUserUseCase`, оба мока
+- Готово, когда: пишутся только изменяемые столбцы с `deleted_at IS NULL`; админское изменение по устаревшей роли → 409; тесты на Postgres.
+- Размер: small; Риск-флаги: RBAC; Зависит от: —
+
+## BE-140 Ошибки БД: users → 500 без текста [ ]
+- Зачем: MEDIUM. Сбой даёт 404/400 на `/me`, профиле, `/teachers`, `/directory`, смене пароля; `GetUserProfileUseCase` и `SearchUsersDirectoryUseCase` отдают `error.message` (может содержать чужой email).
+- Где: `UserController.ts`, `application/user/**`
+- Готово, когда: сбой репозитория → 500 `INTERNAL_ERROR` без текста; «не найдено» остаётся 404; API-тесты с падающим моком.
+- Размер: small; Риск-флаги: security, ПДн; Зависит от: —
+
+## BE-141 Ошибки БД: пансион, Дома, заявки → 500 без текста [ ]
+- Зачем: MEDIUM. `BoardingCheckInUseCase`, `GetStudentBoardingStatusUseCase`, `CreateWeekendLeaveRequestUseCase`, `UpdateLeaveRequestStatusUseCase`, `GetHouseCupStandingsUseCase` отдают текст ошибки pg с 400; `RequestController` отвечает на сбой 400. Кроме BE-80 и BE-84.
+- Где: перечисленные use cases, `RequestController.ts`
+- Готово, когда: сбой репозитория → 500 без текста; API-тесты по маршрутам.
+- Размер: small; Риск-флаги: security; Зависит от: —
+
+## BE-142 Ошибки БД: расписание и оценки → 500 без текста [ ]
+- Зачем: MEDIUM. `GET /grades/my` отдаёт сырой текст ошибки pg; `GET /schedule/*` на сбой отвечает 400.
+- Где: `GetStudentGradesUseCase.ts`, `GradeController.ts`, `ScheduleController.ts`
+- Готово, когда: сбой репозитория → 500 без текста; API-тесты.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-143 Ошибки БД: объявления, столовая, аудитории, сторис, отзывы → 500 [ ]
+- Зачем: MEDIUM. Все GET на сбой отвечают 400; в контроллерах столовой и аудиторий нет `try/catch` — исключение станет фатальным `unhandledRejection`.
+- Где: `AnnouncementController`, `CanteenController`, `RoomController`, `StoryController`, `RatingController`
+- Готово, когда: сбой → 500 без текста, исключение уходит в `next`, процесс жив; API-тесты.
+- Размер: small; Риск-флаги: security; Зависит от: —
+
+## BE-144 Ошибки БД: админка — без текста pg и без «пустых списков» [ ]
+- Зачем: MEDIUM. Клиенту уходят «violates foreign key constraint», «invalid input syntax» (subjects, audit-logs, dashboard, roster, меню); `GET /admin/requests` и `/ratings` при сбое отдают 200 `[]`, профиль — 404.
+- Где: `AdminController.ts`, `PostgresSubjectRepository`, `PostgresAuditRepository`, `application/admin/**`
+- Готово, когда: сбой → 500 без текста; нарушение уникальности → 409; API-тесты.
+- Размер: small; Риск-флаги: security; Зависит от: —
+
+## BE-145 Проверка params и query на пользовательских GET [ ]
+- Зачем: MEDIUM. `/schedule/*` принимает `2026-13-45` и `1`; `/canteen/menu/2026-02-30` отдаёт 2 марта; `/rooms/.../floor/1abc` ищет этаж 1; `profile?date=abc` молча пуст; не-UUID в `/users/:id`, `/requests/:id/status` доходит до БД.
+- Где: `ScheduleController`, `CanteenController`, `RoomController`, `userRoutes.ts`, `requestRoutes.ts`
+- Готово, когда: дата — строгая `YYYY-MM-DD`, id — UUID, этаж — целое в диапазоне; иначе 400; API-тесты.
+- Размер: small; Риск-флаги: validation; Зависит от: —
+
+## BE-146 Проверка query в `GET /admin/users` и `/audit-logs` [ ]
+- Зачем: LOW. `limit=100000` отдаёт всю базу ПДн; `role=FOO`, `userId=abc` дают ошибку БД; `isActive=yes` становится `false`.
+- Где: `AdminController.ts`, `adminRoutes.ts`
+- Готово, когда: Zod-схема query (`limit` ≤ 100, enum роли, UUID, длина `search`); 400 иначе.
+- Размер: trivial; Риск-флаги: validation, ПДн; Зависит от: —
+
+## BE-147 Админка: `birthDate`, `phone`, `telegram` вне схемы изменения пользователя [ ]
+- Зачем: MEDIUM. `updateUserSchema` их не описывает, контроллер берёт из сырого `req.body`: `"abc"` в дате и число или объект в телефоне уходят в БД без проверки.
+- Где: `adminUserSchemas.ts`, `AdminController.ts`; admin-web `EditUserModal.tsx`
+- Готово, когда: поля в схеме с форматом и длиной по колонкам; 400 на неверные; API-тесты.
+- Размер: trivial; Риск-флаги: validation, ПДн; Зависит от: —
+
+## BE-148 Повторный импорт МЭШ удваивает оценки [ ]
+- Зачем: MEDIUM. Каждой оценке новый UUID, `ON CONFLICT (id)` не срабатывает: двойной клик или повтор по таймауту меняет средний балл.
+- Где: `AdminImportMeshGradesUseCase.ts`, `PostgresGradeRepository`, миграция
+- Готово, когда: повторный и параллельный импорт того же CSV не меняют число оценок; тест на Postgres.
+- Размер: small; Риск-флаги: migration; Зависит от: —
+
+## BE-149 Второй маршрут импорта оценок без аудита [ ]
+- Зачем: MEDIUM. `POST /grades/admin/import` дублирует `/admin/grades/import`, но без аудита и `writeRateLimiter`; admin-web его не вызывает.
+- Где: `gradeRoutes.ts`
+- Готово, когда: дубль удалён (или аудируется); тест; `api_and_interfaces.md` обновлён.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-150 Дедлайны: срок без часового пояса и без границ [ ]
+- Зачем: MEDIUM. Flutter шлёт локальное время без смещения, сервер в UTC читает его со сдвигом +3 ч, напоминания опаздывают. Принимаются `"1"` и даты вне диапазона БД.
+- Где: `deadlineSchemas.ts`, `flutter/lib/services/api/deadline_service.dart`
+- Готово, когда: Flutter шлёт UTC; сервер читает строку без смещения как МСК (старые APK); разумный диапазон дат; тесты.
+- Размер: small; Риск-флаги: validation, контракт APK; Зависит от: —
+
+## BE-151 Дедлайны: повторный `complete` отменяет выполнение [ ]
+- Зачем: MEDIUM. `PATCH /deadlines/:id/complete` — переключатель: ретрай или двойной тап возвращает PENDING; `rowCount` не проверяется.
+- Где: `DeadlineService.toggleComplete`, `PostgresDeadlineRepository.update`, Flutter
+- Готово, когда: сверено, пользуется ли клиент отменой; целевой статус задаётся явно (старые APK не ломаются); повтор не меняет результат; тесты.
+- Размер: small; Риск-флаги: контракт APK; Зависит от: —
+
+## BE-152 `POST /deadlines/check-alerts`: `referenceTime`, ПДн в ответе, двойная отправка [ ]
+- Зачем: MEDIUM. Будущий `referenceTime` помечает пороги отправленными, настоящие напоминания не придут; ответ содержит названия личных дедлайнов и при сбое текст БД; ручной запуск параллельно с воркером шлёт пуш дважды.
+- Где: `DeadlineController.checkAlerts`, `ProcessDeadlineNotificationsUseCase.ts`
+- Готово, когда: `referenceTime` не принимается; в ответе только счётчики; сбой → 500; два параллельных запуска — один `send`; тесты.
+- Размер: small; Риск-флаги: background job, ПДн; Зависит от: —
+
+## BE-153 Автосинхронизация ДЗ в дедлайны не подключена [ ] — ждёт решения
+- Зачем: LOW. `AutoHomeworkSyncUseCase` используется только тестом, а `features.md` пишет «Готово». При подключении: дубли при сбое чтения и при правке текста, `getAll()` на каждый вызов.
+- Где: `application/schedule/AutoHomeworkSyncUseCase.ts`, `docs/features.md`
+- Готово, когда: владелец решил: подключить (с исправлениями и BE-104) или отметить как неподключённую.
+- Размер: small; Риск-флаги: —; Зависит от: решение владельца
+
+## BE-154 Заявки на выезд: проверка дат и пересечений [ ]
+- Зачем: MEDIUM. Принимаются даты в прошлом и не-ISO строки (хранятся в VARCHAR как есть); повторные POST создают пересекающиеся PENDING.
+- Где: `boardingSchemas.ts`, `CreateWeekendLeaveRequestUseCase.ts`
+- Готово, когда: только ISO, выезд не раньше сегодня по МСК, пересечение → 409 (в т.ч. параллельно); Flutter проверен; API-тесты.
+- Размер: small; Риск-флаги: validation, контракт APK; Зависит от: —
+
+## BE-155 Рейтинг Домов отдаёт ученикам `studentId` и `awardedBy` [ ]
+- Зачем: MEDIUM. `GET /houses/standings` возвращает любой роли id других людей в `recentTransactions`; Flutter показывает только `reason`.
+- Где: `HouseController.getStandings`, `HousePointTransaction.toJSON`
+- Готово, когда: DTO без `studentId`/`awardedBy`; Flutter разбирает ответ; API-тест состава полей.
+- Размер: small; Риск-флаги: ПДн, контракт APK; Зависит от: —
+
+## BE-156 Начисление баллов: проверка ученика и повторной отправки [ ]
+- Зачем: MEDIUM. `studentId` может быть учителем или учеником другого Дома; несуществующий даёт 400 с текстом БД; двойной клик начисляет дважды.
+- Где: `AwardHousePointsUseCase.ts`, `main.ts`
+- Готово, когда: ученик — активный STUDENT этого Дома, иначе 400; одинаковое начисление подряд не дублируется; API-тесты.
+- Размер: small; Риск-флаги: validation; Зависит от: —
+
+## BE-157 Списки заявок без лимита [ ]
+- Зачем: LOW. `GET /requests` и `/requests/type/:type` отдают всю историю с описаниями и заметками.
+- Где: `requestRoutes.ts`, `PostgresRequestRepository`, клиенты
+- Готово, когда: `limit` ≤ 100 и `offset` в query; клиенты работают; API-тест.
+- Размер: small; Риск-флаги: ПДн, контракт APK; Зависит от: —
+
+## BE-158 SLA-воркер не проверяет результат записи [ ]
+- Зачем: LOW. `update` вернул ошибку — аудит `SLA_BREACH_DETECTED` всё равно пишется и дублируется каждую минуту; неуспех `tick` не логируется.
+- Где: `ServiceDeskSLAWorker.ts`
+- Готово, когда: при ошибке записи нет аудита, ошибка в логе; unit-тест.
+- Размер: trivial; Риск-флаги: background job; Зависит от: —
+
+## BE-159 Сторис: Zod-схема тела и только `https` в ссылках [ ]
+- Зачем: MEDIUM. Нестроковый `title` даёт 500, длинный — ошибку БД; `description` и `expiresInDays` без границ; `linkUrl`/`videoUrl` принимают `intent:`, `tel:`, `http:`, Flutter открывает их без проверки. `imageUrl` — BE-99.
+- Где: `domain/validation`, `storyRoutes.ts`, `flutter/lib/screens/main/story_viewer_screen.dart`
+- Готово, когда: `.strict()`-схемы с `.max()`, срок 1–30 дней, ссылки только `https:`; API-тесты.
+- Размер: small; Риск-флаги: validation, security; Зависит от: —
+
+## BE-160 Сторис: `PUT` теряет одновременные просмотры [ ]
+- Зачем: MEDIUM. `save` удаляет `story_views` и вставляет прочитанный ранее снимок.
+- Где: `PostgresStoryRepository.save`, `UpdateStoryUseCase.ts`
+- Готово, когда: изменение сторис не трогает просмотры; тест на Postgres.
+- Размер: small; Риск-флаги: —; Зависит от: —
+
+## BE-161 Сторис: несуществующая или истёкшая даёт 200/400 вместо 404 [ ]
+- Зачем: MEDIUM. Повторный `DELETE` → 200 и новый `deleted_at`; `/view` засчитывает истёкшую; не-UUID идёт в БД.
+- Где: `StoryController`, `PostgresStoryRepository`
+- Готово, когда: не-UUID → 400; неизвестная, удалённая, истёкшая → 404; API-тесты.
+- Размер: small; Риск-флаги: validation; Зависит от: —
+
+## BE-162 Сторис: изменения не попадают в аудит [ ]
+- Зачем: MEDIUM. Создание, правка и удаление сторис не оставляют следа.
+- Где: `storyRoutes.ts`, `auditMiddleware.ts`, `main.ts`
+- Готово, когда: запись с `userId`, `entity=story`, id без текста; тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-163 Повторная оценка учителя возвращает несуществующий id [ ]
+- Зачем: LOW. Upsert обновляет старую строку, а в ответе новый `randomUUID()` и свежий `createdAt`.
+- Где: `RatingController`, `PostgresRatingRepository.save`, моки
+- Готово, когда: `RETURNING id, created_at`; две оценки подряд — один id; тесты.
+- Размер: small; Риск-флаги: —; Зависит от: —
+
+## BE-164 Сессии пользователя работают на моке [ ] — ждёт решения
+- Зачем: MEDIUM. `userRoutes` не получает репозиторий: `GET /users/me/sessions` у всех `[]`, отозвать токен нельзя, а экран во Flutter есть.
+- Где: `userRoutes.ts`, `main.ts`, `flutter/lib/services/api/user_service.dart`
+- Готово, когда: по решению владельца: настоящие сессии (таблица, `jti`, проверка в `sessionGuard`) или удалить эндпоинты и экран.
+- Размер: large; Риск-флаги: auth, migration, контракт APK; Зависит от: решение владельца
+
+## BE-165 `GET /users/me/stats` отдаёт выдуманные цифры [ ]
+- Зачем: MEDIUM. `gpa 4.85`, посещаемость 98, 32 урока — захардкожены; счётчики дедлайнов всегда 0.
+- Где: `userRoutes.ts`, `GetUserStatsUseCase.ts`, Flutter
+- Готово, когда: значения считаются по репозиториям, чего посчитать нечем — `null` и не показывается; API-тест.
+- Размер: small; Риск-флаги: контракт APK; Зависит от: —
+
+## BE-166 Настройки уведомлений не доходят до воркера [ ]
+- Зачем: LOW. `userRoutes` и воркер дедлайнов держат разные экземпляры мока настроек; после рестарта настройки теряются.
+- Где: `userRoutes.ts`, `main.ts`, репозиторий настроек
+- Готово, когда: отключённые уведомления не отправляются, настройки переживают рестарт; тест.
+- Размер: small; Риск-флаги: migration; Зависит от: —
+
+## BE-167 Профиль учителя: уроки на дату по `teacher_id` [ ]
+- Зачем: MEDIUM. `getAll()` с N+1 на каждый просмотр; `date` игнорируется; уроки подбираются по имени и смешиваются у тёзок.
+- Где: `GetUserProfileUseCase.ts`, `PostgresScheduleRepository`
+- Готово, когда: только уроки этого учителя за дату, фильтр в SQL; тесты.
+- Размер: small; Риск-флаги: ПДн; Зависит от: —
+
+## BE-168 `/health` раскрывает ошибку БД, неизвестный `/api/*` отдаёт HTML [ ]
+- Зачем: LOW. Аноним видит адрес и пользователя БД; 404 на `/api` не в формате API.
+- Где: `backend/src/main.ts`
+- Готово, когда: 503 без поля `error`; неизвестный `/api/*` → 404 JSON `NOT_FOUND`; тесты.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-169 Расписание: параллельные правки теряют уроки [ ]
+- Зачем: MEDIUM. Read → `DELETE FROM lessons` → вставка: из двух одновременных добавлений остаётся одно; проверка пересечений пропускает урок, если `getAll` упал.
+- Где: `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`, `DeleteLessonFromScheduleUseCase`, `PostgresScheduleRepository`
+- Готово, когда: точечные операции в транзакции с блокировкой; при сбое чтения — отказ; тесты на Postgres.
+- Размер: small; Риск-флаги: —; Зависит от: —
+
+## BE-170 Учителем можно назначить любого пользователя [ ]
+- Зачем: MEDIUM. Предмет и урок можно назначить STUDENT или заблокированному.
+- Где: `AssignTeacherSubjectUseCase`, `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`
+- Готово, когда: только активный TEACHER, иначе 400; API-тесты.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-127
+
+## BE-171 Дубли расписаний и меню при повторной отправке [ ]
+- Зачем: MEDIUM. Нет `UNIQUE(group_id, date)` и `UNIQUE(date, meal_type)`: двойной клик создаёт две записи.
+- Где: `CreateScheduleUseCase`, `AdminCreateOrUpdateMenuUseCase`, миграция
+- Готово, когда: миграция объединяет дубли и ставит индексы; параллельные запросы дают одну строку; тест на Postgres.
+- Размер: small; Риск-флаги: migration, data loss; Зависит от: —
+
+## BE-172 Занятый email даёт невнятную ошибку [ ]
+- Зачем: LOW. Поиск чувствителен к регистру и не видит удалённых, а UNIQUE их учитывает: «Failed to save user».
+- Где: `AdminCreateUserUseCase`, `AdminUpdateUserUseCase`, репозиторий пользователей
+- Готово, когда: 409 с понятным текстом, в т.ч. при гонке; API-тесты. Повторное использование email — вместе с BE-68.
+- Размер: small; Риск-флаги: validation; Зависит от: —
+
+## BE-173 Админка: несуществующий id даёт 200 или 400 [ ]
+- Зачем: LOW. Удаление предмета, назначения, блюда без `rowCount`; `PUT /canteen/items/:id` — 400.
+- Где: `PostgresSubjectRepository`, `PostgresCanteenMenuRepository`, моки
+- Готово, когда: 404 на неизвестный и повторный DELETE; тесты.
+- Размер: small; Риск-флаги: —; Зависит от: BE-90
+
+## BE-174 Аудит: предметы и импорт пользователей [ ]
+- Зачем: LOW. Действия с предметами пишутся как `*_SYSTEM`; импорт 200 учёток — одна запись без id.
+- Где: `auditMiddleware.ts`, `AdminController` (импорт)
+- Готово, когда: сущность `SUBJECT`; запись на каждую созданную учётку без ПДн; тесты.
+- Размер: small; Риск-флаги: ПДн; Зависит от: —
+
+## BE-175 Неиспользуемые и дублирующие маршруты [ ] — ждёт решения
+- Зачем: LOW. Клиенты не зовут `GET /requests/type/:type`, `/schedule/:groupId[/:date]`, `/admin/teachers/:id/subjects`, `/admin/canteen/menu/:date`, `/admin/boarding/roster`, `PUT /admin/users/:id`, `/auth/register`.
+- Где: соответствующие роуты, `docs/api_and_interfaces.md`
+- Готово, когда: по каждому решено: удалить или оставить с пометкой; тесты и docs согласованы.
+- Размер: small; Риск-флаги: контракт APK; Зависит от: решение владельца
+
+## BE-176 Центр уведомлений: на сервере нет эндпоинта [ ] — ждёт решения
+- Зачем: MEDIUM. Flutter показывает зашитые в код уведомления (`notification_provider.dart`) — получить настоящие нечем.
+- Где: `flutter/lib/providers/notification_provider.dart`, новый роут или скрытие экрана
+- Готово, когда: по решению владельца: хранение и `GET /notifications` или экран убран.
+- Размер: large; Риск-флаги: контракт APK; Зависит от: решение владельца
+
+## AW-05 Admin-web: профиль пользователя грузится мимо `apiClient` [ ]
+- Зачем: MEDIUM. Голый `fetch('/api/admin/users/…/profile')` не учитывает выбранный адрес API.
+- Где: `admin-web/src/components/UserProfileModal.tsx`
+- Готово, когда: запрос через `apiClient`; `build` и `lint` проходят.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## FL-08 Flutter: удалить мёртвые запросы расписания [ ]
+- Зачем: LOW. `getLessonDetails` зовёт `/schedule/:lessonId` (это групповой маршрут), `getScheduleByDate` передаёт `groupId` вместо `userId`.
+- Где: `flutter/lib/services/api/schedule_service.dart`, `providers/schedule_provider.dart`
+- Готово, когда: сверено, что вызовов нет, методы удалены или исправлены; `analyze` и `test` зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
 
 ## Перед выкладкой
 
