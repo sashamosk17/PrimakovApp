@@ -36,6 +36,8 @@ services:
       PORT: 3000
       DB_HOST: postgres
       DB_PORT: 5432
+      # X-Forwarded-For принимается только от nginx (его адрес задан ниже, BE-133)
+      TRUST_PROXY_IPS: 172.30.0.10
     ports:
       - "3000:3000"
     depends_on:
@@ -69,7 +71,9 @@ services:
       backend:
         condition: service_started
     networks:
-      - primakov_net
+      primakov_net:
+        # фиксированный адрес: backend доверяет X-Forwarded-For только ему (TRUST_PROXY_IPS)
+        ipv4_address: 172.30.0.10
 
   certbot:
     image: certbot/certbot:latest
@@ -93,4 +97,9 @@ networks:
   primakov_net:
     name: primakov_network
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          # динамические адреса — только из верхней половины, чтобы никто не занял адрес nginx
+          ip_range: 172.30.0.128/25
 

@@ -33,6 +33,7 @@ import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware"
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
 import { getAuditRetentionDays, getDeletedUserRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { getTrustProxySetting } from "./infrastructure/config/trustProxy";
 import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
@@ -142,10 +143,9 @@ async function startServer() {
 
     const app = express();
 
-    // Trust proxy - required for rate limiting behind Nginx
-    // Доверяем только одному прокси (nginx): иначе req.ip берётся из подделываемого X-Forwarded-For
-    // и rate limit на вход и смену пароля обходится
-    app.set('trust proxy', 1);
+    // X-Forwarded-For принимаем только от адресов из TRUST_PROXY_IPS (nginx): иначе прямой заход
+    // на порт 3000 с подменённым заголовком обходит rate limit на вход и общий лимит (BE-133)
+    app.set('trust proxy', getTrustProxySetting());
 
     // Security headers
     app.use(securityHeaders()); // helmet + CSP под admin-web/dist (BE-41)

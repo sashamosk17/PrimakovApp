@@ -1,4 +1,5 @@
 import { isValidAppVersion } from './appVersion';
+import { parseTrustProxyIps } from './trustProxy';
 
 export class ConfigurationError extends Error {
   constructor(message: string) {
@@ -79,6 +80,10 @@ export const validateEnvironment = (): void => {
   const demoMode = process.env.DEMO_MODE;
   if (demoMode && demoMode !== 'true' && demoMode !== 'false') {
     errors.push('DEMO_MODE must be "true" or "false" (or not set)');
+  }
+
+  if (parseTrustProxyIps(process.env.TRUST_PROXY_IPS) === null) {
+    errors.push('TRUST_PROXY_IPS must be a comma-separated list of exact proxy IPs (no subnets or hop counts), or not set');
   }
 
   if (parseRetentionDays(process.env.AUDIT_RETENTION_DAYS, DEFAULT_AUDIT_RETENTION_DAYS) === null) {

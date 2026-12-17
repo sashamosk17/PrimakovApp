@@ -48,6 +48,7 @@ cd /root/Primakov_App/backend
 2. `docker compose -f docker-compose.prod.yml build backend` — пересобирает образ бэкенда.
    - Скрипт `scripts/copy-migrations.js` автоматически копирует все 31 SQL-миграцию в каталог `dist/infrastructure/database/migrations`.
 3. `docker compose -f docker-compose.prod.yml up -d --remove-orphans` — бесшовно перезапускает контейнер `primakov-backend`.
+   - Первая выкладка после BE-133: сеть `primakov_network` получила подсеть `172.30.0.0/24`, nginx — адрес `172.30.0.10` (backend доверяет `X-Forwarded-For` только ему, `TRUST_PROXY_IPS`). Существующую сеть compose не перенастраивает: один раз выполните `docker compose -f docker-compose.prod.yml down` (без `-v` — иначе удалится том БД), затем `up -d`. Заранее проверьте, что подсеть свободна: `ip route | grep 172.30.` и `docker network inspect $(docker network ls -q) | grep Subnet` не показывают пересечений с `172.30.0.0/24`.
 4. **Автоматическое применение миграций**:
    - При старте `dist/main.js` запускает `migrationRunner.ts`.
    - Система проверяет таблицу `migrations` в PostgreSQL.

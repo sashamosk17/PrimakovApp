@@ -79,6 +79,18 @@ describe('validateEnvironment', () => {
     expect(() => validateEnvironment()).not.toThrow();
   });
 
+  it.each(['1', 'true', '172.30.0.0/24', 'nginx', 'loopback'])('отклоняет TRUST_PROXY_IPS="%s"', (value) => {
+    process.env.TRUST_PROXY_IPS = value;
+
+    expect(() => validateEnvironment()).toThrow('TRUST_PROXY_IPS');
+  });
+
+  it.each(['172.30.0.10', '172.30.0.10,::1', ''])('принимает TRUST_PROXY_IPS="%s"', (value) => {
+    process.env.TRUST_PROXY_IPS = value;
+
+    expect(() => validateEnvironment()).not.toThrow();
+  });
+
   it.each(['0', '-5', '1.5', 'abc', '365days'])('отклоняет AUDIT_RETENTION_DAYS="%s"', (value) => {
     process.env.AUDIT_RETENTION_DAYS = value;
 
