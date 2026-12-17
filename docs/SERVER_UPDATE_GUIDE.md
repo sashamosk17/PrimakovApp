@@ -44,6 +44,7 @@ cd /root/Primakov_App/backend
 ## 🔍 Что делает автоматический процесс на сервере
 
 1. `git pull origin main` — затягивает свежий код, новые схемы миграций (`028_CreateServiceRequestsTable.sql`, `029_SeedComprehensiveSyntheticData.sql`), обновленный раннер миграций и логику воркеров.
+   - Затем, до сборки и перезапуска, `scripts/server/backup-db.sh` делает дамп базы в `~/backups/primakov_db/`. Если дамп не удался, выкладка останавливается (пропуск только на первой установке, когда контейнера БД ещё нет).
 2. `docker compose -f docker-compose.prod.yml build backend` — пересобирает образ бэкенда.
    - Скрипт `scripts/copy-migrations.js` автоматически копирует все 31 SQL-миграцию в каталог `dist/infrastructure/database/migrations`.
 3. `docker compose -f docker-compose.prod.yml up -d --remove-orphans` — бесшовно перезапускает контейнер `primakov-backend`.

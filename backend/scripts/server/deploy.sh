@@ -20,6 +20,16 @@ if [ -z "$DEPLOY_RELOADED" ]; then
   exec "$0" "$@"
 fi
 
+# Бэкап БД до перезапуска: миграции при старте могут необратимо менять данные.
+# Не удался дамп — set -e останавливает выкладку. Пропуск только на первой установке (контейнера БД нет).
+DB_CONTAINER=$(docker ps -a --filter "name=^primakov-postgres$" --format "{{.Names}}")
+if [ -n "$DB_CONTAINER" ]; then
+  echo "--> Резервная копия базы перед обновлением..."
+  bash "$(dirname "$0")/backup-db.sh"
+else
+  echo "    Контейнера БД нет (первая установка): бэкап пропущен"
+fi
+
 # 2. Пересобираем и запускаем контейнеры
 echo "--> 2. Сборка и запуск контейнеров..."
 docker compose -f $COMPOSE_FILE build backend
