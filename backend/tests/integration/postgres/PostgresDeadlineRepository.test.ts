@@ -95,6 +95,17 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       expect(await repo.findById(deadline.id)).toEqual(deadline);
     });
 
+    it("дедлайн без описания сохраняется с пустой строкой (BE-134)", async () => {
+      const deadline = makeDeadline(userId);
+      (deadline as { description?: string }).description = undefined;
+
+      const result = await repo.save(deadline);
+
+      expect(result.isSuccess).toBe(true);
+      const row = await db.pool.query("SELECT description FROM deadlines WHERE id = $1", [deadline.id]);
+      expect(row.rows[0].description).toBe("");
+    });
+
     it("читает дедлайн без предмета и даты завершения", async () => {
       const [deadline] = await seed(makeDeadline(userId));
 

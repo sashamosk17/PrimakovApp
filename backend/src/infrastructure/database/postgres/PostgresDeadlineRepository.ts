@@ -83,7 +83,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
         deadline.id,
         deadline.userId,
         deadline.title,
-        deadline.description,
+        deadline.description ?? "",
         deadline.subject || null,
         deadline.dueDate,
         deadline.status,

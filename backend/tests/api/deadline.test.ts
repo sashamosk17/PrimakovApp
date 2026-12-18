@@ -119,6 +119,19 @@ describe("POST /api/deadlines", () => {
     expect(list.body.data.map((d: { id: string; title: string; status: string; userId: string; dueDate: string }) => d.title)).toContain("Новый тестовый дедлайн");
   });
 
+  it("201 без description: описание — пустая строка (BE-134)", async () => {
+    const { app, deadlineRepo } = createApp();
+    const saveSpy = jest.spyOn(deadlineRepo, "save");
+    const res = await request(app)
+      .post("/api/deadlines")
+      .set(auth(OWNER))
+      .send({ title: "Без описания", dueDate: inDays(2) });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.description).toBe("");
+    expect(saveSpy.mock.calls[0][0].description).toBe("");
+  });
+
   it("IDOR: userId в теле не позволяет создать дедлайн другому пользователю", async () => {
     const { app } = createApp();
     const title = "Подброшенный дедлайн";

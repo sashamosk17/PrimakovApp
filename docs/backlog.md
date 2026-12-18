@@ -398,7 +398,8 @@
 - Готово, когда: доверяется только адрес nginx (не число прокси и не вся подсеть docker с шлюзом); запрос не от nginx с подменённым XFF получает `req.ip` сокета и 429 после лимита; тест настройки.
 - Размер: small; Риск-флаги: security, auth, deploy; Зависит от: —
 
-## BE-134 Дедлайн без описания не создаётся на Postgres [ ]
+## BE-134 Дедлайн без описания не создаётся на Postgres [x]
+- 2026-12-18 · тесты 1256/1256 (новый API-тест; тест на Postgres в `PostgresDeadlineRepository.test.ts` локально пропущен без БД — прогонит CI backend-db) · `description ?? ""` в `DeadlineController.createDeadline` и `PostgresDeadlineRepository.save` (Zod-дефолт не помог бы: `validate()` не подменяет `req.body`, BE-77); docs: `api_and_interfaces.md`.
 - Зачем: HIGH (аудит BE-132). `description` в Zod необязателен и Flutter не шлёт пустой, а колонка `TEXT NOT NULL` — ответ 400 «Failed to save deadline».
 - Где: `DeadlineController.createDeadline`, `domain/validation/deadlineSchemas.ts`, `003_CreateDeadlinesTable.sql`
 - Готово, когда: `POST /deadlines` без `description` → 201, в БД пустая строка; API-тест и тест на Postgres.

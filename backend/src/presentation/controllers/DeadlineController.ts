@@ -37,7 +37,7 @@ export class DeadlineController {
       const deadline = new Deadline(
         randomUUID(),
         title,
-        description,
+        description ?? "", // необязательно в Zod, колонка NOT NULL (BE-134)
         new Date(dueDate),
         userId,
         DeadlineStatus.PENDING,
