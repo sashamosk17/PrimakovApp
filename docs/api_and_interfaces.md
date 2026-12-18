@@ -340,8 +340,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/stories` | Да | Получение активных историй гимназии (любая вошедшая роль; без токена — `401`, BE-34) |
 | `POST` | `/api/stories/:storyId/view` | Да | Отметка истории как просмотренной владельцем токена (`userId` из тела игнорируется) |
 | `POST` | `/api/stories` | Да (Teacher/Admin/SuperAdmin) | Создание новой истории (title, description, imageUrl, linkUrl, linkText, expiresInDays) |
-| `PUT` | `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Редактирование существующей истории |
-| `DELETE`| `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Удаление истории (мягкое удаление `deleted_at`) |
+| `PUT` | `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Редактирование истории. TEACHER — только своей (автор = владелец токена), иначе `403`; Admin/SuperAdmin — любой; нет истории — `404` (BE-135) |
+| `DELETE`| `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Удаление истории (мягкое удаление `deleted_at`). Права и коды — как у `PUT` (`403` для чужой у TEACHER, `404` если нет) |
 
 #### Пример элемента Stories (HTTP 200)
 ```json

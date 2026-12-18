@@ -151,7 +151,7 @@ describe("Story management: матрица ролей", () => {
     expect((await repo.getAll()).value).toEqual(before);
   });
 
-  it.each<Role>(["TEACHER", "ADMIN", "SUPERADMIN"])("%s может создать, изменить и удалить сторис", async (role) => {
+  it.each<Role>(["ADMIN", "SUPERADMIN"])("%s может создать, изменить и удалить сторис", async (role) => {
     const { app } = createApp();
     const auth = `Bearer ${tokenFor(role)}`;
 
@@ -165,3 +165,90 @@ describe("Story management: матрица ролей", () => {
   });
 });
 
+
+describe("Story management: TEACHER — только свои сторис (BE-135)", () => {
+  const teacher1 = signToken({ userId: "teacher-1", email: "teacher1@primakov.school", role: "TEACHER", permissions: [] });
+  const snapshot = async (repo: MockStoryRepository, id: string) =>
+    JSON.parse(JSON.stringify((await repo.getById(id)).value));
+
+  it("PUT чужой сторис (автор — администрация) → 403, сторис не изменилась", async () => {
+    const { app, repo } = createApp();
+    const before = await snapshot(repo, "story-1");
+
+    const res = await request(app)
+      .put("/api/stories/story-1")
+      .set("Authorization", `Bearer ${teacher1}`)
+      .send({ title: "Подмена", linkUrl: "https://evil.example" });
+
+    expect(res.status).toBe(403);
+    expect(await snapshot(repo, "story-1")).toEqual(before);
+  });
+
+  it("PUT сторис другого учителя → 403, сторис не изменилась", async () => {
+    const { app, repo } = createApp();
+    const before = await snapshot(repo, "story-3");
+
+    const res = await request(app).put("/api/stories/story-3").set("Authorization", `Bearer ${teacher1}`).send({ title: "X" });
+
+    expect(res.status).toBe(403);
+    expect(await snapshot(repo, "story-3")).toEqual(before);
+  });
+
+  it("DELETE чужой сторис → 403, сторис осталась", async () => {
+    const { app, repo } = createApp();
+
+    const res = await request(app).delete("/api/stories/story-1").set("Authorization", `Bearer ${teacher1}`);
+
+    expect(res.status).toBe(403);
+    expect((await repo.getById("story-1")).value).not.toBeNull();
+  });
+
+  it("PUT и DELETE своей сторис → 200", async () => {
+    const { app, repo } = createApp();
+    const auth = `Bearer ${teacher1}`;
+
+    const updated = await request(app).put("/api/stories/story-2").set("Authorization", auth).send({ title: "Моя, изменено" });
+    expect(updated.status).toBe(200);
+    expect((await repo.getById("story-2")).value?.title).toBe("Моя, изменено");
+
+    const deleted = await request(app).delete("/api/stories/story-2").set("Authorization", auth);
+    expect(deleted.status).toBe(200);
+    expect((await repo.getById("story-2")).value).toBeNull();
+  });
+
+  it("созданную собой сторис можно изменить и удалить", async () => {
+    const { app } = createApp();
+    const auth = `Bearer ${teacher1}`;
+
+    const created = await request(app).post("/api/stories").set("Authorization", auth).send({ title: "T", description: "D" });
+    const id = created.body.data.id;
+    const updated = await request(app).put(`/api/stories/${id}`).set("Authorization", auth).send({ title: "Изменено" });
+    const deleted = await request(app).delete(`/api/stories/${id}`).set("Authorization", auth);
+
+    expect(created.status).toBe(201);
+    expect(updated.status).toBe(200);
+    expect(deleted.status).toBe(200);
+  });
+
+  it.each<Role>(["ADMIN", "SUPERADMIN"])("%s меняет и удаляет сторис учителя → 200", async (role) => {
+    const { app } = createApp();
+    const auth = `Bearer ${signToken({ userId: `${role}-x`, email: "a@primakov.school", role, permissions: [] })}`;
+
+    const updated = await request(app).put("/api/stories/story-2").set("Authorization", auth).send({ title: "Админ" });
+    const deleted = await request(app).delete("/api/stories/story-2").set("Authorization", auth);
+
+    expect(updated.status).toBe(200);
+    expect(deleted.status).toBe(200);
+  });
+
+  it("несуществующая сторис → 404 для PUT и DELETE", async () => {
+    const { app } = createApp();
+    const auth = `Bearer ${teacher1}`;
+
+    const put = await request(app).put("/api/stories/missing").set("Authorization", auth).send({ title: "X" });
+    const del = await request(app).delete("/api/stories/missing").set("Authorization", auth);
+
+    expect(put.status).toBe(404);
+    expect(del.status).toBe(404);
+  });
+});

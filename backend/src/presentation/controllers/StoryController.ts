@@ -10,6 +10,19 @@ import { MarkStoryAsViewedUseCase } from "../../application/story/MarkStoryAsVie
 import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
+import { StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "../../application/story/storyPolicy";
+
+/** Роуты изменения — за authMiddleware: действующее лицо только из токена. */
+const actorOf = (req: Request): StoryActor => {
+  const { userId, role } = (req as AuthenticatedRequest).user!;
+  return { userId, role };
+};
+
+const mutationStatus = (error: string | undefined): number => {
+  if (error === STORY_FORBIDDEN) return 403;
+  if (error === STORY_NOT_FOUND) return 404;
+  return 400;
+};
 
 export class StoryController {
   constructor(
@@ -77,6 +90,7 @@ export class StoryController {
       const { title, description, imageUrl, videoUrl, linkUrl, linkText, expiresInDays } = req.body;
       const result = await this.updateStoryUseCase.execute({
         id: storyId,
+        actor: actorOf(req),
         title,
         description,
         imageUrl,
@@ -87,7 +101,7 @@ export class StoryController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return res.status(mutationStatus(result.error)).json({ status: "error", error: { message: result.error } });
       }
       return res.json({ status: "success", data: result.value });
     } catch (error) {
@@ -98,9 +112,9 @@ export class StoryController {
   public deleteStory = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { storyId } = req.params;
-      const result = await this.deleteStoryUseCase.execute(storyId);
+      const result = await this.deleteStoryUseCase.execute(storyId, actorOf(req));
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return res.status(mutationStatus(result.error)).json({ status: "error", error: { message: result.error } });
       }
       return res.json({ status: "success", data: {} });
     } catch (error) {

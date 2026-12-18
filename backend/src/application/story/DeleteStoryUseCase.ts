@@ -1,15 +1,26 @@
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
+import { canManageStory, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
 
 export class DeleteStoryUseCase {
   constructor(private readonly storyRepository: IStoryRepository) {}
 
-  public async execute(id: string): Promise<Result<void>> {
+  public async execute(id: string, actor: StoryActor): Promise<Result<void>> {
     if (!id || id.trim().length === 0) {
       return Result.fail("Story ID is required");
+    }
+
+    const existingResult = await this.storyRepository.getById(id);
+    if (existingResult.isFailure) {
+      return Result.fail(existingResult.error || "Failed to load story");
+    }
+    if (!existingResult.value) {
+      return Result.fail(STORY_NOT_FOUND);
+    }
+    if (!canManageStory(actor, existingResult.value)) {
+      return Result.fail(STORY_FORBIDDEN);
     }
 
     return this.storyRepository.delete(id);
   }
 }
-

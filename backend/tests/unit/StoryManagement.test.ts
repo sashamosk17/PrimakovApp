@@ -2,6 +2,10 @@ import { MockStoryRepository } from "../../src/infrastructure/database/memory/Mo
 import { CreateStoryUseCase } from "../../src/application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../src/application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../src/application/story/DeleteStoryUseCase";
+import { STORY_FORBIDDEN, STORY_NOT_FOUND } from "../../src/application/story/storyPolicy";
+
+const admin = { userId: "admin-1", role: "ADMIN" as const };
+const teacher1 = { userId: "teacher-1", role: "TEACHER" as const };
 
 describe("Story Management UseCases", () => {
   let storyRepo: MockStoryRepository;
@@ -63,6 +67,7 @@ describe("Story Management UseCases", () => {
     it("should successfully update existing story fields", async () => {
       const result = await updateUseCase.execute({
         id: "story-1",
+        actor: admin,
         title: "Обновленный день открытых дверей",
         description: "Новое расписание экскурсий по кампусу",
         linkUrl: "https://primakov.school/openday",
@@ -83,6 +88,7 @@ describe("Story Management UseCases", () => {
     it("should fail when story is not found", async () => {
       const result = await updateUseCase.execute({
         id: "non-existent-id",
+        actor: admin,
         title: "New Title",
       });
 
@@ -93,12 +99,47 @@ describe("Story Management UseCases", () => {
 
   describe("DeleteStoryUseCase", () => {
     it("should delete a story by id", async () => {
-      const result = await deleteUseCase.execute("story-2");
+      const result = await deleteUseCase.execute("story-2", admin);
       expect(result.isSuccess).toBe(true);
 
       const found = await storyRepo.getById("story-2");
       expect(found.value).toBeNull();
     });
   });
-});
 
+  describe("Права учителя (BE-135)", () => {
+    it("учитель не меняет чужую сторис, она остаётся прежней", async () => {
+      const result = await updateUseCase.execute({ id: "story-1", actor: teacher1, title: "Подмена" });
+
+      expect(result.isFailure).toBe(true);
+      expect(result.error).toBe(STORY_FORBIDDEN);
+      expect((await storyRepo.getById("story-1")).value?.title).toBe("День открытых дверей");
+    });
+
+    it("учитель не удаляет чужую сторис", async () => {
+      const result = await deleteUseCase.execute("story-1", teacher1);
+
+      expect(result.error).toBe(STORY_FORBIDDEN);
+      expect((await storyRepo.getById("story-1")).value).not.toBeNull();
+    });
+
+    it("сторис без автора меняет только администрация", async () => {
+      const story = (await storyRepo.getById("story-2")).value!;
+      await storyRepo.save({ ...story, author: "" });
+
+      expect((await updateUseCase.execute({ id: "story-2", actor: teacher1, title: "X" })).error).toBe(STORY_FORBIDDEN);
+      expect((await updateUseCase.execute({ id: "story-2", actor: admin, title: "X" })).isSuccess).toBe(true);
+    });
+
+    it("ошибка валидации не оставляет сторис изменённой", async () => {
+      const result = await updateUseCase.execute({ id: "story-2", actor: teacher1, title: "Новое", description: "  " });
+
+      expect(result.isFailure).toBe(true);
+      expect((await storyRepo.getById("story-2")).value?.title).toBe("Научная конференция");
+    });
+
+    it("несуществующая сторис при удалении → not found", async () => {
+      expect((await deleteUseCase.execute("missing", admin)).error).toBe(STORY_NOT_FOUND);
+    });
+  });
+});

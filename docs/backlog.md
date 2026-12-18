@@ -405,7 +405,8 @@
 - Готово, когда: `POST /deadlines` без `description` → 201, в БД пустая строка; API-тест и тест на Postgres.
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
 
-## BE-135 Сторис: TEACHER меняет и удаляет чужие [ ]
+## BE-135 Сторис: TEACHER меняет и удаляет чужие [x]
+- 2026-12-18 · тесты 1268/1268 (+12: API 7, unit 5) · `storyPolicy.canManageStory`: ADMIN/SUPERADMIN — любую, остальные — только где `author` = `req.user.userId` (сторис без автора — только администрация); `UpdateStoryUseCase`/`DeleteStoryUseCase` принимают действующее лицо, чужая → 403, нет сторис → 404 (DELETE несуществующей раньше давал 200); update правит копию — ошибка валидации не оставляет мок изменённым; docs: `api_and_interfaces.md`.
 - Зачем: HIGH (аудит BE-132). `PUT`/`DELETE /stories/:storyId` не проверяют автора: учитель может подменить сторис администрации, она останется от её имени.
 - Где: `storyRoutes.ts`, `UpdateStoryUseCase.ts`, `DeleteStoryUseCase.ts`
 - Готово, когда: TEACHER на чужую сторис → 403, она не изменилась; на свою → 200; ADMIN/SUPERADMIN — любую; API-тесты.
@@ -1399,6 +1400,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/tests/integration/SeedDemo.test.ts`, `backend/src/infrastructure/database/demo/demoDates.ts`
 - Готово, когда: проверка меню `550e8400-…0001` и числа его позиций после `seed:demo`; unit-тест `demoDates` с фиксированным временем; тесты BE-07b не меняют состояние для соседних.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-179 Сторис: редактирование сбрасывает просмотры; `save`/`delete` без `deleted_at IS NULL` [ ]
+- Зачем: MEDIUM (ревью BE-135). `PostgresStoryRepository.save` при обновлении делает `DELETE FROM story_views` — любая правка обнуляет просмотры. UPDATE и мягкое удаление не фильтруют `deleted_at IS NULL`: защита держится только на предварительном `getById`, повторный DELETE в гонке перезаписывает `deleted_at`.
+- Где: `backend/src/infrastructure/database/postgres/PostgresStoryRepository.ts` (`save`, `delete`)
+- Готово, когда: после `PUT` просмотры сохраняются; UPDATE/DELETE удалённой сторис ничего не меняют; тест на Postgres.
+- Размер: trivial; Риск-флаги: SQL; Зависит от: —
 
 ## Перед выкладкой
 

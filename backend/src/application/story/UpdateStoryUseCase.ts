@@ -1,9 +1,11 @@
 import { Story } from "../../domain/entities/Story";
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
+import { canManageStory, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
 
 export interface UpdateStoryDTO {
   id: string;
+  actor: StoryActor;
   title?: string;
   description?: string;
   imageUrl?: string;
@@ -22,11 +24,18 @@ export class UpdateStoryUseCase {
     }
 
     const existingResult = await this.storyRepository.getById(dto.id);
-    if (existingResult.isFailure || !existingResult.value) {
-      return Result.fail(`Story with ID ${dto.id} not found`);
+    if (existingResult.isFailure) {
+      return Result.fail(existingResult.error || "Failed to load story");
+    }
+    if (!existingResult.value) {
+      return Result.fail(STORY_NOT_FOUND);
+    }
+    if (!canManageStory(dto.actor, existingResult.value)) {
+      return Result.fail(STORY_FORBIDDEN);
     }
 
-    const story = existingResult.value;
+    // Копия: мок-репозиторий отдаёт ссылку, а ошибка валидации не должна оставить сторис изменённой
+    const story: Story = { ...existingResult.value };
 
     if (dto.title !== undefined) {
       if (dto.title.trim().length === 0) {
