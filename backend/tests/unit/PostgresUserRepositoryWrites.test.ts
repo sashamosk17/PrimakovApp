@@ -1,7 +1,7 @@
 /**
  * Ревью безопасности ACC-01 (H1): save() профиля не должен перезаписывать пароль и статус,
  * иначе параллельное обновление профиля откатывает сброс пароля или блокировку.
- * Пароль и статус пишутся отдельными точечными запросами.
+ * Пароль, статус и роль (BE-136) пишутся отдельными точечными запросами.
  */
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { User } from "../../src/domain/entities/User";
@@ -11,13 +11,13 @@ import { Pool } from "pg";
 
 function fakePool(existing: boolean) {
   const queries: Array<{ text: string; values: unknown[] }> = [];
-  const pool = {
-    query: jest.fn(async (text: string, values: unknown[] = []) => {
-      queries.push({ text, values });
-      if (/SELECT id FROM users WHERE id/.test(text)) return { rows: existing ? [{ id: "u1" }] : [] };
-      return { rows: [], rowCount: 1 };
-    }),
-  } as unknown as Pool;
+  const query = jest.fn(async (text: string, values: unknown[] = []) => {
+    queries.push({ text, values });
+    if (/SELECT id FROM users WHERE id/.test(text)) return { rows: existing ? [{ id: "u1" }] : [] };
+    if (/was_active_superadmin/.test(text)) return { rows: [{ was_active_superadmin: false }] };
+    return { rows: [], rowCount: 1 };
+  });
+  const pool = { query, connect: jest.fn(async () => ({ query, release: jest.fn() })) } as unknown as Pool;
   return { pool, queries };
 }
 
@@ -30,7 +30,7 @@ describe("PostgresUserRepository: раздельная запись профил
     await new PostgresUserRepository(pool).save(user());
 
     const sql = updateOf(queries);
-    for (const column of ["password_hash", "must_change_password", "password_changed_at", "temp_password_expires_at", "is_active"]) {
+    for (const column of ["password_hash", "must_change_password", "password_changed_at", "temp_password_expires_at", "is_active", "role"]) {
       expect(sql).not.toContain(column);
     }
   });
@@ -54,9 +54,11 @@ describe("PostgresUserRepository: раздельная запись профил
 
     await new PostgresUserRepository(pool).setActive("u1", false);
 
-    expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(/SET is_active = \$2/);
-    expect(queries[0].values).toEqual(["u1", false]);
+    const updates = queries.filter((q) => /^\s*UPDATE users/.test(q.text));
+    expect(updates).toHaveLength(1);
+    expect(updates[0].text).toMatch(/SET is_active = \$2, updated_at = NOW\(\) WHERE/);
+    expect(updates[0].values).toEqual(["u1", false]);
+    expect(queries.map((q) => q.text).at(-1)).toBe("COMMIT");
   });
 
   it("findById при ошибке БД возвращает сбой, а не урезанную учётку без полей пароля", async () => {

@@ -412,7 +412,8 @@
 - Готово, когда: TEACHER на чужую сторис → 403, она не изменилась; на свою → 200; ADMIN/SUPERADMIN — любую; API-тесты.
 - Размер: small; Риск-флаги: RBAC; Зависит от: —
 
-## BE-136 Админка: нельзя лишиться последнего SUPERADMIN и действовать над собой [ ]
+## BE-136 Админка: нельзя лишиться последнего SUPERADMIN и действовать над собой [x]
+- 2026-12-18 · тесты 1281/1281 (+13: API 11 в `adminSelfAndLastSuperadmin.test.ts`, unit 2; 5 новых тестов на Postgres в `PostgresUserRepository.test.ts` локально пропущены без БД — прогонит CI backend-db) · своя учётка: удаление, блокировка (`/status` и `PUT`/`PATCH` с `isActive:false`) и смена роли → 403 `SELF_ACCOUNT_FORBIDDEN`; `delete`/`setActive(false)`/новый `setRole` в Postgres — транзакция с `pg_advisory_xact_lock` и проверкой, что активный SUPERADMIN остался, иначе откат и 409 `LAST_SUPERADMIN` (мок повторяет); `save()` больше не пишет роль; `delete` в `IUserRepository` обязателен (запасной `softDelete+save` стал бы молчаливым no-op); мок `setActive`/`delete` не видят удалённых, как Postgres. Ревью: code-reviewer и security-reviewer — APPROVE, без CRITICAL/HIGH; неатомарное обновление и устаревшая роль цели → BE-180. docs: `api_and_interfaces.md`.
 - Зачем: HIGH (аудит BE-132). Единственный SUPERADMIN может удалить, заблокировать или понизить себя; два — удалить друг друга одновременно. ADMIN может заблокировать себя через `PUT` с `isActive:false`.
 - Где: `userManagementPolicy.ts`, `AdminDeleteUserUseCase`, `AdminUpdateUserStatusUseCase`, `AdminUpdateUserUseCase`, репозиторий пользователей и моки
 - Готово, когда: удаление, блокировка и смена роли своей учётки → 403; последнего активного SUPERADMIN нельзя убрать (409), в т.ч. двумя параллельными запросами; API-тесты и тест на Postgres.
@@ -1406,6 +1407,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/infrastructure/database/postgres/PostgresStoryRepository.ts` (`save`, `delete`)
 - Готово, когда: после `PUT` просмотры сохраняются; UPDATE/DELETE удалённой сторис ничего не меняют; тест на Postgres.
 - Размер: trivial; Риск-флаги: SQL; Зависит от: —
+
+## BE-180 Админка: изменение пользователя одной транзакцией и проверка роли цели под локом [ ]
+- Зачем: ревью BE-136 (LOW). `AdminUpdateUserUseCase` пишет роль, статус и профиль тремя транзакциями: если профиль не сохранится (занятый email), роль и статус уже изменены, а клиент получает 400. Права проверяются по роли, прочитанной до записи: параллельно повышенного до ADMIN ADMIN может успеть заблокировать или удалить.
+- Где: `AdminUpdateUserUseCase.ts`, `PostgresUserRepository.changeGuarded`, `userManagementPolicy.ts`
+- Готово, когда: ошибка любого шага не оставляет частичных изменений; `canManageAccount` проверяется по роли, прочитанной под `FOR UPDATE`; тест на Postgres.
+- Размер: small; Риск-флаги: RBAC; Зависит от: —
 
 ## Перед выкладкой
 

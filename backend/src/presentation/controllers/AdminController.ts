@@ -22,7 +22,7 @@ import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application
 import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
 import { Rating } from "../../domain/entities/Rating";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, LAST_SUPERADMIN } from "../../domain/repositories/IUserRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
@@ -53,7 +53,7 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { MockAuditRepository } from "../../infrastructure/database/memory/MockAuditRepository";
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Role } from "../../shared/types";
-import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
+import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
 
 export class AdminController {
   private getDashboardStatsUseCase: AdminGetDashboardStatsUseCase;
@@ -925,7 +925,8 @@ function actorOf(req: AuthenticatedRequest): Actor {
 }
 
 function userErrorStatus(error: string | undefined): number {
-  if (error === ACCOUNT_MANAGEMENT_FORBIDDEN) return 403;
+  if (error === ACCOUNT_MANAGEMENT_FORBIDDEN || error === SELF_ACCOUNT_FORBIDDEN) return 403;
+  if (error === LAST_SUPERADMIN) return 409;
   if (error === USER_NOT_FOUND) return 404;
   return 400;
 }

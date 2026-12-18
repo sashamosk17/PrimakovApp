@@ -5,9 +5,9 @@
  * Maps between database rows and User domain entities.
  */
 
-import { Pool, QueryResultRow } from "pg";
+import { Pool, PoolClient, QueryResultRow } from "pg";
 import { User } from "../../../domain/entities/User";
-import { IUserRepository, UserFilter, PaginatedUsers } from "../../../domain/repositories/IUserRepository";
+import { IUserRepository, UserFilter, PaginatedUsers, LAST_SUPERADMIN } from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
@@ -23,6 +23,12 @@ export function formatDateColumn(value: Date | string | null | undefined): strin
   const pad = (n: number): string => String(n).padStart(2, "0");
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
+
+/**
+ * Ключ pg_advisory_xact_lock: операции, которые могут убрать активного SUPERADMIN, идут по одной,
+ * иначе два параллельных запроса увидели бы друг друга активными и убрали бы обоих (BE-136).
+ */
+const SUPERADMIN_GUARD_LOCK_KEY = 136_001;
 
 export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) { }
@@ -112,14 +118,13 @@ export class PostgresUserRepository implements IUserRepository {
           SET email = $2,
               first_name = $3,
               last_name = $4,
-              role = $5,
-              group_name = $6,
-              birth_date = $7,
-              phone = $8,
-              telegram = $9,
-              vk_id = $10,
-              avatar_url = $11,
-              two_factor_enabled = $12,
+              group_name = $5,
+              birth_date = $6,
+              phone = $7,
+              telegram = $8,
+              vk_id = $9,
+              avatar_url = $10,
+              two_factor_enabled = $11,
               updated_at = NOW()
           WHERE id = $1
         `;
@@ -129,7 +134,6 @@ export class PostgresUserRepository implements IUserRepository {
           user.email.value,
           user.firstName,
           user.lastName,
-          user.role,
           user.groupName || null,
           user.birthDate || null,
           user.phone || null,
@@ -197,15 +201,73 @@ export class PostgresUserRepository implements IUserRepository {
   }
 
   async setActive(id: string, isActive: boolean): Promise<Result<void>> {
+    return this.changeGuarded(
+      id,
+      `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      [id, isActive],
+      !isActive,
+      "Failed to update user status"
+    );
+  }
+
+  async setRole(id: string, role: Role): Promise<Result<void>> {
+    return this.changeGuarded(
+      id,
+      `UPDATE users SET role = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      [id, role],
+      role !== "SUPERADMIN",
+      "Failed to update user role"
+    );
+  }
+
+  /**
+   * Точечный UPDATE учётки в транзакции. Если он может убрать активного SUPERADMIN (canRemoveSuperadmin),
+   * операции сериализуются advisory-локом, и после UPDATE проверяется, что активный SUPERADMIN остался;
+   * если нет — откат и LAST_SUPERADMIN. Проверка срабатывает, только если цель была активным SUPERADMIN.
+   */
+  private async changeGuarded(
+    id: string,
+    sql: string,
+    params: unknown[],
+    canRemoveSuperadmin: boolean,
+    failureMessage: string
+  ): Promise<Result<void>> {
+    let client: PoolClient | undefined;
+    let releaseError: Error | undefined;
     try {
-      const result = await this.pool.query(
-        `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-        [id, isActive]
+      client = await this.pool.connect();
+      await client.query("BEGIN");
+      if (canRemoveSuperadmin) {
+        await client.query("SELECT pg_advisory_xact_lock($1)", [SUPERADMIN_GUARD_LOCK_KEY]);
+      }
+      const before = await client.query(
+        `SELECT role = 'SUPERADMIN' AND is_active AS was_active_superadmin
+         FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+        [id]
       );
-      return result.rowCount === 0 ? Result.fail("User not found") : Result.ok();
+      if (before.rows.length === 0) {
+        await client.query("ROLLBACK");
+        return Result.fail("User not found");
+      }
+      await client.query(sql, params);
+      if (canRemoveSuperadmin && before.rows[0].was_active_superadmin) {
+        const left = await client.query(
+          `SELECT 1 FROM users WHERE role = 'SUPERADMIN' AND is_active AND deleted_at IS NULL LIMIT 1`
+        );
+        if (left.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return Result.fail(LAST_SUPERADMIN);
+        }
+      }
+      await client.query("COMMIT");
+      return Result.ok();
     } catch (error) {
-      console.error("Error updating user status:", error);
-      return Result.fail("Failed to update user status");
+      // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
+      await client?.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
+      console.error(`${failureMessage}:`, error);
+      return Result.fail(failureMessage);
+    } finally {
+      client?.release(releaseError);
     }
   }
 
@@ -288,18 +350,13 @@ export class PostgresUserRepository implements IUserRepository {
   }
 
   async delete(id: string): Promise<Result<void>> {
-    try {
-      const query = `
-        UPDATE users
-        SET deleted_at = NOW(), is_active = false, updated_at = NOW()
-        WHERE id = $1
-      `;
-      await this.pool.query(query, [id]);
-      return Result.ok();
-    } catch (error) {
-      console.error("Error soft-deleting user:", error);
-      return Result.fail("Failed to delete user");
-    }
+    return this.changeGuarded(
+      id,
+      `UPDATE users SET deleted_at = NOW(), is_active = false, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      [id],
+      true,
+      "Failed to delete user"
+    );
   }
 
   async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {

@@ -1,5 +1,5 @@
 import { User } from "../../../domain/entities/User";
-import { IUserRepository, UserFilter, PaginatedUsers } from "../../../domain/repositories/IUserRepository";
+import { IUserRepository, UserFilter, PaginatedUsers, LAST_SUPERADMIN } from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
@@ -204,10 +204,25 @@ export class MockUserRepository implements IUserRepository {
   }
 
   async setActive(id: string, isActive: boolean): Promise<Result<void>> {
-    const stored = this.users.find((u) => u.id === id);
+    const stored = this.users.find((u) => u.id === id && !u.deletedAt);
     if (!stored) return Result.fail("User not found");
+    if (!isActive && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
     stored.isActive = isActive;
     return Result.ok();
+  }
+
+  async setRole(id: string, role: Role): Promise<Result<void>> {
+    const stored = this.users.find((u) => u.id === id && !u.deletedAt);
+    if (!stored) return Result.fail("User not found");
+    if (role !== "SUPERADMIN" && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
+    stored.role = role;
+    return Result.ok();
+  }
+
+  /** Как в Postgres (BE-136): последнего активного SUPERADMIN нельзя удалить, заблокировать или понизить. */
+  private isLastActiveSuperadmin(user: User): boolean {
+    const isActiveSuperadmin = (u: User) => u.role === "SUPERADMIN" && u.isActive && !u.deletedAt;
+    return isActiveSuperadmin(user) && !this.users.some((u) => u.id !== user.id && isActiveSuperadmin(u));
   }
 
   async findPasswordHashes(): Promise<Result<string[]>> {
@@ -256,10 +271,10 @@ export class MockUserRepository implements IUserRepository {
   }
 
   async delete(id: string): Promise<Result<void>> {
-    const user = this.users.find((u) => u.id === id);
-    if (user) {
-      user.softDelete();
-    }
+    const user = this.users.find((u) => u.id === id && !u.deletedAt);
+    if (!user) return Result.fail("User not found");
+    if (this.isLastActiveSuperadmin(user)) return Result.fail(LAST_SUPERADMIN);
+    user.softDelete();
     return Result.ok();
   }
 

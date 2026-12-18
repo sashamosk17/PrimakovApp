@@ -3,7 +3,14 @@ import { User } from "../../domain/entities/User";
 import { Result } from "../../shared/Result";
 import { Email } from "../../domain/value-objects/Email";
 import { Role } from "../../shared/types";
-import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole, canManageAccount } from "./userManagementPolicy";
+import {
+  Actor,
+  ACCOUNT_MANAGEMENT_FORBIDDEN,
+  SELF_ACCOUNT_FORBIDDEN,
+  canAssignRole,
+  canManageAccount,
+  isOwnAccount,
+} from "./userManagementPolicy";
 
 export interface AdminUpdateUserInput {
   userId: string;
@@ -29,17 +36,39 @@ export class AdminUpdateUserUseCase {
     }
 
     const user = userRes.value;
-    if (!this.isAllowed(input, user)) {
-      return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
+    const denied = this.denialReason(input, user);
+    if (denied) {
+      return Result.fail(denied);
     }
 
+    let email = user.email;
     if (input.email) {
       const emailResult = Email.create(input.email);
       if (emailResult.isFailure) {
         return Result.fail(emailResult.error || "Invalid email format");
       }
-      user.email = emailResult.value;
+      email = emailResult.value;
     }
+
+    // Роль и статус пишутся отдельными атомарными запросами до профиля (save() их не трогает):
+    // отказ «последний SUPERADMIN» (BE-136) не должен оставить профиль изменённым.
+    if (input.role !== undefined && input.role !== user.role) {
+      const roleRes = await this.userRepo.setRole(user.id, input.role);
+      if (roleRes.isFailure) {
+        return Result.fail(roleRes.error || "Failed to update user role");
+      }
+      user.role = input.role;
+    }
+
+    if (input.isActive !== undefined && input.isActive !== user.isActive) {
+      const statusRes = await this.userRepo.setActive(user.id, input.isActive);
+      if (statusRes.isFailure) {
+        return Result.fail(statusRes.error || "Failed to update user status");
+      }
+      user.toggleActive(input.isActive);
+    }
+
+    user.email = email;
 
     if (input.firstName !== undefined) {
       user.firstName = input.firstName;
@@ -47,10 +76,6 @@ export class AdminUpdateUserUseCase {
 
     if (input.lastName !== undefined) {
       user.lastName = input.lastName;
-    }
-
-    if (input.role !== undefined) {
-      user.role = input.role;
     }
 
     if (input.groupName !== undefined) {
@@ -76,28 +101,22 @@ export class AdminUpdateUserUseCase {
       return Result.fail(saveRes.error || "Failed to update user");
     }
 
-    // Статус пишется отдельным атомарным запросом (save() его не трогает)
-    if (input.isActive !== undefined && input.isActive !== user.isActive) {
-      const statusRes = await this.userRepo.setActive(user.id, input.isActive);
-      if (statusRes.isFailure) {
-        return Result.fail(statusRes.error || "Failed to update user status");
-      }
-      user.toggleActive(input.isActive);
-    }
-
     return Result.ok(user);
   }
 
   /**
    * Учётки ADMIN/SUPERADMIN меняет только SUPERADMIN; администратор может править свои данные,
-   * но не свою роль. Новая роль должна быть разрешена для выдачи.
+   * но не менять себе роль и не блокировать себя. Новая роль должна быть разрешена для выдачи.
+   * Возвращает текст отказа или null.
    */
-  private isAllowed(input: AdminUpdateUserInput, target: User): boolean {
+  private denialReason(input: AdminUpdateUserInput, target: User): string | null {
     const changesRole = input.role !== undefined && input.role !== target.role;
-    if (changesRole) {
-      return canManageAccount(input.actor, target.role) && canAssignRole(input.actor, input.role as Role);
+    if (isOwnAccount(input.actor, target.id)) {
+      return changesRole || input.isActive === false ? SELF_ACCOUNT_FORBIDDEN : null;
     }
-    const isSelf = input.actor.userId === target.id;
-    return isSelf || canManageAccount(input.actor, target.role);
+    if (changesRole && !canAssignRole(input.actor, input.role as Role)) {
+      return ACCOUNT_MANAGEMENT_FORBIDDEN;
+    }
+    return canManageAccount(input.actor, target.role) ? null : ACCOUNT_MANAGEMENT_FORBIDDEN;
   }
 }

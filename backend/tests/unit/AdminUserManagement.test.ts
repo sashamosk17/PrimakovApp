@@ -1,5 +1,10 @@
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { AdminUpdateUserUseCase } from "../../src/application/admin/AdminUpdateUserUseCase";
+import { SELF_ACCOUNT_FORBIDDEN } from "../../src/application/admin/userManagementPolicy";
+import { LAST_SUPERADMIN } from "../../src/domain/repositories/IUserRepository";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
+import { Password } from "../../src/domain/value-objects/Password";
 
 const actor = { userId: "admin-1", role: "ADMIN" as const };
 
@@ -78,3 +83,33 @@ describe("AdminUpdateUserUseCase", () => {
   });
 });
 
+
+describe("AdminUpdateUserUseCase — BE-136", () => {
+  it("отказ «последний SUPERADMIN» не меняет ни роль, ни профиль", async () => {
+    const userRepo = new MockUserRepository();
+    await userRepo.save(new User("root-2", Email.create("root2@primakov.school").value!, Password.fromHash("x"), "Корень", "Супер", "SUPERADMIN", new Date()));
+
+    const result = await new AdminUpdateUserUseCase(userRepo).execute({
+      actor: { userId: "root-1", role: "SUPERADMIN" },
+      userId: "root-2",
+      role: "ADMIN",
+      firstName: "Изменённое",
+    });
+
+    expect(result.error).toBe(LAST_SUPERADMIN);
+    expect((await userRepo.findById("root-2")).value).toMatchObject({ role: "SUPERADMIN", firstName: "Корень" });
+  });
+
+  it("свою роль и блокировку себя не меняет даже SUPERADMIN", async () => {
+    const userRepo = new MockUserRepository();
+    const useCase = new AdminUpdateUserUseCase(userRepo);
+    const self = { userId: "admin-1", role: "SUPERADMIN" as const };
+
+    const demote = await useCase.execute({ actor: self, userId: "admin-1", role: "TEACHER" });
+    const block = await useCase.execute({ actor: self, userId: "admin-1", isActive: false });
+
+    expect(demote.error).toBe(SELF_ACCOUNT_FORBIDDEN);
+    expect(block.error).toBe(SELF_ACCOUNT_FORBIDDEN);
+    expect((await userRepo.findById("admin-1")).value).toMatchObject({ role: "ADMIN", isActive: true });
+  });
+});

@@ -1,6 +1,6 @@
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
-import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canManageAccount } from "./userManagementPolicy";
+import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN, canManageAccount, isOwnAccount } from "./userManagementPolicy";
 
 export class AdminDeleteUserUseCase {
   constructor(private readonly userRepo: IUserRepository) {}
@@ -12,15 +12,13 @@ export class AdminDeleteUserUseCase {
     }
 
     const user = userRes.value;
+    if (isOwnAccount(actor, user.id)) {
+      return Result.fail(SELF_ACCOUNT_FORBIDDEN);
+    }
     if (!canManageAccount(actor, user.role)) {
       return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
     }
-    if (this.userRepo.delete) {
-      return this.userRepo.delete(id);
-    }
-
-    user.softDelete();
-    return this.userRepo.save(user);
+    return this.userRepo.delete(id);
   }
 }
 

@@ -9,6 +9,7 @@ import { User } from "../../../src/domain/entities/User";
 import { Email } from "../../../src/domain/value-objects/Email";
 import { Password } from "../../../src/domain/value-objects/Password";
 import { Role } from "../../../src/shared/types";
+import { LAST_SUPERADMIN } from "../../../src/domain/repositories/IUserRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 /** Готовые bcrypt-хеши: хешировать в каждом тесте незачем. */
@@ -439,6 +440,84 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       const result = await repo.countByRole();
 
       expect(result.value).toEqual({ STUDENT: 2, TEACHER: 1, STAFF: 1, ADMIN: 0, SUPERADMIN: 0 });
+    });
+  });
+
+  describe("setRole", () => {
+    it("меняет роль; save роль не пишет", async () => {
+      const user = makeUser("role@primakov.school");
+      await saveAll(user);
+
+      const result = await repo.setRole(user.id, "TEACHER");
+      user.role = "ADMIN";
+      await saveAll(user);
+
+      expect(result.isSuccess).toBe(true);
+      expect((await repo.findById(user.id)).value?.role).toBe("TEACHER");
+    });
+
+    it("несуществующий пользователь — Result.fail", async () => {
+      const result = await repo.setRole(randomUUID(), "TEACHER");
+
+      expect(result.isFailure).toBe(true);
+    });
+  });
+
+  describe("BE-136: последний активный SUPERADMIN", () => {
+    async function activeSuperadmins(): Promise<number> {
+      const { rows } = await db.pool.query(
+        "SELECT COUNT(*)::int AS n FROM users WHERE role = 'SUPERADMIN' AND is_active AND deleted_at IS NULL"
+      );
+      return rows[0].n;
+    }
+
+    it("нельзя удалить, заблокировать или понизить последнего; заблокированный SUPERADMIN не в счёт", async () => {
+      const root = makeUser("root@primakov.school", { role: "SUPERADMIN" });
+      const blocked = makeUser("blocked-root@primakov.school", { role: "SUPERADMIN", isActive: false });
+      await saveAll(root, blocked);
+
+      const results = [
+        await repo.delete(root.id),
+        await repo.setActive(root.id, false),
+        await repo.setRole(root.id, "ADMIN"),
+      ];
+
+      for (const result of results) {
+        expect(result.isFailure).toBe(true);
+        expect(result.error).toBe(LAST_SUPERADMIN);
+      }
+      expect((await repo.findById(root.id)).value).toMatchObject({ role: "SUPERADMIN", isActive: true });
+    });
+
+    it("при двух активных одного можно удалить, заблокировать и понизить", async () => {
+      const [a, b, c] = ["a", "b", "c"].map((n) => makeUser(`${n}-root@primakov.school`, { role: "SUPERADMIN" }));
+      const keeper = makeUser("keeper@primakov.school", { role: "SUPERADMIN" });
+      await saveAll(a, b, c, keeper);
+
+      expect((await repo.delete(a.id)).isSuccess).toBe(true);
+      expect((await repo.setActive(b.id, false)).isSuccess).toBe(true);
+      expect((await repo.setRole(c.id, "ADMIN")).isSuccess).toBe(true);
+      expect(await activeSuperadmins()).toBe(1);
+    });
+
+    it("две параллельные операции над двумя последними: одна проходит, один SUPERADMIN остаётся", async () => {
+      for (const [first, second] of [
+        ["delete", "delete"],
+        ["setActive", "setRole"],
+      ] as const) {
+        await db.truncateAll();
+        const a = makeUser("a-root@primakov.school", { role: "SUPERADMIN" });
+        const b = makeUser("b-root@primakov.school", { role: "SUPERADMIN" });
+        await saveAll(a, b);
+        const run = (op: "delete" | "setActive" | "setRole", id: string) =>
+          op === "delete" ? repo.delete(id) : op === "setActive" ? repo.setActive(id, false) : repo.setRole(id, "ADMIN");
+
+        const results = await Promise.all([run(first, a.id), run(second, b.id)]);
+
+        expect(results.filter((r) => r.isSuccess)).toHaveLength(1);
+        expect(results.find((r) => r.isFailure)?.error).toBe(LAST_SUPERADMIN);
+        expect(await activeSuperadmins()).toBe(1);
+      }
     });
   });
 
