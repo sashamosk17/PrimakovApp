@@ -18,6 +18,8 @@ export { DEMO_PASSWORD, DEMO_PASSWORD_HASH };
 export const DISABLED_DEMO_PASSWORD_HASH = "!disabled-demo-password";
 export const DEMO_MODE_REQUIRED = "Демо-данные создаются только при DEMO_MODE=true";
 export const DEMO_EMAIL_TAKEN = "Демо-email занят учёткой с другим id, демо-данные не созданы";
+// ключ advisory lock демо-сида; отличается от MIGRATION_LOCK_ID раннера миграций
+const DEMO_SEED_LOCK_KEY = 7_201_001;
 
 export interface DemoAccount {
   readonly id: string;
@@ -104,6 +106,9 @@ export async function seedDemo(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    // меню и расписание вставляются по «нет записи на дату» без UNIQUE в схеме:
+    // без блокировки два одновременных запуска создали бы дубли
+    await client.query("SELECT pg_advisory_xact_lock($1)", [DEMO_SEED_LOCK_KEY]);
     const accounts = await upsertDemoAccounts(client);
     const summary = { ...accounts, ...(await seedDemoContent(client, today, DEMO_GROUPS)) };
     await client.query("COMMIT");

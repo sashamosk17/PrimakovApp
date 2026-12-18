@@ -114,7 +114,8 @@
   - Если diff > 300 строк — дробится на BE-07a (учётки) и BE-07b (меню, расписание, сторис).
 - Размер: small; Риск-флаги: ПДн (демо-данные), auth, deploy; Зависит от: BE-03, BE-06
 
-## BE-07b Демо-данные: меню, расписание, сторис [!]
+## BE-07b Демо-данные: меню, расписание, сторис [x]
+- 2026-12-18 · тесты 1255/1255 (257 skip без Postgres; `tests/integration/SeedDemo.test.ts` гоняется в CI-джобе `backend-db` с BE-18, локально Docker не запущен) · ревью code-reviewer + database-reviewer: CRITICAL/HIGH нет; по MEDIUM в `seedDemo` после `BEGIN` берётся `pg_advisory_xact_lock` — два одновременных `seed:demo` не создают дублей меню и расписания (в схеме нет UNIQUE на дату); unit-тест порядка запросов; LOW — в BE-178.
 - 2026-12-07 · нужно разрешение: `MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npx jest tests/integration/SeedDemo.test.ts` (и `docker compose -f backend/docker-compose.dev.yml up -d db`).
 - 2026-12-09 (BE-18) · `SeedDemo.test.ts` прошёл на Postgres и теперь гоняется в CI; осталось ревью.
 - Состояние: код и docs готовы, `tsc` чистый, тесты 563 passed, 23 skipped; интеграционные тесты с БД не запускались, ревью не проводилось; закоммичено по просьбе владельца 2026-12-09 (`[!]` снимается после прогона тестов на Postgres и ревью). Заодно исправлены классы демо-учеников из BE-07a (`10A` → `10-А`: расписания под `10A` не было).
@@ -1391,6 +1392,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/docker-compose.prod.yml` (порты), `/etc/docker/daemon.json` на сервере (`ip6tables`/`userland-proxy`), `nginx` `$remote_addr`
 - Готово, когда: проверено на сервере, есть ли IPv6 у домена; если есть — реальный IPv6-адрес клиента доходит до nginx и в аудит (или порты публикуются только на IPv4).
 - Размер: small; Риск-флаги: deploy; Зависит от: —
+
+## BE-178 Демо-сид: тест «не дублирует миграции» и даты по Москве [ ]
+- Зачем: LOW (ревью BE-07b). Тест на Postgres не проверяет явно, что меню из сида `010` за сегодня осталось одно и с теми же позициями; `moscowDate`/`addDays` без unit-теста на границах (21:00 UTC → следующий день, конец месяца и года); тесты BE-07b зависят от порядка в общей БД (`UPDATE stories SET expires_at`).
+- Где: `backend/tests/integration/SeedDemo.test.ts`, `backend/src/infrastructure/database/demo/demoDates.ts`
+- Готово, когда: проверка меню `550e8400-…0001` и числа его позиций после `seed:demo`; unit-тест `demoDates` с фиксированным временем; тесты BE-07b не меняют состояние для соседних.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
 
 ## Перед выкладкой
 
