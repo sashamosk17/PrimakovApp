@@ -814,11 +814,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 - 2026-12-20 · тесты 1352/1352 (+1; 273 skipped без БД), tsc и ESLint чистые · сбой репозитория в `POST /houses/award` → 500 через `errorHandlerMiddleware`, причина только в серверном логе; ошибки ввода по-прежнему 400; `houseAwardErrors.test.ts`. Несуществующий `studentId` (нарушение FK) до BE-156 тоже даёт 500. `GET /houses/standings` с той же проблемой — в BE-141. Клиенты не менялись. Ревью: сам (trivial). docs: `api_and_interfaces.md`, `endpoint_audit.md`, `file_catalog.md`. BE-39, BE-47 и BE-49 пропущены: ждут BE-01, BE-44 и BE-48.
 
-## BE-85 Лимит JSON меньше лимита фото профиля [ ]
+## BE-85 Лимит JSON меньше лимита фото профиля [x]
 - Зачем: `express.json()` в `main.ts` с лимитом по умолчанию 100kb, а `avatarUrl` допускает 200 000 символов: фото data URL > ~100KB получает 413 до валидации (найдено security-ревью BE-28).
 - Где: `main.ts` (`express.json`), `domain/validation/userSchemas.ts` (`MAX_AVATAR_URL_LENGTH`); согласовать с BE-35
 - Готово, когда: лимиты согласованы (тело ≥ фото + поля либо фото ≤ лимита тела); API-тест на граничный размер через настоящий `express.json` из `main.ts`.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-35
+- 2026-12-20 · тесты 1354/1354 (+273 skipped без БД) · код не менялся: лимит уже поднят до 1 МБ в BE-35 (`JSON_BODY_LIMIT`, `presentation/middleware/jsonBodyParser.ts`, подключён в `main.ts`). Добавлены граничные API-тесты в `requestBodyLimit.test.ts` (+2) через этот же `jsonBodyParser`: фото ровно `MAX_AVATAR_URL_LENGTH` вместе с остальными полями профиля → 200 и сохраняется, на символ больше → 400 от схемы, а не 413. При временном лимите `100kb` оба теста падают с 413. tsc и ESLint чистые. Ревью по чеклисту (trivial). docs: `api_and_interfaces.md` (`avatarUrl`).
 
 ## BE-86 `avatarUrl`: только `https:`/`http:`/`data:image/*` [ ]
 - Зачем: сейчас можно сохранить `javascript:` или URL трекинг-пикселя; чужие клиенты загрузят его из профиля и раскроют IP и время просмотра (security-ревью BE-28, ПДн).

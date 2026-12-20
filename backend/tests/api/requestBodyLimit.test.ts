@@ -1,10 +1,15 @@
 /**
  * BE-35: явный лимит тела JSON (1 МБ) и понятные ответы на ошибки парсинга тела.
+ * BE-85: самое большое допустимое фото профиля помещается в этот лимит.
  */
 import request from "supertest";
 import express from "express";
 import { jsonBodyParser, JSON_BODY_LIMIT } from "../../src/presentation/middleware/jsonBodyParser";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
+import { userRoutes } from "../../src/presentation/routes/userRoutes";
+import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
+import { MAX_AVATAR_URL_LENGTH } from "../../src/domain/validation/userSchemas";
+import { signToken } from "../../src/shared/utils/jwt";
 
 function createApp() {
   const app = express();
@@ -67,5 +72,60 @@ describe("Лимит тела JSON (BE-35)", () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("INVALID_JSON");
     expect(JSON.stringify(res.body)).not.toMatch(/Unexpected|position|SyntaxError/i);
+  });
+});
+
+describe("Фото профиля и лимит тела (BE-85)", () => {
+  const USER_ID = "user-1";
+  const token = signToken({
+    userId: USER_ID,
+    email: "ivan.petrov@primakov.school",
+    role: "STUDENT",
+    permissions: [],
+  });
+
+  function createProfileApp() {
+    const repo = new MockUserRepository();
+    const app = express();
+    app.use(jsonBodyParser());
+    app.use("/api/users", userRoutes(repo));
+    app.use(errorHandlerMiddleware);
+    return { app, repo };
+  }
+
+  /** Data URL ровно `length` символов. */
+  function photoOfLength(length: number): string {
+    const prefix = "data:image/jpeg;base64,";
+    return prefix + "A".repeat(length - prefix.length);
+  }
+
+  const putProfile = (app: express.Express, body: object) =>
+    request(app).put("/api/users/me").set("Authorization", `Bearer ${token}`).send(body);
+
+  it("фото предельного размера вместе с остальными полями → 200 и сохраняется", async () => {
+    const { app, repo } = createProfileApp();
+    const avatarUrl = photoOfLength(MAX_AVATAR_URL_LENGTH);
+
+    const res = await putProfile(app, {
+      firstName: "И".repeat(50),
+      lastName: "П".repeat(50),
+      phone: "1".repeat(50),
+      telegram: "t".repeat(100),
+      birthDate: "2008-05-01",
+      twoFactorEnabled: false,
+      avatarUrl,
+    });
+
+    expect(res.status).toBe(200);
+    expect((await repo.findById(USER_ID)).value!.toJSON().avatarUrl).toBe(avatarUrl);
+  });
+
+  it("фото на символ больше предела → 400 от схемы, а не 413 от парсера", async () => {
+    const { app } = createProfileApp();
+
+    const res = await putProfile(app, { avatarUrl: photoOfLength(MAX_AVATAR_URL_LENGTH + 1) });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 });
