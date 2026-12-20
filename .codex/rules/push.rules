@@ -1,0 +1,1 @@
+prefix_rule(pattern = [["git", "git.exe"], "push"], decision = "prompt", justification = "Confirm each push separately.")
