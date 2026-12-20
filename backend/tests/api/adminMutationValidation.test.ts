@@ -25,6 +25,9 @@ async function createApp() {
   await userRepo.save(
     new User(USER_ID, Email.create("target@primakov.school").value!, Password.fromHash("x"), "Имя", "Фамилия", "STUDENT", new Date())
   );
+  await userRepo.save(
+    new User(ASSIGNEE_ID, Email.create("assignee@primakov.school").value!, Password.fromHash("x"), "Имя", "Фамилия", "STAFF", new Date())
+  );
   await requestRepo.save({
     id: REQUEST_ID,
     type: "IT",

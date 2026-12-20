@@ -842,7 +842,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: совпадение только по полному «Фамилия Имя»/«Имя Фамилия» (допускается отчество в CSV), неоднозначное совпадение → `errors`; нормализованные ФИО считаются один раз; API-тесты.
 - Размер: small; Риск-флаги: validation, ПДн; Зависит от: BE-29
 
-## BE-89 Заявки: проверять исполнителя при назначении [ ]
+## BE-89 Заявки: проверять исполнителя при назначении [x]
+- 2026-12-20 · тесты 1460/1460 (+13; 274 skipped без БД), tsc и ESLint чистые · `UpdateRequestStatusUseCase`: новый исполнитель — существующий активный STAFF/ADMIN/SUPERADMIN, иначе 400 «Invalid assignee», заявка не меняется; уже назначенный повторно не проверяется; при сбое БД клиенту уходит «Failed to update request»; `requestAssignee.test.ts`; `api_and_interfaces.md`. Расхождение: логика уже была в use case (`application/request/`, BE-75). Ревью `code-reviewer` и `security-reviewer`: APPROVE, только LOW → BE-187, BE-188.
 - Зачем: `PATCH /admin/requests/:id` принимает `assigneeId` любого пользователя, включая STUDENT; несуществующий id даёт невнятный 400 от FK. Логика read-modify-write живёт в контроллере, без use case и Result Pattern — ревью BE-30.
 - Где: `AdminController.updateRequest`, новый use case в `application/requests/`
 - Готово, когда: исполнитель существует, активен и имеет роль STAFF/ADMIN/SUPERADMIN, иначе 400 «Invalid assignee»; логика в use case; клиенту — фиксированный текст ошибки; API-тесты.
@@ -1485,6 +1486,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `application/grades/studentNameMatcher.ts`; похожая нормализация — `ScheduleCollisionGuard.normalizeGroupId`
 - Готово, когда: `10А`, `10-А`, `10 а` сопоставляются с одним классом и в `classFilter`; API-тесты.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-88
+
+## BE-187 Заявки: бывший сотрудник остаётся исполнителем [ ]
+- Зачем: ревью BE-89 — право исполнителя даёт одно совпадение `assigneeId === actorId`, роль не проверяется. Сотрудник, переведённый в STUDENT/TEACHER, продолжает менять статус и заметки назначенных заявок и видеть их в `GET /requests/assigned`.
+- Где: `UpdateRequestStatusUseCase.ts`, `GET /requests/assigned`, смена роли, блокировка и удаление пользователя
+- Готово, когда: пользователь без роли STAFF/ADMIN/SUPERADMIN не меняет назначенную заявку (403) и не видит список назначенных; API-тесты.
+- Размер: small; Риск-флаги: RBAC; Зависит от: BE-89
+
+## BE-188 Заявки: UUID в `PATCH /requests/:id/status` [ ]
+- Зачем: ревью BE-89 — `:id` не проверяется, не-UUID доходит до Postgres и пишет ошибку в лог.
+- Где: `presentation/routes/requestRoutes.ts` (`validateParams(requestIdParamsSchema)`)
+- Готово, когда: не-UUID → 400 `VALIDATION_ERROR` без запроса к БД; API-тест.
+- Размер: trivial; Риск-флаги: validation; Зависит от: —
 
 ## Перед выкладкой
 

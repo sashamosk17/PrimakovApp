@@ -6,12 +6,15 @@ import {
   RequestStatus,
 } from "../../domain/repositories/IRequestRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { isStatusTransitionAllowed } from "../../domain/services/requestStatusPolicy";
 import { Role } from "../../shared/types";
 
 export const REQUEST_NOT_FOUND = "Request not found";
 export const REQUEST_FORBIDDEN = "Only staff, an administrator or the assignee can change the request status";
 export const REQUEST_TRANSITION_FORBIDDEN = "A completed or cancelled request cannot change its status";
+export const INVALID_ASSIGNEE = "Invalid assignee";
+export const REQUEST_UPDATE_FAILED = "Failed to update request";
 
 export interface UpdateRequestStatusCommand {
   id: string;
@@ -31,14 +34,16 @@ const REQUEST_HANDLERS: readonly Role[] = ["STAFF", "ADMIN", "SUPERADMIN"];
 export class UpdateRequestStatusUseCase {
   constructor(
     private requestRepository: IRequestRepository,
-    private auditRepository?: IAuditRepository
+    private auditRepository?: IAuditRepository,
+    /** Нужен только для назначения исполнителя; без него новый исполнитель отклоняется. */
+    private userRepository?: IUserRepository
   ) {}
 
   /** Меняет только переданные поля; смену статуса проверяет по правилам переходов и пишет в аудит. */
   async execute(command: UpdateRequestStatusCommand): Promise<Result<Request>> {
     const found = await this.requestRepository.getById(command.id);
     if (found.isFailure) {
-      return Result.fail(found.error as string);
+      return this.failUpdate(command.id, found.error);
     }
     const current = found.value;
     if (!current) {
@@ -56,6 +61,14 @@ export class UpdateRequestStatusUseCase {
       return Result.fail(REQUEST_TRANSITION_FORBIDDEN);
     }
 
+    // Неизменённый исполнитель не проверяется: иначе заявку уволенного сотрудника нельзя было бы закрыть
+    if (command.assigneeId && command.assigneeId !== current.assigneeId) {
+      const checked = await this.checkAssignee(command.id, command.assigneeId);
+      if (checked.isFailure) {
+        return Result.fail(checked.error as string);
+      }
+    }
+
     const updated: Request = {
       ...current,
       status,
@@ -68,12 +81,30 @@ export class UpdateRequestStatusUseCase {
     };
     const saved = await this.requestRepository.update(updated);
     if (saved.isFailure) {
-      return Result.fail(saved.error as string);
+      return this.failUpdate(command.id, saved.error);
     }
     if (status !== current.status) {
       await this.recordStatusChange(command, current.status, status);
     }
     return Result.ok(updated);
+  }
+
+  /** Исполнитель — существующий активный сотрудник, который вправе обрабатывать заявки. */
+  private async checkAssignee(requestId: string, assigneeId: string): Promise<Result<void>> {
+    if (!this.userRepository) return Result.fail(INVALID_ASSIGNEE);
+    const found = await this.userRepository.findById(assigneeId);
+    if (found.isFailure) {
+      return this.failUpdate(requestId, found.error);
+    }
+    const user = found.value;
+    const canHandle = user !== null && user.isActive && REQUEST_HANDLERS.includes(user.role);
+    return canHandle ? Result.ok() : Result.fail(INVALID_ASSIGNEE);
+  }
+
+  /** Причина сбоя БД остаётся в серверном логе, клиенту уходит фиксированный текст. */
+  private failUpdate<T>(requestId: string, cause?: string): Result<T> {
+    console.error("Failed to update request:", requestId, cause);
+    return Result.fail(REQUEST_UPDATE_FAILED);
   }
 
   /** Заметки в журнал не попадают. Сбой журнала не отменяет уже сохранённую смену статуса. */

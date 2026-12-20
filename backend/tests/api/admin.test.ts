@@ -267,7 +267,10 @@ describe("Admin API - Requests Management (/api/admin/requests)", () => {
   });
 
   it("PATCH /api/admin/requests/:id updates request status and assignment", async () => {
-    const { app, requestRepo } = createAdminApp();
+    const { app, requestRepo, userRepo } = createAdminApp();
+    await userRepo.save(
+      new User(ASSIGNEE_ID, Email.create("assignee@primakov.school").value!, Password.fromHash("x"), "Имя", "Фамилия", "STAFF", new Date())
+    );
     // create a request first
     const newReq = {
       id: REQ_ID,

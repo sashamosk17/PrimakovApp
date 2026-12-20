@@ -393,7 +393,7 @@ export class AdminController {
     try {
       // Тело проверено adminUpdateRequestSchema
       const { status, assigneeId, notes, priority } = req.body as AdminUpdateRequestInput;
-      const useCase = new UpdateRequestStatusUseCase(this.requestRepo, this.auditRepo);
+      const useCase = new UpdateRequestStatusUseCase(this.requestRepo, this.auditRepo, this.userRepo);
       const result = await useCase.execute({
         id: req.params.id,
         status,
