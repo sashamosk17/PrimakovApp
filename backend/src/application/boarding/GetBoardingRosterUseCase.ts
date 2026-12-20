@@ -12,7 +12,8 @@ export class GetBoardingRosterUseCase {
 
   public async execute(): Promise<Result<BoardingRosterItem[]>> {
     try {
-      const roster = await this.boardingRepository.getBoardingRoster(rosterCheckInCutoff(this.now()));
+      const now = this.now();
+      const roster = await this.boardingRepository.getBoardingRoster(rosterCheckInCutoff(now), now);
       return Result.ok<BoardingRosterItem[]>(roster);
     } catch (error) {
       // Текст ошибки БД — только в серверный лог, не в Result (BE-80)

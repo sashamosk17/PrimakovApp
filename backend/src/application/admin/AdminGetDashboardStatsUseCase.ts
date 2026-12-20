@@ -112,7 +112,8 @@ export class AdminGetDashboardStatsUseCase {
       let boardingPresentRate = 98.6;
       if (this.boardingRepo) {
         try {
-          const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(new Date()));
+          const now = new Date();
+          const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(now), now);
           if (roster && roster.length > 0) {
             const presentCount = roster.filter((r) => r.status?.toUpperCase() === "PRESENT").length;
             boardingPresentRate = Math.round((presentCount / roster.length) * 1000) / 10;

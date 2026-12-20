@@ -32,7 +32,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     ]);
   }
 
-  async getStudentStatus(studentId: string): Promise<StudentBoardingStatus> {
+  async getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus> {
     const checkInsRes = await this.pool.query(
       `SELECT id, student_id, check_in_time, status, notes
        FROM boarding_checkins
@@ -46,14 +46,13 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
        FROM weekend_leave_requests
        WHERE student_id = $1 AND status = 'APPROVED'
-       ORDER BY created_at DESC
-       LIMIT 1`,
+       ORDER BY created_at DESC`,
       [studentId]
     );
 
     const recentCheckIns = checkInsRes.rows.map(this.mapRowToCheckIn);
     const lastCheckIn = recentCheckIns[0];
-    const activeLeave = leavesRes.rows.length > 0 ? this.mapRowToLeave(leavesRes.rows[0]) : undefined;
+    const activeLeave = leavesRes.rows.map(this.mapRowToLeave).find((leave) => leave.isActiveAt(now));
 
     return {
       lastCheckIn,
@@ -105,18 +104,14 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     return existing.rowCount ? "ALREADY_DECIDED" : "NOT_FOUND";
   }
 
-  async getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]> {
+  async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {
     const query = `
       SELECT 
         u.id as student_id,
         CONCAT(u.last_name, ' ', u.first_name) as student_name,
         COALESCE(u.group_name, '') as group_name,
         c.status,
-        c.check_in_time,
-        EXISTS(
-          SELECT 1 FROM weekend_leave_requests l
-          WHERE l.student_id = u.id AND l.status = 'APPROVED'
-        ) as has_active_leave
+        c.check_in_time
       FROM users u
       LEFT JOIN LATERAL (
         SELECT status, check_in_time 
@@ -129,15 +124,34 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       ORDER BY u.last_name, u.first_name
     `;
 
-    const res = await this.pool.query(query, [checkedInSince]);
+    const [res, studentsOnLeave] = await Promise.all([
+      this.pool.query(query, [checkedInSince]),
+      this.getStudentsOnLeave(now),
+    ]);
     return res.rows.map((row) => ({
       studentId: row.student_id,
       studentName: row.student_name,
       groupName: row.group_name,
       status: row.status || "ABSENT",
       lastCheckInTime: row.check_in_time ? new Date(row.check_in_time).toISOString() : undefined,
-      hasActiveLeave: !!row.has_active_leave,
+      hasActiveLeave: studentsOnLeave.has(row.student_id),
     }));
+  }
+
+  /** Даты выезда — строки в формате клиента: сравниваем их в домене, `::timestamptz` упал бы на нестандартной. */
+  private async getStudentsOnLeave(now: Date): Promise<Set<string>> {
+    const res = await this.pool.query(
+      `SELECT l.id, l.student_id, l.departure_date, l.return_date, l.transport_type, l.status, l.guardian_confirmed, l.created_at
+       FROM weekend_leave_requests l
+       JOIN users u ON u.id = l.student_id
+       WHERE l.status = 'APPROVED' AND u.role = 'STUDENT' AND u.is_boarding = true AND u.deleted_at IS NULL`
+    );
+    return new Set(
+      res.rows
+        .map(this.mapRowToLeave)
+        .filter((leave) => leave.isActiveAt(now))
+        .map((leave) => leave.studentId)
+    );
   }
 
   private mapRowToCheckIn(row: QueryResultRow): BoardingCheckIn {

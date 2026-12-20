@@ -124,7 +124,8 @@ export class BoardingCurfewWorker {
     this.isTicking = true;
     try {
       const roster = await this.boardingRepo.getBoardingRoster(
-        rosterCheckInCutoff(checkedAt, this.wakeUpTime)
+        rosterCheckInCutoff(checkedAt, this.wakeUpTime),
+        checkedAt
       );
       const totalBoardingStudents = roster.length;
       let presentCount = 0;

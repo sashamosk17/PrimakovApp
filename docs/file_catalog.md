@@ -44,7 +44,7 @@
 | `domain/entities/Grade.ts` | Сущность академической оценки (значение 2-5, вес 1 / 1.5 / 2, триместр, дата, тема). | `class Grade`, `interface SubjectGradeSummary` |
 | `domain/entities/HousePointTransaction.ts` | Сущность транзакции баллов Лиги Домов (`NORTH`, `SOUTH`, `EAST`, `WEST`). | `class HousePointTransaction` |
 | `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (геолокация, статус, комната). | `class BoardingCheckIn` |
-| `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED). | `class WeekendLeaveRequest` |
+| `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED); `isActiveAt()` — действует ли отъезд в заданный момент (BE-82). | `class WeekendLeaveRequest` |
 | `domain/value-objects/Email.ts` | Value Object валидного адреса электронной почты с нормализацией. | `class Email` |
 | `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
 | `domain/validation/passwordPolicy.ts` | Политика паролей ACC-01: 10–72 символа, заглавная, строчная, цифра. | `passwordPolicySchema` |

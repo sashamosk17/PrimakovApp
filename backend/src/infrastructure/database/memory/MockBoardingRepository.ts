@@ -17,13 +17,13 @@ export class MockBoardingRepository implements IBoardingRepository {
     this.checkIns.push(checkIn);
   }
 
-  async getStudentStatus(studentId: string): Promise<StudentBoardingStatus> {
+  async getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus> {
     const studentCheckIns = this.checkIns
       .filter((c) => c.studentId === studentId)
       .sort((a, b) => b.checkInTime.getTime() - a.checkInTime.getTime());
 
     const activeLeaves = this.leaveRequests
-      .filter((l) => l.studentId === studentId && l.status === "APPROVED")
+      .filter((l) => l.studentId === studentId && l.isActiveAt(now))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
     return {
@@ -58,7 +58,7 @@ export class MockBoardingRepository implements IBoardingRepository {
     return "UPDATED";
   }
 
-  async getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]> {
+  async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {
     // Demo student while nobody has ever checked in.
     if (this.checkIns.length === 0) {
       return [
@@ -85,7 +85,7 @@ export class MockBoardingRepository implements IBoardingRepository {
         groupName: "10А",
         status: latest?.status ?? "ABSENT",
         lastCheckInTime: latest?.checkInTime.toISOString(),
-        hasActiveLeave: false,
+        hasActiveLeave: this.leaveRequests.some((l) => l.studentId === studentId && l.isActiveAt(now)),
       };
     });
   }

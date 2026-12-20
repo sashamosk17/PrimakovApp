@@ -31,13 +31,14 @@ export interface LeaveRequestFilter {
 
 export interface IBoardingRepository {
   checkIn(checkIn: BoardingCheckIn): Promise<void>;
-  getStudentStatus(studentId: string): Promise<StudentBoardingStatus>;
+  /** `activeLeave` — действующая на `now` заявка, а не любая одобренная. */
+  getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus>;
   createLeaveRequest(request: WeekendLeaveRequest): Promise<void>;
   /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
   getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;
   /** Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно. */
   updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome>;
-  /** Status and check-in time come from the latest check-in not older than `checkedInSince`. */
-  getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]>;
+  /** Status and check-in time come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
+  getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]>;
 }
 

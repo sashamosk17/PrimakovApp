@@ -64,7 +64,7 @@ describe("Boarding mutations validation (BE-26)", () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe("VALIDATION_ERROR");
-      expect((await ctx.boardingRepo.getStudentStatus("student-v-1")).lastCheckIn).toBeUndefined();
+      expect((await ctx.boardingRepo.getStudentStatus("student-v-1", new Date())).lastCheckIn).toBeUndefined();
     });
 
     it("accepts nulls the mobile client sends for empty fields", async () => {

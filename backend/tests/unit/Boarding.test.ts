@@ -104,7 +104,7 @@ describe("Boarding Life Domain & Use Cases", () => {
       expect(result.isSuccess).toBe(true);
       expect(result.value.status).toBe("PRESENT");
 
-      const statusResult = await boardingRepo.getStudentStatus(boardingStudent.id);
+      const statusResult = await boardingRepo.getStudentStatus(boardingStudent.id, new Date());
       expect(statusResult.lastCheckIn).toBeDefined();
       expect(statusResult.lastCheckIn?.studentId).toBe(boardingStudent.id);
     });

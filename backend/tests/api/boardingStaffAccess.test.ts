@@ -132,7 +132,7 @@ describe("Пансион: отметка и заявка на выезд — т�
       const { app, repo } = await createApp();
       const res = await request(app).post("/api/boarding/check-in").set(auth(role)).send({});
       expect(res.status).toBe(403);
-      expect((await repo.getStudentStatus(`${role.toLowerCase()}-1`)).lastCheckIn).toBeUndefined();
+      expect((await repo.getStudentStatus(`${role.toLowerCase()}-1`, new Date())).lastCheckIn).toBeUndefined();
     });
 
     it("роль проверяется раньше тела: невалидное тело → 403, а не 400", async () => {
@@ -149,6 +149,6 @@ describe("Пансион: отметка и заявка на выезд — т�
     expect(leave.status).toBe(200);
     expect(checkIn.status).toBe(200);
     expect(await repo.getLeaveRequests({ studentId: "student-1", limit: 100 })).toHaveLength(1);
-    expect((await repo.getStudentStatus("student-1")).lastCheckIn).toBeDefined();
+    expect((await repo.getStudentStatus("student-1", new Date())).lastCheckIn).toBeDefined();
   });
 });

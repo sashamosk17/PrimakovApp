@@ -393,8 +393,8 @@
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор заявления |
 | `student_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Ученик пансиона |
-| `departure_date`| `TIMESTAMPTZ`| Нет | — | Планируемая дата и время выезда |
-| `return_date` | `TIMESTAMPTZ`| Нет | — | Планируемая дата и время возвращения |
+| `departure_date`| `VARCHAR(50)`| Нет | — | Планируемая дата и время выезда, строка в формате клиента (без часового пояса — московское время) |
+| `return_date` | `VARCHAR(50)`| Нет | — | Планируемая дата и время возвращения, формат тот же |
 | `transport_type`| `VARCHAR(50)`| Нет | `CHECK in ('PARENTS', 'PUBLIC_TRANSPORT', 'SHUTTLE')` | Способ передвижения |
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PENDING', 'APPROVED', 'REJECTED')` | Статус согласования |
 | `guardian_confirmed`| `BOOLEAN`| Нет | `DEFAULT false` | Подтверждение законного представителя |

@@ -1,7 +1,6 @@
 /**
  * SQL PostgresBoardingRepository на настоящем Postgres (BE-43d).
  * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
- * Поведение, которое меняют отдельные задачи, здесь не закрепляется: `hasActiveLeave` без учёта дат (BE-82).
  */
 import { randomUUID } from "crypto";
 import { Pool } from "pg";
@@ -18,6 +17,10 @@ import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/p
 const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
 
 const SINCE = new Date("2026-10-01T04:00:00.000Z");
+/** Внутри выезда, который makeLeave задаёт по умолчанию. */
+const NOW = new Date("2026-10-03T12:00:00.000Z");
+/** После возвращения из него. */
+const AFTER_RETURN = new Date("2026-10-04T18:00:00.000Z");
 
 interface UserOptions {
   role?: string;
@@ -98,7 +101,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const checkIn = makeCheckIn(studentId, "2026-10-01T18:45:30.123Z", "LATE", "Опоздал с тренировки");
 
       await repo.checkIn(checkIn);
-      const status = await repo.getStudentStatus(studentId);
+      const status = await repo.getStudentStatus(studentId, NOW);
 
       expect(status.recentCheckIns).toHaveLength(1);
       const saved = status.lastCheckIn!;
@@ -114,7 +117,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.checkIn(makeCheckIn(studentId, "2026-10-01T18:00:00.000Z", "PRESENT", ""));
 
       const { rows } = await db.pool.query("SELECT notes, created_at FROM boarding_checkins");
-      const status = await repo.getStudentStatus(studentId);
+      const status = await repo.getStudentStatus(studentId, NOW);
 
       expect(rows[0].notes).toBeNull();
       expect(rows[0].created_at).toBeInstanceOf(Date);
@@ -146,7 +149,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       }
       await repo.checkIn(makeCheckIn(other, "2026-10-20T18:00:00.000Z", "ABSENT"));
 
-      const status = await repo.getStudentStatus(studentId);
+      const status = await repo.getStudentStatus(studentId, NOW);
 
       const days = status.recentCheckIns!.map((c) => c.checkInTime.toISOString().slice(0, 10));
       expect(days).toEqual([
@@ -161,13 +164,13 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.checkIn(makeCheckIn(studentId, "2026-10-05T18:00:00.000Z", "LATE"));
       await repo.checkIn(makeCheckIn(studentId, "2026-10-03T18:00:00.000Z", "PRESENT"));
 
-      const status = await repo.getStudentStatus(studentId);
+      const status = await repo.getStudentStatus(studentId, NOW);
 
       expect(status.lastCheckIn!.status).toBe("LATE");
     });
 
     it("ученик без чекинов и заявок — пустой статус", async () => {
-      const status = await repo.getStudentStatus(studentId);
+      const status = await repo.getStudentStatus(studentId, NOW);
 
       expect(status).toEqual({ lastCheckIn: undefined, activeLeave: undefined, recentCheckIns: [] });
     });
@@ -187,7 +190,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.createLeaveRequest(makeLeave(studentId, { status: "REJECTED", createdAt: "2026-10-06T10:00:00.000Z" }));
       await repo.createLeaveRequest(makeLeave(other, { status: "APPROVED", createdAt: "2026-10-07T10:00:00.000Z" }));
 
-      const status = await repo.getStudentStatus(studentId);
+      const status = await repo.getStudentStatus(studentId, NOW);
 
       expect(status.activeLeave).toBeInstanceOf(WeekendLeaveRequest);
       expect(status.activeLeave!.id).toBe(newest.id);
@@ -199,13 +202,29 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.createLeaveRequest(makeLeave(studentId, { status: "PENDING" }));
       await repo.createLeaveRequest(makeLeave(studentId, { status: "REJECTED" }));
 
-      const status = await repo.getStudentStatus(studentId);
+      const status = await repo.getStudentStatus(studentId, NOW);
 
       expect(status.activeLeave).toBeUndefined();
     });
 
+    it("activeLeave — действующая заявка, а не более новая на другие даты (BE-82)", async () => {
+      const current = makeLeave(studentId, { status: "APPROVED", createdAt: "2026-09-20T10:00:00.000Z" });
+      await repo.createLeaveRequest(current);
+      await repo.createLeaveRequest(
+        makeLeave(studentId, {
+          status: "APPROVED",
+          createdAt: "2026-10-01T10:00:00.000Z",
+          departureDate: "2026-10-09T16:00",
+          returnDate: "2026-10-11T19:00",
+        }),
+      );
+
+      expect((await repo.getStudentStatus(studentId, NOW)).activeLeave!.id).toBe(current.id);
+      expect((await repo.getStudentStatus(studentId, AFTER_RETURN)).activeLeave).toBeUndefined();
+    });
+
     it("не-UUID id ученика — ошибка запроса", async () => {
-      await expect(repo.getStudentStatus("not-a-uuid")).rejects.toThrow();
+      await expect(repo.getStudentStatus("not-a-uuid", NOW)).rejects.toThrow();
     });
   });
 
@@ -395,7 +414,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertUser(db.pool, { lastName: "Аабаев", role: "TEACHER" });
       await insertUser(db.pool, { lastName: "Аавин", role: "STAFF" });
 
-      const roster = await repo.getBoardingRoster(SINCE);
+      const roster = await repo.getBoardingRoster(SINCE, NOW);
 
       expect(roster.map((r) => r.studentId)).toEqual([a1, a2, b]);
       expect(roster[0]).toMatchObject({ studentName: "Антонов Андрей", groupName: "10-А" });
@@ -404,7 +423,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     it("не включает удалённых учеников", async () => {
       const deleted = await insertUser(db.pool, { lastName: "Удалённый", deleted: true });
 
-      const roster = await repo.getBoardingRoster(SINCE);
+      const roster = await repo.getBoardingRoster(SINCE, NOW);
 
       expect(roster.map((r) => r.studentId)).toEqual([studentId]);
       expect(roster.map((r) => r.studentId)).not.toContain(deleted);
@@ -414,7 +433,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.checkIn(makeCheckIn(studentId, "2026-10-01T18:00:00.000Z", "PRESENT"));
       await repo.checkIn(makeCheckIn(studentId, "2026-10-02T19:15:00.000Z", "LATE"));
 
-      const [item] = await repo.getBoardingRoster(SINCE);
+      const [item] = await repo.getBoardingRoster(SINCE, NOW);
 
       expect(item).toEqual({
         studentId,
@@ -431,7 +450,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.checkIn(makeCheckIn(studentId, "2026-10-01T03:59:59.999Z", "PRESENT"));
       await repo.checkIn(makeCheckIn(onBoundary, SINCE.toISOString(), "PRESENT"));
 
-      const roster = await repo.getBoardingRoster(SINCE);
+      const roster = await repo.getBoardingRoster(SINCE, NOW);
 
       expect(roster.map((r) => [r.studentId, r.status, r.lastCheckInTime])).toEqual([
         [studentId, "ABSENT", undefined],
@@ -442,7 +461,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     it("ученик без чекинов — ABSENT без времени; без класса — пустая группа", async () => {
       await db.pool.query("UPDATE users SET group_name = NULL WHERE id = $1", [studentId]);
 
-      const [item] = await repo.getBoardingRoster(SINCE);
+      const [item] = await repo.getBoardingRoster(SINCE, NOW);
 
       expect(item.status).toBe("ABSENT");
       expect(item.lastCheckInTime).toBeUndefined();
@@ -455,7 +474,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.createLeaveRequest(makeLeave(other, { status: "PENDING" }));
       await repo.createLeaveRequest(makeLeave(other, { status: "REJECTED" }));
 
-      const roster = await repo.getBoardingRoster(SINCE);
+      const roster = await repo.getBoardingRoster(SINCE, NOW);
 
       expect(roster.map((r) => [r.studentId, r.hasActiveLeave])).toEqual([
         [studentId, true],
@@ -463,10 +482,28 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       ]);
     });
 
+    it("hasActiveLeave ложно до выезда и после возвращения (BE-82)", async () => {
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED" }));
+      const onLeaveAt = async (now: Date) => (await repo.getBoardingRoster(SINCE, now))[0].hasActiveLeave;
+
+      expect(await onLeaveAt(new Date("2026-10-02T12:59:59.000Z"))).toBe(false);
+      expect(await onLeaveAt(new Date("2026-10-02T13:00:00.000Z"))).toBe(true);
+      expect(await onLeaveAt(AFTER_RETURN)).toBe(false);
+    });
+
+    it("несколько заявок — одна строка; дата, которую не разберёт Postgres, не ломает реестр (BE-82)", async () => {
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED" }));
+      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED", departureDate: "2026", returnDate: "2026" }));
+
+      const roster = await repo.getBoardingRoster(SINCE, NOW);
+
+      expect(roster.map((r) => [r.studentId, r.hasActiveLeave])).toEqual([[studentId, true]]);
+    });
+
     it("без учеников пансиона — пустой реестр", async () => {
       await db.pool.query("UPDATE users SET is_boarding = false");
 
-      await expect(repo.getBoardingRoster(SINCE)).resolves.toEqual([]);
+      await expect(repo.getBoardingRoster(SINCE, NOW)).resolves.toEqual([]);
     });
   });
 });

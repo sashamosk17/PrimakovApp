@@ -162,7 +162,7 @@ describe("GetBoardingRosterUseCase branches", () => {
 
     const result = await new GetBoardingRosterUseCase(repo, () => IN_CURFEW).execute();
 
-    expect(repo.getBoardingRoster).toHaveBeenCalledWith(new Date("2026-12-08T04:00:00Z"));
+    expect(repo.getBoardingRoster).toHaveBeenCalledWith(new Date("2026-12-08T04:00:00Z"), IN_CURFEW);
     expect(result.value).toEqual(roster);
   });
 
