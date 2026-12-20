@@ -134,3 +134,58 @@ describe('Admin schemas: existing rules are kept (BE-31)', () => {
     expect(addLessonSchema.safeParse(lesson).success).toBe(true);
   });
 });
+
+// BE-92: границы чисел равны вместимости колонок (INTEGER, DECIMAL(5,2), DECIMAL(10,2)),
+// иначе Postgres отвечает ошибкой переполнения, а клиент получает 500.
+const INTEGER_MAX = 2147483647;
+
+type NumberCase = {
+  name: string;
+  schema: z.ZodTypeAny;
+  base: Record<string, unknown>;
+  field: string;
+  max: number;
+  above: number;
+};
+
+const integerCases: NumberCase[] = [
+  { name: 'addLesson.floor', schema: addLessonSchema, base: lesson, field: 'floor' },
+  { name: 'menuItem.calories', schema: canteenMenuItemSchema, base: menuItem, field: 'calories' },
+  { name: 'menuItem.weight', schema: canteenMenuItemSchema, base: menuItem, field: 'weight' },
+  { name: 'menuItem.displayOrder', schema: canteenMenuItemSchema, base: menuItem, field: 'displayOrder' },
+].map((c) => ({ ...c, max: INTEGER_MAX, above: INTEGER_MAX + 1 }));
+
+const decimalCases: NumberCase[] = [
+  { name: 'menuItem.protein', field: 'protein', max: 999.99, above: 1000 },
+  { name: 'menuItem.carbs', field: 'carbs', max: 999.99, above: 1000 },
+  { name: 'menuItem.fat', field: 'fat', max: 999.99, above: 1000 },
+  { name: 'menuItem.price', field: 'price', max: 99999999.99, above: 100000000 },
+].map((c) => ({ ...c, schema: canteenMenuItemSchema, base: menuItem }));
+
+describe('Admin schemas: number limits (BE-92)', () => {
+  const accepts = ({ schema, base, field }: NumberCase, value: number): boolean =>
+    schema.safeParse({ ...base, [field]: value }).success;
+
+  it.each([...integerCases, ...decimalCases])('$name accepts 0 and $max', (c) => {
+    expect(accepts(c, 0)).toBe(true);
+    expect(accepts(c, c.max)).toBe(true);
+  });
+
+  it.each([...integerCases, ...decimalCases])('$name rejects -1 and $above', (c) => {
+    expect(accepts(c, -1)).toBe(false);
+    expect(accepts(c, c.above)).toBe(false);
+  });
+
+  it.each(integerCases)('$name rejects a fractional value', (c) => {
+    expect(accepts(c, 1.5)).toBe(false);
+  });
+
+  it.each(decimalCases)('$name accepts a fractional value', (c) => {
+    expect(accepts(c, 8.5)).toBe(true);
+  });
+
+  // 999.995 Postgres округлил бы до 1000.00 и отклонил
+  it.each(decimalCases)('$name rejects a value that rounds above $max', (c) => {
+    expect(accepts(c, c.max + 0.005)).toBe(false);
+  });
+});

@@ -3,10 +3,19 @@ import { z } from "zod";
 /**
  * Схемы контента админки (BE-31): у каждой строки и массива есть верхний предел.
  * Для VARCHAR предел равен длине колонки в миграциях, для TEXT — разумный потолок.
+ * Числа неотрицательны и помещаются в тип колонки (BE-92).
  */
 
 const ID_MAX = 100;
 const URL_MAX = 2048;
+const INTEGER_MAX = 2147483647;
+const DECIMAL_5_2_MAX = 999.99;
+const DECIMAL_10_2_MAX = 99999999.99;
+
+/** Колонка INTEGER. */
+const integerColumn = z.number().int().min(0).max(INTEGER_MAX);
+/** Граммы БЖУ — колонка DECIMAL(5,2). */
+const nutrientGrams = z.number().min(0).max(DECIMAL_5_2_MAX);
 
 /** Ссылки на изображения — только https (никаких javascript:, data:, http:). */
 const httpsUrl = z
@@ -57,7 +66,7 @@ export const addLessonSchema = z.object({
   endTime: z.string().min(3).max(10),
   roomNumber: z.string().min(1).max(50),
   building: z.string().max(100).optional(),
-  floor: z.number().optional(),
+  floor: integerColumn.optional(),
   hasHomework: z.boolean().optional(),
   homeworkDescription: z.string().max(5000).optional(),
 });
@@ -75,17 +84,17 @@ export const canteenMenuItemSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).optional(),
   category: z.string().max(50).optional(),
-  calories: z.number().optional(),
-  protein: z.number().optional(),
-  carbs: z.number().optional(),
-  fat: z.number().optional(),
-  weight: z.number().optional(),
-  price: z.number().optional(),
+  calories: integerColumn.optional(),
+  protein: nutrientGrams.optional(),
+  carbs: nutrientGrams.optional(),
+  fat: nutrientGrams.optional(),
+  weight: integerColumn.optional(),
+  price: z.number().min(0).max(DECIMAL_10_2_MAX).optional(),
   imageUrl: httpsUrl.optional(),
   isVegetarian: z.boolean().optional(),
   isVegan: z.boolean().optional(),
   allergens: z.array(z.string().max(100)).max(30).optional(),
-  displayOrder: z.number().optional(),
+  displayOrder: integerColumn.optional(),
 });
 
 export const copyWeekMenuSchema = z.object({

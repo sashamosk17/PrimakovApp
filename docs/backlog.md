@@ -862,7 +862,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: пустой выбор отправляет `null`, исполнитель снимается; `npm run build` и lint чистые.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-30
 
-## BE-92 Границы числовых полей в схемах админки [ ]
+## BE-92 Границы числовых полей в схемах админки [x]
+- 2026-12-20 · тесты 1510/1510 (+28; 274 skipped без БД), tsc и ESLint чистые · `adminContentSchemas.ts`: `calories`, `weight`, `displayOrder`, `floor` — целые 0…2 147 483 647; `protein`/`carbs`/`fat` 0…999.99; `price` 0…99 999 999.99 (INTEGER, DECIMAL(5,2), DECIMAL(10,2) из миграций 009, 010a); тесты границ в `AdminSchemasLimits.test.ts`; `api_and_interfaces.md`, `file_catalog.md`. Ревью — сам (trivial). BE-39 пропущена (зависит от BE-01), BE-91 — целиком admin-web, его правит Codex.
 - Зачем: `calories`, `protein`, `carbs`, `fat`, `weight`, `price`, `displayOrder` блюда и `floor` урока — `z.number()` без границ: отрицательная цена, дробный этаж, огромные числа (переполнение NUMERIC/INTEGER → 500) — ревью BE-31.
 - Где: `src/domain/validation/adminContentSchemas.ts`, типы колонок в `009_CreateCanteenMenuTables.sql`, `010a_AlignLegacySchemaForSeeds.sql`
 - Готово, когда: `.min(0)`, `.max()` по типу колонки, `.int()` для целых; unit-тест границ.
