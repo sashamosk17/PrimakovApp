@@ -166,15 +166,16 @@ describe("GetBoardingRosterUseCase branches", () => {
     expect(result.value).toEqual(roster);
   });
 
-  it.each([
-    [new Error("roster failed"), "roster failed"],
-    [{}, "Failed to retrieve boarding roster"],
-  ])("maps a repository error to a failure %#", async (error, message) => {
+  it("fails without the repository error text and logs the cause (BE-80)", async () => {
+    const error = new Error("roster failed");
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ getBoardingRoster: rejectWith(error) });
 
     const result = await new GetBoardingRosterUseCase(repo).execute();
 
-    expect(result.error).toBe(message);
+    expect(result.error).toBe("Failed to retrieve boarding roster");
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    consoleError.mockRestore();
   });
 });
 

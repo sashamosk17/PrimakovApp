@@ -1,4 +1,4 @@
-import { Response } from "express";
+import { NextFunction, Response } from "express";
 import { AuthenticatedRequest } from "../types";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
@@ -6,11 +6,11 @@ import { BoardingCheckInUseCase } from "../../application/boarding/BoardingCheck
 import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetStudentBoardingStatusUseCase";
 import { CreateWeekendLeaveRequestUseCase } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
+import { GetLeaveRequestsUseCase } from "../../application/boarding/GetLeaveRequestsUseCase";
 import {
   UpdateLeaveRequestStatusUseCase,
   LEAVE_REQUEST_NOT_FOUND,
 } from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
-import { errorMessage } from "../../shared/errorMessage";
 
 export class BoardingController {
   constructor(
@@ -110,15 +110,13 @@ export class BoardingController {
     });
   };
 
-  getRoster = async (_req: AuthenticatedRequest, res: Response) => {
+  getRoster = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const useCase = new GetBoardingRosterUseCase(this.boardingRepository);
     const result = await useCase.execute();
 
+    // Входных данных нет, неудача — только сбой хранилища: 500 через errorHandlerMiddleware
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return next(new Error(result.error));
     }
 
     return res.json({
@@ -127,19 +125,18 @@ export class BoardingController {
     });
   };
 
-  getLeaveRequests = async (_req: AuthenticatedRequest, res: Response) => {
-    try {
-      const requests = await this.boardingRepository.getLeaveRequests();
-      return res.json({
-        status: "success",
-        data: requests.map((r) => r.toJSON()),
-      });
-    } catch (error) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: errorMessage(error) || "Failed to load leave requests" },
-      });
+  getLeaveRequests = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const useCase = new GetLeaveRequestsUseCase(this.boardingRepository);
+    const result = await useCase.execute();
+
+    if (result.isFailure) {
+      return next(new Error(result.error));
     }
+
+    return res.json({
+      status: "success",
+      data: result.value.map((r) => r.toJSON()),
+    });
   };
 
   updateLeaveRequestStatus = async (req: AuthenticatedRequest, res: Response) => {

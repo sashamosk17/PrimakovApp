@@ -1,7 +1,8 @@
 import { IBoardingRepository, BoardingRosterItem } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
 import { rosterCheckInCutoff } from "./curfewClock";
-import { errorMessage } from "../../shared/errorMessage";
+
+export const BOARDING_ROSTER_READ_FAILED = "Failed to retrieve boarding roster";
 
 export class GetBoardingRosterUseCase {
   constructor(
@@ -13,8 +14,10 @@ export class GetBoardingRosterUseCase {
     try {
       const roster = await this.boardingRepository.getBoardingRoster(rosterCheckInCutoff(this.now()));
       return Result.ok<BoardingRosterItem[]>(roster);
-    } catch (err) {
-      return Result.fail(errorMessage(err) || "Failed to retrieve boarding roster");
+    } catch (error) {
+      // Текст ошибки БД — только в серверный лог, не в Result (BE-80)
+      console.error(`${BOARDING_ROSTER_READ_FAILED}:`, error);
+      return Result.fail(BOARDING_ROSTER_READ_FAILED);
     }
   }
 }

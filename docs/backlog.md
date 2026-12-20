@@ -780,7 +780,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: несуществующий id → 404; повторная смена решённой заявки → 400 (или по решению владельца); смена статуса пишется в аудит с `userId` исполнителя; тесты (в т.ч. на Postgres).
 - Размер: small; Риск-флаги: ПДн; Зависит от: BE-24a
 
-## BE-80 Пансион: ошибки чтения без текста ошибки БД клиенту [ ]
+## BE-80 Пансион: ошибки чтения без текста ошибки БД клиенту [x]
+- 2026-12-20 · тесты 1317/1317 (+1; 267 skipped без БД), tsc и ESLint чистые · сбой БД в `GET /boarding/admin/roster` и `/admin/leave-requests` → 500 через `errorHandlerMiddleware`, причина только в серверном логе; новый `GetLeaveRequestsUseCase`; `boardingReadErrors.test.ts`. `GET /api/admin/boarding/roster` (тот же use case) тоже больше не отдаёт текст ошибки БД, но код пока 400 → BE-144. Клиенты не менялись. Ревью: сам (trivial). docs: `api_and_interfaces.md`, `endpoint_audit.md`, `file_catalog.md`. BE-39, BE-47 и BE-49 пропущены: ждут BE-01, BE-44 и BE-48.
 - Зачем: `BoardingController.getLeaveRequests` ловит исключение в контроллере и отдаёт `error.message` с 400; `GetBoardingRosterUseCase.ts:12` возвращает `err.message` в ответ.
 - Где: `BoardingController.ts:122-132`, `GetBoardingRosterUseCase.ts`
 - Готово, когда: чтение заявок через use case с Result; сбой репозитория → 500 через `errorHandlerMiddleware` без текста ошибки БД; тест.

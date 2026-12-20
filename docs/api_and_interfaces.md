@@ -592,6 +592,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 Решение по заявлению на выезд окончательное (BE-79): меняется только `PENDING`. Несуществующее заявление → `404`; уже решённое, в том числе с тем же статусом, → `400`, статус не меняется; из двух одновременных решений проходит одно. Решение пишется в аудит: `action = LEAVE_REQUEST_STATUS_CHANGED`, `entity = BOARDING`, `entityId` — id заявления, кто решил, `details = { from, to }`; ученик и даты выезда в журнал не попадают. Тест — `backend/tests/api/leaveRequestDecision.test.ts`.
 
+Сбой БД при чтении `GET /admin/roster` и `GET /admin/leave-requests` → `500 INTERNAL_ERROR` без текста ошибки БД, причина — в серверном логе (BE-80). Тест — `backend/tests/api/boardingReadErrors.test.ts`.
+
 ### 2.15. Матрица «роль × эндпоинт» для STAFF (BE-24a…e)
 
 Доступ сотрудника (STAFF) открывается по модулям задачами BE-24a…e; каждая добавляет сюда строку. Общий abuse-тест — `backend/tests/api/staffAccess.test.ts`.
