@@ -27,6 +27,7 @@ import { boardingRoutes } from "./presentation/routes/boardingRoutes";
 import { versionRoutes } from "./presentation/routes/versionRoutes";
 import { getAppVersion, getMinAppVersion } from "./infrastructure/config/appVersion";
 import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMiddleware";
+import { accessDeniedLogger } from "./presentation/middleware/accessDeniedLogger";
 import { jsonBodyParser } from "./presentation/middleware/jsonBodyParser";
 import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
@@ -192,6 +193,9 @@ async function startServer() {
 
     // Версия сервера и минимальная версия приложения — публично, до проверки сессии (BE-40)
     app.use("/api/version", versionRoutes({ version: getAppVersion(), minAppVersion: getMinAppVersion() }));
+
+    // Отказы доступа (403) — в серверный лог; до sessionGuard, чтобы видеть и его отказы (BE-95)
+    app.use("/api", accessDeniedLogger);
 
     // Проверка сессии по актуальному состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01)
     app.use("/api", sessionGuard(userRepository));

@@ -883,7 +883,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `from != to`, обе даты — понедельник; повтор не создаёт дубли (или явный 409); API-тест.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-24c
 
-## BE-95 Аудит отказов доступа (403) [ ]
+## BE-95 Аудит отказов доступа (403) [x]
+- 2026-12-20 · тесты 1529/1529 (+5; 274 skipped без БД), tsc и ESLint чистые · новый `accessDeniedLogger` на `/api`: каждый ответ 403 — строка `[ACCESS_DENIED]` в серверном логе (`userId`, роль, метод, путь до 200 символов; без тела, query и email). Расхождение: не `errorHandlerMiddleware`, а отдельный middleware по `finish` — иначе не видны 403, которые контроллеры отдают сами (чужая сторис и т. п.). В `audit_logs` не пишется, чтобы ученик не мог раздувать таблицу. `AccessDeniedLogger.test.ts`; `api_and_interfaces.md` (заодно исправлен код `FORBIDDEN` → `AUTHZ_ERROR`), `file_catalog.md`.
 - Зачем: попытки STAFF/STUDENT зайти в `/admin/*` отсекаются `requireRoles` до аудита и не оставляют следа — ревью BE-24c.
 - Где: `errorHandlerMiddleware.ts` (обработка `AuthorizationError`) или `rbacMiddleware.ts`
 - Готово, когда: 403 пишется в серверный лог/аудит с userId, ролью, методом и путём (без тела запроса); unit-тест.
