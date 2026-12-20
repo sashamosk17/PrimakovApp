@@ -29,6 +29,7 @@ describe("Story Management UseCases", () => {
         linkUrl: "https://primakov.school/hackathon",
         linkText: "Подать заявку",
         expiresInDays: 5,
+        author: "admin-1",
       });
 
       expect(result.isSuccess).toBe(true);
@@ -48,6 +49,7 @@ describe("Story Management UseCases", () => {
       const result = await createUseCase.execute({
         title: "",
         description: "Some description",
+        author: "admin-1",
       });
       expect(result.isFailure).toBe(true);
       expect(result.error).toContain("Title");
@@ -57,6 +59,7 @@ describe("Story Management UseCases", () => {
       const result = await createUseCase.execute({
         title: "Some title",
         description: "",
+        author: "admin-1",
       });
       expect(result.isFailure).toBe(true);
       expect(result.error).toContain("Description");

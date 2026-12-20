@@ -12,7 +12,7 @@ import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "../../application/story/storyPolicy";
 
-/** Роуты изменения — за authMiddleware: действующее лицо только из токена. */
+/** Роуты создания и изменения — за authMiddleware: действующее лицо только из токена. */
 const actorOf = (req: Request): StoryActor => {
   const { userId, role } = (req as AuthenticatedRequest).user!;
   return { userId, role };
@@ -63,7 +63,6 @@ export class StoryController {
   public createStory = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { title, description, imageUrl, videoUrl, linkUrl, linkText, expiresInDays } = req.body;
-      const author = (req as AuthenticatedRequest).user?.userId || "admin";
       const result = await this.createStoryUseCase.execute({
         title,
         description,
@@ -72,7 +71,7 @@ export class StoryController {
         linkUrl,
         linkText,
         expiresInDays,
-        author,
+        author: actorOf(req).userId,
       });
 
       if (result.isFailure) {
