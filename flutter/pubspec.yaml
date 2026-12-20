@@ -16,6 +16,7 @@ dependencies:
   dio: ^5.3.0
   shared_preferences: ^2.2.0
   intl: ^0.20.2
+  clock: ^1.1.2
   flutter_svg: ^2.0.0
   package_info_plus: ^4.0.0
   confetti: ^0.7.0

@@ -128,16 +128,18 @@ class OfflineCacheService {
     return DateTime.tryParse(raw as String);
   }
 
-  Future<void> saveCachedGrades(String period, List<SubjectGradeSummary> summaries) async {
+  String _gradesKey(String userId, String period) => 'v2:$userId:$period';
+
+  Future<void> saveCachedGrades(String userId, String period, List<SubjectGradeSummary> summaries) async {
     await _ensureInit();
     final listJson = summaries.map((s) => s.toJson()).toList();
-    await _gradesBox!.put(period, jsonEncode(listJson));
-    await _metaBox!.put('meta_grades_$period', DateTime.now().toIso8601String());
+    await _gradesBox!.put(_gradesKey(userId, period), jsonEncode(listJson));
+    await _metaBox!.put('meta_grades_${_gradesKey(userId, period)}', DateTime.now().toIso8601String());
   }
 
-  Future<List<SubjectGradeSummary>?> getCachedGrades(String period) async {
+  Future<List<SubjectGradeSummary>?> getCachedGrades(String userId, String period) async {
     await _ensureInit();
-    final raw = _gradesBox!.get(period);
+    final raw = _gradesBox!.get(_gradesKey(userId, period));
     if (raw == null) return null;
 
     try {
@@ -150,9 +152,9 @@ class OfflineCacheService {
     }
   }
 
-  DateTime? getGradesLastUpdated(String period) {
+  DateTime? getGradesLastUpdated(String userId, String period) {
     if (_metaBox == null) return null;
-    final raw = _metaBox!.get('meta_grades_$period');
+    final raw = _metaBox!.get('meta_grades_${_gradesKey(userId, period)}');
     if (raw == null) return null;
     return DateTime.tryParse(raw as String);
   }

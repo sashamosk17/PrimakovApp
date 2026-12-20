@@ -53,6 +53,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.textContaining('4.76'), findsNothing);
+    expect(find.textContaining(': — •'), findsOneWidget);
   });
 
   testWidgets('Academic Records & GPA card renders without horizontal overflow on narrow viewport', (WidgetTester tester) async {
