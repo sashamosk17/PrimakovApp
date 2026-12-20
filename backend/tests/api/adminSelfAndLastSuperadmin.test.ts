@@ -18,9 +18,13 @@ import { Password } from "../../src/domain/value-objects/Password";
 
 const ROOT_A = "0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5b";
 const ROOT_B = "1c7a3b5f-2d4e-4f6a-9b0c-1d2e3f4a5b6c";
+const ADMIN_ID = "6d9f1b3c-5e7a-4b8d-9c0e-2f4a6b8c0d1e";
 
 async function createApp(superadminIds: string[]) {
   const userRepo = new MockUserRepository();
+  await userRepo.save(
+    new User(ADMIN_ID, Email.create("acting.admin@primakov.school").value!, Password.fromHash("x"), "Имя", "Фамилия", "ADMIN", new Date())
+  );
   for (const id of superadminIds) {
     await userRepo.save(
       new User(id, Email.create(`${id.slice(0, 8)}@primakov.school`).value!, Password.fromHash("x"), "Корень", "Супер", "SUPERADMIN", new Date())
@@ -59,18 +63,18 @@ describe("BE-136: действия над своей учёткой — 403", ()
   it("ADMIN: блокировка себя через PUT и удаление себя → 403", async () => {
     const { app, userRepo } = await createApp([]);
 
-    const block = await request(app).put("/api/admin/users/admin-1").set(as("ADMIN", "admin-1")).send({ isActive: false });
-    const remove = await request(app).delete("/api/admin/users/admin-1").set(as("ADMIN", "admin-1"));
+    const block = await request(app).put(`/api/admin/users/${ADMIN_ID}`).set(as("ADMIN", ADMIN_ID)).send({ isActive: false });
+    const remove = await request(app).delete(`/api/admin/users/${ADMIN_ID}`).set(as("ADMIN", ADMIN_ID));
 
     expect(block.status).toBe(403);
     expect(remove.status).toBe(403);
-    expect((await userRepo.findById("admin-1")).value?.isActive).toBe(true);
+    expect((await userRepo.findById(ADMIN_ID)).value?.isActive).toBe(true);
   });
 
   it("ADMIN по-прежнему меняет своё имя", async () => {
     const { app } = await createApp([]);
 
-    const res = await request(app).patch("/api/admin/users/admin-1").set(as("ADMIN", "admin-1")).send({ firstName: "Новое", isActive: true });
+    const res = await request(app).patch(`/api/admin/users/${ADMIN_ID}`).set(as("ADMIN", ADMIN_ID)).send({ firstName: "Новое", isActive: true });
 
     expect(res.status).toBe(200);
   });

@@ -15,6 +15,15 @@ const httpsUrl = z
   .url()
   .refine((value) => value.startsWith("https://"), { message: "Only https URLs are allowed" });
 
+/** Идентификаторы контента в пути маршрутов админки — UUID (BE-90; z.guid: любой UUID, который примет Postgres). */
+export const contentIdParamsSchema = z.object({ id: z.guid("Invalid id") });
+export const teacherIdParamsSchema = z.object({ teacherId: z.guid("Invalid teacher id") });
+export const teacherSubjectParamsSchema = teacherIdParamsSchema.extend({ subjectId: z.guid("Invalid subject id") });
+export const scheduleLessonParamsSchema = z.object({
+  scheduleId: z.guid("Invalid schedule id"),
+  lessonId: z.guid("Invalid lesson id"),
+});
+
 export const moderateRatingSchema = z.object({
   status: z.enum(["APPROVED", "HIDDEN", "PENDING"]),
 });

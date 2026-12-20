@@ -212,9 +212,13 @@ describe("Admin API - Users Management (/api/admin/users)", () => {
   });
 
   it("DELETE /api/admin/users/:id soft-deletes a user", async () => {
-    const { app } = createAdminApp();
+    const { app, userRepo } = createAdminApp();
+    const userId = "4a6c8e0f-1b2d-4c3e-8f5a-6b7c8d9e0f1a";
+    await userRepo.save(
+      new User(userId, Email.create("delete.target@primakov.school").value!, Password.fromHash("x"), "Имя", "Фамилия", "STUDENT", new Date())
+    );
     const res = await request(app)
-      .delete("/api/admin/users/user-2")
+      .delete(`/api/admin/users/${userId}`)
       .set("Authorization", `Bearer ${adminToken}`);
 
     expect(res.status).toBe(200);

@@ -849,7 +849,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: исполнитель существует, активен и имеет роль STAFF/ADMIN/SUPERADMIN, иначе 400 «Invalid assignee»; логика в use case; клиенту — фиксированный текст ошибки; API-тесты.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-30
 
-## BE-90 UUID в `:id` остальных маршрутов админки [ ]
+## BE-90 UUID в `:id` остальных маршрутов админки [x]
+- 2026-12-20 · тесты 1524/1524 (274 skipped без БД), tsc и ESLint чистые · `validateParams` на всех 19 маршрутах `/api/admin` с идентификатором в пути, не-UUID → 400 до контроллера; схемы параметров в `adminContentSchemas.ts`; `adminIdParams.test.ts` сверяет таблицу с роутером, новый маршрут без проверки его уронит; фикстуры пяти старых тестов переведены на UUID; `api_and_interfaces.md`, `file_catalog.md`. Ревью `code-reviewer` и `security-reviewer`: APPROVE, только LOW (аудит непроверенного `:id` — уже в BE-124).
 - Зачем: `PUT/PATCH/DELETE /admin/users/:id`, `/users/:id/reset-password`, `/users/:id/profile`, `/ratings/:id`, `/subjects/:id` и др. передают не-UUID в Postgres (ошибка 22P02 → 500/400) — ревью BE-30.
 - Где: `adminRoutes.ts`, `userIdParamsSchema` в `adminUserSchemas.ts`
 - Готово, когда: на всех маршрутах с `:id` стоит `validateParams`; API-тест 400 на не-UUID.
