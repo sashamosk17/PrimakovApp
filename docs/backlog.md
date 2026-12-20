@@ -759,7 +759,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: RBAC, ПДн; Зависит от: BE-24b, BE-74
 - 2026-12-17 · admin-web тесты 5/5, `build` и `lint` проходят; backend не менялся (4 набора по заявкам и правам STAFF 100/100, остальные не запускались); в браузере не проверялось · STAFF входит в панель и видит только «Заявки»: `GET /requests/active` + `PATCH /requests/:id/status`, без назначения исполнителя; `/api/admin/requests` для него не открывался; список заявок сбрасывается при выходе; `src/access.ts`, `tests/access.test.ts` (`npm test`, в CI job admin-web — Node 22); `api_and_interfaces.md`, `frontend.md`, `file_catalog.md`. Ревью: code APPROVE, security — CRITICAL/HIGH нет; остаток → AW-03, AW-04.
 
-## BE-77 `validate()` не подменяет `req.body` распарсенным значением [ ]
+## BE-77 `validate()` не подменяет `req.body` распарсенным значением [x]
+- 2026-12-20 · тесты 1292/1292 (+11, `validatedBody.test.ts`; 263 skipped без БД) · `validate` кладёт в `req.body` результат разбора, `params` не меняются. Нестрогие схемы теперь срезают поля вне схемы, поэтому `birthDate`/`phone`/`telegram` добавлены в `updateUserSchema` (заодно закрыта BE-147). Расхождение: `teacherId` в отзывах уже UUID, пример из «Зачем» неактуален. Ревью: code-reviewer и security-reviewer — APPROVE, только LOW; остаток → BE-181, тело меню в аудите — BE-124. docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: `.trim()` и другие преобразования Zod не доходят до контроллеров (`validationMiddleware.ts` вызывает `schema.parse`, но отбрасывает результат); например, `teacherId` с пробелами проходит схему, а в репозиторий уходит необрезанным.
 - Где: `presentation/middleware/validationMiddleware.ts`, все роуты с `validate(...)`
 - Готово, когда: `req.body = schema.parse(req.body)`; API-тест: значение с пробелами по краям сохраняется обрезанным; существующие тесты зелёные.
@@ -1198,7 +1199,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: Zod-схема query (`limit` ≤ 100, enum роли, UUID, длина `search`); 400 иначе.
 - Размер: trivial; Риск-флаги: validation, ПДн; Зависит от: —
 
-## BE-147 Админка: `birthDate`, `phone`, `telegram` вне схемы изменения пользователя [ ]
+## BE-147 Админка: `birthDate`, `phone`, `telegram` вне схемы изменения пользователя [x]
+- 2026-12-20 · сделана в BE-77: без этих полей в схеме админка перестала бы их сохранять. Дата `YYYY-MM-DD` не раньше 1900 года, телефон ≤ 50, telegram ≤ 100, `null` очищает; формат самого телефона и telegram не проверяется (см. BE-87).
 - Зачем: MEDIUM. `updateUserSchema` их не описывает, контроллер берёт из сырого `req.body`: `"abc"` в дате и число или объект в телефоне уходят в БД без проверки.
 - Где: `adminUserSchemas.ts`, `AdminController.ts`; admin-web `EditUserModal.tsx`
 - Готово, когда: поля в схеме с форматом и длиной по колонкам; 400 на неверные; API-тесты.
@@ -1413,6 +1415,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `AdminUpdateUserUseCase.ts`, `PostgresUserRepository.changeGuarded`, `userManagementPolicy.ts`
 - Готово, когда: ошибка любого шага не оставляет частичных изменений; `canManageAccount` проверяется по роли, прочитанной под `FOR UPDATE`; тест на Postgres.
 - Размер: small; Риск-флаги: RBAC; Зависит от: —
+
+## BE-181 Аудит: `id` из тела запроса становится `entityId` [ ]
+- Зачем: ревью BE-77 (LOW). Если в URL нет `:id`, `entityId` берётся из сырого тела: администратор шлёт в `POST /admin/users` чужой UUID в `id`, учётка создаётся с другим id, а запись `CREATE_USER` указывает на чужой.
+- Где: `presentation/middleware/auditMiddleware.ts` (`resolveBodyId`)
+- Готово, когда: `entityId` при создании — id созданной сущности или пусто; unit-тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
 
 ## Перед выкладкой
 

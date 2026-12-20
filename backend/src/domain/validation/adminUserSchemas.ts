@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { birthDateSchema } from "./userSchemas";
 
 /** Учётка, выдаваемая администрацией. Пароль не принимается — временный генерирует сервер (ACC-01). */
 export const createUserSchema = z.object({
@@ -20,7 +21,10 @@ export const importUsersSchema = z.object({
 
 export type CreateUserRow = z.infer<typeof createUserSchema>;
 
-/** Изменение учётки админом (PUT/PATCH /admin/users/:id); пределы — по VARCHAR в `users` (email — 254 по RFC 5321). */
+/**
+ * Изменение учётки админом (PUT/PATCH /admin/users/:id); пределы — по VARCHAR в `users` (email — 254 по RFC 5321).
+ * `null` в контактных полях очищает их — так шлёт admin-web (`EditUserModal.tsx`).
+ */
 export const updateUserSchema = z.object({
   email: z.string().email().max(254).optional(),
   firstName: z.string().min(1).max(100).optional(),
@@ -28,6 +32,9 @@ export const updateUserSchema = z.object({
   role: z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]).optional(),
   groupName: z.string().max(50).optional(),
   isActive: z.boolean().optional(),
+  birthDate: birthDateSchema.nullish(),
+  phone: z.string().max(50).nullish(),
+  telegram: z.string().max(100).nullish(),
 });
 
 /** `:id` пользователя в маршрутах админки — UUID (z.guid: любой UUID, который примет Postgres). */

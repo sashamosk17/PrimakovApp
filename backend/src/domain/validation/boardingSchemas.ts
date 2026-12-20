@@ -3,10 +3,7 @@ import { z } from "zod";
 /** Длина колонок departure_date / return_date (VARCHAR(50)) в 027_CreateHouseAndBoardingTables.sql. */
 const DATE_MAX_LENGTH = 50;
 
-/**
- * Без `.trim()`: `validate` не подменяет `req.body` результатом разбора, и в БД уходит
- * исходная строка — длину проверяем по ней, иначе строка с пробелами даст 500 на VARCHAR(50).
- */
+/** Без `.trim()`: длину проверяем по исходной строке, лишние пробелы не должны её скрывать. */
 const leaveDate = (field: string) =>
   z
     .string()

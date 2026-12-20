@@ -13,7 +13,7 @@ const personName = (field: string) =>
 export const MIN_BIRTH_YEAR = 1900;
 
 /** `YYYY-MM-DD` и существующая дата — колонка `birth_date DATE`. */
-const isoDate = z
+export const birthDateSchema = z
   .iso.date("birthDate must be a valid date in YYYY-MM-DD format")
   .refine((value) => Number(value.slice(0, 4)) >= MIN_BIRTH_YEAR, `birthDate must be ${MIN_BIRTH_YEAR} or later`);
 
@@ -29,7 +29,7 @@ export const updateProfileSchema = z
     lastName: personName("lastName").optional(),
     avatarUrl: z.string().max(MAX_AVATAR_URL_LENGTH, "avatarUrl too large").nullish(),
     twoFactorEnabled: z.boolean().optional(),
-    birthDate: isoDate.optional(),
+    birthDate: birthDateSchema.optional(),
     phone: z.string().max(50, "phone too long").optional(),
     telegram: z.string().max(100, "telegram too long").optional(),
   })

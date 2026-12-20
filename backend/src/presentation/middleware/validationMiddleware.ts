@@ -6,7 +6,8 @@ type RequestPart = "body" | "params";
 const validatePart = (part: RequestPart) => (schema: ZodSchema) => {
   return (req: Request, res: Response, next: NextFunction) => {
     try {
-      schema.parse(req[part]);
+      const parsed = schema.parse(req[part]);
+      if (part === "body") req.body = parsed;
       next();
     } catch (error) {
       if (error instanceof ZodError) {
@@ -27,10 +28,14 @@ const validatePart = (part: RequestPart) => (schema: ZodSchema) => {
   };
 };
 
-/** Проверяет `req.body` по Zod-схеме; при ошибке — 400 VALIDATION_ERROR. */
+/**
+ * Проверяет `req.body` по Zod-схеме; при ошибке — 400 VALIDATION_ERROR.
+ * Контроллер получает результат разбора: `.trim()` и `.default()` применены, а поля,
+ * которых нет в схеме, отброшены — новое поле тела нужно сначала описать в схеме.
+ */
 export const validate = validatePart("body");
 
-/** Проверяет `req.params` (например, `:id`) по Zod-схеме; формат ошибки тот же. */
+/** Проверяет `req.params` (например, `:id`) по Zod-схеме; формат ошибки тот же. Сами `params` не меняются. */
 export const validateParams = validatePart("params");
 
 // Legacy middleware for backward compatibility
