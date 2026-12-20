@@ -98,7 +98,7 @@ describe("Изменение существующих учёток", () => {
 
   it("403: ADMIN не может менять данные другого администратора", async () => {
     const { app, userRepo } = await createApp();
-    const res = await request(app).patch("/api/admin/users/5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f").set(as("ADMIN")).send({ firstName: "Взлом", newPassword: "Hacked12345" });
+    const res = await request(app).patch("/api/admin/users/5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f").set(as("ADMIN")).send({ firstName: "Взлом" });
 
     expect(res.status).toBe(403);
     expect((await userRepo.findById("5d0b7c1e-2f4a-4b6c-8d9e-0a1b2c3d4e5f")).value?.firstName).toBe("Второй");

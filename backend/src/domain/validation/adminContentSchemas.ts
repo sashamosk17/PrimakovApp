@@ -36,7 +36,11 @@ export const createAnnouncementSchema = z.object({
   imageUrl: httpsUrl.optional(),
 });
 
-export const updateAnnouncementSchema = createAnnouncementSchema.partial();
+/** Лишние поля и пустое тело → 400 (BE-93). */
+export const updateAnnouncementSchema = createAnnouncementSchema
+  .partial()
+  .strict()
+  .refine((body) => Object.keys(body).length > 0, { message: "Nothing to update" });
 
 export const createSubjectSchema = z.object({
   name: z.string().min(1).max(150),

@@ -869,7 +869,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `.min(0)`, `.max()` по типу колонки, `.int()` для целых; unit-тест границ.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-31
 
-## BE-93 `.strict()` и пустое тело в схемах изменения админки [ ]
+## BE-93 `.strict()` и пустое тело в схемах изменения админки [x]
+- 2026-12-20 · тесты 1518/1518 (+8; 274 skipped без БД), tsc и ESLint чистые · `updateUserSchema` и `updateAnnouncementSchema` — `.strict()` и хотя бы одно поле; сверено: `EditUserModal` и `AnnouncementsView` шлют только поля схем; `adminUpdateStrict.test.ts`; из теста эскалации убрано поле `newPassword` (его теперь отсекает схема до проверки прав); `api_and_interfaces.md`, `file_catalog.md`. `maxLength` в формах admin-web → AW-07 (клиентов правит Codex).
 - Зачем: `updateUserSchema` и `updateAnnouncementSchema` молча отбрасывают лишние поля и принимают `{}`; в формах admin-web нет `maxLength` — о лимите пользователь узнаёт только по 400 — ревью BE-31.
 - Где: `adminUserSchemas.ts`, `adminContentSchemas.ts`; `admin-web/src` (AnnouncementsView, EditUserModal)
 - Готово, когда: сверено, какие поля шлёт admin-web; схемы `.strict()` и требуют хотя бы одно поле; в формах admin-web `maxLength` как в схемах; API-тест 400.
@@ -1506,6 +1507,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `adminRoutes.ts`, `AdminController.getCanteenMenuByDate`, `src/domain/validation/adminContentSchemas.ts`
 - Готово, когда: дата — существующая `YYYY-MM-DD`, id в телах — UUID, иначе 400 `VALIDATION_ERROR`; API-тесты.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-90
+
+## AW-07 Admin-web: `maxLength` в формах пользователя и объявления [ ]
+- Зачем: часть BE-93 на стороне клиента — о лимите пользователь узнаёт только по ответу 400.
+- Где: `admin-web/src/pages/AnnouncementsView.tsx`, `admin-web/src/components/EditUserModal.tsx`
+- Готово, когда: `maxLength` как в схемах backend (заголовок 255, категория 100, текст 20 000; email 254, имя и фамилия 100, класс 50, телефон 50, telegram 100); build и lint чистые.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-93
 
 ## Перед выкладкой
 
