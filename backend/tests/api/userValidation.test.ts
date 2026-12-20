@@ -100,12 +100,12 @@ describe("PUT /api/users/me — типы и длины", () => {
     expect(res.status).toBe(400);
   });
 
-  it("граничные длины проходят: имя 50, телефон 50, telegram 100", async () => {
+  it("граничные длины проходят: имя 50, телефон 50 (15 цифр), telegram 100", async () => {
     const { app } = createApp();
     const body = {
       firstName: "а".repeat(50),
       lastName: "б".repeat(50),
-      phone: "1".repeat(50),
+      phone: "+" + "1".repeat(14) + "-".repeat(34) + "1",
       telegram: "@" + "t".repeat(99),
     };
 
@@ -130,6 +130,72 @@ describe("PUT /api/users/me — типы и длины", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.birthDate).toBe("2010-03-14");
+  });
+
+  it.each([
+    ["phone: буквы", { phone: "позвони мне" }],
+    ["phone: буквы после номера", { phone: "+7 916 234-56-01 доб" }],
+    ["phone: меньше 7 цифр", { phone: "123456" }],
+    ["phone: больше 15 цифр (E.164)", { phone: "1".repeat(16) }],
+    ["phone: плюс в середине", { phone: "7+9162345601" }],
+    ["phone: перенос строки внутри", { phone: "+7916\n2345601" }],
+    ["phone: только знаки", { phone: "+() - () -" }],
+    ["telegram: ссылка", { telegram: "https://t.me/ivan" }],
+    ["telegram: путь и параметры", { telegram: "@ivan/../x?start=1" }],
+    ["telegram: пробел внутри", { telegram: "@ivan petrov" }],
+    ["telegram: кириллица", { telegram: "@иван" }],
+    ["telegram: только @", { telegram: "@" }],
+    ["telegram: две @", { telegram: "@@ivan" }],
+    ["telegram: начинается с + (ссылка-приглашение)", { telegram: "+AbCdEf" }],
+  ])("%s → 400, профиль не меняется", async (_case, body) => {
+    const { app, repo } = createApp();
+    const before = await loadUser(repo);
+
+    const res = await putProfile(app, body);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(res.body.error.details[0].field).toBe(Object.keys(body)[0]);
+    expect(await loadUser(repo)).toEqual(before);
+  });
+
+  it.each([
+    ["phone", "+7 (916) 234-56-01", "+7 (916) 234-56-01"],
+    ["phone", "89162345601", "89162345601"],
+    ["phone", "  +372 5123 4567 ", "+372 5123 4567"],
+    ["telegram", "@elena_sokolova_math", "@elena_sokolova_math"],
+    ["telegram", " ivan_petrov ", "ivan_petrov"],
+    // Ник из email подставляют установленные APK и миграции 025/029
+    ["telegram", "@ivan.petrov", "@ivan.petrov"],
+    ["telegram", "@anna-maria+school", "@anna-maria+school"],
+  ])("%s = %p → 200 и сохраняется", async (field, value, saved) => {
+    const { app } = createApp();
+
+    const res = await putProfile(app, { [field]: value });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data[field]).toBe(saved);
+  });
+
+  it.each([
+    ["birthDate", ""],
+    ["birthDate", null],
+    ["phone", ""],
+    ["phone", "   "],
+    ["phone", null],
+    ["telegram", ""],
+    ["telegram", "   "],
+    ["telegram", null],
+  ])("%s: %p очищает только это поле", async (field, value) => {
+    const { app, repo } = createApp();
+    const contacts = { birthDate: "2010-03-14", phone: "+7 (916) 234-56-01", telegram: "@ivan" };
+    await putProfile(app, contacts);
+
+    const res = await putProfile(app, { [field]: value });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ ...contacts, [field]: null });
+    expect(await loadUser(repo)).toMatchObject({ ...contacts, [field]: null });
   });
 
   it.each([

@@ -8,10 +8,14 @@ export interface UpdateProfileInput {
   lastName?: string;
   avatarUrl?: string;
   twoFactorEnabled?: boolean;
-  birthDate?: string;
-  phone?: string;
-  telegram?: string;
+  /** Пустая строка или null очищает поле, undefined — не меняет. */
+  birthDate?: string | null;
+  phone?: string | null;
+  telegram?: string | null;
 }
+
+const clearedIfEmpty = (value: string | null | undefined): string | null | undefined =>
+  value === undefined ? undefined : value?.trim() || null;
 
 export class UpdateProfileUseCase {
   constructor(private readonly userRepository: IUserRepository) {}
@@ -73,9 +77,9 @@ export class UpdateProfileUseCase {
       lastName?.trim(),
       avatarUrl,
       twoFactorEnabled,
-      birthDate?.trim(),
-      phone?.trim(),
-      telegram?.trim()
+      clearedIfEmpty(birthDate),
+      clearedIfEmpty(phone),
+      clearedIfEmpty(telegram)
     );
 
     // Сохраняем через существующий upsert-метод

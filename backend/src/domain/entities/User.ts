@@ -84,9 +84,9 @@ export class User {
     lastName?: string,
     avatarUrl?: string,
     twoFactorEnabled?: boolean,
-    birthDate?: string,
-    phone?: string,
-    telegram?: string,
+    birthDate?: string | null,
+    phone?: string | null,
+    telegram?: string | null,
     house?: "NORTH" | "SOUTH" | "EAST" | "WEST",
     isBoarding?: boolean,
     roomNumber?: string
@@ -95,9 +95,9 @@ export class User {
     if (lastName !== undefined) this.lastName = lastName;
     if (avatarUrl !== undefined) this.avatarUrl = avatarUrl;
     if (twoFactorEnabled !== undefined) this.twoFactorEnabled = twoFactorEnabled;
-    if (birthDate !== undefined) this.birthDate = birthDate;
-    if (phone !== undefined) this.phone = phone;
-    if (telegram !== undefined) this.telegram = telegram;
+    if (birthDate !== undefined) this.birthDate = birthDate ?? undefined;
+    if (phone !== undefined) this.phone = phone ?? undefined;
+    if (telegram !== undefined) this.telegram = telegram ?? undefined;
     if (house !== undefined) this.house = house;
     if (isBoarding !== undefined) this.isBoarding = isBoarding;
     if (roomNumber !== undefined) this.roomNumber = roomNumber;

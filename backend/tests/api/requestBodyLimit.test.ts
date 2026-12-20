@@ -109,7 +109,7 @@ describe("Фото профиля и лимит тела (BE-85)", () => {
     const res = await putProfile(app, {
       firstName: "И".repeat(50),
       lastName: "П".repeat(50),
-      phone: "1".repeat(50),
+      phone: "1".repeat(15).padEnd(50, "-"),
       telegram: "t".repeat(100),
       birthDate: "2008-05-01",
       twoFactorEnabled: false,

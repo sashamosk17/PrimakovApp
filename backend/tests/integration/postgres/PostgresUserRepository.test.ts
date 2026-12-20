@@ -118,6 +118,18 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(found.tempPasswordExpiresAt?.toISOString()).toBe("2026-01-23T08:00:00.000Z");
     });
 
+    it("очищенные контакты записываются в БД как NULL (BE-87)", async () => {
+      const user = makeUser("cleared@primakov.school");
+      user.updateProfile(undefined, undefined, undefined, undefined, "2009-03-01", "+7 900 000-00-00", "@full");
+      await saveAll(user);
+
+      user.updateProfile(undefined, undefined, undefined, undefined, null, null, null);
+      await saveAll(user);
+      const { rows } = await db.pool.query("SELECT birth_date, phone, telegram FROM users WHERE id = $1", [user.id]);
+
+      expect(rows).toEqual([{ birth_date: null, phone: null, telegram: null }]);
+    });
+
     it("пустые необязательные поля читаются как undefined, флаги — как false", async () => {
       const user = makeUser("bare@primakov.school");
 

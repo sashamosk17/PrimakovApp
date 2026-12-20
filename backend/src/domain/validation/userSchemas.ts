@@ -29,11 +29,38 @@ export const birthDateSchema = z
   .iso.date("birthDate must be a valid date in YYYY-MM-DD format")
   .refine((value) => Number(value.slice(0, 4)) >= MIN_BIRTH_YEAR, `birthDate must be ${MIN_BIRTH_YEAR} or later`);
 
+/** Цифры, пробелы, скобки, точки и дефисы; "+" — только в начале. */
+const PHONE_CHARS = /^\+?[\d ().-]+$/;
+/** Верхняя граница — E.164. */
+const PHONE_MIN_DIGITS = 7;
+const PHONE_MAX_DIGITS = 15;
+
+function isPhone(value: string): boolean {
+  const digits = value.replace(/\D/g, "").length;
+  return PHONE_CHARS.test(value) && digits >= PHONE_MIN_DIGITS && digits <= PHONE_MAX_DIGITS;
+}
+
+/**
+ * Ник, а не ссылка: клиент подставляет его в "https://t.me/<ник>". Точка, дефис и "+" в нике
+ * Telegram невозможны, но разрешены: установленные APK и миграции 025/029 берут ник из
+ * email ("@ivan.petrov"), и строгая проверка не дала бы таким пользователям сохранить профиль.
+ */
+const TELEGRAM_HANDLE = /^@?[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
+
+/** Контакт, который пользователь может очистить: "" (так шлёт Flutter) или null. */
+const clearableContact = (field: string, maxLength: number, isValid: (value: string) => boolean) =>
+  z
+    .string()
+    .max(maxLength, `${field} too long`)
+    .trim()
+    .refine((value) => value === "" || isValid(value), `${field} has invalid format`)
+    .nullish();
+
 /**
  * Тело `PUT /users/me`. `.strict()` — только поля профиля, которые пользователь
  * меняет сам: роль, email, статус, Дом, пансион и комната задаются администратором.
  * Длины — как колонки в 025_AddUserProfileFields.sql. Flutter шлёт `avatarUrl: ""`,
- * чтобы удалить фото; `null` пропускается, как и раньше в use case.
+ * чтобы удалить фото; `""` и `null` так же очищают `birthDate`, `phone` и `telegram` (BE-87).
  */
 export const updateProfileSchema = z
   .object({
@@ -45,9 +72,9 @@ export const updateProfileSchema = z
       .refine(isAllowedAvatarUrl, "avatarUrl must be an http(s) URL or a data:image/* URL")
       .nullish(),
     twoFactorEnabled: z.boolean().optional(),
-    birthDate: birthDateSchema.optional(),
-    phone: z.string().max(50, "phone too long").optional(),
-    telegram: z.string().max(100, "telegram too long").optional(),
+    birthDate: z.union([z.literal(""), birthDateSchema]).nullish(),
+    phone: clearableContact("phone", 50, isPhone),
+    telegram: clearableContact("telegram", 100, (value) => TELEGRAM_HANDLE.test(value)),
   })
   .strict();
 
