@@ -16,17 +16,24 @@ export function boardingRoutes(boardingRepository: IBoardingRepository): Router 
   const controller = new BoardingController(boardingRepository);
   // Воспитатели и хаус-мастеры (STAFF) ведут пансион наравне с учителями и администрацией (BE-24a).
   const boardingStaffOnly = requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN");
+  // Отметка и заявка — только ученик: иначе сотрудник одобрил бы собственную заявку (BE-78).
+  const studentOnly = requireRoles("STUDENT");
 
   router.use(authMiddleware);
 
-  // POST /api/boarding/check-in
-  router.post("/check-in", validate(boardingCheckInSchema), controller.checkIn);
+  // POST /api/boarding/check-in — RBAC до валидации
+  router.post("/check-in", studentOnly, validate(boardingCheckInSchema), controller.checkIn);
 
   // GET /api/boarding/my-status
   router.get("/my-status", controller.getMyStatus);
 
   // POST /api/boarding/leave-request
-  router.post("/leave-request", validate(createLeaveRequestSchema), controller.createLeaveRequest);
+  router.post(
+    "/leave-request",
+    studentOnly,
+    validate(createLeaveRequestSchema),
+    controller.createLeaveRequest
+  );
 
   // GET /api/boarding/admin/roster — реестр отметок, в т.ч. отсутствующие после отбоя
   router.get("/admin/roster", boardingStaffOnly, controller.getRoster);

@@ -2,6 +2,8 @@
  * BE-24a (+ BE-72): служебные маршруты пансиона — реестр отметок (включая отсутствующих
  * после отбоя), заявки на выезд и смена их статуса. Доступ: STAFF, TEACHER, ADMIN, SUPERADMIN;
  * STUDENT → 403, без токена → 401.
+ * BE-78: отметку и заявку на выезд подаёт только STUDENT — иначе сотрудник мог бы
+ * подать заявку на себя и сам её одобрить.
  */
 import request from "supertest";
 import express from "express";
@@ -106,5 +108,47 @@ describe("Пансион: служебные маршруты по ролям", 
       const res = await request(app)[method](path).send({ status: "APPROVED" });
       expect(res.status).toBe(401);
     });
+  });
+});
+
+describe("Пансион: отметка и заявка на выезд — только STUDENT (BE-78)", () => {
+  const leaveBody = {
+    departureDate: "2026-10-30T17:00:00Z",
+    returnDate: "2026-11-01T21:00:00Z",
+    transportType: "PARENTS",
+    guardianConfirmed: true,
+  };
+
+  describe.each(STAFF_ROLES)("%s", (role) => {
+    it("не подаёт заявку на выезд → 403, запись не создаётся", async () => {
+      const { app, repo } = await createApp();
+      const before = (await repo.getLeaveRequests()).length;
+      const res = await request(app).post("/api/boarding/leave-request").set(auth(role)).send(leaveBody);
+      expect(res.status).toBe(403);
+      expect(await repo.getLeaveRequests()).toHaveLength(before);
+    });
+
+    it("не отмечается в пансионе → 403, отметка не создаётся", async () => {
+      const { app, repo } = await createApp();
+      const res = await request(app).post("/api/boarding/check-in").set(auth(role)).send({});
+      expect(res.status).toBe(403);
+      expect((await repo.getStudentStatus(`${role.toLowerCase()}-1`)).lastCheckIn).toBeUndefined();
+    });
+
+    it("роль проверяется раньше тела: невалидное тело → 403, а не 400", async () => {
+      const { app } = await createApp();
+      const res = await request(app).post("/api/boarding/leave-request").set(auth(role)).send({});
+      expect(res.status).toBe(403);
+    });
+  });
+
+  it("STUDENT подаёт заявку и отмечается", async () => {
+    const { app, repo } = await createApp();
+    const leave = await request(app).post("/api/boarding/leave-request").set(auth("STUDENT")).send(leaveBody);
+    const checkIn = await request(app).post("/api/boarding/check-in").set(auth("STUDENT")).send({});
+    expect(leave.status).toBe(200);
+    expect(checkIn.status).toBe(200);
+    expect(await repo.getLeaveRequests("student-1")).toHaveLength(1);
+    expect((await repo.getStudentStatus("student-1")).lastCheckIn).toBeDefined();
   });
 });

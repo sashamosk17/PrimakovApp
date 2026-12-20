@@ -51,6 +51,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
     final role = ref.watch(currentUserProvider)?.role;
     final hasStudentFeatures = role?.hasStudentFeatures ?? true;
+    final canUseBoarding = role?.canUseBoarding ?? true;
 
     return Scaffold(
       backgroundColor: scaffoldBg,
@@ -374,7 +375,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           );
                         },
                       ).animate().fadeIn(duration: 250.ms, delay: 240.ms).slideY(begin: 0.05, end: 0),
-                      if (hasStudentFeatures) _InteractiveBentoTile(
+                      if (canUseBoarding) _InteractiveBentoTile(
                         icon: LucideIcons.building,
                         title: 'Пансион',
                         subtitle: 'Школа-пансион Раздоры',

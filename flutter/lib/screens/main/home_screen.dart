@@ -58,6 +58,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final userId = ref.read(authProvider).userId ?? 'user-1';
     final role = ref.read(currentUserProvider)?.role ?? ref.read(authProvider).userRole;
     final hasStudentFeatures = role?.hasStudentFeatures ?? true;
+    final canUseBoarding = role?.canUseBoarding ?? true;
 
     // Load stories
     ref.read(storyProvider.notifier).fetchStories();
@@ -79,6 +80,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Load academic grades & boarding status
     if (hasStudentFeatures) {
       ref.read(gradesProvider.notifier).loadGrades();
+    }
+    if (canUseBoarding) {
       ref.read(boardingProvider.notifier).loadStatus();
     }
   }
@@ -92,6 +95,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         : '';
     final userRole = currentUser != null ? _roleLabel(currentUser.role, loc) : '';
     final hasStudentFeatures = currentUser?.role.hasStudentFeatures ?? true;
+    final canUseBoarding = currentUser?.role.canUseBoarding ?? true;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -161,7 +165,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ],
 
                       // Optional Row: Boarding Life Widget (for boarding students)
-                      if (hasStudentFeatures && currentUser?.isBoarding == true) ...[
+                      if (canUseBoarding && currentUser?.isBoarding == true) ...[
                         _buildBoardingHomeWidget()
                             .animate()
                             .fadeIn(duration: 300.ms, delay: 160.ms)

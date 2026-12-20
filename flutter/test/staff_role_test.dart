@@ -105,6 +105,15 @@ void main() {
       expect(find.text('Я в кампусе'), findsNothing);
       expect(find.textContaining('Сотрудник'), findsOneWidget);
     });
+
+    for (final role in ['TEACHER', 'ADMIN']) {
+      testWidgets('hides the boarding check-in from $role', (tester) async {
+        await pumpScreen(tester, role, const HomeScreen());
+
+        expect(find.text('Я в кампусе'), findsNothing);
+        expect(find.text('Успеваемость и GPA'), findsOneWidget);
+      });
+    }
   });
 
   group('ServicesScreen', () {
@@ -122,6 +131,15 @@ void main() {
       expect(find.text('Пансион'), findsNothing);
       expect(find.text('Заявки'), findsOneWidget);
     });
+
+    for (final role in ['TEACHER', 'ADMIN']) {
+      testWidgets('hides only the boarding tile from $role', (tester) async {
+        await pumpScreen(tester, role, const ServicesScreen());
+
+        expect(find.text('Пансион'), findsNothing);
+        expect(find.text('Успеваемость'), findsOneWidget);
+      });
+    }
   });
 
   testWidgets('a staff profile is not labelled as a student', (tester) async {

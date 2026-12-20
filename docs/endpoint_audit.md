@@ -117,9 +117,9 @@
 
 | Эндпоинт | Роли | Задачи |
 | --- | --- | --- |
-| `POST /api/boarding/check-in` | все вошедшие | BE-78, BE-120, BE-137, BE-141 |
+| `POST /api/boarding/check-in` | STUDENT | BE-120, BE-137, BE-141 |
 | `GET /api/boarding/my-status` | все вошедшие | BE-82, BE-141 |
-| `POST /api/boarding/leave-request` | все вошедшие | BE-78, BE-141, BE-154 |
+| `POST /api/boarding/leave-request` | STUDENT | BE-141, BE-154 |
 | `GET /api/boarding/admin/roster` | TEACHER, STAFF, ADMIN, SA | BE-80, BE-82, BE-83, BE-120, BE-137 |
 | `GET /api/boarding/admin/leave-requests` | TEACHER, STAFF, ADMIN, SA | BE-80, BE-81, BE-83 |
 | `PATCH /api/boarding/admin/leave-requests/:id/status` | TEACHER, STAFF, ADMIN, SA | BE-79, BE-141 |

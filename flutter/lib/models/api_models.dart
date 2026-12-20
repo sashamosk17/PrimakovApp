@@ -146,8 +146,11 @@ enum UserRole {
   STAFF,
   ADMIN;
 
-  /// Оценки, дедлайны и ученический экран пансиона: STAFF они не показываются.
+  /// Оценки и дедлайны: STAFF они не показываются.
   bool get hasStudentFeatures => this != UserRole.STAFF;
+
+  /// Экран пансиона (отметка, заявка на выезд): сервер принимает их только от ученика.
+  bool get canUseBoarding => this == UserRole.STUDENT;
 }
 
 class UserProfileData {

@@ -576,13 +576,13 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/boarding/check-in` | Да (Student) | Регистрация вечерней отметки присутствия в пансионе с геолокацией и заметкой |
-| `GET` | `/api/boarding/my-status` | Да (Student) | Текущий статус присутствия гимназиста, последняя отметка и активный пропуск на выезд |
+| `GET` | `/api/boarding/my-status` | Да (любая роль, только свои данные) | Текущий статус присутствия гимназиста, последняя отметка и активный пропуск на выезд |
 | `POST` | `/api/boarding/leave-request` | Да (Student) | Подача заявления на выезд на выходные (даты, транспорт, подтверждение родителей) |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (учитываются отметки после последнего подъёма, 07:00 МСК) |
 | `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Teacher/Admin) | Реестр всех поданных заявлений на выезд |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Teacher/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
 
-Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (BE-24a); отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
+Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). `POST /check-in` и `/leave-request` доступны только STUDENT, остальным ролям — 403 (BE-78). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (BE-24a); отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
 
 | Эндпоинт | Поля |
 | :--- | :--- |
@@ -601,6 +601,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки (admin-web) | STAFF входит в панель и видит только «Заявки»: `GET /api/requests/active` + `PATCH /api/requests/:id/status`; `/api/admin/requests*` ему закрыт | вход закрыт | вход закрыт | только очередь | все разделы | BE-76 |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
+| Пансион (ученик) | `POST /api/boarding/check-in`, `POST /api/boarding/leave-request` | 200 | 403 | 403 | 403 | BE-78 |
 | Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200 | 200 | BE-24e |
 | Объявления (чтение) | `GET /api/announcements`, `GET /api/announcements/category/:category` | 200 | 200 | 200 | 200 | BE-24e |
 | Расписание, объявления (изменение) | только `/api/admin/schedules*`, `/api/admin/announcements*`; в `/api/schedule` и `/api/announcements` мутирующих маршрутов нет (404) | 403 | 403 | 403 | 200 | BE-24e |
