@@ -107,7 +107,7 @@ describe("Boarding mutations validation (BE-26)", () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe("VALIDATION_ERROR");
-      expect(await boardingRepo.getLeaveRequests()).toHaveLength(0);
+      expect(await boardingRepo.getLeaveRequests({ limit: 100 })).toHaveLength(0);
     });
 
     it("accepts local ISO dates without timezone (Flutter toIso8601String)", async () => {
@@ -158,7 +158,7 @@ describe("Boarding mutations validation (BE-26)", () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe("VALIDATION_ERROR");
-      const [stored] = await boardingRepo.getLeaveRequests();
+      const [stored] = await boardingRepo.getLeaveRequests({ limit: 100 });
       expect(stored.toJSON().status).toBe("PENDING");
     });
 

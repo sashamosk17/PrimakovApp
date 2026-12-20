@@ -4,11 +4,12 @@ import { IBoardingRepository } from "../../domain/repositories/IBoardingReposito
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
-import { validate, validateParams } from "../middleware/validationMiddleware";
+import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 import {
   boardingCheckInSchema,
   createLeaveRequestSchema,
   leaveRequestIdParamsSchema,
+  leaveRequestsQuerySchema,
   updateLeaveRequestStatusSchema,
 } from "../../domain/validation/boardingSchemas";
 
@@ -39,8 +40,13 @@ export function boardingRoutes(boardingRepository: IBoardingRepository, auditRep
   // GET /api/boarding/admin/roster — реестр отметок, в т.ч. отсутствующие после отбоя
   router.get("/admin/roster", boardingStaffOnly, controller.getRoster);
 
-  // GET /api/boarding/admin/leave-requests
-  router.get("/admin/leave-requests", boardingStaffOnly, controller.getLeaveRequests);
+  // GET /api/boarding/admin/leave-requests?status=&days=&limit= — RBAC до валидации
+  router.get(
+    "/admin/leave-requests",
+    boardingStaffOnly,
+    validateQuery(leaveRequestsQuerySchema),
+    controller.getLeaveRequests
+  );
 
   // PATCH /api/boarding/admin/leave-requests/:id/status — RBAC до валидации
   router.patch(

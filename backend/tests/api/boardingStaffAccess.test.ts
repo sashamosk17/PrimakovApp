@@ -71,7 +71,7 @@ describe("Пансион: служебные маршруты по ролям", 
         .set(auth(role))
         .send({ status: "APPROVED" });
       expect(res.status).toBe(200);
-      const [stored] = await repo.getLeaveRequests();
+      const [stored] = await repo.getLeaveRequests({ limit: 100 });
       expect(stored.status).toBe("APPROVED");
     });
   });
@@ -93,7 +93,7 @@ describe("Пансион: служебные маршруты по ролям", 
         .patch(`/api/boarding/admin/leave-requests/${LEAVE_ID}/status`)
         .set(auth("STUDENT"))
         .send({ status: "APPROVED" });
-      const [stored] = await repo.getLeaveRequests();
+      const [stored] = await repo.getLeaveRequests({ limit: 100 });
       expect(stored.status).toBe("PENDING");
     });
   });
@@ -122,10 +122,10 @@ describe("Пансион: отметка и заявка на выезд — т�
   describe.each(STAFF_ROLES)("%s", (role) => {
     it("не подаёт заявку на выезд → 403, запись не создаётся", async () => {
       const { app, repo } = await createApp();
-      const before = (await repo.getLeaveRequests()).length;
+      const before = (await repo.getLeaveRequests({ limit: 100 })).length;
       const res = await request(app).post("/api/boarding/leave-request").set(auth(role)).send(leaveBody);
       expect(res.status).toBe(403);
-      expect(await repo.getLeaveRequests()).toHaveLength(before);
+      expect(await repo.getLeaveRequests({ limit: 100 })).toHaveLength(before);
     });
 
     it("не отмечается в пансионе → 403, отметка не создаётся", async () => {
@@ -148,7 +148,7 @@ describe("Пансион: отметка и заявка на выезд — т�
     const checkIn = await request(app).post("/api/boarding/check-in").set(auth("STUDENT")).send({});
     expect(leave.status).toBe(200);
     expect(checkIn.status).toBe(200);
-    expect(await repo.getLeaveRequests("student-1")).toHaveLength(1);
+    expect(await repo.getLeaveRequests({ studentId: "student-1", limit: 100 })).toHaveLength(1);
     expect((await repo.getStudentStatus("student-1")).lastCheckIn).toBeDefined();
   });
 });

@@ -44,6 +44,14 @@ export const updateLeaveRequestStatusSchema = z
   })
   .strict();
 
+/** Query `GET /boarding/admin/leave-requests`: по умолчанию — PENDING и решённые за 30 дней (BE-81). */
+export const leaveRequestsQuerySchema = z.object({
+  status: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+  days: z.coerce.number().int().min(1).max(365).default(30),
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+});
+export type LeaveRequestsQuery = z.infer<typeof leaveRequestsQuerySchema>;
+
 /** `:id` заявки на выезд — UUID (z.guid: любой UUID, который примет Postgres). */
 export const leaveRequestIdParamsSchema = z.object({
   id: z.guid("Invalid leave request id"),

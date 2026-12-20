@@ -1,5 +1,5 @@
 import { BoardingCheckIn } from "../entities/BoardingCheckIn";
-import { WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
+import { LeaveStatus, WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
 
 export interface StudentBoardingStatus {
   lastCheckIn?: BoardingCheckIn;
@@ -21,11 +21,20 @@ export interface BoardingRosterItem {
 export type LeaveDecision = "APPROVED" | "REJECTED";
 export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "ALREADY_DECIDED";
 
+export interface LeaveRequestFilter {
+  studentId?: string;
+  status?: LeaveStatus;
+  /** Решённые заявки, созданные раньше, не попадают в выборку; на PENDING не действует. */
+  decidedCreatedSince?: Date;
+  limit: number;
+}
+
 export interface IBoardingRepository {
   checkIn(checkIn: BoardingCheckIn): Promise<void>;
   getStudentStatus(studentId: string): Promise<StudentBoardingStatus>;
   createLeaveRequest(request: WeekendLeaveRequest): Promise<void>;
-  getLeaveRequests(studentId?: string): Promise<WeekendLeaveRequest[]>;
+  /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
+  getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;
   /** Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно. */
   updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome>;
   /** Status and check-in time come from the latest check-in not older than `checkedInSince`. */

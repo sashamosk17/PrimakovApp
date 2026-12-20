@@ -170,7 +170,7 @@ describe("Boarding Life Domain & Use Cases", () => {
       });
 
       expect(approveRes.isSuccess).toBe(true);
-      const requests = await boardingRepo.getLeaveRequests(boardingStudent.id);
+      const requests = await boardingRepo.getLeaveRequests({ studentId: boardingStudent.id, limit: 100 });
       expect(requests.find((r) => r.id === "leave-1")?.status).toBe("APPROVED");
     });
   });

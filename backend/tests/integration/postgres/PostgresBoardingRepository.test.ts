@@ -12,6 +12,7 @@ import {
   LeaveTransportType,
   WeekendLeaveRequest,
 } from "../../../src/domain/entities/WeekendLeaveRequest";
+import { LeaveRequestFilter } from "../../../src/domain/repositories/IBoardingRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
@@ -219,7 +220,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       });
 
       await repo.createLeaveRequest(leave);
-      const [saved] = await repo.getLeaveRequests(studentId);
+      const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
 
       expect(saved).toBeInstanceOf(WeekendLeaveRequest);
       expect(saved.toJSON()).toEqual({
@@ -251,7 +252,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const c = makeLeave(studentId, { createdAt: "2026-10-02T10:00:00.000Z" });
       for (const leave of [a, b, c]) await repo.createLeaveRequest(leave);
 
-      const all = await repo.getLeaveRequests();
+      const all = await repo.getLeaveRequests({ limit: 100 });
 
       expect(all.map((l) => l.id)).toEqual([b.id, c.id, a.id]);
     });
@@ -262,14 +263,60 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.createLeaveRequest(mine);
       await repo.createLeaveRequest(makeLeave(other));
 
-      const result = await repo.getLeaveRequests(studentId);
+      const result = await repo.getLeaveRequests({ studentId, limit: 100 });
 
       expect(result.map((l) => l.id)).toEqual([mine.id]);
     });
 
+    describe("период, статус и лимит (BE-81)", () => {
+      const decidedCreatedSince = new Date("2026-09-15T00:00:00.000Z");
+      let ids: Record<"pendingOld" | "pendingNew" | "approvedOld" | "approvedEdge" | "rejectedNew", string>;
+
+      beforeEach(async () => {
+        const leaves = {
+          approvedOld: makeLeave(studentId, { status: "APPROVED", createdAt: "2026-09-14T23:59:59.999Z" }),
+          pendingOld: makeLeave(studentId, { createdAt: "2026-07-01T10:00:00.000Z" }),
+          approvedEdge: makeLeave(studentId, { status: "APPROVED", createdAt: "2026-09-15T00:00:00.000Z" }),
+          rejectedNew: makeLeave(studentId, { status: "REJECTED", createdAt: "2026-10-03T10:00:00.000Z" }),
+          pendingNew: makeLeave(studentId, { createdAt: "2026-10-01T10:00:00.000Z" }),
+        };
+        for (const leave of Object.values(leaves)) await repo.createLeaveRequest(leave);
+        ids = {
+          pendingOld: leaves.pendingOld.id,
+          pendingNew: leaves.pendingNew.id,
+          approvedOld: leaves.approvedOld.id,
+          approvedEdge: leaves.approvedEdge.id,
+          rejectedNew: leaves.rejectedNew.id,
+        };
+      });
+
+      const find = async (filter: LeaveRequestFilter) => (await repo.getLeaveRequests(filter)).map((l) => l.id);
+
+      it("PENDING — без учёта давности и первыми, решённые — только за период", async () => {
+        await expect(find({ decidedCreatedSince, limit: 100 })).resolves.toEqual([
+          ids.pendingNew,
+          ids.pendingOld,
+          ids.rejectedNew,
+          ids.approvedEdge,
+        ]);
+      });
+
+      it("фильтр по статусу сочетается с периодом", async () => {
+        await expect(find({ status: "APPROVED", decidedCreatedSince, limit: 100 })).resolves.toEqual([ids.approvedEdge]);
+        await expect(find({ status: "PENDING", decidedCreatedSince, limit: 100 })).resolves.toEqual([
+          ids.pendingNew,
+          ids.pendingOld,
+        ]);
+      });
+
+      it("лимит срезает решённые заявки раньше нерешённых", async () => {
+        await expect(find({ limit: 2 })).resolves.toEqual([ids.pendingNew, ids.pendingOld]);
+      });
+    });
+
     it("без заявок — пустой список", async () => {
-      await expect(repo.getLeaveRequests()).resolves.toEqual([]);
-      await expect(repo.getLeaveRequests(studentId)).resolves.toEqual([]);
+      await expect(repo.getLeaveRequests({ limit: 100 })).resolves.toEqual([]);
+      await expect(repo.getLeaveRequests({ studentId, limit: 100 })).resolves.toEqual([]);
     });
 
     it("заявки удаляются вместе с учеником (CASCADE)", async () => {
@@ -278,7 +325,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
       await db.pool.query("DELETE FROM users WHERE id = $1", [studentId]);
 
-      await expect(repo.getLeaveRequests()).resolves.toEqual([]);
+      await expect(repo.getLeaveRequests({ limit: 100 })).resolves.toEqual([]);
       const { rows } = await db.pool.query("SELECT count(*)::int AS n FROM boarding_checkins");
       expect(rows[0].n).toBe(0);
     });
@@ -293,9 +340,11 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
       await expect(repo.updateLeaveRequestStatus(target.id, "APPROVED")).resolves.toBe("UPDATED");
 
-      const [first, second] = await repo.getLeaveRequests(studentId);
-      expect(first).toMatchObject({ id: target.id, status: "APPROVED" });
-      expect(second).toMatchObject({ id: untouched.id, status: "PENDING" });
+      const saved = await repo.getLeaveRequests({ studentId, limit: 100 });
+      expect(saved.map(({ id, status }) => ({ id, status }))).toEqual([
+        { id: untouched.id, status: "PENDING" },
+        { id: target.id, status: "APPROVED" },
+      ]);
     });
 
     it("отклонение заявки", async () => {
@@ -304,7 +353,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
       await repo.updateLeaveRequestStatus(leave.id, "REJECTED");
 
-      const [saved] = await repo.getLeaveRequests(studentId);
+      const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.status).toBe("REJECTED");
     });
 
@@ -315,7 +364,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const next = status === "APPROVED" ? "REJECTED" : "APPROVED";
       await expect(repo.updateLeaveRequestStatus(leave.id, next)).resolves.toBe("ALREADY_DECIDED");
 
-      const [saved] = await repo.getLeaveRequests(studentId);
+      const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.status).toBe(status);
     });
 

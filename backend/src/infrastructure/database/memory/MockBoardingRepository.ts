@@ -6,6 +6,7 @@ import {
   BoardingRosterItem,
   LeaveDecision,
   LeaveDecisionOutcome,
+  LeaveRequestFilter,
 } from "../../../domain/repositories/IBoardingRepository";
 
 export class MockBoardingRepository implements IBoardingRepository {
@@ -36,12 +37,17 @@ export class MockBoardingRepository implements IBoardingRepository {
     this.leaveRequests.push(request);
   }
 
-  async getLeaveRequests(studentId?: string): Promise<WeekendLeaveRequest[]> {
-    let list = this.leaveRequests;
-    if (studentId) {
-      list = list.filter((r) => r.studentId === studentId);
-    }
-    return [...list].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  async getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]> {
+    const { studentId, status, decidedCreatedSince, limit } = filter;
+    const isPending = (r: WeekendLeaveRequest) => r.status === "PENDING";
+    return this.leaveRequests
+      .filter((r) => !studentId || r.studentId === studentId)
+      .filter((r) => !status || r.status === status)
+      .filter((r) => !decidedCreatedSince || isPending(r) || r.createdAt >= decidedCreatedSince)
+      .sort(
+        (a, b) => Number(isPending(b)) - Number(isPending(a)) || b.createdAt.getTime() - a.createdAt.getTime()
+      )
+      .slice(0, limit);
   }
 
   async updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome> {

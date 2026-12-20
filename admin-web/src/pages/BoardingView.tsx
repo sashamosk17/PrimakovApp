@@ -248,6 +248,9 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
       {/* Tab 2: Weekend Leave Passes Table */}
       {activeTab === "leaves" && (
         <div className="bg-surface-container-lowest rounded-3xl border border-slate-100 shadow-xs overflow-hidden">
+          <p className="px-4 py-3 text-[11px] text-slate-500 border-b border-slate-100">
+            {t("boarding.leavesPeriodHint")}
+          </p>
           {filteredLeaves.length === 0 ? (
             <div className="p-12 text-center text-xs text-slate-400">
               {language === "en" ? "No weekend leave requests found" : "Заявления на выезд отсутствуют"}

@@ -2,6 +2,7 @@ import { NextFunction, Response } from "express";
 import { AuthenticatedRequest } from "../types";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { LeaveRequestsQuery } from "../../domain/validation/boardingSchemas";
 import { BoardingCheckInUseCase } from "../../application/boarding/BoardingCheckInUseCase";
 import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetStudentBoardingStatusUseCase";
 import { CreateWeekendLeaveRequestUseCase } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
@@ -125,9 +126,11 @@ export class BoardingController {
     });
   };
 
-  getLeaveRequests = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  getLeaveRequests = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    // Разобрано validateQuery(leaveRequestsQuerySchema) в роуте
+    const query = req.query as unknown as LeaveRequestsQuery;
     const useCase = new GetLeaveRequestsUseCase(this.boardingRepository);
-    const result = await useCase.execute();
+    const result = await useCase.execute(query);
 
     if (result.isFailure) {
       return next(new Error(result.error));

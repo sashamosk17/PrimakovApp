@@ -11,6 +11,7 @@ import {
   BoardingRosterItem,
   LeaveDecision,
   LeaveDecisionOutcome,
+  LeaveRequestFilter,
 } from "../../../domain/repositories/IBoardingRepository";
 
 export class PostgresBoardingRepository implements IBoardingRepository {
@@ -78,19 +79,18 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     ]);
   }
 
-  async getLeaveRequests(studentId?: string): Promise<WeekendLeaveRequest[]> {
-    let query = `
-      SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
-      FROM weekend_leave_requests
-    `;
-    const params: unknown[] = [];
-    if (studentId) {
-      query += ` WHERE student_id = $1`;
-      params.push(studentId);
-    }
-    query += ` ORDER BY created_at DESC`;
-
-    const res = await this.pool.query(query, params);
+  async getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]> {
+    const { studentId, status, decidedCreatedSince, limit } = filter;
+    const res = await this.pool.query(
+      `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
+       FROM weekend_leave_requests
+       WHERE ($1::uuid IS NULL OR student_id = $1)
+         AND ($2::text IS NULL OR status = $2)
+         AND ($3::timestamptz IS NULL OR status = 'PENDING' OR created_at >= $3)
+       ORDER BY (status = 'PENDING') DESC, created_at DESC, id
+       LIMIT $4`,
+      [studentId ?? null, status ?? null, decidedCreatedSince ?? null, limit]
+    );
     return res.rows.map(this.mapRowToLeave);
   }
 

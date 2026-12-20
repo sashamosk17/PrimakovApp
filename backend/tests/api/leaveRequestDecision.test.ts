@@ -44,7 +44,7 @@ async function createApp(status: LeaveStatus = "PENDING") {
 
   const decide = (id: string, next: string) =>
     request(app).patch(`/api/boarding/admin/leave-requests/${id}/status`).set(staffAuth).send({ status: next });
-  const storedStatus = async () => (await repo.getLeaveRequests())[0].status;
+  const storedStatus = async () => (await repo.getLeaveRequests({ limit: 100 }))[0].status;
   const audit = async () => (await auditRepo.getRecent({ action: "LEAVE_REQUEST_STATUS_CHANGED" })).value;
   return { decide, storedStatus, audit, auditRepo };
 }
