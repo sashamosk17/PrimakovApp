@@ -14,6 +14,8 @@ import { Rating, RatingStatus } from "../../src/domain/entities/Rating";
 import { signToken } from "../../src/shared/utils/jwt";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
 
+const TARGET_ID = "8d4fa1c3-6e5a-4c9d-9f4b-5a6c7d8e9f04";
+
 const adminToken = signToken({
   userId: "admin-1",
   email: "admin@primakov.school",
@@ -25,7 +27,7 @@ const makeRating = (id: string): Rating =>
   new Rating(id, "teacher-1", "student-1", 4, new Date("2026-10-01T10:00:00Z"), "Отзыв");
 
 function createApp() {
-  const ratingRepository = new MockRatingRepository([makeRating("visible"), makeRating("target")]);
+  const ratingRepository = new MockRatingRepository([makeRating("visible"), makeRating(TARGET_ID)]);
   const app = express();
   app.use(express.json());
   app.use("/api/ratings", ratingRoutes(ratingRepository, new MockUserRepository()));
@@ -50,7 +52,7 @@ async function publishedIds(app: express.Express): Promise<string[]> {
 }
 
 const setStatus = (app: express.Express, status: RatingStatus) =>
-  request(app).patch("/api/admin/ratings/target/status").set(auth).send({ status });
+  request(app).patch(`/api/admin/ratings/${TARGET_ID}/status`).set(auth).send({ status });
 
 describe("Модерация отзывов (BE-55)", () => {
   it.each<RatingStatus>(["HIDDEN", "PENDING"])(
@@ -62,7 +64,7 @@ describe("Модерация отзывов (BE-55)", () => {
 
       expect(await publishedIds(app)).toEqual(["visible"]);
       const adminList = await request(app).get("/api/admin/ratings").set(auth);
-      expect(adminList.body.data).toContainEqual(expect.objectContaining({ id: "target", status }));
+      expect(adminList.body.data).toContainEqual(expect.objectContaining({ id: TARGET_ID, status }));
     },
   );
 
@@ -72,13 +74,13 @@ describe("Модерация отзывов (BE-55)", () => {
 
     await setStatus(app, "APPROVED");
 
-    expect(await publishedIds(app)).toEqual(["visible", "target"]);
+    expect(await publishedIds(app)).toEqual(["visible", TARGET_ID]);
   });
 
   it("DELETE убирает отзыв из обоих списков", async () => {
     const app = createApp();
 
-    const res = await request(app).delete("/api/admin/ratings/target").set(auth);
+    const res = await request(app).delete(`/api/admin/ratings/${TARGET_ID}`).set(auth);
 
     expect(res.status).toBe(200);
     expect(await publishedIds(app)).toEqual(["visible"]);

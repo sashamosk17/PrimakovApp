@@ -37,11 +37,6 @@ export const updateUserSchema = z.object({
   telegram: z.string().max(100).nullish(),
 });
 
-/** `:id` пользователя в маршрутах админки — UUID (z.guid: любой UUID, который примет Postgres). */
-export const userIdParamsSchema = z.object({
-  id: z.guid("Invalid user id"),
-});
-
 /** Блокировка/разблокировка: только `isActive`, лишние поля (role и т. п.) → 400. */
 export const updateUserStatusSchema = z
   .object({
