@@ -21,7 +21,7 @@ export const MAX_GRADE_WEIGHT = 10;
 export const MAX_GRADES_PER_ROW = 50;
 export const MAX_GRADES_PER_IMPORT = 10_000;
 
-/** Короче — подстрочное сопоставление ФИО цепляет случайного ученика. */
+/** Короче — ФИО в строке CSV не указано. */
 export const MIN_STUDENT_NAME_LENGTH = 2;
 
 const countNonEmptyLines = (text: string): number =>

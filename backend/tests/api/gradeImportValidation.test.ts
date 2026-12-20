@@ -49,7 +49,7 @@ async function createApp() {
   app.use(errorHandlerMiddleware);
 
   const token = signToken({ userId: "adm-1", email: "admin@primakov.school", role: "ADMIN", permissions: [] });
-  return { app, gradeRepo, token };
+  return { app, gradeRepo, userRepo, token };
 }
 
 const PATHS = ["/api/grades/admin/import", "/api/admin/grades/import"];
@@ -148,5 +148,125 @@ describe("AdminImportMeshGradesUseCase — сбой хранилища", () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const res = await request(ctx.app).post(PATHS[0]).set("Authorization", `Bearer ${ctx.token}`).send({ csvData: ROW });
     expect(JSON.stringify(res.body)).not.toContain("constraint");
+  });
+});
+
+describe.each(PATHS)("POST %s — сопоставление ученика (BE-88)", (path) => {
+  type Student = { id: string; lastName: string; firstName: string; groupName?: string };
+
+  /** В базе уже есть std-1 — Орлов Андрей, 10А. */
+  const importFor = async (students: Student[], rows: string[]) => {
+    const ctx = await createApp();
+    for (const s of students) {
+      await ctx.userRepo.save(
+        new User(
+          s.id, Email.create(`${s.id}@primakov.school`).value!,
+          Password.fromHash("$2b$10$hashedpasswordplaceholder1234567890"),
+          s.firstName, s.lastName, "STUDENT", new Date(),
+          undefined, true, undefined, undefined, false, undefined, s.groupName
+        )
+      );
+    }
+    const res = await request(ctx.app)
+      .post(path)
+      .set("Authorization", `Bearer ${ctx.token}`)
+      .send({ csvData: rows.join("\n") });
+    expect(res.status).toBe(200);
+    const gradesOf = async (id: string) => (await ctx.gradeRepo.findByStudentAndPeriod(id)).length;
+    return { data: res.body.data, gradesOf };
+  };
+
+  const row = (name: string, group = "10А") => `${group}, ${name}, Алгебра, 5(1), 1 триместр`;
+
+  it.each([
+    "Орлов Андрей",
+    "Андрей Орлов",
+    "орлов   АНДРЕЙ",
+    "Орлов Андрей Петрович",
+    "Андрей Петрович Орлов",
+    "Орлов Андрей Ильич",
+    "Орлов Андрей Гасан оглы",
+  ])("находит ученика по полному имени: «%s»", async (name) => {
+    const { data, gradesOf } = await importFor([], [row(name)]);
+    expect(data.matchedStudentsCount).toBe(1);
+    expect(await gradesOf("std-1")).toBe(1);
+  });
+
+  it.each([
+    "Ор",
+    "Орлов",
+    "Орлов А",
+    "Орлов Андре",
+    "Орлов Андрейка",
+    "Козорлов Андрей",
+    "Орлов Андрей Мария",
+    "Орлов Андрей и Петров Иван",
+  ])("неполное или чужое имя не сопоставляется: «%s»", async (name) => {
+    const { data, gradesOf } = await importFor([], [row(name)]);
+    expect(data.importedGradesCount).toBe(0);
+    expect(data.unmatchedStudents).toEqual([`10А - ${name}`]);
+    expect(await gradesOf("std-1")).toBe(0);
+  });
+
+  it("ё и е в ФИО равнозначны", async () => {
+    const { gradesOf } = await importFor(
+      [{ id: "std-2", lastName: "Королёв", firstName: "Пётр", groupName: "10А" }],
+      [row("Королев Петр")]
+    );
+    expect(await gradesOf("std-2")).toBe(1);
+  });
+
+  it("полные тёзки в одном классе: строка в errors без ФИО, остальные строки импортируются", async () => {
+    const { data, gradesOf } = await importFor(
+      [
+        { id: "std-2", lastName: "Орлов", firstName: "Андрей", groupName: "10А" },
+        { id: "std-3", lastName: "Белова", firstName: "Анна", groupName: "10А" },
+      ],
+      [row("Орлов Андрей"), row("Белова Анна")]
+    );
+    expect(data.errors).toHaveLength(1);
+    expect(data.errors[0]).toMatch(/^Строка 1: .*нескольким/);
+    expect(data.errors[0]).not.toContain("Орлов");
+    expect(data.unmatchedStudents).toEqual([]);
+    expect(await gradesOf("std-1")).toBe(0);
+    expect(await gradesOf("std-2")).toBe(0);
+    expect(await gradesOf("std-3")).toBe(1);
+  });
+
+  it("отчество в базе только у одного из тёзок не снимает неоднозначность", async () => {
+    const { data, gradesOf } = await importFor(
+      [{ id: "std-2", lastName: "Орлов", firstName: "Андрей Петрович", groupName: "10А" }],
+      [row("Орлов Андрей Петрович")]
+    );
+    expect(data.errors).toHaveLength(1);
+    expect(await gradesOf("std-1")).toBe(0);
+    expect(await gradesOf("std-2")).toBe(0);
+  });
+
+  it("фамилия на -ич в конце не принимается за отчество", async () => {
+    const { data, gradesOf } = await importFor(
+      [{ id: "std-2", lastName: "Петрович", firstName: "Иван", groupName: "10А" }],
+      [row("Иван Петрович Кравич")]
+    );
+    expect(data.unmatchedStudents).toHaveLength(1);
+    expect(await gradesOf("std-2")).toBe(0);
+  });
+
+  it("тёзки в разных классах различаются по классу", async () => {
+    const { gradesOf } = await importFor(
+      [{ id: "std-2", lastName: "Орлов", firstName: "Андрей", groupName: "11Б" }],
+      [row("Орлов Андрей", "11Б")]
+    );
+    expect(await gradesOf("std-1")).toBe(0);
+    expect(await gradesOf("std-2")).toBe(1);
+  });
+
+  it.each(["10А", ""])("ученик без класса не подходит к строке с классом «%s»", async (group) => {
+    const { data, gradesOf } = await importFor(
+      [{ id: "std-2", lastName: "Белова", firstName: "Анна" }],
+      [row("Белова Анна", group)]
+    );
+    expect(data.unmatchedStudents).toHaveLength(1);
+    expect(await gradesOf("std-2")).toBe(0);
   });
 });

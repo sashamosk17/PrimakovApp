@@ -11,6 +11,7 @@ import {
   MAX_GRADES_PER_ROW,
   MIN_STUDENT_NAME_LENGTH,
 } from "../../domain/validation/gradeSchemas";
+import { normalizeGroup, StudentNameMatcher } from "./studentNameMatcher";
 
 const GRADE_TOKEN = /([2-5])(?:\(([0-9.]+)\))?/g;
 const MAX_ECHOED_LINE_LENGTH = 80;
@@ -67,22 +68,12 @@ export class AdminImportMeshGradesUseCase {
       if (studentsResult.isFailure) {
         return Result.fail(studentsResult.error || "Failed to load students");
       }
-      const students = studentsResult.value;
+      const matcher = new StudentNameMatcher(studentsResult.value);
 
       const lines = csvData.trim().split(/\r?\n/);
       if (lines.length === 0) {
         return Result.fail("CSV contains no lines");
       }
-
-      const normalizeGroup = (g?: string | null) =>
-        (g || "").trim().toUpperCase().replace(/[A-Z]/g, (ch) => {
-          // Normalise latin A, B, etc. to cyrillic А, Б if needed
-          const map: Record<string, string> = { A: "А", B: "В", C: "С", E: "Е", H: "Н", K: "К", M: "М", O: "О", P: "Р", T: "Т", X: "Х" };
-          return map[ch] || ch;
-        });
-
-      const normalizeName = (name: string) =>
-        name.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
 
       const matchedStudentIds = new Set<string>();
       const unmatchedStudentsSet = new Set<string>();
@@ -142,31 +133,17 @@ export class AdminImportMeshGradesUseCase {
           continue;
         }
 
-        // Find matching student
-        const normTargetGroup = normalizeGroup(rawClass);
-        const normTargetName = normalizeName(rawStudentName);
-
-        const matchedStudent = students.find((s) => {
-          const groupMatches = !s.groupName || normalizeGroup(s.groupName) === normTargetGroup;
-          if (!groupMatches) return false;
-
-          const lastFirst = normalizeName(`${s.lastName} ${s.firstName}`);
-          const firstLast = normalizeName(`${s.firstName} ${s.lastName}`);
-
-          return (
-            normTargetName === lastFirst ||
-            normTargetName === firstLast ||
-            normTargetName.includes(lastFirst) ||
-            lastFirst.includes(normTargetName)
-          );
-        });
-
-        if (!matchedStudent) {
+        const match = matcher.match(rawClass, rawStudentName);
+        if (match.kind === "ambiguous") {
+          errors.push(`Строка ${i + 1}: ФИО подходит нескольким ученикам класса, оценки не импортированы`);
+          continue;
+        }
+        if (match.kind === "not_found") {
           unmatchedStudentsSet.add(`${rawClass} - ${rawStudentName}`);
           continue;
         }
 
-        matchedStudentIds.add(matchedStudent.id);
+        matchedStudentIds.add(match.studentId);
 
         if (gradesToSave.length + parsed.grades.length > MAX_GRADES_PER_IMPORT) {
           return Result.fail(`Импорт содержит больше ${MAX_GRADES_PER_IMPORT} оценок — разбейте файл`);
@@ -176,7 +153,7 @@ export class AdminImportMeshGradesUseCase {
           gradesToSave.push(
             new Grade(
               randomUUID(),
-              matchedStudent.id,
+              match.studentId,
               this.slugify(rawSubject),
               rawSubject,
               value,
