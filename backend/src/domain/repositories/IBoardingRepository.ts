@@ -18,12 +18,16 @@ export interface BoardingRosterItem {
   transportType?: string;
 }
 
+export type LeaveDecision = "APPROVED" | "REJECTED";
+export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "ALREADY_DECIDED";
+
 export interface IBoardingRepository {
   checkIn(checkIn: BoardingCheckIn): Promise<void>;
   getStudentStatus(studentId: string): Promise<StudentBoardingStatus>;
   createLeaveRequest(request: WeekendLeaveRequest): Promise<void>;
   getLeaveRequests(studentId?: string): Promise<WeekendLeaveRequest[]>;
-  updateLeaveRequestStatus(requestId: string, status: "APPROVED" | "REJECTED"): Promise<void>;
+  /** Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно. */
+  updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome>;
   /** Status and check-in time come from the latest check-in not older than `checkedInSince`. */
   getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]>;
 }

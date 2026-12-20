@@ -122,7 +122,7 @@
 | `POST /api/boarding/leave-request` | STUDENT | BE-141, BE-154 |
 | `GET /api/boarding/admin/roster` | TEACHER, STAFF, ADMIN, SA | BE-80, BE-82, BE-83, BE-120, BE-137 |
 | `GET /api/boarding/admin/leave-requests` | TEACHER, STAFF, ADMIN, SA | BE-80, BE-81, BE-83 |
-| `PATCH /api/boarding/admin/leave-requests/:id/status` | TEACHER, STAFF, ADMIN, SA | BE-79, BE-141 |
+| `PATCH /api/boarding/admin/leave-requests/:id/status` | TEACHER, STAFF, ADMIN, SA | BE-141, BE-182 |
 
 ## /api/admin
 

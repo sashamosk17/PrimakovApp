@@ -1,15 +1,26 @@
-import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
+import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { IBoardingRepository, LeaveDecision } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
 import { errorMessage } from "../../shared/errorMessage";
 
+export const LEAVE_REQUEST_NOT_FOUND = "Leave request not found";
+export const LEAVE_REQUEST_ALREADY_DECIDED = "Leave request has already been approved or rejected";
+
 export interface UpdateLeaveRequestStatusDTO {
   requestId: string;
-  status: "APPROVED" | "REJECTED";
+  status: LeaveDecision;
+  actorId: string;
+  actorEmail?: string;
+  ipAddress?: string;
 }
 
 export class UpdateLeaveRequestStatusUseCase {
-  constructor(private readonly boardingRepository: IBoardingRepository) {}
+  constructor(
+    private readonly boardingRepository: IBoardingRepository,
+    private readonly auditRepository?: IAuditRepository
+  ) {}
 
+  /** Решение по заявке окончательное: меняется только PENDING, исполнитель пишется в аудит. */
   async execute(dto: UpdateLeaveRequestStatusDTO): Promise<Result<void>> {
     if (!dto.requestId) {
       return Result.fail("Request ID is required");
@@ -20,11 +31,39 @@ export class UpdateLeaveRequestStatusUseCase {
     }
 
     try {
-      await this.boardingRepository.updateLeaveRequestStatus(dto.requestId, dto.status);
-      return Result.ok();
+      const outcome = await this.boardingRepository.updateLeaveRequestStatus(dto.requestId, dto.status);
+      if (outcome === "NOT_FOUND") {
+        return Result.fail(LEAVE_REQUEST_NOT_FOUND);
+      }
+      if (outcome === "ALREADY_DECIDED") {
+        return Result.fail(LEAVE_REQUEST_ALREADY_DECIDED);
+      }
     } catch (error) {
       return Result.fail(errorMessage(error) || "Failed to update leave request status");
     }
+
+    await this.recordDecision(dto);
+    return Result.ok();
+  }
+
+  /** Ученик и даты выезда в журнал не попадают. Сбой журнала не отменяет сохранённое решение. */
+  private async recordDecision(dto: UpdateLeaveRequestStatusDTO): Promise<void> {
+    if (!this.auditRepository) return;
+    try {
+      const recorded = await this.auditRepository.record({
+        userId: dto.actorId,
+        userEmail: dto.actorEmail,
+        action: "LEAVE_REQUEST_STATUS_CHANGED",
+        entity: "BOARDING",
+        entityId: dto.requestId,
+        details: { from: "PENDING", to: dto.status },
+        ipAddress: dto.ipAddress,
+      });
+      if (recorded.isFailure) {
+        console.error("Failed to write leave request audit record:", recorded.error);
+      }
+    } catch (error) {
+      console.error("Failed to write leave request audit record:", error);
+    }
   }
 }
-

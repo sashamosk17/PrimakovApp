@@ -488,7 +488,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Полная ведомость вечерней переклички пансиона (статус — по отметкам после 07:00 МСК, иначе `ABSENT`) |
 | `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Список всех заявлений на выезд из пансиона |
-| `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Teacher/Admin) | Согласование/отклонение заявления на выезд |
+| `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Teacher/Admin) | Согласование/отклонение заявления на выезд (только `PENDING`, один раз — см. 2.14) |
 
 #### Пример ответа `/api/admin/dashboard`:
 ```json
@@ -589,6 +589,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST /check-in` | `notes` — строка до 500 символов; `latitude` — число −90…90; `longitude` — число −180…180. Все необязательны, допускают `null` (так шлёт мобильный клиент). |
 | `POST /leave-request` | `departureDate`, `returnDate` — обязательные строки до 50 символов (как `VARCHAR(50)` в БД), разбираемые как дата (ISO, в т.ч. без часового пояса); `returnDate` не раньше `departureDate`; `transportType` — `SHUTTLE` / `PARENTS` / `INDEPENDENT`; `guardianConfirmed` — boolean, необязателен. |
 | `PATCH /admin/leave-requests/:id/status` | `:id` — UUID (иначе 400); тело — только `status`: `APPROVED` или `REJECTED`. |
+
+Решение по заявлению на выезд окончательное (BE-79): меняется только `PENDING`. Несуществующее заявление → `404`; уже решённое, в том числе с тем же статусом, → `400`, статус не меняется; из двух одновременных решений проходит одно. Решение пишется в аудит: `action = LEAVE_REQUEST_STATUS_CHANGED`, `entity = BOARDING`, `entityId` — id заявления, кто решил, `details = { from, to }`; ученик и даты выезда в журнал не попадают. Тест — `backend/tests/api/leaveRequestDecision.test.ts`.
 
 ### 2.15. Матрица «роль × эндпоинт» для STAFF (BE-24a…e)
 

@@ -4,6 +4,8 @@ import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  LeaveDecision,
+  LeaveDecisionOutcome,
 } from "../../../domain/repositories/IBoardingRepository";
 
 export class MockBoardingRepository implements IBoardingRepository {
@@ -42,11 +44,12 @@ export class MockBoardingRepository implements IBoardingRepository {
     return [...list].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
-  async updateLeaveRequestStatus(requestId: string, status: "APPROVED" | "REJECTED"): Promise<void> {
+  async updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome> {
     const req = this.leaveRequests.find((r) => r.id === requestId);
-    if (req) {
-      Object.assign(req, { status });
-    }
+    if (!req) return "NOT_FOUND";
+    if (req.status !== "PENDING") return "ALREADY_DECIDED";
+    req.status = status;
+    return "UPDATED";
   }
 
   async getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]> {

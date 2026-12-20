@@ -1,7 +1,7 @@
 /**
  * SQL PostgresBoardingRepository на настоящем Postgres (BE-43d).
  * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
- * Поведение, которое меняют отдельные задачи, здесь не закрепляется: `hasActiveLeave` без учёта дат (BE-82); смена статуса без проверки id (BE-79).
+ * Поведение, которое меняют отдельные задачи, здесь не закрепляется: `hasActiveLeave` без учёта дат (BE-82).
  */
 import { randomUUID } from "crypto";
 import { Pool } from "pg";
@@ -291,7 +291,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await repo.createLeaveRequest(target);
       await repo.createLeaveRequest(untouched);
 
-      await repo.updateLeaveRequestStatus(target.id, "APPROVED");
+      await expect(repo.updateLeaveRequestStatus(target.id, "APPROVED")).resolves.toBe("UPDATED");
 
       const [first, second] = await repo.getLeaveRequests(studentId);
       expect(first).toMatchObject({ id: target.id, status: "APPROVED" });
@@ -306,6 +306,33 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
       const [saved] = await repo.getLeaveRequests(studentId);
       expect(saved.status).toBe("REJECTED");
+    });
+
+    it.each(["APPROVED", "REJECTED"] as const)("решённая заявка %s не меняется (BE-79)", async (status) => {
+      const leave = makeLeave(studentId, { status });
+      await repo.createLeaveRequest(leave);
+
+      const next = status === "APPROVED" ? "REJECTED" : "APPROVED";
+      await expect(repo.updateLeaveRequestStatus(leave.id, next)).resolves.toBe("ALREADY_DECIDED");
+
+      const [saved] = await repo.getLeaveRequests(studentId);
+      expect(saved.status).toBe(status);
+    });
+
+    it("несуществующая заявка — NOT_FOUND (BE-79)", async () => {
+      await expect(repo.updateLeaveRequestStatus(randomUUID(), "APPROVED")).resolves.toBe("NOT_FOUND");
+    });
+
+    it("из двух одновременных решений проходит одно (BE-79)", async () => {
+      const leave = makeLeave(studentId);
+      await repo.createLeaveRequest(leave);
+
+      const outcomes = await Promise.all([
+        repo.updateLeaveRequestStatus(leave.id, "APPROVED"),
+        repo.updateLeaveRequestStatus(leave.id, "REJECTED"),
+      ]);
+
+      expect([...outcomes].sort()).toEqual(["ALREADY_DECIDED", "UPDATED"]);
     });
   });
 

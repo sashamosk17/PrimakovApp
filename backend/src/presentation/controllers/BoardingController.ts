@@ -1,15 +1,22 @@
 import { Response } from "express";
 import { AuthenticatedRequest } from "../types";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
+import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { BoardingCheckInUseCase } from "../../application/boarding/BoardingCheckInUseCase";
 import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetStudentBoardingStatusUseCase";
 import { CreateWeekendLeaveRequestUseCase } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
-import { UpdateLeaveRequestStatusUseCase } from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
+import {
+  UpdateLeaveRequestStatusUseCase,
+  LEAVE_REQUEST_NOT_FOUND,
+} from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
 import { errorMessage } from "../../shared/errorMessage";
 
 export class BoardingController {
-  constructor(private readonly boardingRepository: IBoardingRepository) {}
+  constructor(
+    private readonly boardingRepository: IBoardingRepository,
+    private readonly auditRepository?: IAuditRepository
+  ) {}
 
   checkIn = async (req: AuthenticatedRequest, res: Response) => {
     const studentId = req.user?.userId;
@@ -138,14 +145,17 @@ export class BoardingController {
   updateLeaveRequestStatus = async (req: AuthenticatedRequest, res: Response) => {
     const { id } = req.params;
     const { status } = req.body;
-    const useCase = new UpdateLeaveRequestStatusUseCase(this.boardingRepository);
+    const useCase = new UpdateLeaveRequestStatusUseCase(this.boardingRepository, this.auditRepository);
     const result = await useCase.execute({
       requestId: id,
       status,
+      actorId: req.user!.userId,
+      actorEmail: req.user!.email,
+      ipAddress: req.ip,
     });
 
     if (result.isFailure) {
-      return res.status(400).json({
+      return res.status(result.error === LEAVE_REQUEST_NOT_FOUND ? 404 : 400).json({
         status: "error",
         error: { message: result.error },
       });

@@ -166,6 +166,7 @@ describe("Boarding Life Domain & Use Cases", () => {
       const approveRes = await updateUseCase.execute({
         requestId: "leave-1",
         status: "APPROVED",
+        actorId: "staff-1",
       });
 
       expect(approveRes.isSuccess).toBe(true);

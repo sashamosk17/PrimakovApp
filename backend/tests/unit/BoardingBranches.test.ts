@@ -16,7 +16,7 @@ const stubRepo = (overrides: Partial<IBoardingRepository> = {}): IBoardingReposi
   getStudentStatus: jest.fn().mockResolvedValue({}),
   createLeaveRequest: jest.fn().mockResolvedValue(undefined),
   getLeaveRequests: jest.fn().mockResolvedValue([]),
-  updateLeaveRequestStatus: jest.fn().mockResolvedValue(undefined),
+  updateLeaveRequestStatus: jest.fn().mockResolvedValue("UPDATED"),
   getBoardingRoster: jest.fn().mockResolvedValue([]),
   ...overrides,
 });
@@ -202,9 +202,9 @@ describe("GetStudentBoardingStatusUseCase branches", () => {
 
 describe("UpdateLeaveRequestStatusUseCase branches", () => {
   it.each([
-    [{ requestId: "", status: "APPROVED" as const }, "Request ID is required"],
+    [{ requestId: "", status: "APPROVED" as const, actorId: "staff-1" }, "Request ID is required"],
     [
-      { requestId: "r1", status: "PENDING" as unknown as "APPROVED" },
+      { requestId: "r1", status: "PENDING" as unknown as "APPROVED", actorId: "staff-1" },
       "Status must be either APPROVED or REJECTED",
     ],
   ])("rejects invalid input %#", async (dto, message) => {
@@ -225,6 +225,7 @@ describe("UpdateLeaveRequestStatusUseCase branches", () => {
     const result = await new UpdateLeaveRequestStatusUseCase(repo).execute({
       requestId: "r1",
       status: "REJECTED",
+      actorId: "staff-1",
     });
 
     expect(result.error).toBe(message);

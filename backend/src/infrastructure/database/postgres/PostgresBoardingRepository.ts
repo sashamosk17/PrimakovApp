@@ -9,6 +9,8 @@ import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  LeaveDecision,
+  LeaveDecisionOutcome,
 } from "../../../domain/repositories/IBoardingRepository";
 
 export class PostgresBoardingRepository implements IBoardingRepository {
@@ -92,11 +94,15 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     return res.rows.map(this.mapRowToLeave);
   }
 
-  async updateLeaveRequestStatus(requestId: string, status: "APPROVED" | "REJECTED"): Promise<void> {
-    await this.pool.query(
-      `UPDATE weekend_leave_requests SET status = $1 WHERE id = $2`,
+  async updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome> {
+    const updated = await this.pool.query(
+      `UPDATE weekend_leave_requests SET status = $1 WHERE id = $2 AND status = 'PENDING'`,
       [status, requestId]
     );
+    if (updated.rowCount) return "UPDATED";
+
+    const existing = await this.pool.query(`SELECT 1 FROM weekend_leave_requests WHERE id = $1`, [requestId]);
+    return existing.rowCount ? "ALREADY_DECIDED" : "NOT_FOUND";
   }
 
   async getBoardingRoster(checkedInSince: Date): Promise<BoardingRosterItem[]> {
