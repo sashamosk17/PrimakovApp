@@ -111,7 +111,7 @@
 | Эндпоинт | Роли | Задачи |
 | --- | --- | --- |
 | `GET /api/houses/standings` | все вошедшие | BE-141, BE-155 |
-| `POST /api/houses/award` | TEACHER, STAFF, ADMIN, SA | BE-84, BE-156 |
+| `POST /api/houses/award` | TEACHER, STAFF, ADMIN, SA | BE-156 |
 
 ## /api/boarding
 

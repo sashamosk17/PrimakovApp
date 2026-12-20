@@ -108,7 +108,7 @@
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
 | `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и пакетного сохранения оценок с весами. | `class AdminImportMeshGradesUseCase` |
 | `application/grades/GetStudentGradesUseCase.ts` | Сценарий выборки полной ведомости оценок и расчета средневзвешенного балла ученика. | `class GetStudentGradesUseCase` |
-| `application/house/AwardHousePointsUseCase.ts` | Сценарий начисления баллов Дому («Север», «Юг», «Восток», «Запад») по категориям. | `class AwardHousePointsUseCase` |
+| `application/house/AwardHousePointsUseCase.ts` | Сценарий начисления баллов Дому («Север», «Юг», «Восток», «Запад») по категориям; сбой БД — общий текст в `Result`, причина в серверном логе (BE-84). | `class AwardHousePointsUseCase` |
 | `application/house/GetHouseCupStandingsUseCase.ts` | Сценарий расчета турнирной таблицы Кубка Лиги Домов и получения последних транзакций. | `class GetHouseCupStandingsUseCase` |
 | `application/boarding/BoardingCheckInUseCase.ts` | Сценарий вечерней переклички воспитанника пансиона с валидацией геолокации. | `class BoardingCheckInUseCase` |
 | `application/boarding/CreateWeekendLeaveRequestUseCase.ts` | Сценарий подачи заявления на выезд из пансиона на выходные. | `class CreateWeekendLeaveRequestUseCase` |

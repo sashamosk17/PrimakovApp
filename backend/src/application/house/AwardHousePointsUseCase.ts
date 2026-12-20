@@ -2,7 +2,8 @@ import { randomUUID } from "crypto";
 import { HousePointTransaction, HouseName, HouseCategory } from "../../domain/entities/HousePointTransaction";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { Result } from "../../shared/Result";
-import { errorMessage } from "../../shared/errorMessage";
+
+export const HOUSE_POINTS_AWARD_FAILED = "Failed to award house points";
 
 export interface AwardHousePointsRequest {
   house: HouseName;
@@ -45,8 +46,10 @@ export class AwardHousePointsUseCase {
       await this.houseRepository.addPoints(transaction);
 
       return Result.ok<HousePointTransaction>(transaction);
-    } catch (err) {
-      return Result.fail(errorMessage(err) || "Failed to award house points");
+    } catch (error) {
+      // Текст ошибки БД — только в серверный лог, не в Result (BE-84)
+      console.error(`${HOUSE_POINTS_AWARD_FAILED}:`, error);
+      return Result.fail(HOUSE_POINTS_AWARD_FAILED);
     }
   }
 }

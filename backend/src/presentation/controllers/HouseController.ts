@@ -1,8 +1,8 @@
-import { Response } from "express";
+import { NextFunction, Response } from "express";
 import { AuthenticatedRequest } from "../types";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { GetHouseCupStandingsUseCase } from "../../application/house/GetHouseCupStandingsUseCase";
-import { AwardHousePointsUseCase } from "../../application/house/AwardHousePointsUseCase";
+import { AwardHousePointsUseCase, HOUSE_POINTS_AWARD_FAILED } from "../../application/house/AwardHousePointsUseCase";
 
 export class HouseController {
   constructor(private readonly houseRepository: IHouseRepository) {}
@@ -27,7 +27,7 @@ export class HouseController {
     });
   };
 
-  awardPoints = async (req: AuthenticatedRequest, res: Response) => {
+  awardPoints = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const teacherId = req.user?.userId;
     if (!teacherId) {
       return res.status(401).json({
@@ -47,6 +47,11 @@ export class HouseController {
       awardedBy: teacherId,
       studentId,
     });
+
+    // Сбой хранилища — 500 через errorHandlerMiddleware, остальные неудачи — ошибки ввода
+    if (result.error === HOUSE_POINTS_AWARD_FAILED) {
+      return next(new Error(result.error));
+    }
 
     if (result.isFailure) {
       return res.status(400).json({
