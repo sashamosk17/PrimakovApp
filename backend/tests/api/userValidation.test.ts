@@ -82,7 +82,7 @@ describe("PUT /api/users/me — типы и длины", () => {
     ["birthDate с годом 0000 (Postgres отверг бы → 500)", { birthDate: "0000-01-01" }],
     ["birthDate раньше 1900", { birthDate: "1899-12-31" }],
     ["twoFactorEnabled не boolean", { twoFactorEnabled: "true" }],
-    ["avatarUrl больше 200000", { avatarUrl: "a".repeat(200_001) }],
+    ["avatarUrl больше 200000", { avatarUrl: "https://example.com/".padEnd(200_001, "a") }],
     ["avatarUrl не строка", { avatarUrl: 42 }],
   ])("%s → 400 и ничего не сохраняется", async (_case, body) => {
     const { app, repo } = createApp();
@@ -132,10 +132,58 @@ describe("PUT /api/users/me — типы и длины", () => {
     expect(res.body.data.birthDate).toBe("2010-03-14");
   });
 
-  it("пустой avatarUrl (удаление фото во Flutter) → 200", async () => {
+  it.each([
+    ['"" (удаление фото во Flutter)', ""],
+    ["null", null],
+  ])("avatarUrl %s удаляет сохранённое фото", async (_case, avatarUrl) => {
     const { app } = createApp();
-    const res = await putProfile(app, { avatarUrl: "" });
+    await putProfile(app, { avatarUrl: "https://example.com/a.png" });
+
+    const res = await putProfile(app, { avatarUrl });
+
     expect(res.status).toBe(200);
+    expect(res.body.data.avatarUrl || null).toBeNull();
+  });
+
+  it.each([
+    ["javascript:", "javascript:alert(1)"],
+    ["javascript: в другом регистре", "JavaScript:alert(1)"],
+    ["javascript: после пробела", " javascript:alert(1)"],
+    ["https на второй строке", "javascript:alert(1)\nhttps://example.com/a.png"],
+    ["file:", "file:///etc/passwd"],
+    ["ftp:", "ftp://example.com/a.png"],
+    ["blob:", "blob:https://example.com/1"],
+    ["data: не картинка", "data:text/html,<script>alert(1)</script>"],
+    ["data:image без подтипа", "data:image/,AAAA"],
+    ["ссылка без схемы", "example.com/a.png"],
+    ["ссылка без протокола", "//example.com/a.png"],
+    ["https без хоста", "https://"],
+    ["https с пробелом внутри", "https://example.com/a b.png"],
+    ["только пробелы", "   "],
+  ])("avatarUrl: %s → 400 и фото не меняется", async (_case, avatarUrl) => {
+    const { app, repo } = createApp();
+    const before = await loadUser(repo);
+
+    const res = await putProfile(app, { avatarUrl });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(await loadUser(repo)).toEqual(before);
+  });
+
+  it.each([
+    ["https", "https://images.unsplash.com/photo-1?w=400"],
+    ["http", "http://example.com/a.png"],
+    ["схема в верхнем регистре", "HTTPS://example.com/a.png"],
+    ["data:image base64", "data:image/jpeg;base64,/9j/4AAQ"],
+    ["data:image/svg+xml", "data:image/svg+xml,%3Csvg/%3E"],
+  ])("avatarUrl: %s → 200 и сохраняется", async (_case, avatarUrl) => {
+    const { app } = createApp();
+
+    const res = await putProfile(app, { avatarUrl });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.avatarUrl).toBe(avatarUrl);
   });
 });
 

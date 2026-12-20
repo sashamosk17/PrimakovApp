@@ -3,7 +3,19 @@ import { z } from "zod";
 /** Как проверка в `UpdateProfileUseCase` (data URL фото хранится в `avatar_url TEXT`). */
 export const MAX_AVATAR_URL_LENGTH = 200_000;
 
-const personName = (field: string) =>
+const DATA_IMAGE_PREFIX = /^data:image\/[a-z0-9][a-z0-9.+-]*[;,]/i;
+const HTTP_URL = /^https?:\/\/\S+$/i;
+
+/**
+ * Фото открывают чужие клиенты, поэтому `javascript:`, `file:` и прочие схемы
+ * отклоняются. `""` — удаление фото.
+ */
+function isAllowedAvatarUrl(value: string): boolean {
+  if (value === "" || DATA_IMAGE_PREFIX.test(value)) return true;
+  return HTTP_URL.test(value) && URL.canParse(value);
+}
+
+const personName =(field: string) =>
   z
     .string()
     .max(50, `${field} too long`)
@@ -27,7 +39,11 @@ export const updateProfileSchema = z
   .object({
     firstName: personName("firstName").optional(),
     lastName: personName("lastName").optional(),
-    avatarUrl: z.string().max(MAX_AVATAR_URL_LENGTH, "avatarUrl too large").nullish(),
+    avatarUrl: z
+      .string()
+      .max(MAX_AVATAR_URL_LENGTH, "avatarUrl too large")
+      .refine(isAllowedAvatarUrl, "avatarUrl must be an http(s) URL or a data:image/* URL")
+      .nullish(),
     twoFactorEnabled: z.boolean().optional(),
     birthDate: birthDateSchema.optional(),
     phone: z.string().max(50, "phone too long").optional(),

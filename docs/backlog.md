@@ -821,11 +821,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-35
 - 2026-12-20 · тесты 1354/1354 (+273 skipped без БД) · код не менялся: лимит уже поднят до 1 МБ в BE-35 (`JSON_BODY_LIMIT`, `presentation/middleware/jsonBodyParser.ts`, подключён в `main.ts`). Добавлены граничные API-тесты в `requestBodyLimit.test.ts` (+2) через этот же `jsonBodyParser`: фото ровно `MAX_AVATAR_URL_LENGTH` вместе с остальными полями профиля → 200 и сохраняется, на символ больше → 400 от схемы, а не 413. При временном лимите `100kb` оба теста падают с 413. tsc и ESLint чистые. Ревью по чеклисту (trivial). docs: `api_and_interfaces.md` (`avatarUrl`).
 
-## BE-86 `avatarUrl`: только `https:`/`http:`/`data:image/*` [ ]
+## BE-86 `avatarUrl`: только `https:`/`http:`/`data:image/*` [x]
 - Зачем: сейчас можно сохранить `javascript:` или URL трекинг-пикселя; чужие клиенты загрузят его из профиля и раскроют IP и время просмотра (security-ревью BE-28, ПДн).
 - Где: `domain/validation/userSchemas.ts`, проверить Flutter `profile_screen.dart` и admin-web, как отображают фото
 - Готово, когда: схема отклоняет иные схемы URL → 400; `""` и `null` по-прежнему удаляют фото; API-тесты.
 - Размер: trivial; Риск-флаги: validation, ПДн; Зависит от: BE-28
+- 2026-12-20 · тесты 1374/1374 (+273 skipped без БД) · `updateProfileSchema` принимает в `avatarUrl` только `http(s)`-ссылку или `data:image/*`, остальное → 400; `""` и `null` удаляют фото. API-тесты в `userValidation.test.ts` (+20; 14 падали до правки). tsc и ESLint чистые. Ревью по чеклисту (trivial). Клиенты не менялись: Flutter шлёт ссылку или `""`, admin-web только показывает фото в `<img>`. Трекинг-пиксель по `https` этим не закрыт → BE-184; `data:` во Flutter → FL-10. docs: `api_and_interfaces.md`, `file_catalog.md`.
 
 ## BE-87 Формат телефона и telegram в профиле; очистка полей [ ]
 - Зачем: у `phone` и `telegram` проверяется только длина; `null` для `birthDate`/`phone`/`telegram` даёт 400, а Flutter не может очистить эти поля (пустое поле не отправляется) — ревью BE-28.
@@ -1446,6 +1447,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `flutter/lib/screens/main/boarding_screen.dart` (`departureDate`, `returnDate`)
 - Готово, когда: ученик выбирает дату и время выезда и возвращения, возвращение не раньше выезда; widget-тест; `analyze` и `test` зелёные.
 - Размер: small; Риск-флаги: —; Зависит от: —
+
+## BE-184 Фото профиля: ссылка на чужой хост раскрывает IP смотрящих [ ] — ждёт решения
+- Зачем: остаток BE-86. Любая `http(s)`-ссылка разрешена, поэтому пользователь может указать свой сервер и видеть IP и время, когда другие открывают его профиль или справочник.
+- Где: `domain/validation/userSchemas.ts`, Flutter `profile_screen.dart` (поле «URL изображения», коллекция с `images.unsplash.com`)
+- Готово, когда: владелец выбрал вариант (список разрешённых хостов, загрузка файла на сервер или оставить как есть); API-тесты.
+- Размер: small; Риск-флаги: ПДн, validation; Зависит от: решение владельца
+
+## FL-10 Flutter: фото профиля в виде `data:image/*` не показывается [ ]
+- Зачем: backend принимает `data:image/*`, а экраны рисуют фото через `Image.network`, который на Android такие ссылки не загружает, — вместо фото заглушка (найдено чтением кода в BE-86, на устройстве не проверено).
+- Где: `flutter/lib/screens/main/profile_screen.dart`, `people_directory_screen.dart`, `user_profile_detail_screen.dart`
+- Готово, когда: общий виджет аватара показывает `data:image/*` через `Image.memory`; widget-тест; `analyze` и `test` зелёные.
+- Размер: small; Риск-флаги: —; Зависит от: BE-86
 
 ## Перед выкладкой
 
