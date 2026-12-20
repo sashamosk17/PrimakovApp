@@ -18,7 +18,7 @@ const integerColumn = z.number().int().min(0).max(INTEGER_MAX);
 const nutrientGrams = z.number().min(0).max(DECIMAL_5_2_MAX);
 
 /** Ссылки на изображения — только https (никаких javascript:, data:, http:). */
-const httpsUrl = z
+export const httpsUrl = z
   .string()
   .max(URL_MAX)
   .url()

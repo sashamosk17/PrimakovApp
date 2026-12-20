@@ -11,6 +11,8 @@ import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { validate } from "../middleware/validationMiddleware";
+import { storyBodySchema } from "../../domain/validation/storySchemas";
 import type { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 
 export const storyRoutes = (storyRepository: IStoryRepository) => {
@@ -37,8 +39,8 @@ export const storyRoutes = (storyRepository: IStoryRepository) => {
   router.post("/:storyId/view", controller.markAsViewed);
 
   // Управление — администрация и учителя
-  router.post("/", storyManagers, controller.createStory);
-  router.put("/:storyId", storyManagers, controller.updateStory);
+  router.post("/", storyManagers, validate(storyBodySchema), controller.createStory);
+  router.put("/:storyId", storyManagers, validate(storyBodySchema), controller.updateStory);
   router.delete("/:storyId", storyManagers, controller.deleteStory);
 
   return router;
