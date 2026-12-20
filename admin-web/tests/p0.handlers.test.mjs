@@ -1,0 +1,15 @@
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// Check every write handler alongside the two end-to-end browser scenarios.
+const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const handlers = [...source.matchAll(/const (handle\w+) = async [\s\S]*?^  };/gm)];
+assert.equal(handlers.length, 27);
+for (const [body, name] of handlers) {
+  if (name === 'handleLogin') continue;
+  test('W2 ' + name + ' isolates demo from dashboard failures', () => {
+    assert.doesNotMatch(body, /serverUnavailableWarning|dashboardWarning/);
+    assert.match(body, /if \(isDemoMode\)/);
+  });
+}

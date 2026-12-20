@@ -5,13 +5,15 @@ import { useToast } from "../context/ToastContext";
 
 interface AnnouncementsViewProps {
   announcements: Announcement[];
-  onCreateAnnouncement: (title: string, category: string, content: string) => void;
+  isDemoMode: boolean;
+  onCreateAnnouncement: (title: string, category: string, content: string) => Promise<void>;
   onUpdateAnnouncement?: (id: string, title: string, category: string, content: string) => Promise<void>;
   onDeleteAnnouncement?: (id: string) => Promise<void>;
 }
 
 export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   announcements,
+  isDemoMode,
   onCreateAnnouncement,
   onUpdateAnnouncement,
   onDeleteAnnouncement,
@@ -31,16 +33,27 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   const [editContent, setEditContent] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !content) return;
+    if (publishing || !title.trim() || !content.trim()) return;
     const fullContent = targetAudience && targetAudience !== "Всем учащимся и учителям"
       ? `[Аудитория: ${targetAudience}]\n${content}`
       : content;
-    onCreateAnnouncement(title, category, fullContent);
-    showToast("Объявление успешно опубликовано", "success");
-    setTitle("");
-    setContent("");
+    setPublishing(true);
+    setPublishError("");
+    try {
+      await onCreateAnnouncement(title, category, fullContent);
+      showToast(isDemoMode ? "Объявление добавлено в демо" : "Объявление успешно опубликовано", "success");
+      setTitle("");
+      setContent("");
+    } catch {
+      setPublishError("Публикация не подтверждена. Проверьте список объявлений перед повторной отправкой.");
+    } finally {
+      setPublishing(false);
+    }
   };
 
   const openEditModal = (a: Announcement) => {
@@ -105,7 +118,8 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
             {t("ann.new")}
           </h4>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit}>
+            <fieldset disabled={publishing} className="space-y-4 min-w-0">
             <div>
               <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                 Заголовок
@@ -173,10 +187,13 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 
             <button
               type="submit"
+              disabled={publishing}
               className="w-full py-2.5 bg-primary text-white font-bold rounded-xl text-xs hover:bg-primary-container transition-all shadow-md shadow-primary/20 cursor-pointer"
             >
-              {t("ann.publishBtn")}
+              {publishing ? "Публикация…" : t("ann.publishBtn")}
             </button>
+            </fieldset>
+            {publishError && <p role="alert" className="mt-3 text-xs text-red-700">{publishError}</p>}
           </form>
         </div>
 

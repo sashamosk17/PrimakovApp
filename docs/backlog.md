@@ -849,7 +849,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: исполнитель существует, активен и имеет роль STAFF/ADMIN/SUPERADMIN, иначе 400 «Invalid assignee»; логика в use case; клиенту — фиксированный текст ошибки; API-тесты.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-30
 
-## BE-90 UUID в `:id` остальных маршрутов админки [ ]
+## BE-90 UUID в `:id` остальных маршрутов админки [x]
+- 2026-12-20 · тесты 1482/1482 (+22; 274 skipped без БД), tsc и ESLint чистые · `validateParams` на всех 19 маршрутах `/admin/*` с id (17 новых), схемы — в новом `adminParamsSchemas.ts` (туда же перенесена `userIdParamsSchema`); `adminIdParams.test.ts` берёт маршруты из роутера, новый маршрут без проверки уронит тест; фикстуры пяти старых тестов переведены на UUID; `api_and_interfaces.md`, `file_catalog.md`. BE-39 пропущена: зависит от отложенной BE-01. Ревью `code-reviewer` и `security-reviewer`: APPROVE, только LOW (аудит невалидного id — BE-124); остаток → BE-189.
 - Зачем: `PUT/PATCH/DELETE /admin/users/:id`, `/users/:id/reset-password`, `/users/:id/profile`, `/ratings/:id`, `/subjects/:id` и др. передают не-UUID в Postgres (ошибка 22P02 → 500/400) — ревью BE-30.
 - Где: `adminRoutes.ts`, `userIdParamsSchema` в `adminUserSchemas.ts`
 - Готово, когда: на всех маршрутах с `:id` стоит `validateParams`; API-тест 400 на не-UUID.
@@ -861,7 +862,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: пустой выбор отправляет `null`, исполнитель снимается; `npm run build` и lint чистые.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-30
 
-## BE-92 Границы числовых полей в схемах админки [ ]
+## BE-92 Границы числовых полей в схемах админки [x]
+- 2026-12-20 · тесты 1510/1510 (+28; 274 skipped без БД), tsc и ESLint чистые · `adminContentSchemas.ts`: `calories`, `weight`, `displayOrder`, `floor` — целые 0…2 147 483 647; `protein`/`carbs`/`fat` 0…999.99; `price` 0…99 999 999.99 (INTEGER, DECIMAL(5,2), DECIMAL(10,2) из миграций 009, 010a); тесты границ в `AdminSchemasLimits.test.ts`; `api_and_interfaces.md`, `file_catalog.md`. Ревью — сам (trivial). BE-39 пропущена (зависит от BE-01), BE-91 — целиком admin-web, его правит Codex.
 - Зачем: `calories`, `protein`, `carbs`, `fat`, `weight`, `price`, `displayOrder` блюда и `floor` урока — `z.number()` без границ: отрицательная цена, дробный этаж, огромные числа (переполнение NUMERIC/INTEGER → 500) — ревью BE-31.
 - Где: `src/domain/validation/adminContentSchemas.ts`, типы колонок в `009_CreateCanteenMenuTables.sql`, `010a_AlignLegacySchemaForSeeds.sql`
 - Готово, когда: `.min(0)`, `.max()` по типу колонки, `.int()` для целых; unit-тест границ.
@@ -1498,6 +1500,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `presentation/routes/requestRoutes.ts` (`validateParams(requestIdParamsSchema)`)
 - Готово, когда: не-UUID → 400 `VALIDATION_ERROR` без запроса к БД; API-тест.
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
+
+## BE-189 Админка: дата меню в пути и id в телах запросов [ ]
+- Зачем: найдено в BE-90. `GET /admin/canteen/menu/:date` разбирает дату через `new Date` (`2026-02-30` → 2 марта, `1` проходит); `newTeacherId`, `scheduleId`, `teacherId` в схемах замены и урока — строки без проверки UUID, не-UUID доходит до Postgres.
+- Где: `adminRoutes.ts`, `AdminController.getCanteenMenuByDate`, `src/domain/validation/adminContentSchemas.ts`
+- Готово, когда: дата — существующая `YYYY-MM-DD`, id в телах — UUID, иначе 400 `VALIDATION_ERROR`; API-тесты.
+- Размер: trivial; Риск-флаги: validation; Зависит от: BE-90
 
 ## Перед выкладкой
 

@@ -1397,9 +1397,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
     final overallGpa = ref.read(gradesProvider.notifier).overallGpa;
-    final displayGpa = overallGpa > 0 ? overallGpa.toStringAsFixed(2) : '4.76';
+    final displayGpa = overallGpa > 0 ? overallGpa.toStringAsFixed(2) : '—';
 
-    String statusText = loc.translate('medalCandidate');
+    String statusText = overallGpa > 0 ? loc.translate('medalCandidate') : '—';
     Color statusColor = const Color(0xFF2E7D32);
     if (overallGpa > 0 && overallGpa < 4.5) {
       statusText = loc.translate('goodStudent');
