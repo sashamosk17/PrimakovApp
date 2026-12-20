@@ -101,7 +101,17 @@ export const canteenMenuItemSchema = z.object({
   displayOrder: integerColumn.optional(),
 });
 
-export const copyWeekMenuSchema = z.object({
-  fromWeekStart: z.string().min(1).max(50),
-  toWeekStart: z.string().min(1).max(50),
-});
+/** `YYYY-MM-DD`, существующая дата и понедельник; `new Date` от такой строки — UTC-полночь. */
+const weekStartDate = z.iso
+  .date("Week start must be a valid date in YYYY-MM-DD format")
+  .refine((value) => new Date(value).getUTCDay() === 1, "Week start must be a Monday");
+
+export const copyWeekMenuSchema = z
+  .object({
+    fromWeekStart: weekStartDate,
+    toWeekStart: weekStartDate,
+  })
+  .refine((body) => body.fromWeekStart !== body.toWeekStart, {
+    message: "Source and target weeks must differ",
+    path: ["toWeekStart"],
+  });

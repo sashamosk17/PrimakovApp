@@ -3,7 +3,6 @@ import { updateUserSchema } from '../../src/domain/validation/adminUserSchemas';
 import {
   addLessonSchema,
   canteenMenuItemSchema,
-  copyWeekMenuSchema,
   createAnnouncementSchema,
   createCanteenMenuSchema,
   createScheduleSchema,
@@ -85,9 +84,6 @@ const stringCases: Case[] = [
   { name: 'menuItem.description', schema: canteenMenuItemSchema, base: menuItem, field: 'description', max: 2000 },
   { name: 'menuItem.category', schema: canteenMenuItemSchema, base: menuItem, field: 'category', max: 50 },
   { name: 'menuItem.imageUrl', schema: canteenMenuItemSchema, base: menuItem, field: 'imageUrl', max: 2048, make: httpsUrlOfLength },
-
-  { name: 'copyWeek.fromWeekStart', schema: copyWeekMenuSchema, base: { toWeekStart: '2026-12-14' }, field: 'fromWeekStart', max: 50 },
-  { name: 'copyWeek.toWeekStart', schema: copyWeekMenuSchema, base: { fromWeekStart: '2026-12-07' }, field: 'toWeekStart', max: 50 },
 ];
 
 describe('Admin schemas: string limits (BE-31)', () => {

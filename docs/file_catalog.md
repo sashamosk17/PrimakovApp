@@ -138,7 +138,7 @@
 | `application/admin/canteen/AdminAddMenuItemUseCase.ts` | Сценарий добавления блюда в меню с расчетом КБЖУ и аллергенов. | `class AdminAddMenuItemUseCase` |
 | `application/admin/canteen/AdminUpdateMenuItemUseCase.ts` | Сценарий изменения параметров блюда столовой. | `class AdminUpdateMenuItemUseCase` |
 | `application/admin/canteen/AdminDeleteMenuItemUseCase.ts` | Сценарий удаления позиции блюда из меню. | `class AdminDeleteMenuItemUseCase` |
-| `application/admin/canteen/AdminCopyWeekMenuUseCase.ts` | Сценарий копирования недельного рациона питания. | `class AdminCopyWeekMenuUseCase` |
+| `application/admin/canteen/AdminCopyWeekMenuUseCase.ts` | Сценарий копирования недельного рациона питания; уже заведённые приёмы пищи пропускаются (BE-94). | `class AdminCopyWeekMenuUseCase` |
 | `scripts/copy-migrations.js` | Скрипт копирования всех SQL-файлов миграций в директорию `dist/` для продакшн сборки Docker. | Node.js script |
 
 ### 1.4. Слой представления (Presentation Layer: Routes, Controllers, Middleware)

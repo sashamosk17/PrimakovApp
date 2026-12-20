@@ -482,7 +482,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/admin/canteen/items` | Да (Admin, Staff) | Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена) |
 | `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Обновление параметров блюда |
 | `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню |
-| `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`) |
+| `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`). Обе даты — разные понедельники `YYYY-MM-DD`, иначе `400 VALIDATION_ERROR`. Приём пищи, уже заведённый на целевую дату, не меняется и не дублируется. Ответ: `copiedMenusCount`, `copiedItemsCount`, `skippedMenusCount` (BE-94) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
 | `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |

@@ -876,7 +876,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: сверено, какие поля шлёт admin-web; схемы `.strict()` и требуют хотя бы одно поле; в формах admin-web `maxLength` как в схемах; API-тест 400.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-31
 
-## BE-94 Столовая: защита `POST /admin/canteen/copy-week` [ ]
+## BE-94 Столовая: защита `POST /admin/canteen/copy-week` [x]
+- 2026-12-20 · тесты 1524/1524 (+6; 274 skipped без БД), tsc и ESLint чистые · `copyWeekMenuSchema`: существующие даты `YYYY-MM-DD`, обе — понедельники, разные; `AdminCopyWeekMenuUseCase` пропускает приёмы пищи, уже заведённые в целевой неделе, и возвращает `skippedMenusCount`; сбой БД больше не выглядит как успех; `adminCopyWeekMenu.test.ts`; `api_and_interfaces.md`, `file_catalog.md`. Одновременный двойной запрос ещё может создать дубль — закроет UNIQUE в BE-171.
 - Зачем: после BE-24c копирование доступно STAFF; сейчас принимаются любые даты (`from == to`, не понедельник), повторный вызов размножает меню — ревью BE-24c.
 - Где: `copyWeekMenuSchema` в `src/domain/validation/adminContentSchemas.ts`, `AdminCopyWeekMenuUseCase.ts`
 - Готово, когда: `from != to`, обе даты — понедельник; повтор не создаёт дубли (или явный 409); API-тест.
@@ -1513,6 +1514,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `admin-web/src/pages/AnnouncementsView.tsx`, `admin-web/src/components/EditUserModal.tsx`
 - Готово, когда: `maxLength` как в схемах backend (заголовок 255, категория 100, текст 20 000; email 254, имя и фамилия 100, класс 50, телефон 50, telegram 100); build и lint чистые.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-93
+
+## AW-08 Admin-web: ответы копирования недели меню [ ]
+- Зачем: после BE-94 сервер отклоняет не-понедельники и пропускает уже заведённые приёмы пищи, а `CanteenView` ошибку только пишет в консоль и показывает «успешно скопирован», даже если скопировано 0.
+- Где: `admin-web/src/pages/CanteenView.tsx` (`handleExecuteCopyWeek`)
+- Готово, когда: ошибка показана пользователю; в сообщении есть `skippedMenusCount`; build и lint чистые.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-94
 
 ## Перед выкладкой
 

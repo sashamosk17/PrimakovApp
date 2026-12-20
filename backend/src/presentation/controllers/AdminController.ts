@@ -801,14 +801,9 @@ export class AdminController {
   copyWeekCanteenMenu = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { fromWeekStart, toWeekStart } = req.body;
-      const fromDate = new Date(fromWeekStart);
-      const toDate = new Date(toWeekStart);
-      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
-        return res.status(400).json({ status: "error", error: { message: "Invalid date format for week start" } });
-      }
       const result = await this.adminCopyWeekMenuUseCase.execute({
-        fromWeekStart: fromDate,
-        toWeekStart: toDate,
+        fromWeekStart: new Date(fromWeekStart),
+        toWeekStart: new Date(toWeekStart),
       });
       if (result.isFailure) {
         return res.status(400).json({ status: "error", error: { message: result.error } });
