@@ -9,6 +9,8 @@ import type { IScheduleRepository } from "../../domain/repositories/IScheduleRep
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { validateParams } from "../middleware/validationMiddleware";
+import { dateParamsSchema, userScheduleParamsSchema } from "../../domain/validation/readParamsSchemas";
 
 export const scheduleRoutes = (repository: IScheduleRepository, userRepository: IUserRepository) => {
   const router = Router();
@@ -23,12 +25,12 @@ export const scheduleRoutes = (repository: IScheduleRepository, userRepository: 
 
   // Любой маршрут расписания — только для авторизованных; доступ к персональному решает use case (VIS-01)
   router.use(authMiddleware);
-  router.get("/user/:userId/:date", controller.getScheduleByUserId);
+  router.get("/user/:userId/:date", validateParams(userScheduleParamsSchema), controller.getScheduleByUserId);
   // Групповые маршруты: расписание хранится по классу (group_id), но у строк старой схемы без класса ученика
   // в group_id лежит id ученика (миграция 031) — поэтому только сотрудники школы; STAFF — BE-24e
   const scheduleReaders = requireRoles("TEACHER", "STAFF", "ADMIN", "SUPERADMIN");
   router.get("/:groupId", scheduleReaders, controller.getSchedule);
-  router.get("/:groupId/:date", scheduleReaders, controller.getScheduleByDate);
+  router.get("/:groupId/:date", scheduleReaders, validateParams(dateParamsSchema), controller.getScheduleByDate);
 
   return router;
 };

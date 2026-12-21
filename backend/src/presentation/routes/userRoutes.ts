@@ -12,9 +12,10 @@ import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase"
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
-import { validate, validateQuery } from "../middleware/validationMiddleware";
+import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 import { changePasswordSchema } from "../../domain/validation/authSchemas";
 import { directoryQuerySchema, updateProfileSchema, updateNotificationSettingsSchema } from "../../domain/validation/userSchemas";
+import { profileParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
 import { createPasswordChangeLimiter } from "../../infrastructure/config/rateLimiter";
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
 import type { ISessionRepository } from "../../domain/repositories/ISessionRepository";
@@ -64,7 +65,13 @@ export const userRoutes = (
 
   // Справочник кампуса и публичный профиль любого пользователя
   router.get("/directory",                   authMiddleware, validateQuery(directoryQuerySchema), controller.getDirectory);
-  router.get("/:id/profile",                 authMiddleware, controller.getUserProfile);
+  router.get(
+    "/:id/profile",
+    authMiddleware,
+    validateParams(profileParamsSchema),
+    validateQuery(profileQuerySchema),
+    controller.getUserProfile
+  );
 
   return router;
 };

@@ -16,11 +16,12 @@ import { MockRatingRepository } from "../../src/infrastructure/database/memory/M
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
+import { TEACHER_1, USER_1, USER_2, withUuidIds } from "../helpers/uuidIds";
 
 const DATE = "2026-11-02";
 
 function createApp() {
-  const userRepository = new MockUserRepository();
+  const userRepository = withUuidIds(new MockUserRepository(), "users");
   const scheduleRepository = new MockScheduleRepository();
   const announcementRepository = new MockAnnouncementRepository();
   const app = express();
@@ -52,8 +53,8 @@ const staffAuth = {
 
 describe("STAFF: чтение расписания", () => {
   it.each([
-    [`/api/schedule/user/user-2/${DATE}`, "персональное расписание ученика"],
-    [`/api/schedule/user/teacher-1/${DATE}`, "персональное расписание учителя"],
+    [`/api/schedule/user/${USER_2}/${DATE}`, "персональное расписание ученика"],
+    [`/api/schedule/user/${TEACHER_1}/${DATE}`, "персональное расписание учителя"],
     ["/api/schedule/group-10a", "групповое расписание"],
     [`/api/schedule/group-10a/${DATE}`, "групповое расписание на дату"],
   ])("200: %s (%s)", async (url) => {
@@ -65,10 +66,10 @@ describe("STAFF: чтение расписания", () => {
 
 describe("Регрессия: ученику расширение не досталось", () => {
   const studentAuth = {
-    Authorization: `Bearer ${signToken({ userId: "user-1", email: "user-1@primakov.school", role: "STUDENT", permissions: [] })}`,
+    Authorization: `Bearer ${signToken({ userId: USER_1, email: "user-1@primakov.school", role: "STUDENT", permissions: [] })}`,
   };
 
-  it.each(["/api/schedule/group-10a", `/api/schedule/user/user-2/${DATE}`])("403: %s", async (url) => {
+  it.each(["/api/schedule/group-10a", `/api/schedule/user/${USER_2}/${DATE}`])("403: %s", async (url) => {
     const res = await request(createApp()).get(url).set(studentAuth);
     expect(res.status).toBe(403);
   });
@@ -102,7 +103,7 @@ describe("STAFF: изменение расписания и объявлений
     ["patch", "/api/announcements/ann-1"],
     ["delete", "/api/announcements/ann-1"],
     ["post", "/api/schedule/group-10a"],
-    ["put", `/api/schedule/user/user-2/${DATE}`],
+    ["put", `/api/schedule/user/${USER_2}/${DATE}`],
     ["delete", "/api/schedule/group-10a"],
   ] as const)("нет мутаций вне админки: %s %s", async (method, url) => {
     const res = await request(createApp())[method](url).set(staffAuth).send({});

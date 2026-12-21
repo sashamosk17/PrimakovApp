@@ -24,14 +24,8 @@ export class CanteenController {
 
   getMenuByDate = async (req: Request, res: Response, next: NextFunction) => {
     const { date } = req.params;
+    // Дата проверена схемой параметров в canteenRoutes
     const parsedDate = new Date(date);
-
-    if (isNaN(parsedDate.getTime())) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: "Invalid date format" },
-      });
-    }
 
     const useCase = new GetMenuByDateUseCase(this.repository);
     const result = await useCase.execute(parsedDate);
@@ -48,14 +42,8 @@ export class CanteenController {
 
   getMenuByDateAndMealType = async (req: Request, res: Response, next: NextFunction) => {
     const { date, mealType } = req.params;
+    // Дата проверена схемой параметров в canteenRoutes
     const parsedDate = new Date(date);
-
-    if (isNaN(parsedDate.getTime())) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: "Invalid date format" },
-      });
-    }
 
     const mealTypeUpper = mealType.toUpperCase() as MealType;
     if (!["BREAKFAST", "LUNCH", "DINNER", "SNACK"].includes(mealTypeUpper)) {

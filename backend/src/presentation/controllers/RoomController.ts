@@ -6,9 +6,6 @@ import { GetRoomsByBuildingUseCase } from "../../application/room/GetRoomsByBuil
 import { GetRoomsByFloorUseCase } from "../../application/room/GetRoomsByFloorUseCase";
 import { respondWithError } from "./respondWithError";
 
-/** Предел колонки INTEGER: большее число — ошибка запроса, а не сбой БД. */
-const MAX_FLOOR = 2_147_483_647;
-
 export class RoomController {
   constructor(private repository: IRoomRepository) { }
 
@@ -65,17 +62,9 @@ export class RoomController {
 
   getByFloor = async (req: Request, res: Response, next: NextFunction) => {
     const { building, floor } = req.params;
-    const floorNumber = parseInt(floor, 10);
-
-    if (isNaN(floorNumber) || Math.abs(floorNumber) > MAX_FLOOR) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: "Invalid floor number" },
-      });
-    }
-
     const useCase = new GetRoomsByFloorUseCase(this.repository);
-    const result = await useCase.execute(building, floorNumber);
+    // Этаж проверен floorParamsSchema в roomRoutes
+    const result = await useCase.execute(building, Number(floor));
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);

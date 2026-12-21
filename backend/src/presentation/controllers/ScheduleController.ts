@@ -9,9 +9,6 @@ import { Schedule } from "../../domain/entities/Schedule";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { respondWithError } from "./respondWithError";
 
-/** Проверяется до БД: Invalid Date дал бы ошибку Postgres, то есть 500 вместо 400. */
-const INVALID_DATE = "Invalid date format";
-
 async function serializeSchedule(schedule: Schedule | null, userRepository: IUserRepository) {
   if (!schedule) return null;
 
@@ -64,14 +61,14 @@ export class ScheduleController {
     this.respond(res, next, this.getScheduleUseCase.execute(req.params.groupId));
 
   public getScheduleByDate = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    // Дата проверена схемой параметров в scheduleRoutes
     const date = new Date(req.params.date);
-    if (isNaN(date.getTime())) return respondWithError(res, next, INVALID_DATE);
     return this.respond(res, next, this.getScheduleByDateUseCase.execute(req.params.groupId, date));
   };
 
   public getScheduleByUserId = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    // Дата проверена схемой параметров в scheduleRoutes
     const date = new Date(req.params.date);
-    if (isNaN(date.getTime())) return respondWithError(res, next, INVALID_DATE);
     return this.respond(res, next, this.getScheduleByUserIdUseCase.execute(req.params.userId, date, requesterOf(req)));
   };
 

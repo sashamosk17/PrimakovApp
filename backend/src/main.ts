@@ -30,6 +30,7 @@ import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMi
 import { accessDeniedLogger } from "./presentation/middleware/accessDeniedLogger";
 import { jsonBodyParser } from "./presentation/middleware/jsonBodyParser";
 import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
+import { rejectMalformedUrl } from "./presentation/middleware/malformedUrlMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
@@ -156,6 +157,8 @@ async function startServer() {
 
     // General rate limiting
     app.use(generalRateLimiter);
+
+    app.use(rejectMalformedUrl);
 
     app.use(jsonBodyParser());
 

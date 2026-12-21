@@ -714,10 +714,8 @@ export class AdminController {
   getCanteenMenuByDate = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { date } = req.params;
+      // Дата проверена схемой в adminRoutes
       const parsedDate = new Date(date);
-      if (isNaN(parsedDate.getTime())) {
-        return res.status(400).json({ status: "error", error: { message: "Invalid date format" } });
-      }
       const result = await this.canteenMenuRepo.getByDate(parsedDate);
       if (result.isFailure) {
         return next(new Error(result.error));
@@ -731,10 +729,8 @@ export class AdminController {
   createOrUpdateCanteenMenu = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id, date, mealType, isActive } = req.body;
+      // Дата проверена схемой в adminRoutes
       const parsedDate = new Date(date);
-      if (isNaN(parsedDate.getTime())) {
-        return res.status(400).json({ status: "error", error: { message: "Invalid date format" } });
-      }
       const result = await this.adminCreateOrUpdateMenuUseCase.execute({
         id,
         date: parsedDate,

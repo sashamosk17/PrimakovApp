@@ -48,7 +48,7 @@ describe("GET /api/canteen/menu/:date", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.status).toBe("error");
-    expect(res.body.error.message).toBe("Invalid date format");
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 });
 

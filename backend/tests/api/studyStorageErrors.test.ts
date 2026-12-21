@@ -13,19 +13,20 @@ import { scheduleRoutes } from "../../src/presentation/routes/scheduleRoutes";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
 import { MockScheduleRepository } from "../../src/infrastructure/database/memory/MockScheduleRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
+import { TEACHER_1, USER_1, withUuidIds } from "../helpers/uuidIds";
 
 const INTERNAL_ERROR = { status: "error", error: { code: "INTERNAL_ERROR", message: "Internal server error" } };
 const DB_ERROR = 'invalid input syntax for type uuid: "secret"';
 
 const auth = (role: Role) => ({
-  Authorization: `Bearer ${signToken({ userId: "user-1", email: "user@primakov.school", role, permissions: [] })}`,
+  Authorization: `Bearer ${signToken({ userId: USER_1, email: "user@primakov.school", role, permissions: [] })}`,
 });
 const CSV = { csvData: "10-А;Петров Иван;Алгебра;5" };
 
 function createContext() {
   const grades = new MockGradeRepository();
   const schedules = new MockScheduleRepository();
-  const users = new MockUserRepository();
+  const users = withUuidIds(new MockUserRepository(), "users");
   const app = express();
   app.use(express.json());
   app.use("/api/grades", gradeRoutes(grades, users));
@@ -43,8 +44,8 @@ describe("Сбой хранилища: расписание и оценки (BE-
   const scheduleCases: Case[] = [
     ["get", "/schedule/10A", "getScheduleByGroup", "TEACHER", undefined, (c) => jest.spyOn(c.schedules, "getScheduleByGroup")],
     ["get", "/schedule/10A/2026-12-22", "getScheduleByDate", "TEACHER", undefined, (c) => jest.spyOn(c.schedules, "getScheduleByDate")],
-    ["get", "/schedule/user/user-1/2026-12-22", "getScheduleByUserId", "STUDENT", undefined, (c) => jest.spyOn(c.schedules, "getScheduleByUserId")],
-    ["get", "/schedule/user/teacher-1/2026-12-22", "users.findById", "STUDENT", undefined, (c) => jest.spyOn(c.users, "findById")],
+    ["get", `/schedule/user/${USER_1}/2026-12-22`, "getScheduleByUserId", "STUDENT", undefined, (c) => jest.spyOn(c.schedules, "getScheduleByUserId")],
+    ["get", `/schedule/user/${TEACHER_1}/2026-12-22`, "users.findById", "STUDENT", undefined, (c) => jest.spyOn(c.users, "findById")],
     ["post", "/grades/admin/import", "users.findByRole", "ADMIN", CSV, (c) => jest.spyOn(c.users, "findByRole")],
   ];
   const gradeCases: Case[] = [
@@ -75,7 +76,7 @@ describe("Сбой хранилища: расписание и оценки (BE-
 
   it.each([
     ["/schedule/10A/2026-13-45", "TEACHER"],
-    ["/schedule/user/user-1/not-a-date", "STUDENT"],
+    [`/schedule/user/${USER_1}/not-a-date`, "STUDENT"],
   ] as Array<[string, Role]>)("GET %s: неверная дата → 400, до хранилища не доходит", async (path, role) => {
     const context = createContext();
     const byDate = jest.spyOn(context.schedules, "getScheduleByDate");

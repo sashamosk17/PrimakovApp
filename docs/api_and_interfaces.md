@@ -381,7 +381,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/rooms` | Да | Полный реестр аудиторий кампуса |
 | `GET` | `/api/rooms/:number` | Да | Поиск аудитории по номеру (например, `304`) |
 | `GET` | `/api/rooms/building/:building` | Да | Аудитории корпуса (`A`, `B`, `Main`) |
-| `GET` | `/api/rooms/building/:building/floor/:floor` | Да | Аудитории конкретного этажа |
+| `GET` | `/api/rooms/building/:building/floor/:floor` | Да | Аудитории конкретного этажа (целое число, иначе `400`) |
 
 Все маршруты аудиторий — для любой вошедшей роли; без токена или с невалидным токеном → `401` (BE-34, `authMiddleware` на весь роутер).
 
@@ -695,6 +695,8 @@ export interface IRatingRepository {
 | **`404 Not Found`** | Запрошен несуществующий ресурс (аудитория, расписание на выходной день) | Возвращает `error.code: "NOT_FOUND"` | Отображает плейсхолдер «Расписание на этот день отсутствует» |
 | **`409 Conflict`** | Коллизия версий OCC при рейтинге преподавателя | Откат транзакции, ответ `error.code: "CONCURRENCY_CONFLICT"` | Повторный тихий запрос актуальных данных и предложение обновить оценку |
 | **`400 Bad Request`** (тело) | Тело с `Content-Type: application/json` не разбирается как JSON | `error.code: "INVALID_JSON"`, текст исключения парсера не отдаётся (`errorHandlerMiddleware`) | Отдельной обработки нет |
+| **`400 Bad Request`** (адрес) | NUL-байт (`%00`) в пути или query, битая кодировка пути (`%ZZ`) | `error.code: "INVALID_URL"` (`presentation/middleware/malformedUrlMiddleware.ts`, BE-145) | Ошибка запроса; клиенты таких адресов не формируют |
+| **`400 Bad Request`** (параметры чтений) | Дата в пути или `?date=` — не существующая `YYYY-MM-DD`; `:id` в `/users/:id/profile`, `/schedule/user/:userId/:date`, `/requests/:id/status` — не UUID; этаж — не целое | `error.code: "VALIDATION_ERROR"` до обращения к БД (`domain/validation/readParamsSchemas.ts`, BE-145). Пустой `?date=` — как отсутствующий | Ошибка запроса |
 | **`413 Payload Too Large`** | Тело запроса больше 1 МБ: nginx `client_max_body_size 1m`, express `JSON_BODY_LIMIT = "1mb"` (`presentation/middleware/jsonBodyParser.ts`) | За nginx — ответ nginx; напрямую в express — `error.code: "PAYLOAD_TOO_LARGE"` | Отдельной обработки нет |
 | **`429 Too Many Requests`** | Превышен лимит запросов Rate Limiter (брутфорс авторизации, спам заявками) | Заголовок `Retry-After` (секунды до сброса окна), `error.code: "RATE_LIMIT_EXCEEDED"`, сообщение о превышении лимита | Блокирует кнопку отправки на указанное время с таймером |
 | **`500 Internal Error`** | Падение пула соединений БД или необработанное исключение | Логирование в консоль/файл; клиенту — `{ code: "INTERNAL_ERROR", message: "Internal server error" }` без текста исключения | Отображает экран «Ошибка связи с сервером гимназии. Попробуйте позже». Сбой хранилища, который use case вернул как `STORAGE_FAILURE` (`backend/src/shared/storageFailure.ts`), тоже даёт этот ответ, а не `400`/`404`: `/users/*` (BE-140), `/boarding/*`, `/houses/*`, `/requests/*` и `PATCH /admin/requests/:id` (BE-141), `/schedule/*`, `/grades/*` и `POST /admin/grades/import` (BE-142; неверная дата или `period` не строкой — `400`), `/announcements/*`, `/canteen/*`, `/rooms/*`, `/stories/*`, `/ratings` (BE-143), `/admin/*` (BE-144) |

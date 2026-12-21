@@ -29,6 +29,7 @@ import {
   teacherSubjectParamsSchema,
   userIdParamsSchema,
 } from "../../domain/validation/adminParamsSchemas";
+import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
 import { adminUpdateRequestSchema, requestIdParamsSchema } from "../../domain/validation/requestSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
@@ -46,7 +47,7 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
-import { validate, validateParams } from "../middleware/validationMiddleware";
+import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 
 export interface AdminRoutesDependencies {
   userRepository: IUserRepository;
@@ -86,7 +87,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   // 2. Canteen Menu Management (Sprint 2 - ADM-01, BE-24c): единственное поддерево /admin, куда допущен STAFF.
   //    Маршруты объявлены до общей проверки ADMIN/SUPERADMIN; несовпавший /canteen/* уходит в неё → 403.
   const canteenAccess = [requireRoles("STAFF", "ADMIN", "SUPERADMIN"), ...audit];
-  router.get("/canteen/menu/:date", canteenAccess, controller.getCanteenMenuByDate);
+  router.get("/canteen/menu/:date", canteenAccess, validateParams(dateParamsSchema), controller.getCanteenMenuByDate);
   router.post(
     "/canteen/menu",
     canteenAccess,
@@ -135,7 +136,12 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
 
   // Users Management
   router.get("/users", controller.getUsers);
-  router.get("/users/:id/profile", validateParams(userIdParamsSchema), controller.getUserProfile);
+  router.get(
+    "/users/:id/profile",
+    validateParams(userIdParamsSchema),
+    validateQuery(profileQuerySchema),
+    controller.getUserProfile
+  );
   router.post("/users", validate(createUserSchema), controller.createUser);
   router.put(
     "/users/:id",

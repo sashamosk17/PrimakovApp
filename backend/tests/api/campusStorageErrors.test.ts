@@ -14,6 +14,7 @@ import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorH
 import { Result } from "../../src/shared/Result";
 import { Role } from "../../src/shared/types";
 import { signToken } from "../../src/shared/utils/jwt";
+import { REQ_1, withUuidIds } from "../helpers/uuidIds";
 
 const DB_ERROR = 'insert or update on table "boarding_check_ins" violates foreign key constraint';
 const LEAVE_ID = "3f1c9a52-7b1e-4c2a-9d4f-1a2b3c4d5e6f";
@@ -27,7 +28,7 @@ const auth = (role: Role) => ({
 function createContext() {
   const boarding = new MockBoardingRepository();
   const houses = new MockHouseRepository();
-  const requests = new MockRequestRepository();
+  const requests = withUuidIds(new MockRequestRepository(), "requests");
   const app = express();
   app.use(express.json());
   app.use("/api/boarding", boardingRoutes(boarding));
@@ -61,8 +62,8 @@ describe("Сбой хранилища: пансион, Дома, заявки (B
     ["get", "/requests/assigned", "STAFF", undefined, (c) => jest.spyOn(c.requests, "getByAssignee")],
     ["get", "/requests/active", "STAFF", undefined, (c) => jest.spyOn(c.requests, "getActive")],
     ["get", "/requests/type/it", "STAFF", undefined, (c) => jest.spyOn(c.requests, "getByType")],
-    ["patch", "/requests/req-1/status", "STAFF", { status: "IN_PROGRESS" }, (c) => jest.spyOn(c.requests, "getById")],
-    ["patch", "/requests/req-1/status", "STAFF", { status: "IN_PROGRESS" }, (c) => jest.spyOn(c.requests, "update")],
+    ["patch", `/requests/${REQ_1}/status`, "STAFF", { status: "IN_PROGRESS" }, (c) => jest.spyOn(c.requests, "getById")],
+    ["patch", `/requests/${REQ_1}/status`, "STAFF", { status: "IN_PROGRESS" }, (c) => jest.spyOn(c.requests, "update")],
   ];
 
   it.each(cases)("%s %s: исключение репозитория → 500 без текста", async (method, path, role, body, spyOn) => {

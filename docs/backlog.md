@@ -1240,7 +1240,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: сбой → 500 без текста; нарушение уникальности → 409; API-тесты.
 - Размер: small; Риск-флаги: security; Зависит от: —
 
-## BE-145 Проверка params и query на пользовательских GET [ ]
+## BE-145 Проверка params и query на пользовательских GET [x]
+- 2026-12-22 · тесты unit+api 1954/1955 (+59; сбой — BE-197), Postgres 336/336, tsc и ESLint чистые · даты в `/schedule/*`, `/canteen/menu/*`, `/admin/canteen/menu/:date` и `?date=` профиля (в том числе в админке) — строгая существующая `YYYY-MM-DD`; id в `/users/:id/profile`, `/schedule/user/:userId/:date`, `/requests/:id/status` — UUID; этаж — целое: иначе 400 `VALIDATION_ERROR` до обращения к БД. NUL-байт и битая кодировка в адресе → 400 `INVALID_URL`. Пустой `?date=` из админки работает как раньше. `readParamsValidation.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - После BE-140…143 уже готово: не-UUID даёт 404, а не ошибку БД; не разбираемая дата в `/schedule/*` и этаж вне INTEGER → 400. Осталось: строгая `YYYY-MM-DD` (в том числе `2026-02-30`, `1` и год `0000`), `1abc` в этаже, 400 на не-UUID, `profile?date=abc`.
 - Дополнение (ревью BE-140): NUL-байт (`%00`) в query и params доходит до Postgres и даёт 500 — отклонять с 400 (тело уже чистит `sanitizationMiddleware`).
 - Зачем: MEDIUM. `/schedule/*` принимает `2026-13-45` и `1`; `/canteen/menu/2026-02-30` отдаёт 2 марта; `/rooms/.../floor/1abc` ищет этаж 1; `profile?date=abc` молча пуст; не-UUID в `/users/:id`, `/requests/:id/status` доходит до БД.
@@ -1542,7 +1543,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: пользователь без роли STAFF/ADMIN/SUPERADMIN не меняет назначенную заявку (403) и не видит список назначенных; API-тесты.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-89
 
-## BE-188 Заявки: UUID в `PATCH /requests/:id/status` [ ]
+## BE-188 Заявки: UUID в `PATCH /requests/:id/status` [x]
+- 2026-12-22 · сделана в BE-145: `validateParams(requestIdParamsSchema)`, не-UUID → 400 `VALIDATION_ERROR` без запроса к БД.
 - После BE-141 не-UUID здесь уже даёт 404 без запроса к БД; остался ответ 400.
 - Зачем: ревью BE-89 — `:id` не проверяется, не-UUID доходит до Postgres и пишет ошибку в лог.
 - Где: `presentation/routes/requestRoutes.ts` (`validateParams(requestIdParamsSchema)`)
@@ -1550,6 +1552,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
 
 ## BE-189 Админка: дата меню в пути и id в телах запросов [ ]
+- После BE-145 готова и дата в `GET /admin/canteen/menu/:date`.
 - После BE-144 уже готово: `date` и `id` в `POST /admin/canteen/menu`, дата в `POST /admin/schedules`. Осталось: `GET /admin/canteen/menu/:date`, `menuId`, `scheduleId`, `teacherId`, `newTeacherId`.
 - Зачем: найдено в BE-90. `GET /admin/canteen/menu/:date` разбирает дату через `new Date` (`2026-02-30` → 2 марта, `1` проходит); `newTeacherId`, `scheduleId`, `teacherId` в схемах замены и урока — строки без проверки UUID, не-UUID доходит до Postgres.
 - Где: `adminRoutes.ts`, `AdminController.getCanteenMenuByDate`, `src/domain/validation/adminContentSchemas.ts`

@@ -4,8 +4,8 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { RequestController } from "../controllers/RequestController";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
-import { validate } from "../middleware/validationMiddleware";
-import { createRequestSchema, updateRequestStatusSchema } from "../../domain/validation/requestSchemas";
+import { validate, validateParams } from "../middleware/validationMiddleware";
+import { createRequestSchema, requestIdParamsSchema, updateRequestStatusSchema } from "../../domain/validation/requestSchemas";
 import { asyncHandler } from "../middleware/asyncHandler";
 
 export function requestRoutes(repository: IRequestRepository, auditRepository?: IAuditRepository): Router {
@@ -19,7 +19,12 @@ export function requestRoutes(repository: IRequestRepository, auditRepository?: 
   router.get("/", asyncHandler(controller.getUserRequests));
   router.get("/assigned", asyncHandler(controller.getAssignedRequests));
   // Права (STAFF, администратор или назначенный исполнитель) проверяет use case — нужен сам объект заявки
-  router.patch("/:id/status", validate(updateRequestStatusSchema), asyncHandler(controller.updateStatus));
+  router.patch(
+    "/:id/status",
+    validateParams(requestIdParamsSchema),
+    validate(updateRequestStatusSchema),
+    asyncHandler(controller.updateStatus)
+  );
   router.get("/active", managersOnly, asyncHandler(controller.getActive));
   router.get("/type/:type", managersOnly, asyncHandler(controller.getByType));
 

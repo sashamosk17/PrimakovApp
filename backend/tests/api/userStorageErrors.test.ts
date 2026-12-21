@@ -11,16 +11,17 @@ import { MockNotificationPreferencesRepository } from "../../src/infrastructure/
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { Result } from "../../src/shared/Result";
 import { signToken } from "../../src/shared/utils/jwt";
+import { USER_1, USER_2, withUuidIds } from "../helpers/uuidIds";
 
 const DB_ERROR = "Invalid email in database: secret.person@primakov.school";
 const PASSWORDS = { currentPassword: "password123", newPassword: "Novyi-parol-2026" };
 
-const auth = (userId = "user-1") => ({
+const auth = (userId = USER_1) => ({
   Authorization: `Bearer ${signToken({ userId, email: "ivan.petrov@primakov.school", role: "STUDENT", permissions: [] })}`,
 });
 
 function createContext() {
-  const users = new MockUserRepository();
+  const users = withUuidIds(new MockUserRepository(), "users");
   const sessions = new MockSessionRepository();
   const notifications = new MockNotificationPreferencesRepository();
   const app = express();
@@ -46,8 +47,8 @@ describe("Сбой хранилища на /api/users (BE-140)", () => {
     ["put", "/me/password", "updatePassword", PASSWORDS, (c) => jest.spyOn(c.users, "updatePassword").mockResolvedValue(failed())],
     ["get", "/directory", "findAll", undefined, (c) => jest.spyOn(c.users, "findAll").mockResolvedValue(failed())],
     ["get", "/directory", "findAll (исключение)", undefined, (c) => jest.spyOn(c.users, "findAll").mockRejectedValue(new Error(DB_ERROR))],
-    ["get", "/user-2/profile", "findById", undefined, (c) => jest.spyOn(c.users, "findById").mockResolvedValue(failed())],
-    ["get", "/user-2/profile", "findById (исключение)", undefined, (c) => jest.spyOn(c.users, "findById").mockRejectedValue(new Error(DB_ERROR))],
+    ["get", `/${USER_2}/profile`, "findById", undefined, (c) => jest.spyOn(c.users, "findById").mockResolvedValue(failed())],
+    ["get", `/${USER_2}/profile`, "findById (исключение)", undefined, (c) => jest.spyOn(c.users, "findById").mockRejectedValue(new Error(DB_ERROR))],
     ["get", "/me/sessions", "findByUserId", undefined, (c) => jest.spyOn(c.sessions, "findByUserId").mockResolvedValue(failed())],
     ["delete", "/me/sessions/s-1", "findById", undefined, (c) => jest.spyOn(c.sessions, "findById").mockResolvedValue(failed())],
     ["get", "/me/notifications", "findByUserId", undefined, (c) => jest.spyOn(c.notifications, "findByUserId").mockResolvedValue(failed())],
@@ -64,7 +65,7 @@ describe("Сбой хранилища на /api/users (BE-140)", () => {
     expect(res.body).toEqual({ status: "error", error: { code: "INTERNAL_ERROR", message: "Internal server error" } });
   });
 
-  it.each(["/me", "/no-such-user/profile"])("GET %s: пользователя нет → 404", async (path) => {
+  it.each(["/me", "/11111111-0000-4000-8000-0000000000ff/profile"])("GET %s: пользователя нет → 404", async (path) => {
     const { app } = createContext();
 
     const res = await request(app).get(`/api/users${path}`).set(auth("deleted-user"));
