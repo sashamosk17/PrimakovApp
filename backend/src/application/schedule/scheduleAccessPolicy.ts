@@ -1,5 +1,6 @@
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Role } from "../../shared/types";
+import { Result } from "../../shared/Result";
 
 export const SCHEDULE_FORBIDDEN = "You cannot view this user's schedule";
 
@@ -23,10 +24,11 @@ export function canViewAnyScheduleOf(requester: ScheduleRequester, targetUserId:
 export class ScheduleAccessPolicy {
   constructor(private readonly userRepository: IUserRepository) {}
 
-  /** Персональное расписание; несуществующий id для ученика неотличим от чужого. */
-  async canViewUser(targetUserId: string, requester: ScheduleRequester): Promise<boolean> {
-    if (canViewAnyScheduleOf(requester, targetUserId)) return true;
+  /** Персональное расписание; несуществующий id для ученика неотличим от чужого. Сбой хранилища — Result.fail. */
+  async canViewUser(targetUserId: string, requester: ScheduleRequester): Promise<Result<boolean>> {
+    if (canViewAnyScheduleOf(requester, targetUserId)) return Result.ok(true);
     const target = await this.userRepository.findById(targetUserId);
-    return target.isSuccess && target.value?.role === "TEACHER";
+    if (target.isFailure) return Result.fail(target.error as string);
+    return Result.ok(target.value?.role === "TEACHER");
   }
 }

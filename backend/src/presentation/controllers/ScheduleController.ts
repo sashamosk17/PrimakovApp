@@ -7,6 +7,10 @@ import { Result } from "../../shared/Result";
 import { AuthenticatedRequest } from "../types";
 import { Schedule } from "../../domain/entities/Schedule";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { respondWithError } from "./respondWithError";
+
+/** Проверяется до БД: Invalid Date дал бы ошибку Postgres, то есть 500 вместо 400. */
+const INVALID_DATE = "Invalid date format";
 
 async function serializeSchedule(schedule: Schedule | null, userRepository: IUserRepository) {
   if (!schedule) return null;
@@ -59,28 +63,23 @@ export class ScheduleController {
   public getSchedule = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
     this.respond(res, next, this.getScheduleUseCase.execute(req.params.groupId));
 
-  public getScheduleByDate = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
-    this.respond(
-      res,
-      next,
-      this.getScheduleByDateUseCase.execute(req.params.groupId, new Date(req.params.date))
-    );
+  public getScheduleByDate = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const date = new Date(req.params.date);
+    if (isNaN(date.getTime())) return respondWithError(res, next, INVALID_DATE);
+    return this.respond(res, next, this.getScheduleByDateUseCase.execute(req.params.groupId, date));
+  };
 
-  public getScheduleByUserId = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
-    this.respond(
-      res,
-      next,
-      this.getScheduleByUserIdUseCase.execute(req.params.userId, new Date(req.params.date), requesterOf(req))
-    );
+  public getScheduleByUserId = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const date = new Date(req.params.date);
+    if (isNaN(date.getTime())) return respondWithError(res, next, INVALID_DATE);
+    return this.respond(res, next, this.getScheduleByUserIdUseCase.execute(req.params.userId, date, requesterOf(req)));
+  };
 
   private async respond(res: Response, next: NextFunction, pending: Promise<Result<Schedule | null>>) {
     try {
       const result = await pending;
       if (result.isFailure) {
-        return res.status(result.error === SCHEDULE_FORBIDDEN ? 403 : 400).json({
-          status: "error",
-          error: { message: result.error },
-        });
+        return respondWithError(res, next, result.error, result.error === SCHEDULE_FORBIDDEN ? 403 : 400);
       }
       const serialized = await serializeSchedule(result.value, this.userRepository);
       return res.json({ status: "success", data: serialized });

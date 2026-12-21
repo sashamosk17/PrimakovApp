@@ -889,7 +889,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.status(200).json({ status: "success", data: result.value });

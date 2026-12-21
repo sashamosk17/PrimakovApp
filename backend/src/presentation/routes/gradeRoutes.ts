@@ -6,6 +6,7 @@ import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 import { validate } from "../middleware/validationMiddleware";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
+import { asyncHandler } from "../middleware/asyncHandler";
 
 export function gradeRoutes(
   gradeRepository: IGradeRepository,
@@ -18,14 +19,14 @@ export function gradeRoutes(
   router.use(authMiddleware);
 
   // GET /api/grades/my
-  router.get("/my", controller.getMyGrades);
+  router.get("/my", asyncHandler(controller.getMyGrades));
 
   // POST /api/grades/admin/import (Admin only)
   router.post(
     "/admin/import",
     requireRoles("ADMIN", "SUPERADMIN"),
     validate(importMeshGradesSchema),
-    controller.importMeshGrades
+    asyncHandler(controller.importMeshGrades)
   );
 
   return router;

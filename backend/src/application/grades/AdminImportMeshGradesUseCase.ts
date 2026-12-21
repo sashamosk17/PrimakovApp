@@ -12,6 +12,7 @@ import {
   MIN_STUDENT_NAME_LENGTH,
 } from "../../domain/validation/gradeSchemas";
 import { normalizeGroup, StudentNameMatcher } from "./studentNameMatcher";
+import { storageFailure } from "../../shared/storageFailure";
 
 const GRADE_TOKEN = /([2-5])(?:\(([0-9.]+)\))?/g;
 const MAX_ECHOED_LINE_LENGTH = 80;
@@ -66,7 +67,7 @@ export class AdminImportMeshGradesUseCase {
 
       const studentsResult = await this.userRepository.findByRole("STUDENT");
       if (studentsResult.isFailure) {
-        return Result.fail(studentsResult.error || "Failed to load students");
+        return storageFailure("[AdminImportMeshGrades] failed to load students", studentsResult.error);
       }
       const matcher = new StudentNameMatcher(studentsResult.value);
 
@@ -177,8 +178,7 @@ export class AdminImportMeshGradesUseCase {
       });
     } catch (err: unknown) {
       // Текст ошибки БД клиенту не отдаём — только в серверный лог.
-      console.error("[AdminImportMeshGrades] import failed:", err);
-      return Result.fail("Failed to import Mesh grades");
+      return storageFailure("[AdminImportMeshGrades] import failed", err);
     }
   }
 
