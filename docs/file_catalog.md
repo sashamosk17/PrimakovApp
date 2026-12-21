@@ -201,7 +201,7 @@
 | `postgres/PostgresAnnouncementRepository.ts`| Реализация `IAnnouncementRepository` с фильтрами по категориям. | `class PostgresAnnouncementRepository` |
 | `postgres/PostgresRoomRepository.ts` | Реализация репозитория аудиторий (фильтры по корпусу/этажу). | `class PostgresRoomRepository` |
 | `postgres/PostgresRequestRepository.ts`| Реализация репозитория сервисных тикетов. | `class PostgresRequestRepository` |
-| `postgres/PostgresCanteenMenuRepository.ts`| Реализация репозитория столовой (джойн `canteen_menu` и `menu_items`). | `class PostgresCanteenMenuRepository` |
+| `postgres/PostgresCanteenMenuRepository.ts`| Реализация репозитория столовой (джойн `canteen_menu` и `menu_items`); «меню на сегодня» — по московскому календарю (BE-109, тест `tests/unit/CanteenTodaysMenuMoscow.test.ts` для мока). | `class PostgresCanteenMenuRepository` |
 | `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103). | `class PostgresGradeRepository` |
 | `postgres/PostgresHouseRepository.ts` | Реализация `IHouseRepository` (агрегация очков по домам, запись истории транзакций). | `class PostgresHouseRepository` |
 | `postgres/PostgresBoardingRepository.ts`| Реализация `IBoardingRepository` (чек-ины переклички, заявления на выезд, ростер). | `class PostgresBoardingRepository` |

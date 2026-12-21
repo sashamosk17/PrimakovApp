@@ -5,6 +5,14 @@ import {
   MenuItem,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
+import { moscowDateKey } from "../../../shared/utils/moscowTime";
+
+const MEAL_ORDER: readonly string[] = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"];
+
+/** Сегодняшний день по Москве как UTC-полночь — так DATE меню хранится в домене. */
+function moscowToday(): Date {
+  return new Date(`${moscowDateKey(new Date())}T00:00:00.000Z`);
+}
 
 function toDateString(d: Date): string {
   const year = d.getUTCFullYear();
@@ -21,7 +29,7 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   private initializeTestData(): void {
-    const today = new Date();
+    const today = moscowToday();
 
     const itemsBreakfast: MenuItem[] = [
       {
@@ -130,7 +138,8 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
       const menuDateStr = toDateString(m.date);
       return menuDateStr === targetDateStr && m.isActive;
     });
-    return Result.ok(filtered);
+    const rank = (m: CanteenMenu): number => MEAL_ORDER.indexOf(m.mealType.toUpperCase());
+    return Result.ok([...filtered].sort((a, b) => rank(a) - rank(b)));
   }
 
   async getByDateAndMealType(date: Date, mealType: MealType): Promise<Result<CanteenMenu | null>> {
@@ -147,8 +156,7 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   async getTodaysMenu(): Promise<Result<CanteenMenu[]>> {
-    const today = new Date();
-    return this.getByDate(today);
+    return this.getByDate(moscowToday());
   }
 
   async save(menu: CanteenMenu): Promise<Result<void>> {

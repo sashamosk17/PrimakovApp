@@ -7,6 +7,7 @@
 import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Result } from "../../../shared/Result";
 import { formatDateColumn } from "./PostgresUserRepository";
+import { moscowDateKey } from "../../../shared/utils/moscowTime";
 import {
   MealType,
   MenuItem,
@@ -96,9 +97,9 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
     }
   }
 
+  /** «Сегодня» — по московскому календарю, независимо от TZ процесса (BE-109). */
   async getTodaysMenu(): Promise<Result<CanteenMenu[]>> {
-    const today = new Date();
-    return this.getByDate(today);
+    return this.getByDate(new Date(`${moscowDateKey(new Date())}T00:00:00.000Z`));
   }
 
   async save(menu: CanteenMenu): Promise<Result<void>> {

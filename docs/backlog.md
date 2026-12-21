@@ -997,7 +997,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: время зафиксировано (`jest.useFakeTimers().setSystemTime`), тест не зависит от скорости прогона.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-109 Столовая: «меню на сегодня» по московскому времени [ ]
+## BE-109 Столовая: «меню на сегодня» по московскому времени [x]
+- 2026-12-21 · тесты 1568/1568 (+4; 291 skipped без БД), на Postgres `PostgresCanteenMenuRepository` 14/14 (+1), tsc и ESLint чистые · `getTodaysMenu` в Postgres и `memory/MockCanteenMenuRepository` берёт день через `moscowDateKey`; мок сортирует приёмы пищи в `getByDate` как Postgres, демо-меню мока датировано московским «сегодня»; `tests/unit/CanteenTodaysMenuMoscow.test.ts` (22:00 и 20:59 UTC), тест 22:00 UTC на Postgres; `api_and_interfaces.md`, `file_catalog.md`. Ревью — сам (trivial). BE-39, BE-47, BE-49 пропущены (зависимости), BE-91, FL-03, FL-04, AW-01 — клиенты (Codex).
 - Зачем: ревью BE-43h. `getTodaysMenu` берёт день по UTC: с 00:00 до 03:00 МСК отдаётся вчерашнее меню.
 - Где: `PostgresCanteenMenuRepository.getTodaysMenu`, `MockCanteenMenuRepository` (там же не сортируются приёмы пищи в `getByDate`)
 - Готово, когда: «сегодня» считается по Europe/Moscow независимо от TZ процесса; тест с фиксированным временем 22:00 UTC.

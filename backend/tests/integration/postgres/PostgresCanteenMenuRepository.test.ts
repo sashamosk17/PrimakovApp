@@ -161,6 +161,18 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     expect((await repo.getTodaysMenu()).value.map((m) => m.id)).toEqual([id]);
   });
 
+  it("getTodaysMenu в 22:00 UTC берёт меню следующего дня по Москве (BE-109)", async () => {
+    await save(makeMenu());
+    const { id } = await save(makeMenu({ date: new Date("2026-10-06T00:00:00.000Z") }));
+    jest
+      .useFakeTimers({
+        doNotFake: ["nextTick", "setImmediate", "setTimeout", "setInterval", "clearTimeout"],
+      })
+      .setSystemTime(new Date("2026-10-05T22:00:00.000Z"));
+
+    expect((await repo.getTodaysMenu()).value.map((m) => m.id)).toEqual([id]);
+  });
+
   it("update заменяет поля и блюда", async () => {
     const id = randomUUID();
     await save(makeMenu({ id, items: [makeItem(id)] }));
