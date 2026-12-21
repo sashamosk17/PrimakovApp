@@ -67,6 +67,36 @@ describe('validateEnvironment', () => {
     },
   );
 
+  describe('ALLOWED_ORIGINS и NODE_ENV (BE-113)', () => {
+    beforeEach(() => {
+      delete process.env.ALLOWED_ORIGINS;
+    });
+
+    it.each([
+      ['production', 'production'],
+      ['не задан', undefined],
+      ['пустой', ''],
+    ])('NODE_ENV %s без ALLOWED_ORIGINS — ошибка', (_label, value) => {
+      if (value === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = value;
+
+      expect(() => validateEnvironment()).toThrow('ALLOWED_ORIGINS is required in production');
+    });
+
+    it.each(['development', 'test'])('NODE_ENV=%s без ALLOWED_ORIGINS — проходит', (value) => {
+      process.env.NODE_ENV = value;
+
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it('незаданный NODE_ENV с ALLOWED_ORIGINS — проходит', () => {
+      delete process.env.NODE_ENV;
+      process.env.ALLOWED_ORIGINS = 'https://app.example.ru';
+
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
   it.each(['yes', '1', 'TRUE', ' true'])('с DEMO_MODE="%s" — ошибка', (value) => {
     process.env.DEMO_MODE = value;
 

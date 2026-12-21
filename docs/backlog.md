@@ -1025,7 +1025,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: комментарий соответствует схеме из миграций; если круг ролей на групповых маршрутах надо менять — это решение владельца, отдельной задачей.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-46
 
-## BE-113 Прод-compose: `NODE_ENV` из `.env` не должен включать режим development [ ]
+## BE-113 Прод-compose: `NODE_ENV` из `.env` не должен включать режим development [x]
+- 2026-12-21 · тесты 1581/1581 (+8; 294 skipped без БД), tsc и ESLint чистые · `backend/docker-compose.yml`: `environment: NODE_ENV: production` (перекрывает `env_file`); `validateEnv.ts`: незаданный или пустой `NODE_ENV` требует `ALLOWED_ORIGINS`, как `cors.ts`; тесты в `validateEnv.test.ts`, новый `ComposeNodeEnv.test.ts` (оба compose-файла); `DEPLOYMENT_GUIDE.md`, `file_catalog.md`. Ревью: `security-reviewer` APPROVE, LOW по `staging` → BE-196.
 - Зачем: ревью BE-51. `backend/docker-compose.yml` берёт `env_file: .env`, он перекрывает `ENV NODE_ENV=production` из Dockerfile; с `.env`, скопированным из `.env.example`, контейнер разрешит любой `localhost:<порт>`.
 - Где: `backend/docker-compose.yml`, `validateEnv.ts` (проверка `ALLOWED_ORIGINS` только при `NODE_ENV === 'production'`)
 - Готово, когда: compose задаёт `NODE_ENV: production` явно; `validateEnvironment` трактует незаданный `NODE_ENV` как production; unit-тест.
@@ -1577,6 +1578,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `flutter/lib/services/api/schedule_service.dart`
 - Готово, когда: метод удалён (или переведён на существующий эндпоинт урока); `flutter analyze` и `flutter test` зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-196 `validateEnv` и `cors.ts` по-разному понимают `NODE_ENV` вне development/production/test [ ]
+- Зачем: ревью BE-113 (LOW). При `NODE_ENV=staging` или `Production` `cors.ts` считает режим production, а `validateEnvironment` не требует `ALLOWED_ORIGINS`: старт падает позже и с менее понятной ошибкой (fail-safe, CORS не ослабляется).
+- Где: `src/infrastructure/config/validateEnv.ts`, `cors.ts`
+- Готово, когда: `ALLOWED_ORIGINS` обязателен при любом `NODE_ENV`, кроме `development` и `test` (общая функция для обоих файлов); unit-тест на `staging`.
+- Размер: trivial; Риск-флаги: security; Зависит от: BE-113
 
 ## Перед выкладкой
 

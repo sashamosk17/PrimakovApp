@@ -72,8 +72,8 @@ export const validateEnvironment = (): void => {
     errors.push('DB_PASSWORD is required');
   }
 
-  // In production, validate ALLOWED_ORIGINS
-  if (process.env.NODE_ENV === 'production' && !process.env.ALLOWED_ORIGINS) {
+  // In production, validate ALLOWED_ORIGINS. Unset or empty NODE_ENV means production, as in cors.ts
+  if ((process.env.NODE_ENV || 'production') === 'production' && !process.env.ALLOWED_ORIGINS) {
     errors.push('ALLOWED_ORIGINS is required in production');
   }
 
