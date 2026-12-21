@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { birthDateSchema } from "./userSchemas";
+import { birthDateSchema, roleSchema } from "./userSchemas";
 
 /** Учётка, выдаваемая администрацией. Пароль не принимается — временный генерирует сервер (ACC-01). */
 export const createUserSchema = z.object({
   email: z.string().email().max(254),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
-  role: z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]),
+  role: roleSchema,
   isActive: z.boolean().optional(),
 });
 
@@ -31,7 +31,7 @@ export const updateUserSchema = z
     email: z.string().email().max(254).optional(),
     firstName: z.string().min(1).max(100).optional(),
     lastName: z.string().min(1).max(100).optional(),
-    role: z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]).optional(),
+    role: roleSchema.optional(),
     groupName: z.string().max(50).optional(),
     isActive: z.boolean().optional(),
     birthDate: birthDateSchema.nullish(),

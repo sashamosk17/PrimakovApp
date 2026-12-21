@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+export const roleSchema = z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]);
+
+/** Query `GET /users/directory`: проверяется только роль, остальные параметры приводит контроллер (BE-125). */
+export const directoryQuerySchema = z.looseObject({ role: roleSchema.optional() });
+
 /** Как проверка в `UpdateProfileUseCase` (data URL фото хранится в `avatar_url TEXT`). */
 export const MAX_AVATAR_URL_LENGTH = 200_000;
 

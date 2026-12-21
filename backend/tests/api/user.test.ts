@@ -368,6 +368,25 @@ describe("GET /api/users/directory — видимость контактов", (
     expect(other.birthDate).toBe("2010-07-25");
   });
 
+  it.each(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"])("role=%s — фильтр по роли", async (role) => {
+    const res = await directoryAs("user-1", "STUDENT", `?role=${role}&limit=7`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.limit).toBe(7);
+    expect(res.body.data.users.every((u: { role: string }) => u.role === role)).toBe(true);
+  });
+
+  it.each(["?role=HACKER", "?role=student", "?role=", "?role=STUDENT&role=ADMIN", "?role[x]=STUDENT"])(
+    "неизвестная роль → 400: %s",
+    async (q) => {
+      const res = await directoryAs("user-1", "STUDENT", q);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_ERROR");
+      expect(res.body.error.details[0].field).toBe("role");
+    }
+  );
+
   it("limit ограничен 100", async () => {
     const res = await directoryAs("user-1", "STUDENT", "?limit=100000");
     expect(res.status).toBe(200);

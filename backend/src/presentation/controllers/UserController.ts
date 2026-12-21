@@ -286,7 +286,7 @@ export class UserController {
 
       const result = await this.searchUsersDirectoryUseCase.execute({
         query: query ? String(query) : undefined,
-        role: role as Role | undefined,
+        role: role as Role | undefined, // проверена validateQuery(directoryQuerySchema) в роуте
         groupName: groupName ? String(groupName) : undefined,
         page: page ? parseInt(String(page), 10) : undefined,
         limit: limit ? parseInt(String(limit), 10) : undefined,

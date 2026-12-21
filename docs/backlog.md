@@ -1119,7 +1119,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: не-UUID в id не попадает в журнал, действие при этом записывается; из тела меню сохраняются только поля схемы; unit-тесты.
 - Размер: small; Риск-флаги: ПДн; Зависит от: BE-64
 
-## BE-125 `GET /users/directory`: `role` из query не проверяется [ ]
+## BE-125 `GET /users/directory`: `role` из query не проверяется [x]
+- 2026-12-22 · тесты 1658/1659 (+10; 295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `userSchemas.ts`: `roleSchema` (на ней и схемы админки), `directoryQuerySchema`; `validateQuery` в `userRoutes.ts`; пустая и повторённая роль тоже → 400 (Flutter пустую не шлёт); `user.test.ts`, `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: найдено в ревью BE-65. `UserController.getDirectory` приводит строку из query к `Role` без проверки.
 - Где: `presentation/controllers/UserController.ts`, `userRoutes.ts`, схема query в `src/domain/validation/userSchemas.ts`
 - Готово, когда: неизвестная роль → 400; API-тест.
