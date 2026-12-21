@@ -1,3 +1,6 @@
+import 'auth_provider.dart';
+import 'school_day_provider.dart';
+
 /// Schedule State Management
 /// Converted from Redux scheduleSlice.ts
 
@@ -32,7 +35,7 @@ class ScheduleState {
     return ScheduleState(
       currentSchedule: currentSchedule ?? this.currentSchedule,
       isLoading: isLoading ?? this.isLoading,
-      error: error ?? this.error,
+      error: error,
       isFromCache: isFromCache ?? this.isFromCache,
       lastCachedAt: lastCachedAt ?? this.lastCachedAt,
     );
@@ -48,51 +51,44 @@ class ScheduleNotifier extends StateNotifier<ScheduleState> {
       : _cacheService = cacheService,
         super(const ScheduleState());
 
-  Future<void> fetchSchedule(String userId, String date) async {
-    print('📡 ScheduleNotifier: fetchSchedule called with userId=$userId, date=$date');
-    
-    // Check offline cache first for instant UI response
+  (String, String)? _key;
+  Future<void>? _pending;
+  int _revision = 0;
+  Future<void> fetchSchedule(String userId, String date) {
+    final key = (userId, date);
+    if (_key == key && _pending != null) return _pending!;
+    _key = key;
+    final id = ++_revision;
+    return _pending = _fetch(userId, date, id).whenComplete(() {
+      if (id == _revision) _pending = null;
+    });
+  }
+
+  Future<void> _fetch(String userId, String date, int id) async {
+    state = const ScheduleState(isLoading: true);
     if (_cacheService != null) {
-      final cached = await _cacheService!.getSchedule(userId, date);
-      final lastUpdated = _cacheService!.getScheduleLastUpdated(userId, date);
-      if (cached != null) {
-        state = state.copyWith(
-          currentSchedule: cached,
-          isLoading: true,
-          error: null,
-          isFromCache: true,
-          lastCachedAt: lastUpdated,
-        );
-      } else {
-        state = state.copyWith(isLoading: true, error: null, isFromCache: false);
-      }
-    } else {
-      state = state.copyWith(isLoading: true, error: null, isFromCache: false);
+      try {
+        final cached = await _cacheService!.getSchedule(userId, date);
+        if (!mounted || id != _revision) return;
+        if (cached != null)
+          state = ScheduleState(
+              currentSchedule: cached,
+              isLoading: true,
+              isFromCache: true,
+              lastCachedAt:
+                  _cacheService!.getScheduleLastUpdated(userId, date));
+      } on Exception {/* Continue online. */}
     }
-
     try {
-      final schedule = await _service.getScheduleByDate(userId, date);
-      print('✅ ScheduleNotifier: received schedule with ${schedule.lessons.length} lessons');
-
-      if (_cacheService != null) {
-        await _cacheService!.saveSchedule(userId, date, schedule);
-      }
-
-      state = ScheduleState(
-        currentSchedule: schedule,
-        isLoading: false,
-        error: null,
-        isFromCache: false,
-        lastCachedAt: DateTime.now(),
-      );
-    } catch (e, stackTrace) {
-      print('❌ ScheduleNotifier: error - $e');
-      print('📚 Stack trace: $stackTrace');
-      state = state.copyWith(
-        isLoading: false,
-        error: e.toString(),
-        isFromCache: state.currentSchedule != null,
-      );
+      final fresh = await _service.getScheduleByDate(userId, date);
+      if (!mounted || id != _revision) return;
+      state = ScheduleState(currentSchedule: fresh);
+      try {
+        await _cacheService?.saveSchedule(userId, date, fresh);
+      } on Exception {/* Keep fresh data. */}
+    } on Exception catch (error) {
+      if (mounted && id == _revision)
+        state = state.copyWith(isLoading: false, error: error.toString());
     }
   }
 
@@ -121,22 +117,36 @@ class ScheduleNotifier extends StateNotifier<ScheduleState> {
 /// Services Provider
 final scheduleServiceProvider = Provider((ref) => ScheduleService());
 
-/// Schedule State Provider
-final scheduleProvider = StateNotifierProvider<ScheduleNotifier, ScheduleState>((ref) {
+final scheduleDayProvider = StateNotifierProvider.autoDispose
+    .family<ScheduleNotifier, ScheduleState, String>((ref, date) {
+  final service = ref.watch(scheduleServiceProvider);
+  final cache = ref.watch(offlineCacheServiceProvider);
+  final userId = ref.watch(userIdProvider);
+  final notifier = ScheduleNotifier(service, cacheService: cache);
+  if (userId != null) notifier.fetchSchedule(userId, date);
+  return notifier;
+});
+
+/// Legacy widget adapter
+
+final scheduleProvider =
+    StateNotifierProvider<ScheduleNotifier, ScheduleState>((ref) {
   final service = ref.watch(scheduleServiceProvider);
   final cacheService = ref.watch(offlineCacheServiceProvider);
   return ScheduleNotifier(service, cacheService: cacheService);
 });
 
 /// Convenience Providers
-final currentScheduleProvider = Provider<Schedule?>((ref) {
-  return ref.watch(scheduleProvider).currentSchedule;
+final currentScheduleProvider = Provider.autoDispose<Schedule?>((ref) {
+  return ref
+      .watch(scheduleDayProvider(ref.watch(schoolDayProvider)))
+      .currentSchedule;
 });
 
-final scheduleLoadingProvider = Provider<bool>((ref) {
-  return ref.watch(scheduleProvider).isLoading;
+final scheduleLoadingProvider = Provider.autoDispose<bool>((ref) {
+  return ref.watch(scheduleDayProvider(ref.watch(schoolDayProvider))).isLoading;
 });
 
-final scheduleErrorProvider = Provider<String?>((ref) {
-  return ref.watch(scheduleProvider).error;
+final scheduleErrorProvider = Provider.autoDispose<String?>((ref) {
+  return ref.watch(scheduleDayProvider(ref.watch(schoolDayProvider))).error;
 });

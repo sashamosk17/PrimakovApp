@@ -2,12 +2,14 @@
 /// Apple Human Interface • Bento Grid 2.0 • Fluid Motion
 
 import 'dart:ui';
-import 'package:clock/clock.dart';
+import '../../config/school_time.dart';
+import '../../providers/school_day_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
 import '../../config/app_spacing.dart';
 import '../../config/app_typography.dart';
 import '../../models/api_models.dart';
@@ -15,6 +17,7 @@ import '../../providers/schedule_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/soft_offline_badge.dart';
 import '../../widgets/notification_bell_icon.dart';
+import 'notification_center_screen.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'lesson_detail_screen.dart';
 import 'deadline_screen.dart';
@@ -28,30 +31,22 @@ class ScheduleScreen extends ConsumerStatefulWidget {
 }
 
 class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
-  DateTime _selectedDate = DateUtils.dateOnly(clock.now());
+  DateTime? _selection;
+  DateTime get _selectedDate=>_selection??DateUtils.dateOnly(schoolNow());
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadData();
-    });
-  }
+  String get _dateKey=>_selectedDate.toIso8601String().split('T').first;
 
   Future<void> _loadData() async {
     HapticFeedback.lightImpact();
-    await _loadScheduleForDate(_selectedDate);
+    final userId=ref.read(userIdProvider);
+    if(userId!=null) await ref.read(scheduleDayProvider(_dateKey).notifier).fetchSchedule(userId,_dateKey);
   }
 
-  Future<void> _loadScheduleForDate(DateTime date) async {
-    final userId = ref.read(authProvider).userId ?? 'user-1';
-    final dateString = date.toIso8601String().split('T')[0];
-    await ref.read(scheduleProvider.notifier).fetchSchedule(userId, dateString);
-  }
+
 
   Future<void> _pickDate() async {
     HapticFeedback.selectionClick();
-    final today = clock.now();
+    final today = schoolNow();
     final first = DateTime(today.year - 1);
     final last = DateTime(today.year + 1, 12, 31);
     final picked = await showDatePicker(
@@ -60,7 +55,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       initialDate: _selectedDate,
       firstDate: _selectedDate.isBefore(first) ? _selectedDate : first,
       lastDate: _selectedDate.isAfter(last) ? _selectedDate : last,
-      locale: const Locale('ru', 'RU'),
+      locale: Localizations.localeOf(context),
       builder: (context, child) {
         final isDarkLocal = Theme.of(context).brightness == Brightness.dark;
         return Theme(
@@ -82,11 +77,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       },
     );
 
-    if (picked != null && picked != _selectedDate) {
+    if (mounted && picked != null && picked != _selectedDate) {
       setState(() {
-        _selectedDate = picked;
+        _selection = picked;
       });
-      _loadScheduleForDate(picked);
     }
   }
 
@@ -95,8 +89,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     final monday = DateUtils.addDaysToDate(
       _selectedDate, DateTime.monday - _selectedDate.weekday,
     );
-    final today = clock.now();
-    final scheduleState = ref.watch(scheduleProvider);
+    final today = DateTime.parse(ref.watch(schoolDayProvider));
+    final scheduleState = ref.watch(scheduleDayProvider(_dateKey));
     final schedule = scheduleState.currentSchedule;
     final scheduleLoading = scheduleState.isLoading;
     final scheduleError = scheduleState.error;
@@ -129,7 +123,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 ),
               ),
               title: Text(
-                'Расписание',
+                AppLocalizations.of(context).translate('schedule'),
                 style: TextStyle(
                   fontFamily: 'Manrope',
                   fontSize: 24,
@@ -139,7 +133,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 ),
               ),
               actions: [
-                const NotificationBellIcon(),
+                NotificationBellIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationCenterScreen()))),
                 IconButton(
                   icon: Icon(LucideIcons.calendar, color: primaryColor, size: 22),
                   onPressed: _pickDate,
@@ -166,15 +160,14 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
                 child: Row(
                   children: [
-                    Text(
-                      DateFormat('EEEE, d MMMM', 'ru').format(_selectedDate).toUpperCase(),
+                    Expanded(child: Text(
+                      DateFormat('EEEE, d MMMM', Localizations.localeOf(context).languageCode).format(_selectedDate).toUpperCase(),
                       style: AppTypography.microBadge.copyWith(
                         color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                         letterSpacing: 1.2,
                         fontSize: 11,
                       ),
-                    ),
-                    const Spacer(),
+                    )),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
@@ -182,7 +175,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        '${schedule?.lessons.length ?? 0} уроков',
+                        '${AppLocalizations.of(context).translate('timetableCount')} · ${schedule?.lessons.length ?? 0}',
                         style: TextStyle(
                           fontFamily: 'Manrope',
                           fontSize: 11,
@@ -213,9 +206,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       onTap: () {
                         HapticFeedback.selectionClick();
                         setState(() {
-                          _selectedDate = date;
+                          _selection = date;
                         });
-                        _loadScheduleForDate(date);
                       },
                       child: Container(
                         width: 58,
@@ -250,7 +242,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              DateFormat('EEE', 'ru').format(date).toUpperCase(),
+                              DateFormat('EEE', Localizations.localeOf(context).languageCode).format(date).toUpperCase(),
                               style: TextStyle(
                                 fontFamily: 'Manrope',
                                 fontSize: 11,
@@ -294,11 +286,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
             ),
 
             // Content
-            if (scheduleLoading)
+            if (scheduleLoading && schedule == null)
               const SliverFillRemaining(
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (scheduleError != null)
+            else if (scheduleError != null && schedule == null)
               SliverFillRemaining(
                 child: Center(
                   child: Column(
@@ -311,7 +303,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        scheduleError,
+                        AppLocalizations.of(context).translate('dayUnavailable'),
                         style: TextStyle(
                           color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                         ),
@@ -326,7 +318,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: const Text('Повторить'),
+                        child: Text(AppLocalizations.of(context).translate('retry')),
                       ),
                     ],
                   ),
@@ -353,7 +345,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        'Нет уроков на эту дату',
+                        AppLocalizations.of(context).translate('timetableEmpty'),
                         style: TextStyle(
                           fontFamily: 'Manrope',
                           fontSize: 16,
@@ -378,6 +370,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         return Column(
                           children: [
                             _LessonCard(
+                              today: DateUtils.isSameDay(today,_selectedDate),
                               lesson: lesson,
                               onTap: () {
                                 Navigator.of(context).push(
@@ -397,6 +390,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 14),
                         child: _LessonCard(
+                          today: DateUtils.isSameDay(today,_selectedDate),
                           lesson: lesson,
                           onTap: () {
                             Navigator.of(context).push(
@@ -423,14 +417,17 @@ class _LessonCard extends StatelessWidget {
   final Lesson lesson;
   final VoidCallback onTap;
 
+  final bool today;
   const _LessonCard({
+    required this.today,
     required this.lesson,
     required this.onTap,
   });
 
   bool _isCurrentlyActive() {
     try {
-      final now = DateTime.now();
+      if(!today)return false;
+      final now = schoolNow();
       final nowMinutes = now.hour * 60 + now.minute;
       final startParts = lesson.startTime.split(':');
       final endParts = lesson.endTime.split(':');
@@ -443,9 +440,9 @@ class _LessonCard extends StatelessWidget {
     return false;
   }
 
-  String _floorLabel(String room) {
+  String _floorLabel(BuildContext context, String room) {
     if (room.isNotEmpty && int.tryParse(room[0]) != null) {
-      return '${room[0]} этаж • ';
+      return '${AppLocalizations.of(context).translate('timetableFloor')} ${room[0]} • ';
     }
     return '';
   }
@@ -502,7 +499,7 @@ class _LessonCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Домашнее задание',
+                          AppLocalizations.of(context).translate('homework'),
                           style: TextStyle(
                             fontFamily: 'Manrope',
                             fontSize: 18,
@@ -535,7 +532,7 @@ class _LessonCard extends StatelessWidget {
                 child: Text(
                   lesson.homeworkDescription != null && lesson.homeworkDescription!.isNotEmpty
                       ? lesson.homeworkDescription!
-                      : 'Задание по теме урока «${lesson.subject}». Ознакомьтесь с материалами в электронном журнале.',
+                      : AppLocalizations.of(context).translate('timetableDetails'),
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 14,
@@ -555,7 +552,7 @@ class _LessonCard extends StatelessWidget {
                     );
                   },
                   icon: const Icon(LucideIcons.clock, size: 16),
-                  label: const Text('Перейти в дедлайны'),
+                  label: Text(AppLocalizations.of(context).translate('timetableDeadlines')),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isDark ? AppColors.darkPrimary : AppColors.primary,
                     foregroundColor: Colors.white,
@@ -707,7 +704,7 @@ class _LessonCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  'ИДЕТ',
+                                  AppLocalizations.of(context).translate('timetableLive'),
                                   style: AppTypography.microBadge.copyWith(
                                     color: primaryColor,
                                     fontSize: 9.5,
@@ -739,7 +736,7 @@ class _LessonCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                '${_floorLabel(lesson.room)}Каб. ${lesson.room}',
+                                '${_floorLabel(context, lesson.room)}${AppLocalizations.of(context).translate('timetableRoom')} ${lesson.room}',
                                 style: TextStyle(
                                   fontFamily: 'Inter',
                                   fontSize: 11.5,
@@ -778,7 +775,7 @@ class _LessonCard extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 3),
                                   Text(
-                                    'ДЗ',
+                                    AppLocalizations.of(context).translate('timetableHW'),
                                     style: TextStyle(
                                       fontFamily: 'Manrope',
                                       fontSize: 11,
@@ -855,12 +852,12 @@ class _BigBreakCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Большая перемена (20 мин)',
+                      AppLocalizations.of(context).translate('timetableBreak'),
                       style: TextStyle(
                         fontFamily: 'Manrope',
                         fontSize: 14,
@@ -870,7 +867,7 @@ class _BigBreakCard extends StatelessWidget {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'В столовой свежая выпечка и горячие блюда',
+                      AppLocalizations.of(context).translate('timetableMeal'),
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 11.5,

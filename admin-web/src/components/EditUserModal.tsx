@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import React, { useState, useEffect } from "react";
 import type { User, Role } from "../types";
 import { ALL_GYMNASIUM_CLASSES } from "../pages/ScheduleView";
@@ -91,7 +92,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             onClick={onClose}
             className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-lg">close</span>
+            <Icon className="text-lg" name="close" />
           </button>
         </div>
 

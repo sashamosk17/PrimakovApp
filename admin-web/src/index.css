@@ -26,9 +26,12 @@
   --radius-4xl: 32px;
 }
 
-.material-symbols-outlined {
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-}
+/* The panel supports one complete light palette. */
+@custom-variant dark (&:where(.dark, .dark *));
+:root { color-scheme: light; }
+.text-slate-400, .text-slate-500 { color: #475569; }
+input::placeholder, textarea::placeholder { color: #475569; opacity: 1; }
+:focus-visible { outline: 2px solid #8b0000; outline-offset: 2px; }
 
 body {
   margin: 0;

@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Check every write handler alongside the two end-to-end browser scenarios.
-const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const source = ['App.tsx','features/announcements/useAnnouncements.ts']
+  .map(file => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')).join('\n');
 const handlers = [...source.matchAll(/const (handle\w+) = async [\s\S]*?^  };/gm)];
 assert.equal(handlers.length, 27);
 for (const [body, name] of handlers) {

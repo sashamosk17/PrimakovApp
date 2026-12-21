@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../utils/directory_search_debouncer.dart';
 import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
@@ -15,25 +16,40 @@ class PeopleDirectoryScreen extends ConsumerStatefulWidget {
   const PeopleDirectoryScreen({Key? key}) : super(key: key);
 
   @override
-  ConsumerState<PeopleDirectoryScreen> createState() => _PeopleDirectoryScreenState();
+  ConsumerState<PeopleDirectoryScreen> createState() =>
+      _PeopleDirectoryScreenState();
 }
 
 class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
+  String _query = '';
+  late final _search = DirectorySearchDebouncer(
+    (query) => setState(() => _query = query),
+  );
+
   final TextEditingController _searchController = TextEditingController();
   String _selectedRole = 'ALL'; // ALL, STUDENT, TEACHER
   String _selectedClass = 'ALL';
 
   final List<String> _gymnasiumClasses = [
     'ALL',
-    '1-А', '2-Б', '4-А',
-    '5-А', '6-Б', '7-А', '8-В',
-    '9-А', '9-Б',
-    '10-А', '10-Б',
-    '11-А', '11-Б',
+    '1-А',
+    '2-Б',
+    '4-А',
+    '5-А',
+    '6-Б',
+    '7-А',
+    '8-В',
+    '9-А',
+    '9-Б',
+    '10-А',
+    '10-Б',
+    '11-А',
+    '11-Б',
   ];
 
   @override
   void dispose() {
+    _search.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -44,7 +60,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
     final isDark = theme.brightness == Brightness.dark;
 
     final searchParams = DirectorySearchParams(
-      query: _searchController.text.trim().isNotEmpty ? _searchController.text.trim() : null,
+      query: _query.isNotEmpty ? _query : null,
       role: _selectedRole != 'ALL' ? _selectedRole : null,
       groupName: _selectedClass != 'ALL' ? _selectedClass : null,
     );
@@ -52,10 +68,12 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
     final usersAsync = ref.watch(directorySearchProvider(searchParams));
 
     return Scaffold(
-      backgroundColor: isDark ? AppColors.darkBackgroundPrimary : const Color(0xFFF8F9FA),
+      backgroundColor:
+          isDark ? AppColors.darkBackgroundPrimary : const Color(0xFFF8F9FA),
       appBar: AppBar(
         title: const Text('Справочник гимназии'),
-        backgroundColor: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
+        backgroundColor:
+            isDark ? AppColors.darkBackgroundSecondary : Colors.white,
         elevation: 0,
         centerTitle: true,
       ),
@@ -80,9 +98,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 // Search TextField
                 TextField(
                   controller: _searchController,
-                  onChanged: (_) {
-                    setState(() {});
-                  },
+                  onChanged: _search.call,
                   decoration: InputDecoration(
                     hintText: 'Поиск по имени, классу или кафедре...',
                     hintStyle: TextStyle(
@@ -92,24 +108,29 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                     prefixIcon: Icon(
                       LucideIcons.search,
                       size: 18,
-                      color: isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed,
+                      color: isDark
+                          ? AppColors.darkPrimaryRed
+                          : AppColors.primaryRed,
                     ),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(LucideIcons.x, size: 16),
                             onPressed: () {
                               _searchController.clear();
-                              setState(() {});
+                              _search('');
                             },
                           )
                         : null,
                     filled: true,
-                    fillColor: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF1F5F9),
+                    fillColor: isDark
+                        ? const Color(0xFF2C2C2E)
+                        : const Color(0xFFF1F5F9),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                       borderSide: BorderSide.none,
                     ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
                   ),
                 ),
 
@@ -146,11 +167,16 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                             });
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 4),
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? (isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed)
-                                  : (isDark ? const Color(0xFF3A3A3C) : const Color(0xFFE2E8F0)),
+                                  ? (isDark
+                                      ? AppColors.darkPrimaryRed
+                                      : AppColors.primaryRed)
+                                  : (isDark
+                                      ? const Color(0xFF3A3A3C)
+                                      : const Color(0xFFE2E8F0)),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Center(
@@ -161,7 +187,9 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                                   fontWeight: FontWeight.bold,
                                   color: isSelected
                                       ? Colors.white
-                                      : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                                      : (isDark
+                                          ? Colors.white70
+                                          : const Color(0xFF475569)),
                                 ),
                               ),
                             ),
@@ -179,7 +207,8 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
           Expanded(
             child: usersAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => _buildLoadError(isDark, () => ref.invalidate(directorySearchProvider(searchParams))),
+              error: (err, stack) => _buildLoadError(isDark,
+                  () => ref.invalidate(directorySearchProvider(searchParams))),
               data: (users) {
                 if (users.isEmpty) {
                   return Center(
@@ -189,7 +218,8 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                         Icon(
                           LucideIcons.search,
                           size: 44,
-                          color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                          color:
+                              isDark ? Colors.white24 : const Color(0xFFCBD5E1),
                         ),
                         const SizedBox(height: 12),
                         Text(
@@ -197,7 +227,9 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xFF64748B),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -205,7 +237,9 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                           'Попробуйте изменить поисковый запрос или фильтры',
                           style: TextStyle(
                             fontSize: 12,
-                            color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                            color: isDark
+                                ? Colors.white38
+                                : const Color(0xFF94A3B8),
                           ),
                         ),
                       ],
@@ -275,7 +309,8 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
         color: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFE2E8F0),
+          color:
+              isDark ? AppColors.darkBorderSecondary : const Color(0xFFE2E8F0),
         ),
         boxShadow: [
           BoxShadow(
@@ -340,7 +375,9 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? AppColors.darkTextPrimary : const Color(0xFF0F172A),
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : const Color(0xFF0F172A),
                 ),
               ),
             ),
@@ -409,12 +446,16 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(LucideIcons.wifiOff, size: 44, color: isDark ? Colors.white24 : const Color(0xFFCBD5E1)),
+            Icon(LucideIcons.wifiOff,
+                size: 44,
+                color: isDark ? Colors.white24 : const Color(0xFFCBD5E1)),
             const SizedBox(height: 12),
             Text(
               loc.loadFailed,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: isDark ? Colors.white70 : const Color(0xFF64748B)),
+              style: TextStyle(
+                  fontSize: 15,
+                  color: isDark ? Colors.white70 : const Color(0xFF64748B)),
             ),
             const SizedBox(height: 12),
             TextButton(onPressed: onRetry, child: Text(loc.retry)),

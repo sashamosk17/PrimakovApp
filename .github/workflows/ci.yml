@@ -58,9 +58,18 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: npm, cache-dependency-path: admin-web/package-lock.json }
       - run: npm ci
-      - run: npm test
+      - run: |
+          set -o pipefail
+          npm test | tee "$RUNNER_TEMP/admin.tap"
+          grep -Eq "^# pass [1-9]" "$RUNNER_TEMP/admin.tap"
       - run: npm run lint
       - run: npm run build
+      - run: npm install --no-save --package-lock=false puppeteer-core@25.16.0
+      - run: |
+          set -o pipefail
+          npm run test:browser | tee "$RUNNER_TEMP/browser.tap"
+          grep -Eq "^# pass [1-9]" "$RUNNER_TEMP/browser.tap"
+        env: { CHROME_PATH: /usr/bin/google-chrome }
   flutter:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -72,4 +81,4 @@ jobs:
       - run: flutter pub get
       # errors и warnings валят сборку; info (в основном deprecated_member_use) пока только выводятся
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test
+      - run: flutter test --dart-define=API_BASE_URL=http://127.0.0.1:13000/api

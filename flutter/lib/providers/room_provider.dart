@@ -1,9 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/api_models.dart';
 import '../../services/api/room_service.dart';
-import '../../config/api_config.dart';
-import 'package:dio/dio.dart';
-import 'auth_provider.dart';
+import 'session_client_provider.dart';
 
 class RoomState {
   final List<Room> rooms;
@@ -42,9 +40,9 @@ class RoomNotifier extends StateNotifier<RoomState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final rooms = await _roomService.getAllRooms();
-      state = state.copyWith(rooms: rooms, isLoading: false);
+      if (mounted) state = state.copyWith(rooms: rooms, isLoading: false);
     } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
+      if (mounted) state = state.copyWith(error: e.toString(), isLoading: false);
     }
   }
 
@@ -52,32 +50,15 @@ class RoomNotifier extends StateNotifier<RoomState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final room = await _roomService.getRoomByNumber(number);
-      state = state.copyWith(selectedRoom: room, isLoading: false);
+      if (mounted) state = state.copyWith(selectedRoom: room, isLoading: false);
     } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
+      if (mounted) state = state.copyWith(error: e.toString(), isLoading: false);
     }
   }
 }
 
 final roomServiceProvider = Provider<RoomService>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: ApiConfig.baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
-
-  // Inject token dynamically
-  dio.interceptors.add(InterceptorsWrapper(
-    onRequest: (options, handler) {
-      final token = ref.read(tokenProvider);
-      if (token != null) {
-        options.headers['Authorization'] = 'Bearer $token';
-      }
-      return handler.next(options);
-    },
-  ));
-
-  return RoomService(dio);
+  return RoomService(ref.watch(sessionClientProvider));
 });
 
 final roomProvider = StateNotifierProvider<RoomNotifier, RoomState>((ref) {

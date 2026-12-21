@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { useState, useMemo } from "react";
 import type { Story } from "../types";
 import { useToast } from "../context/ToastContext";
@@ -146,7 +147,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h3 className="text-3xl font-extrabold text-on-surface font-display tracking-tight flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-3xl">auto_stories</span>
+            <Icon className="text-primary text-3xl" name="auto_stories" />
             {t("stories.title")}
           </h3>
           <p className="text-xs text-secondary mt-1">
@@ -158,7 +159,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
           onClick={openCreateModal}
           className="flex items-center gap-2 px-5 py-3 bg-primary hover:bg-primary-container text-white font-bold rounded-2xl text-xs shadow-md shadow-primary/25 cursor-pointer transition-all hover:scale-[1.02]"
         >
-          <span className="material-symbols-outlined text-base">add_circle</span>
+          <Icon className="text-base" name="add_circle" />
           {t("stories.addStory")}
         </button>
       </div>
@@ -173,9 +174,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
             placeholder={t("stories.search")}
             className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium"
           />
-          <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-slate-400 text-sm">
-            search
-          </span>
+          <Icon className="absolute left-2.5 top-2.5 text-slate-400 text-sm" name="search" />
         </div>
 
         <div className="text-xs text-slate-500 font-medium">
@@ -215,7 +214,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                     />
                   ) : (
                     <div className="w-full h-full bg-gradient-to-br from-red-950 via-red-900 to-slate-900 flex items-center justify-center">
-                      <span className="material-symbols-outlined text-white/30 text-5xl">school</span>
+                      <Icon className="text-white/30 text-5xl" name="school" />
                     </div>
                   )}
 
@@ -233,7 +232,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                   </div>
 
                   <div className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md text-white text-[11px] font-semibold">
-                    <span className="material-symbols-outlined text-xs">visibility</span>
+                    <Icon className="text-xs" name="visibility" />
                     <span>{s.viewedBy?.length || 0}</span>
                   </div>
                 </div>
@@ -253,9 +252,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                   {s.linkUrl && (
                     <div className="p-2.5 bg-red-50/70 border border-red-100 rounded-xl flex items-center justify-between text-xs text-red-950">
                       <div className="flex items-center gap-2 overflow-hidden">
-                        <span className="material-symbols-outlined text-primary text-sm flex-shrink-0">
-                          link
-                        </span>
+                        <Icon className="text-primary text-sm flex-shrink-0" name="link" />
                         <span className="truncate font-semibold">
                           {s.linkText || (language === "en" ? "Learn More" : "Подробнее")}
                         </span>
@@ -267,7 +264,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                         className="text-[11px] text-primary hover:underline flex items-center gap-0.5 flex-shrink-0"
                       >
                         {language === "en" ? "Open" : "Перейти"}
-                        <span className="material-symbols-outlined text-[12px]">open_in_new</span>
+                        <Icon className="text-[12px]" name="open_in_new" />
                       </a>
                     </div>
                   )}
@@ -275,7 +272,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                   {/* Expiration date & actions */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
                     <span className="flex items-center gap-1">
-                      <span className="material-symbols-outlined text-xs">schedule</span>
+                      <Icon className="text-xs" name="schedule" />
                       {language === "en" ? `until ${expiresFormatted}` : `до ${expiresFormatted}`}
                     </span>
 
@@ -285,14 +282,14 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                         className="p-1.5 hover:bg-slate-100 text-slate-500 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
                         title={t("stories.edit")}
                       >
-                        <span className="material-symbols-outlined text-sm">edit</span>
+                        <Icon className="text-sm" name="edit" />
                       </button>
                       <button
                         onClick={() => handleDelete(s.id, s.title)}
                         className="p-1.5 hover:bg-red-50 text-slate-400 hover:text-red-700 rounded-lg transition-colors cursor-pointer"
                         title={t("stories.delete")}
                       >
-                        <span className="material-symbols-outlined text-sm">delete</span>
+                        <Icon className="text-sm" name="delete" />
                       </button>
                     </div>
                   </div>
@@ -320,7 +317,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                 onClick={closeModal}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100"
               >
-                <span className="material-symbols-outlined">close</span>
+                <Icon className="" name="close" />
               </button>
             </div>
 

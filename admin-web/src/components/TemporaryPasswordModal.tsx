@@ -1,3 +1,5 @@
+import { Dialog } from "./ui/Dialog";
+import { Icon } from "./ui/Icon";
 import { useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 
@@ -44,6 +46,10 @@ export function TemporaryPasswordModal({ credentials, failures = [], onClose }: 
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
   const isEn = language === "en";
 
+  const dismiss = () => {
+    if (!credentials.length || confirm(isEn ? "Close? Passwords cannot be shown again." : "Закрыть окно? Повторно показать пароли нельзя.")) onClose();
+  };
+
   const handleCopy = async (c: IssuedCredential) => {
     try {
       await navigator.clipboard.writeText(c.temporaryPassword);
@@ -57,15 +63,12 @@ export function TemporaryPasswordModal({ credentials, failures = [], onClose }: 
     new Date(iso).toLocaleString(isEn ? "en-GB" : "ru-RU", { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-md p-4">
+    <Dialog titleId="temp-password-title" onDismiss={dismiss}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="temp-password-title"
-        className="glass-modal dark:bg-slate-900/90 rounded-3xl p-7 max-w-lg w-full shadow-2xl animate-modal-pop flex flex-col gap-4 max-h-[85vh]"
+        className="glass-modal dark:bg-slate-900/90 rounded-3xl p-4 sm:p-7 max-w-lg w-full shadow-2xl animate-modal-pop flex flex-col gap-4 max-h-[85vh]"
       >
         <div className="flex items-start gap-3">
-          <span className="material-symbols-outlined text-amber-600 bg-amber-50 rounded-2xl p-2">key</span>
+          <Icon className="text-amber-600 bg-amber-50 rounded-2xl p-2" name="key" />
           <div>
             <h4 id="temp-password-title" className="text-lg font-bold font-headline text-on-surface">
               {isEn ? "Temporary passwords issued" : "Выданы временные пароли"}
@@ -79,9 +82,9 @@ export function TemporaryPasswordModal({ credentials, failures = [], onClose }: 
         </div>
 
         {credentials.length > 0 && (
-          <ul className="overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-2xl">
+          <ul className="overflow-y-auto min-h-32 divide-y divide-slate-100 border border-slate-100 rounded-2xl">
             {credentials.map((c) => (
-              <li key={c.email} className="flex items-center justify-between gap-3 p-3">
+              <li key={c.email} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-700 truncate">{c.email}</p>
                   <p className="text-[10px] text-slate-400">
@@ -98,9 +101,7 @@ export function TemporaryPasswordModal({ credentials, failures = [], onClose }: 
                     aria-label={isEn ? `Copy password for ${c.email}` : `Скопировать пароль ${c.email}`}
                     className="p-1.5 rounded-lg text-slate-500 hover:text-primary hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-base">
-                      {copiedEmail === c.email ? "check" : "content_copy"}
-                    </span>
+                    <Icon className="text-base" name={copiedEmail === c.email ? "check" : "content_copy"} />
                   </button>
                 </div>
               </li>
@@ -130,19 +131,19 @@ export function TemporaryPasswordModal({ credentials, failures = [], onClose }: 
               onClick={() => downloadCsv(credentials)}
               className="px-4 py-2 text-xs font-bold text-primary border border-primary/30 hover:bg-primary/5 rounded-xl cursor-pointer flex items-center gap-1.5"
             >
-              <span className="material-symbols-outlined text-sm">download</span>
+              <Icon className="text-sm" name="download" />
               {isEn ? "Download CSV" : "Скачать CSV"}
             </button>
           )}
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             className="px-4 py-2 text-xs font-bold text-white bg-primary hover:opacity-90 rounded-xl cursor-pointer"
           >
             {isEn ? "Done" : "Готово"}
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

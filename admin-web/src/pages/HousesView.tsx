@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { useState } from "react";
 import type { HouseStanding, HouseTransaction } from "../types";
 import { useToast } from "../context/ToastContext";
@@ -127,7 +128,7 @@ export const HousesView: React.FC<HousesViewProps> = ({
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h3 className="text-3xl font-extrabold text-on-surface font-display tracking-tight flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-3xl">shield</span>
+            <Icon className="text-primary text-3xl" name="shield" />
             {t("houses.title")}
           </h3>
           <p className="text-xs text-secondary mt-1">
@@ -139,7 +140,7 @@ export const HousesView: React.FC<HousesViewProps> = ({
           onClick={() => setIsModalOpen(true)}
           className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-red-800 to-red-600 hover:from-red-700 hover:to-red-500 text-white font-bold rounded-2xl text-xs shadow-md shadow-red-950/20 cursor-pointer transition-all hover:scale-[1.02]"
         >
-          <span className="material-symbols-outlined text-base">military_tech</span>
+          <Icon className="text-base" name="military_tech" />
           {t("houses.awardPoints")}
         </button>
       </div>
@@ -160,14 +161,14 @@ export const HousesView: React.FC<HousesViewProps> = ({
               {/* Leader Ribbon */}
               {isLeader && (
                 <div className="absolute top-3 right-3 flex items-center gap-1 bg-amber-400 text-amber-950 font-black text-[10px] uppercase px-2.5 py-0.5 rounded-full shadow-xs">
-                  <span className="material-symbols-outlined text-xs">emoji_events</span>
+                  <Icon className="text-xs" name="emoji_events" />
                   {t("houses.leader")}
                 </div>
               )}
 
               <div className="flex items-center gap-3.5 mb-4">
                 <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${theme.gradient} text-white flex items-center justify-center shadow-md`}>
-                  <span className="material-symbols-outlined text-2xl">{theme.emblem}</span>
+                  <Icon className="text-2xl" name={theme.emblem} />
                 </div>
                 <div>
                   <h4 className="font-extrabold text-sm text-on-surface font-headline">
@@ -209,7 +210,7 @@ export const HousesView: React.FC<HousesViewProps> = ({
         <div className="flex justify-between items-center">
           <div>
             <h4 className="text-base font-bold font-headline text-on-surface flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary text-lg">history_edu</span>
+              <Icon className="text-primary text-lg" name="history_edu" />
               {t("houses.recentHistory")}
             </h4>
             <p className="text-xs text-secondary mt-0.5">
@@ -245,7 +246,7 @@ export const HousesView: React.FC<HousesViewProps> = ({
                     <tr key={tItem.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-4">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${theme.bg} ${theme.text}`}>
-                          <span className="material-symbols-outlined text-xs">{theme.emblem}</span>
+                          <Icon className="text-xs" name={theme.emblem} />
                           {getHouseName(tItem.house)}
                         </span>
                       </td>
@@ -285,14 +286,14 @@ export const HousesView: React.FC<HousesViewProps> = ({
           <div className="bg-white rounded-3xl w-full max-w-lg p-6 md:p-8 shadow-2xl space-y-6">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <h4 className="text-lg font-bold font-headline text-slate-900 flex items-center gap-2">
-                <span className="material-symbols-outlined text-amber-500 text-xl">military_tech</span>
+                <Icon className="text-amber-500 text-xl" name="military_tech" />
                 {t("houses.awardPoints")}
               </h4>
               <button
                 onClick={() => setIsModalOpen(false)}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100"
               >
-                <span className="material-symbols-outlined">close</span>
+                <Icon className="" name="close" />
               </button>
             </div>
 

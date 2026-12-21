@@ -5,10 +5,10 @@
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2015%20(31%20Migrations)-336791?logo=postgresql&logoColor=white)](backend/src/infrastructure/database/migrations/)
 [![Flutter](https://img.shields.io/badge/Mobile-Flutter%203.x%20%7C%20Dart%203-02569b?logo=flutter&logoColor=white)](flutter/)
 [![React](https://img.shields.io/badge/Web%20Admin-React%2019%20%7C%20Tailwind%20v4-61dafb?logo=react&logoColor=black)](admin-web/)
-[![Jest Tests](https://img.shields.io/badge/Jest%20Tests-369%20Passing-brightgreen?logo=jest&logoColor=white)](backend/tests/)
-[![Flutter Tests](https://img.shields.io/badge/Flutter%20Tests-54%20Passing-brightgreen?logo=flutter&logoColor=white)](flutter/test/)
+[Backend checks](.github/workflows/ci.yml)
+[Frontend checks](.github/workflows/ci.yml)
 [![Clean Architecture](https://img.shields.io/badge/Architecture-Clean%20Architecture%20%2F%20DDD-orange)](docs/architecture.md)
-[![Localization](https://img.shields.io/badge/Localization-RU%20%7C%20EN%20(100%25)-blue)](#-bilingual-localization-ru--en)
+[![Localization](https://img.shields.io/badge/Localization-RU%20%7C%20EN-blue)](#-bilingual-localization-ru--en)
 
 An enterprise-grade, cross-platform digital campus assistant and administrative operating system tailored for the individualized educational workflows of **Primakov School (Gymnasium)**.
 
@@ -90,7 +90,7 @@ An enterprise-grade, cross-platform digital campus assistant and administrative 
 - Constructive feedback collection mechanism with device-fingerprinting rate limits to prevent vote manipulation and spamming.
 
 ### 🌐 10. Bilingual Localization (RU / EN)
-- Complete two-way bilingual interface across both mobile and web administrative portals.
+- Russian and English cover core flows. Some secondary screens are currently Russian only.
 - Dynamic runtime language switching without requiring application restarts.
 
 ### 🎨 11. Primakov Noble Design System
@@ -160,7 +160,7 @@ flowchart TD
 ### Frontend (Mobile App)
 | Component | Technology | Version | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Framework** | Flutter SDK | `>= 3.0.0 < 4.0.0` (Dart 3.x) | Cross-platform client for iOS & Android |
+| **Framework** | Flutter SDK | `3.41.1` (Dart 3.x) | Cross-platform client for iOS & Android |
 | **State Management** | Flutter Riverpod | `^2.4.0` | Reactive state management and dependency injection |
 | **Networking** | Dio | `^5.3.0` | HTTP client with automatic JWT bearer interceptors |
 | **Offline Cache** | Hive & Shared Preferences | Latest | Fast NoSQL offline storage for schedules and user sessions |
@@ -171,17 +171,17 @@ flowchart TD
 | Component | Technology | Version | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Framework** | React 19 | `^19.0.0` | Modern reactive UI library |
-| **Build Tool** | Vite | `^6.0.0` | Blazing-fast development and optimized production bundling |
+| **Build Tool** | Vite | `8.3.5` | Blazing-fast development and optimized production bundling |
 | **Styling** | Tailwind CSS v4 | `^4.0.0` | Utility-first responsive design and design tokens |
-| **Icons** | Lucide React | `^0.469.0` | Premium vector icons |
+| **Icons** | Lucide React | `1.65.0` | Premium vector icons |
 
 ---
 
 ## 🛠️ Getting Started & Local Development
 
 ### Prerequisites
-- **Node.js**: `v20.x LTS`
-- **Flutter SDK**: `v3.0.0` or higher
+- **Node.js**: `20.x backend, 22.22.2 admin-web`
+- **Flutter SDK**: `3.41.1` (CI)
 - **PostgreSQL**: `v14+` (or Docker)
 - **Git**
 
@@ -194,7 +194,7 @@ cd Primakov_App
 ### 2. Backend Setup
 ```bash
 cd backend
-npm install
+npm ci
 
 # Copy environment configuration
 cp .env.example .env
@@ -205,23 +205,28 @@ npm run migrate
 # Start development server
 npm run dev
 ```
-The backend API will be available at `http://localhost:3000/api` with healthcheck at `http://localhost:3000/health`.
+The backend API will be available at `http://localhost:3000/api` with healthcheck at `http://localhost:3000/api/health`.
 
 ### 3. Web Admin Setup
 ```bash
 cd ../admin-web
-npm install
-npm run dev
+npm ci
+npm test
+npm run lint
+npm run build
+VITE_API_URL=http://127.0.0.1:3000/api npm run dev
 ```
 The admin portal will be running at `http://localhost:5173`.
 
 ### 4. Mobile App Setup (Flutter)
+
+For the isolated development API run `powershell -NoProfile -File scripts/demo.ps1` from the repository root with Docker Desktop. Stop it with the same command followed by `stop`. The built web app uses same-origin `/api`. Set VITE_API_URL at build time for a separate HTTPS API.
 ```bash
 cd ../flutter
 flutter pub get
 
 # Run on connected device or emulator with target API
-flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
+flutter run --dart-define=API_BASE_URL=http://127.0.0.1:13000/api
 ```
 
 ---
@@ -231,7 +236,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 ### Building Android APK
 ```bash
 cd flutter
-flutter build apk --dart-define=API_BASE_URL=http://152.234.214.123:3000/api
+flutter build apk --dart-define=API_BASE_URL="${API_BASE_URL:?Set the approved HTTPS API URL}"
 ```
 The output file will be generated at:
 ```
@@ -249,8 +254,8 @@ flutter/build/app/outputs/flutter-apk/app-release.apk
 ## 🌐 Production Server & Live Deployment
 
 The production backend is hosted on a secure VPS in Docker containers:
-- **API Base URL**: `http://152.234.214.123:3000/api`
-- **Healthcheck**: `http://152.234.214.123:3000/health`
+- **API Base URL**: `$API_BASE_URL`
+- **Healthcheck**: `$API_BASE_URL/health`
 - **Container Topology**:
   - `primakov-backend`: Node.js 20 production container
   - `primakov-postgres`: PostgreSQL 15 database container
@@ -272,15 +277,15 @@ The project enforces strict automated testing across all layers:
 cd backend
 npm test
 ```
-- **Backend Test Coverage**: **369 tests across 44 test suites passing** (`100% green`).
+
 - Covers unit domain models, use cases, controller routing, RBAC guards, and integration flows.
 
 ### Running Flutter Tests
 ```bash
 cd flutter
-flutter test
+flutter test --dart-define=API_BASE_URL=http://127.0.0.1:13000/api
 ```
-- **Mobile Test Coverage**: **54 tests passing** (`100% green`).
+
 - Covers widget interactions, offline cache fallbacks, GPA calculation logic, and design system tokens.
 
 ---
@@ -309,7 +314,7 @@ Primakov_App/
 │   │   ├── infrastructure/# Database, Repositories, Config, Security
 │   │   └── presentation/  # Routes, Controllers, Middleware
 │   ├── scripts/           # Migration runners, seed scripts, ops scripts
-│   └── tests/             # 44 Jest test suites (369 tests)
+│   └── tests/             # Jest test suites
 ├── flutter/               # Flutter 3.x Cross-platform Mobile Application
 │   ├── lib/
 │   │   ├── config/        # Design system, themes, localization, API config
@@ -317,7 +322,7 @@ Primakov_App/
 │   │   ├── providers/     # Riverpod state providers and caching
 │   │   ├── screens/       # Application views (Schedule, GPA, Boarding, etc.)
 │   │   └── services/      # Dio API clients and storage services
-│   └── test/              # 54 Flutter widget and unit tests
+│   └── test/              # Flutter widget and unit tests
 ├── docs/                  # Technical & Academic Project Documentation
 │   ├── screenshots/       # Visual screenshots of mobile and web interfaces
 │   ├── architecture.md    # Clean Architecture & DB diagrams

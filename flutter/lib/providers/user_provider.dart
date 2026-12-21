@@ -218,7 +218,7 @@ class DirectorySearchParams {
   int get hashCode => query.hashCode ^ role.hashCode ^ groupName.hashCode;
 }
 
-final directorySearchProvider = FutureProvider.family<List<User>, DirectorySearchParams>((ref, params) async {
+final directorySearchProvider = FutureProvider.autoDispose.family<List<User>, DirectorySearchParams>((ref, params) async {
   final userService = ref.watch(userServiceProvider);
   return userService.searchDirectory(
     query: params.query,

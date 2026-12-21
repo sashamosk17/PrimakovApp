@@ -1,5 +1,5 @@
 # Admin Web • AW-*
-Из admin-web/ под Node 22: npm ci, npm run lint, npm test, npm run build. npm test явно запускает tests/access.test.ts. Для нового набора включи его в test и проверь счётчик. Для UI используй локальный стенд из $ui-check в новом профиле (сохранённый primakov_api_url имеет приоритет).
+Из admin-web/ под Node 22: npm ci, npm run lint, npm test, npm run build. npm test автоматически находит tests/**/*.test.{ts,js,mjs}. Браузерные проверки после сборки — npm run test:browser с puppeteer-core и Chrome. Для UI используй локальный стенд из $ui-check в новом профиле (сборка с /api на том же источнике).
 
 Начни с src/App.tsx (сессия, навигация), pages и components. Права и маршруты смотри в access.ts, Axios и обработку токена в api/client.ts. Сохраняй локализацию и уведомления через context. Проверь доступность действий по ролям и повтор после сбоя.
 

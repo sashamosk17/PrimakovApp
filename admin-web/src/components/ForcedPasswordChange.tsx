@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import { useState } from "react";
 import { apiClient } from "../api/client";
 import { useLanguage } from "../context/LanguageContext";
@@ -56,7 +57,7 @@ export function ForcedPasswordChange({ currentPassword, loginToken, onChanged, o
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface p-4">
       <div className="bg-surface-container-lowest rounded-3xl p-8 sm:p-10 max-w-md w-full shadow-2xl border border-slate-100 animate-in fade-in duration-200">
         <div className="mb-6">
-          <span className="material-symbols-outlined text-amber-600 bg-amber-50 rounded-2xl p-2.5 mb-3 inline-block">lock_reset</span>
+          <Icon className="text-amber-600 bg-amber-50 rounded-2xl p-2.5 mb-3 inline-block" name="lock_reset" />
           <h2 className="text-xl font-black text-on-surface font-headline tracking-tight">
             {isEn ? "Set your own password" : "Задайте свой пароль"}
           </h2>
@@ -92,7 +93,7 @@ export function ForcedPasswordChange({ currentPassword, loginToken, onChanged, o
                 const ok = r.test(newPassword);
                 return (
                   <li key={r.en} className={`flex items-center gap-1 text-[10px] ${ok ? "text-emerald-700" : "text-slate-400"}`}>
-                    <span className="material-symbols-outlined text-xs">{ok ? "check_circle" : "radio_button_unchecked"}</span>
+                    <Icon className="text-xs" name={ok ? "check_circle" : "radio_button_unchecked"} />
                     {isEn ? r.en : r.ru}
                   </li>
                 );

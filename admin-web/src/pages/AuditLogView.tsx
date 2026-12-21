@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { useState } from "react";
 import type { AuditLogEntry } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -82,7 +83,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300 text-[11px] font-bold">
-              <span className="material-symbols-outlined text-xs">verified_user</span>
+              <Icon className="text-xs" name="verified_user" />
               Безопасность и соответствие
             </span>
             <span className="text-slate-400 text-xs">•</span>
@@ -104,9 +105,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({
             disabled={isLoading}
             className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-2xl transition-all cursor-pointer shadow-xs border border-slate-200/60 dark:border-slate-700"
           >
-            <span className={`material-symbols-outlined text-base ${isLoading ? "animate-spin" : ""}`}>
-              refresh
-            </span>
+            <Icon className={`text-base ${isLoading ? "animate-spin" : ""}`} name="refresh" />
             {t("audit.refresh")}
           </button>
         )}
@@ -131,9 +130,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({
         </div>
 
         <div className="relative w-full sm:w-72">
-          <span className="material-symbols-outlined absolute left-3 top-2.5 text-slate-400 text-sm">
-            search
-          </span>
+          <Icon className="absolute left-3 top-2.5 text-slate-400 text-sm" name="search" />
           <input
             type="text"
             value={searchQuery}
@@ -163,9 +160,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({
               {filteredLogs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
-                    <span className="material-symbols-outlined text-3xl mb-2 text-slate-300 block">
-                      history
-                    </span>
+                    <Icon className="text-3xl mb-2 text-slate-300 block" name="history" />
                     {t("audit.empty")}
                   </td>
                 </tr>

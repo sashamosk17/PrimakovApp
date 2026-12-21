@@ -1,9 +1,7 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../config/api_config.dart';
 import '../../models/api_models.dart';
 import '../services/api/house_service.dart';
-import 'auth_provider.dart';
+import 'session_client_provider.dart';
 
 class HouseNotifier extends StateNotifier<AsyncValue<HouseCupData>> {
   final HouseService _service;
@@ -14,9 +12,9 @@ class HouseNotifier extends StateNotifier<AsyncValue<HouseCupData>> {
     state = const AsyncValue.loading();
     try {
       final data = await _service.getStandings();
-      state = AsyncValue.data(data);
+      if (mounted) state = AsyncValue.data(data);
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (mounted) state = AsyncValue.error(e, st);
     }
   }
 
@@ -35,7 +33,7 @@ class HouseNotifier extends StateNotifier<AsyncValue<HouseCupData>> {
         reason: reason,
         studentId: studentId,
       );
-      await loadStandings();
+      if (mounted) await loadStandings();
       return true;
     } catch (_) {
       return false;
@@ -44,23 +42,7 @@ class HouseNotifier extends StateNotifier<AsyncValue<HouseCupData>> {
 }
 
 final houseServiceProvider = Provider<HouseService>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: ApiConfig.baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
-
-  dio.interceptors.add(InterceptorsWrapper(
-    onRequest: (options, handler) {
-      final token = ref.read(tokenProvider);
-      if (token != null) {
-        options.headers['Authorization'] = 'Bearer $token';
-      }
-      return handler.next(options);
-    },
-  ));
-
-  return HouseService(dio);
+  return HouseService(ref.watch(sessionClientProvider));
 });
 
 final houseProvider =

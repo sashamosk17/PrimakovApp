@@ -1,3 +1,5 @@
+import { sections } from "../app/sections";
+import { Icon } from "./ui/Icon";
 import React from "react";
 import { useLanguage } from "../context/LanguageContext";
 import primakovLogo from "../assets/primakov_logo.png";
@@ -23,19 +25,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { t } = useLanguage();
 
-  const navItems = [
-    { id: "dashboard", label: t("nav.dashboard"), icon: "dashboard" },
-    { id: "users", label: t("nav.users"), icon: "school" },
-    { id: "schedule", label: t("nav.schedule"), icon: "calendar_month" },
-    { id: "canteen", label: t("nav.canteen"), icon: "restaurant_menu" },
-    { id: "requests", label: t("nav.requests"), icon: "pending_actions" },
-    { id: "ratings", label: t("nav.ratings"), icon: "badge" },
-    { id: "announcements", label: t("nav.announcements"), icon: "campaign" },
-    { id: "stories", label: t("nav.stories"), icon: "auto_stories" },
-    { id: "houses", label: t("nav.houses"), icon: "shield" },
-    { id: "boarding", label: t("nav.boarding"), icon: "hotel" },
-    { id: "audit", label: t("nav.audit"), icon: "shield_person" },
-  ];
+  const drawer = React.useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    if (!isMobileOpen) return;
+    const trigger = document.activeElement;
+    drawer.current?.querySelector("button")?.focus();
+    return () => { if (trigger instanceof HTMLElement) trigger.focus(); };
+  }, [isMobileOpen]);
 
   return (
     <>
@@ -50,8 +46,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Drawer */}
       <aside
-        className={`h-screen w-72 fixed left-0 top-0 overflow-y-auto bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xl flex flex-col gap-2 p-6 z-50 border-r border-slate-200/60 dark:border-slate-800 transition-transform duration-300 ease-in-out ${
-          isMobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
+        ref={drawer}
+        onKeyDown={event => { if (event.key === "Escape") onCloseMobile?.(); }}
+        className={`h-screen w-72 fixed left-0 top-0 overflow-y-auto bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xl flex-col gap-2 p-6 z-50 border-r border-slate-200/60 dark:border-slate-800 transition-transform duration-300 ease-in-out ${
+          isMobileOpen ? "flex shadow-2xl" : "hidden lg:flex"
         }`}
       >
         <div className="mb-8 px-2 flex items-center justify-between">
@@ -79,17 +77,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
               title="Закрыть меню"
               aria-label="Закрыть меню"
             >
-              <span className="material-symbols-outlined text-xl">close</span>
+              <Icon className="text-xl" name="close" />
             </button>
           )}
         </div>
 
         <nav className="flex-1 space-y-1.5">
-          {navItems.filter((item) => !requestsOnly || item.id === "requests").map((item) => {
+          {sections.filter((item) => !requestsOnly || item.id === "requests").map((item) => {
             const isActive = currentTab === item.id;
             return (
               <button
                 key={item.id}
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => {
                   onTabChange(item.id);
                   onCloseMobile?.();
@@ -100,10 +99,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     : "text-slate-600 dark:text-slate-400 hover:text-red-800 dark:hover:text-red-300 hover:bg-slate-100/60 dark:hover:bg-slate-800/40"
                 }`}
               >
-                <span className={`material-symbols-outlined text-xl ${isActive ? "text-red-800 dark:text-red-400" : "text-slate-400"}`}>
-                  {item.icon}
-                </span>
-                <span>{item.label}</span>
+                <Icon className={`text-xl ${isActive ? "text-red-800 dark:text-red-400" : "text-slate-400"}`} name={item.icon} />
+                <span>{t("nav." + item.id)}</span>
                 {isActive && (
                   <div className="ml-auto w-1.5 h-4 rounded-full bg-red-800 dark:bg-red-500" />
                 )}
@@ -120,7 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }}
             className="w-full flex items-center gap-3 p-3 rounded-xl text-slate-500 hover:text-red-800 dark:hover:text-red-400 hover:bg-red-50/50 dark:hover:bg-slate-800/50 font-headline text-sm font-semibold transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-lg">logout</span>
+            <Icon className="text-lg" name="logout" />
             {t("nav.logout")}
           </button>
         </div>

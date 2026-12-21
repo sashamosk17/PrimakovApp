@@ -1,8 +1,11 @@
+import { metric } from "./metrics";
+import { Icon } from "../../components/ui/Icon";
 import React, { useState } from "react";
-import type { DashboardMetrics, ActivityPoint, ServiceRequest, Announcement } from "../types";
-import { useLanguage } from "../context/LanguageContext";
+import type { DashboardMetrics, ActivityPoint, ServiceRequest, Announcement } from "../../types";
+import { useLanguage } from "../../context/LanguageContext";
 
 interface DashboardViewProps {
+  demo: boolean;
   metrics: DashboardMetrics;
   weeklyActivity: ActivityPoint[];
   recentRequests: ServiceRequest[];
@@ -41,7 +44,54 @@ const Sparkline: React.FC<{ points: number[]; color: string }> = ({ points, colo
   );
 };
 
-export const DashboardView: React.FC<DashboardViewProps> = ({
+export function DashboardView(props: DashboardViewProps) {
+  return props.demo ? <DemoDashboard {...props} /> : <SchoolDashboard {...props} />;
+}
+
+function SchoolDashboard({ metrics, recentRequests, announcements, onNavigateTab }: DashboardViewProps) {
+  const { language, t } = useLanguage();
+  const en = language === "en";
+  const cards = [
+    ["totalStudents", en ? "Students" : "Ученики", "users"],
+    ["totalTeachers", en ? "Teachers" : "Учителя", "users"],
+    ["activeRequests", en ? "Active requests" : "Активные заявки", "requests"],
+    ["urgentRequestsCount", en ? "Urgent requests" : "Срочные заявки", "requests"],
+  ] as const;
+  return <section className="space-y-6">
+    <h1 className="text-3xl font-bold text-on-surface">{t("nav.dashboard")}</h1>
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {cards.map(([key, title, tab]) => (
+        <button key={key} onClick={() => onNavigateTab(tab)}
+          className="rounded-2xl bg-surface-container-low p-5 text-left border border-slate-300 text-on-surface">
+          <span className="text-sm">{title}</span>
+          <strong data-metric={key} className="block text-3xl mt-2">{metric(metrics[key])}</strong>
+        </button>
+      ))}
+    </div>
+    <div className="grid gap-5 lg:grid-cols-2">
+      {(["requests", "announcements"] as const).map(tab => {
+        const items = tab === "requests" ? recentRequests : announcements;
+        return <article key={tab} className="rounded-2xl border border-slate-300 p-5 text-on-surface">
+          <button className="text-lg font-bold underline underline-offset-4" onClick={() => onNavigateTab(tab)}>
+            {t("nav." + tab)} →
+          </button>
+          {items.length === 0 && <p className="mt-4">{en ? "No entries" : "Нет записей"}</p>}
+          <ul className="divide-y divide-slate-200 mt-3">
+            {items.slice(0, 5).map(item => <li className="py-3 break-words" key={item.id}>{item.title}</li>)}
+          </ul>
+        </article>;
+      })}
+    </div>
+    <aside className="bg-surface-container rounded-2xl p-5 text-on-surface space-y-2">
+      <h2 className="font-bold">{en ? "Estimates" : "Расчётные показатели"}</h2>
+      <p>DAU · {metric(metrics.dauCount)} &nbsp; {en ? "Canteen orders" : "Заказы столовой"} · {metric(metrics.canteenOrdersToday)}</p>
+      <p className="text-sm">{en ? "Estimated at 88% and 74% of enrolment. Attendance and service health are unavailable."
+        : "Оценка по числу учеников — 88% и 74% соответственно. Данных о посещаемости и состоянии сервисов нет."}</p>
+    </aside>
+  </section>;
+}
+
+const DemoDashboard: React.FC<DashboardViewProps> = ({
   metrics,
   weeklyActivity,
   recentRequests,
@@ -97,7 +147,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="flex items-center gap-3">
           <div className="bg-white dark:bg-slate-800 px-4 py-2 rounded-2xl flex items-center gap-3 shadow-xs border border-slate-200/70 dark:border-slate-700/60">
             <div className="w-8 h-8 rounded-xl bg-red-900/10 dark:bg-red-500/10 text-red-900 dark:text-red-400 flex items-center justify-center">
-              <span className="material-symbols-outlined text-base">calendar_month</span>
+              <Icon className="text-base" name="calendar_month" />
             </div>
             <div>
               <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
@@ -117,7 +167,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="bg-surface-container-lowest dark:bg-slate-800/80 p-6 rounded-3xl flex flex-col justify-between h-44 shadow-xs border border-slate-200/60 dark:border-slate-700/60 hover:shadow-md transition-all">
           <div className="flex justify-between items-start">
             <div className="w-10 h-10 rounded-2xl bg-red-50 dark:bg-red-950/40 flex items-center justify-center text-primary dark:text-red-400">
-              <span className="material-symbols-outlined text-xl">insights</span>
+              <Icon className="text-xl" name="insights" />
             </div>
             <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200/50 dark:border-emerald-800/50">
               {metrics.dauPercentage || 84.5}% активных
@@ -140,7 +190,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="bg-surface-container-lowest dark:bg-slate-800/80 p-6 rounded-3xl flex flex-col justify-between h-44 shadow-xs border border-slate-200/60 dark:border-slate-700/60 hover:shadow-md transition-all">
           <div className="flex justify-between items-start">
             <div className="w-10 h-10 rounded-2xl bg-teal-50 dark:bg-teal-950/40 flex items-center justify-center text-teal-700 dark:text-teal-400">
-              <span className="material-symbols-outlined text-xl">verified_user</span>
+              <Icon className="text-xl" name="verified_user" />
             </div>
             <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-2.5 py-0.5 rounded-full border border-teal-200/50 dark:border-teal-800/50">
               Норма ≥95%
@@ -163,7 +213,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="bg-surface-container-lowest dark:bg-slate-800/80 p-6 rounded-3xl flex flex-col justify-between h-44 shadow-xs border border-slate-200/60 dark:border-slate-700/60 hover:shadow-md transition-all">
           <div className="flex justify-between items-start">
             <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/40 flex items-center justify-center text-amber-700 dark:text-amber-400">
-              <span className="material-symbols-outlined text-xl">task_alt</span>
+              <Icon className="text-xl" name="task_alt" />
             </div>
             <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-full border border-amber-200/50 dark:border-amber-800/50">
               {metrics.activeRequests || 14} в работе
@@ -186,7 +236,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="bg-surface-container-lowest dark:bg-slate-800/80 p-6 rounded-3xl flex flex-col justify-between h-44 shadow-xs border border-slate-200/60 dark:border-slate-700/60 hover:shadow-md transition-all">
           <div className="flex justify-between items-start">
             <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 flex items-center justify-center text-indigo-700 dark:text-indigo-400">
-              <span className="material-symbols-outlined text-xl">star</span>
+              <Icon className="text-xl" name="star" />
             </div>
             <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-0.5 rounded-full border border-indigo-200/50 dark:border-indigo-800/50">
               Шкала 5.0
@@ -372,9 +422,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {urgentRequests.length > 0 ? (
                 <div className="p-3.5 rounded-2xl bg-red-50/80 dark:bg-red-950/30 border border-red-200/60 dark:border-red-900/40 flex flex-col gap-2">
                   <div className="flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-red-600 dark:text-red-400 text-lg shrink-0 mt-0.5">
-                      warning
-                    </span>
+                    <Icon className="text-red-600 dark:text-red-400 text-lg shrink-0 mt-0.5" name="warning" />
                     <div>
                       <p className="text-xs font-bold text-red-950 dark:text-red-200">
                         {urgentRequests.length} срочные заявки ожидают решения
@@ -393,7 +441,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               ) : (
                 <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-700/30 border border-slate-200/60 dark:border-slate-700/60 flex items-center gap-2.5 text-emerald-800 dark:text-emerald-300">
-                  <span className="material-symbols-outlined text-emerald-600 text-lg">check_circle</span>
+                  <Icon className="text-emerald-600 text-lg" name="check_circle" />
                   <p className="text-xs font-semibold">Срочных технических инцидентов нет</p>
                 </div>
               )}
@@ -401,7 +449,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Schedule Alert Item */}
               <div className="p-3.5 rounded-2xl bg-surface-container-low dark:bg-slate-700/30 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <span className="material-symbols-outlined text-slate-500 text-lg">sync_alt</span>
+                  <Icon className="text-slate-500 text-lg" name="sync_alt" />
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">
                       Замены в расписании
@@ -422,7 +470,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Boarding Alert Item */}
               <div className="p-3.5 rounded-2xl bg-surface-container-low dark:bg-slate-700/30 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <span className="material-symbols-outlined text-slate-500 text-lg">hotel</span>
+                  <Icon className="text-slate-500 text-lg" name="hotel" />
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">
                       Пансион (Boarding)
@@ -456,7 +504,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-400 flex items-center justify-center">
-                    <span className="material-symbols-outlined text-lg">restaurant</span>
+                    <Icon className="text-lg" name="restaurant" />
                   </div>
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">Столовая и питание</p>
@@ -465,7 +513,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </p>
                   </div>
                 </div>
-                <span className="material-symbols-outlined text-slate-400 text-base">chevron_right</span>
+                <Icon className="text-slate-400 text-base" name="chevron_right" />
               </div>
 
               {/* Houses */}
@@ -475,7 +523,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-400 flex items-center justify-center">
-                    <span className="material-symbols-outlined text-lg">shield</span>
+                    <Icon className="text-lg" name="shield" />
                   </div>
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">Кубок Домов</p>
@@ -484,7 +532,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </p>
                   </div>
                 </div>
-                <span className="material-symbols-outlined text-slate-400 text-base">chevron_right</span>
+                <Icon className="text-slate-400 text-base" name="chevron_right" />
               </div>
 
               {/* Stories & Announcements */}
@@ -496,7 +544,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="flex items-center gap-3 flex-1 cursor-pointer"
                 >
                   <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 flex items-center justify-center">
-                    <span className="material-symbols-outlined text-lg">auto_stories</span>
+                    <Icon className="text-lg" name="auto_stories" />
                   </div>
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">Истории и публикации</p>
@@ -511,7 +559,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     title="Создать объявление"
                     className="p-1.5 text-slate-400 hover:text-red-900 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-600 rounded-lg transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-base">add</span>
+                    <Icon className="text-base" name="add" />
                   </button>
                 )}
               </div>

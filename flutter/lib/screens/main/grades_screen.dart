@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_spacing.dart';
-import '../../models/api_models.dart';
+import '../../models/grades.dart';
 import '../../providers/grades_provider.dart';
 import '../../widgets/soft_offline_badge.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -17,7 +17,7 @@ class GradesScreen extends ConsumerStatefulWidget {
 }
 
 class _GradesScreenState extends ConsumerState<GradesScreen> {
-  String _selectedPeriod = '1 триместр';
+  String get _selectedPeriod=>ref.read(gradesProvider.notifier).currentPeriod;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -417,9 +417,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
               onSelected: (val) {
                 if (val) {
                   HapticFeedback.selectionClick();
-                  setState(() {
-                    _selectedPeriod = period;
-                  });
+                  if (_selectedPeriod == period) return;
                   ref.read(gradesProvider.notifier).loadGrades(period: period);
                 }
               },

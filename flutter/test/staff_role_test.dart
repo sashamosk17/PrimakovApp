@@ -94,7 +94,7 @@ void main() {
 
       expect(find.text('Успеваемость и GPA'), findsOneWidget);
       expect(find.text('Дедлайны'), findsOneWidget);
-      expect(find.text('Я в кампусе'), findsOneWidget);
+      expect(find.text('Самоотметка'), findsOneWidget);
     });
 
     testWidgets('hides student cards from staff', (tester) async {
@@ -102,7 +102,7 @@ void main() {
 
       expect(find.text('Успеваемость и GPA'), findsNothing);
       expect(find.text('Дедлайны'), findsNothing);
-      expect(find.text('Я в кампусе'), findsNothing);
+      expect(find.text('Самоотметка'), findsNothing);
       expect(find.textContaining('Сотрудник'), findsOneWidget);
     });
 
@@ -110,7 +110,7 @@ void main() {
       testWidgets('hides the boarding check-in from $role', (tester) async {
         await pumpScreen(tester, role, const HomeScreen());
 
-        expect(find.text('Я в кампусе'), findsNothing);
+        expect(find.text('Самоотметка'), findsNothing);
         expect(find.text('Успеваемость и GPA'), findsOneWidget);
       });
     }

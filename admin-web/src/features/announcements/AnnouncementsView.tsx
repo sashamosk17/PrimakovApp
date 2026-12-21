@@ -1,7 +1,9 @@
+import { useDraft } from "../../app/useDraft";
+import { Icon } from "../../components/ui/Icon";
 import React, { useState, useMemo } from "react";
-import type { Announcement } from "../types";
-import { useLanguage } from "../context/LanguageContext";
-import { useToast } from "../context/ToastContext";
+import type { Announcement } from "../../types";
+import { useLanguage } from "../../context/LanguageContext";
+import { useToast } from "../../context/ToastContext";
 
 interface AnnouncementsViewProps {
   announcements: Announcement[];
@@ -20,10 +22,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 }) => {
   const { t } = useLanguage();
   const { showToast } = useToast();
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("Кампус");
-  const [targetAudience, setTargetAudience] = useState("Всем учащимся и учителям");
-  const [content, setContent] = useState("");
+  const { title, setTitle, category, setCategory, targetAudience, setTargetAudience, content, setContent, resetDraft } = useDraft();
   const [searchQuery, setSearchQuery] = useState("");
 
   // Editing state
@@ -47,8 +46,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     try {
       await onCreateAnnouncement(title, category, fullContent);
       showToast(isDemoMode ? "Объявление добавлено в демо" : "Объявление успешно опубликовано", "success");
-      setTitle("");
-      setContent("");
+      resetDraft();
     } catch {
       setPublishError("Публикация не подтверждена. Проверьте список объявлений перед повторной отправкой.");
     } finally {
@@ -102,7 +100,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     <div className="space-y-8 pb-12">
       <div>
         <h3 className="text-3xl font-extrabold text-on-surface font-display tracking-tight flex items-center gap-3">
-          <span className="material-symbols-outlined text-primary text-3xl">campaign</span>
+          <Icon className="text-primary text-3xl" name="campaign" />
           {t("ann.title")}
         </h3>
         <p className="text-xs text-secondary mt-0.5">
@@ -114,7 +112,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
         {/* Create form */}
         <div className="lg:col-span-5 bg-surface-container-lowest p-6 rounded-3xl border border-slate-100 shadow-xs h-fit">
           <h4 className="text-base font-bold font-headline mb-4 flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary text-lg">campaign</span>
+            <Icon className="text-primary text-lg" name="campaign" />
             {t("ann.new")}
           </h4>
 
@@ -213,9 +211,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 placeholder="Поиск по объявлениям..."
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium"
               />
-              <span className="material-symbols-outlined absolute left-2 top-2 text-slate-400 text-sm">
-                search
-              </span>
+              <Icon className="absolute left-2 top-2 text-slate-400 text-sm" name="search" />
             </div>
           </div>
 
@@ -247,7 +243,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                         title="Редактировать объявление"
                         className="p-1 hover:bg-slate-100 text-slate-400 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-sm">edit</span>
+                        <Icon className="text-sm" name="edit" />
                       </button>
                     )}
 
@@ -257,7 +253,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                         title={t("ann.delete")}
                         className="p-1 hover:bg-red-50 text-slate-400 hover:text-red-700 rounded-lg transition-colors cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-sm">delete</span>
+                        <Icon className="text-sm" name="delete" />
                       </button>
                     )}
                   </div>
@@ -283,7 +279,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 onClick={() => setEditingAnnouncement(null)}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100"
               >
-                <span className="material-symbols-outlined">close</span>
+                <Icon className="" name="close" />
               </button>
             </div>
 

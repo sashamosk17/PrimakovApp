@@ -135,15 +135,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
         // Fetch fresh profile from API
         try {
           final user = await _userService.getCurrentUser();
+          if(!mounted || state.token!=token)return;
           await _saveUserCache(user);
+          if(!mounted || state.token!=token)return;
           state = state.copyWith(currentUser: user, userRole: user.role);
-        } catch (e) {
-          final errStr = e.toString().toLowerCase();
-          if (errStr.contains('401') || errStr.contains('token expired') || errStr.contains('auth_error')) {
-            // Token has expired on server: clear stale session and return to login
-            await logout();
-            return;
-          }
+        } on Exception {
+          // The shared interceptor handles authenticated 401 responses.
         }
       }
     } catch (e) {

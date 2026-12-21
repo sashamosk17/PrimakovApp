@@ -1,3 +1,5 @@
+import '../../config/app_localizations.dart';
+import '../../widgets/self_check_in.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,7 +17,7 @@ class BoardingScreen extends ConsumerStatefulWidget {
 }
 
 class _BoardingScreenState extends ConsumerState<BoardingScreen> {
-  bool _isCheckingIn = false;
+  bool get _isCheckingIn=>ref.watch(checkInPendingProvider);
 
   void _showLeaveRequestModal(BuildContext context) {
     HapticFeedback.lightImpact();
@@ -219,34 +221,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
     );
   }
 
-  Future<void> _performCheckIn() async {
-    HapticFeedback.mediumImpact();
-    setState(() => _isCheckingIn = true);
-
-    final ok = await ref.read(boardingProvider.notifier).submitCheckIn(
-      notes: 'Вечерняя перекличка. Кампус Раздоры, корпус подтвержден.',
-    );
-
-    setState(() => _isCheckingIn = false);
-
-    if (ok && mounted) {
-      HapticFeedback.heavyImpact();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Row(
-            children: [
-              Icon(LucideIcons.checkCircle2, color: Colors.white, size: 20),
-              SizedBox(width: 8),
-              Text('Отметка в корпусе успешно сохранена!'),
-            ],
-          ),
-          backgroundColor: const Color(0xFF2E7D32),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
-    }
-  }
+  Future<void> _performCheckIn()=>selfCheckIn(context,ref);
 
   @override
   Widget build(BuildContext context) {
@@ -499,7 +474,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Подтвердите присутствие в жилом корпусе пансиона до 21:30',
+            'Самоотметка до 21:30. Геолокация не проверяется.',
             style: TextStyle(
               fontFamily: 'Manrope',
               fontSize: 12,
@@ -527,7 +502,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                     )
                   : const Icon(LucideIcons.checkCheck, size: 20, color: Color(0xFF1565C0)),
               label: Text(
-                _isCheckingIn ? 'Регистрация...' : 'Я в корпусе',
+                AppLocalizations.of(context).translate(_isCheckingIn ? 'loading' : 'imInCampus'),
                 style: const TextStyle(
                   fontFamily: 'Manrope',
                   fontSize: 14,

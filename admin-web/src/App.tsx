@@ -1,13 +1,21 @@
+import { parsePage } from "./features/users/contracts";
+import { useUsers } from "./features/users/useUsers";
+import { useAnnouncements } from "./features/announcements/useAnnouncements";
+import { useSection } from "./app/useSection";
+import { clearDraft } from "./app/draft";
+import { endSession, parseProfile, parseLogin, type SessionProfile } from "./app/session";
+import { MobileNav } from "./components/MobileNav";
+import { Icon } from "./components/ui/Icon";
 import { useState, useEffect, useCallback } from "react";
 import { apiClient } from "./api/client";
-import { canSignIn, isRequestsOnly, requestsListPath, requestUpdateCall } from "./access";
+import { isRequestsOnly, requestsListPath, requestUpdateCall } from "./access";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
-import { DashboardView } from "./pages/DashboardView";
-import { UsersView } from "./pages/UsersView";
+import { DashboardView } from "./features/dashboard/DashboardView";
+import { UsersView } from "./features/users/UsersView";
 import { RequestsView } from "./pages/RequestsView";
 import { RatingsView } from "./pages/RatingsView";
-import { AnnouncementsView } from "./pages/AnnouncementsView";
+import { AnnouncementsView } from "./features/announcements/AnnouncementsView";
 import { StoriesView } from "./pages/StoriesView";
 import { HousesView } from "./pages/HousesView";
 import { BoardingView } from "./pages/BoardingView";
@@ -48,7 +56,6 @@ import type {
   Subject,
   Schedule,
   TeacherAssignment,
-  Role,
   Story,
   HouseStanding,
   HouseTransaction,
@@ -57,60 +64,47 @@ import type {
   AuditLogEntry,
 } from "./types";
 
-const EMPTY_METRICS: DashboardMetrics = {
-  totalStudents: 0,
-  totalTeachers: 0,
-  totalAdmins: 0,
-  activeRequests: 0,
-  csiIndex: 0,
-  attendanceRate: 0,
-  dauCount: 0,
-  dauPercentage: 0,
-  slaComplianceRate: 0,
-  urgentRequestsCount: 0,
-  meshSyncStatus: "SYNCED",
-  meshLastSyncTime: "—",
-  apiLatencyMs: 0,
-  systemUptime: "100%",
-  canteenOrdersToday: 0,
-  scheduleCoverageRate: 0,
-  boardingPresentRate: 0,
-};
-
 export function App() {
-  const [token, setToken] = useState<string | null>(
-    localStorage.getItem("primakov_admin_token")
-  );
-  const [currentUser, setCurrentUser] = useState<any>(
-    JSON.parse(localStorage.getItem("primakov_admin_user") || "null")
-  );
+  const [generation, reset] = useState(0);
+  useEffect(() => {
+    function logout() {
+      clearDraft();
+      history.replaceState(null, "", location.pathname + location.search);
+      reset(v => v + 1);
+    }
+    window.addEventListener("primakov:logout", logout);
+    return () => window.removeEventListener("primakov:logout", logout);
+  }, []);
+  return <Workspace key={generation} />;
+}
+
+function Workspace() {
+  const [currentUser, setCurrentUser] = useState(() => parseProfile(localStorage.getItem("primakov_admin_user")));
+  const [token, setToken] = useState(() => currentUser ? localStorage.getItem("primakov_admin_token") : null);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(
-    () => localStorage.getItem("primakov_demo_mode") === "true"
+    () => token === "demo-admin-token" && localStorage.getItem("primakov_demo_mode") === "true"
   );
   const [dashboardWarning, setDashboardWarning] = useState<string | null>(null);
 
-  const [currentTab, setCurrentTab] = useState<string>("dashboard");
   const role: string | undefined = currentUser?.role;
   const requestsOnly = isRequestsOnly(role);
   // STAFF остаётся на заявках, какой бы раздел ни был открыт до него
-  const activeTab = requestsOnly ? "requests" : currentTab;
-  const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setCurrentTab] = useSection(requestsOnly, Boolean(token));
+  const { users, setUsers, totalUsers, setTotalUsers, currentPage, totalPages, selectedRole,
+    searchQuery, search, filter, setCurrentPage, failed: usersFailed, loading: usersLoading,
+    reload: reloadUsers } = useUsers(Boolean(token) && activeTab === "users", isDemoMode);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Dashboard Data (loaded from real backend)
-  const [metrics, setMetrics] = useState<DashboardMetrics>(() => isDemoMode ? MOCK_METRICS : EMPTY_METRICS);
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(() => isDemoMode ? MOCK_METRICS : null);
   const [weeklyActivity, setWeeklyActivity] = useState<ActivityPoint[]>(() => isDemoMode ? MOCK_WEEKLY_ACTIVITY : []);
   const [recentRequests, setRecentRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
-  const [announcements, setAnnouncements] = useState<Announcement[]>(() => isDemoMode ? MOCK_ANNOUNCEMENTS : []);
+  const [recentAnnouncements, setRecentAnnouncements] = useState<Announcement[]>([]);
+  const { announcements, setAnnouncements, handleCreateAnnouncement, handleUpdateAnnouncement,
+    handleDeleteAnnouncement, failed: announcementsFailed, retry: retryAnnouncements } =
+    useAnnouncements(Boolean(token) && activeTab === "announcements", isDemoMode);
 
   // Users Data
-  const [users, setUsers] = useState<User[]>(() => isDemoMode ? MOCK_USERS : []);
-  const [totalUsers, setTotalUsers] = useState<number>(() => isDemoMode ? MOCK_USERS.length : 0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [selectedRole, setSelectedRole] = useState<Role | undefined>(undefined);
-
-  // Requests Data
   const [allRequests, setAllRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
 
   // Ratings Data
@@ -146,9 +140,9 @@ export function App() {
   const [isImportMeshGradesOpen, setIsImportMeshGradesOpen] = useState(false);
 
   // Вход по временному паролю: до смены пароля панель не открывается (ACC-01)
-  const [pendingPasswordChange, setPendingPasswordChange] = useState<{ currentPassword: string; loginToken: string; user: any } | null>(null);
+  const [pendingPasswordChange, setPendingPasswordChange] = useState<{ currentPassword: string; loginToken: string; user: SessionProfile } | null>(null);
 
-  const completeLogin = (tokenVal: string, user: any) => {
+  const completeLogin = (tokenVal: string, user: SessionProfile) => {
     localStorage.setItem("primakov_admin_token", tokenVal);
     localStorage.setItem("primakov_admin_user", JSON.stringify(user));
     localStorage.removeItem("primakov_demo_mode");
@@ -161,11 +155,7 @@ export function App() {
   // Login handler
   const handleLogin = async (email: string, pass: string) => {
     const res = await apiClient.post("/auth/login", { email, password: pass });
-    const user = res.data.data.user;
-    if (!canSignIn(user.role)) {
-      throw new Error("Доступ разрешен только для администраторов и сотрудников");
-    }
-    const tokenVal = res.data.data.token;
+    const {user, token: tokenVal} = parseLogin(res.data?.data);
     if (user.mustChangePassword) {
       setPendingPasswordChange({ currentPassword: pass, loginToken: tokenVal, user });
       return;
@@ -193,17 +183,7 @@ export function App() {
     setRatings(MOCK_RATINGS);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("primakov_admin_token");
-    localStorage.removeItem("primakov_admin_user");
-    localStorage.removeItem("primakov_demo_mode");
-    setIsDemoMode(false);
-    setDashboardWarning(null);
-    setToken(null);
-    setCurrentUser(null);
-    // Следующий в этой вкладке (например, STAFF) не должен видеть чужой список заявок (BE-76)
-    setAllRequests([]);
-  };
+  const handleLogout = endSession;
 
   // Fetch Dashboard Stats
   const loadDashboardData = useCallback(async () => {
@@ -214,13 +194,16 @@ export function App() {
       setAnnouncements(MOCK_ANNOUNCEMENTS);
       return;
     }
+    setMetrics(null);
+    setDashboardWarning(null);
     try {
       const res = await apiClient.get("/admin/dashboard");
+      if (res.data?.status !== "success" || !res.data.data?.metrics) throw new Error("Missing metrics");
       if (res.data.status === "success") {
         setMetrics(res.data.data.metrics);
         setWeeklyActivity(res.data.data.weeklyActivity || []);
         setRecentRequests(res.data.data.recentRequests || []);
-        setAnnouncements(res.data.data.recentAnnouncements || []);
+        setRecentAnnouncements((res.data.data.recentAnnouncements ?? []).slice(0, 5));
         setDashboardWarning(null);
       }
     } catch (err: any) {
@@ -228,46 +211,6 @@ export function App() {
       setDashboardWarning("Не удалось загрузить сводку. Остальные разделы работают напрямую с сервером.");
     }
   }, [isDemoMode]);
-
-  // Fetch Users
-  const loadUsersData = useCallback(
-    async (page = 1, role?: Role, search?: string) => {
-      if (isDemoMode) {
-        let filtered = [...MOCK_USERS];
-        if (role) filtered = filtered.filter((u) => u.role === role);
-        if (search) {
-          const s = search.toLowerCase();
-          filtered = filtered.filter(
-            (u) =>
-              u.firstName.toLowerCase().includes(s) ||
-              u.lastName.toLowerCase().includes(s) ||
-              u.email.toLowerCase().includes(s)
-          );
-        }
-        setUsers(filtered);
-        setTotalUsers(filtered.length);
-        setCurrentPage(page);
-        setTotalPages(1);
-        return;
-      }
-      try {
-        const params: any = { page, limit: 15 };
-        if (role) params.role = role;
-        if (search) params.search = search;
-
-        const res = await apiClient.get("/admin/users", { params });
-        if (res.data.status === "success") {
-          setUsers(res.data.data.users);
-          setTotalUsers(res.data.data.total);
-          setCurrentPage(res.data.data.page);
-          setTotalPages(res.data.data.totalPages);
-        }
-      } catch (err: any) {
-        console.warn("Failed to load users from API", err);
-      }
-    },
-    [isDemoMode]
-  );
 
   // Fetch Requests
   const loadRequestsData = useCallback(async () => {
@@ -327,10 +270,10 @@ export function App() {
         setAssignments(assignRes.value.data.data);
       }
       if (teachersRes.status === "fulfilled" && teachersRes.value.data.data?.users) {
-        setScheduleTeachers(teachersRes.value.data.data.users);
+        setScheduleTeachers(parsePage(teachersRes.value.data.data).users);
       }
       if (allUsersRes.status === "fulfilled" && allUsersRes.value.data.data?.users) {
-        setAllGymnasiumUsers(allUsersRes.value.data.data.users);
+        setAllGymnasiumUsers(parsePage(allUsersRes.value.data.data).users);
       }
     } catch (err) {
       console.warn("Failed to load schedule data from API", err);
@@ -394,22 +337,6 @@ export function App() {
     }
   }, [isDemoMode]);
 
-  // Fetch Announcements Data
-  const loadAnnouncementsData = useCallback(async () => {
-    if (isDemoMode) {
-      setAnnouncements(MOCK_ANNOUNCEMENTS);
-      return;
-    }
-    try {
-      const res = await apiClient.get("/announcements");
-      if (res.data.status === "success" && Array.isArray(res.data.data)) {
-        setAnnouncements(res.data.data);
-      }
-    } catch (err) {
-      console.warn("Failed to load announcements from API", err);
-    }
-  }, [isDemoMode]);
-
   // Fetch Audit Logs Data
   const loadAuditLogsData = useCallback(async () => {
     if (isDemoMode) {
@@ -431,35 +358,22 @@ export function App() {
 
   // Initial load when token is present
   useEffect(() => {
-    if (token && requestsOnly) {
-      loadRequestsData();
-    } else if (token) {
-      loadDashboardData();
-      loadUsersData(1, selectedRole);
-      loadRequestsData();
-      loadRatingsData();
-      loadScheduleData();
-      loadStoriesData();
-      loadAnnouncementsData();
-      loadHousesData();
-      loadBoardingData();
-      loadAuditLogsData();
+    if (token) void loadRequestsData();
+  }, [token, loadRequestsData]);
+
+  useEffect(() => {
+    if (!token || isDemoMode) return;
+    switch (activeTab) {
+      case "dashboard": void loadDashboardData(); break;
+      case "ratings": void loadRatingsData(); void loadScheduleData(); break;
+      case "schedule": void loadScheduleData(); break;
+      case "stories": void loadStoriesData(); break;
+      case "houses": void loadHousesData(); break;
+      case "boarding": void loadBoardingData(); break;
+      case "audit": void loadAuditLogsData(); break;
     }
-  }, [
-    token,
-    requestsOnly,
-    loadDashboardData,
-    loadUsersData,
-    loadRequestsData,
-    loadRatingsData,
-    loadScheduleData,
-    loadStoriesData,
-    loadAnnouncementsData,
-    loadHousesData,
-    loadBoardingData,
-    loadAuditLogsData,
-    selectedRole,
-  ]);
+  }, [token, isDemoMode, activeTab, loadDashboardData, loadRatingsData, loadScheduleData,
+      loadStoriesData, loadHousesData, loadBoardingData, loadAuditLogsData]);
 
   // Actions
   const handleAddUser = async (data: any) => {
@@ -488,7 +402,7 @@ export function App() {
       }],
       failures: [],
     });
-    loadUsersData(currentPage, selectedRole, searchQuery);
+    reloadUsers();
     loadDashboardData();
   };
 
@@ -499,7 +413,7 @@ export function App() {
     }
     const res = await apiClient.post(`/admin/users/${user.id}/reset-password`);
     setIssuedCredentials({ credentials: [{ email: user.email, ...res.data.data }], failures: [] });
-    loadUsersData(currentPage, selectedRole, searchQuery);
+    reloadUsers();
   };
 
   const handleImportUsers = async (usersList: any[]) => {
@@ -520,7 +434,7 @@ export function App() {
     }
     const res = await apiClient.post("/admin/users/import", { users: usersList });
     setIssuedCredentials({ credentials: res.data.data.credentials ?? [], failures: res.data.data.errors ?? [] });
-    loadUsersData(1, selectedRole);
+    reloadUsers();
     loadDashboardData();
   };
 
@@ -532,7 +446,7 @@ export function App() {
       return;
     }
     await apiClient.patch(`/admin/users/${id}/status`, { isActive });
-    loadUsersData(currentPage, selectedRole, searchQuery);
+    reloadUsers();
   };
 
   const handleUpdateUser = async (id: string, updatedData: any) => {
@@ -543,7 +457,7 @@ export function App() {
       return;
     }
     await apiClient.patch(`/admin/users/${id}`, updatedData);
-    loadUsersData(currentPage, selectedRole, searchQuery);
+    reloadUsers();
     loadDashboardData();
   };
 
@@ -554,7 +468,7 @@ export function App() {
       return;
     }
     await apiClient.delete(`/admin/users/${id}`);
-    loadUsersData(currentPage, selectedRole, searchQuery);
+    reloadUsers();
     loadDashboardData();
   };
 
@@ -599,50 +513,6 @@ export function App() {
       loadRequestsData();
       if (!requestsOnly) loadDashboardData();
     }
-  };
-
-  const handleCreateAnnouncement = async (title: string, category: string, content: string) => {
-    if (isDemoMode) {
-      const newAnn: Announcement = {
-        id: `ann-${Date.now()}`,
-        title,
-        category,
-        content,
-        publishedAt: new Date().toISOString(),
-      };
-      setAnnouncements((prev) => [newAnn, ...prev]);
-      return;
-    }
-    const res = await apiClient.post("/admin/announcements", { title, category, content });
-    if (res.status !== 201 || res.data?.status !== "success") {
-      throw new Error("Сервер не подтвердил публикацию");
-    }
-    void loadAnnouncementsData();
-  };
-
-  const handleDeleteAnnouncement = async (id: string) => {
-    if (isDemoMode) {
-      setAnnouncements((prev) => prev.filter((a) => a.id !== id));
-      return;
-    }
-    await apiClient.delete(`/admin/announcements/${id}`);
-    loadDashboardData();
-  };
-
-  const handleUpdateAnnouncement = async (
-    id: string,
-    title: string,
-    category: string,
-    content: string
-  ) => {
-    if (isDemoMode) {
-      setAnnouncements((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, title, category, content } : a))
-      );
-      return;
-    }
-    await apiClient.put(`/admin/announcements/${id}`, { title, category, content });
-    loadDashboardData();
   };
 
   // Story Management Actions
@@ -953,16 +823,7 @@ export function App() {
       <Sidebar
         currentTab={activeTab}
         requestsOnly={requestsOnly}
-        onTabChange={(tab) => {
-          setCurrentTab(tab);
-          if (tab === "users") loadUsersData(1, selectedRole);
-          if (tab === "schedule") loadScheduleData();
-          if (tab === "requests") loadRequestsData();
-          if (tab === "ratings") loadRatingsData();
-          if (tab === "stories") loadStoriesData();
-          if (tab === "houses") loadHousesData();
-          if (tab === "boarding") loadBoardingData();
-        }}
+        onTabChange={setCurrentTab}
         onOpenAddUser={() => setIsAddUserOpen(true)}
         onLogout={handleLogout}
         userEmail={currentUser?.email}
@@ -975,12 +836,8 @@ export function App() {
         {/* Top Header */}
         <Header
           searchQuery={searchQuery}
-          onSearchChange={(q) => {
-            setSearchQuery(q);
-            if (activeTab === "users") {
-              loadUsersData(1, selectedRole, q);
-            }
-          }}
+          showSearch={activeTab === "users"}
+          onSearchChange={search}
           adminName={currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : "Администратор"}
           adminEmail={currentUser?.email}
           urgentRequests={allRequests.filter(
@@ -994,9 +851,7 @@ export function App() {
         {(dashboardWarning || isDemoMode) && (
           <div className="mx-4 sm:mx-8 mt-4 p-4 bg-amber-50 border border-amber-200/80 rounded-2xl flex items-center justify-between text-xs text-amber-900 shadow-sm animate-in fade-in">
             <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-amber-600 text-xl">
-                {isDemoMode ? "visibility" : "cloud_sync"}
-              </span>
+              <Icon className="text-amber-600 text-xl" name={isDemoMode ? "visibility" : "cloud_sync"} />
               <div>
                 <p className="font-bold text-amber-950">
                   {isDemoMode ? "Демонстрационный режим UI" : "Сводка недоступна"}
@@ -1019,18 +874,23 @@ export function App() {
         {/* View Routing Canvas */}
         <div className="flex-1 px-4 sm:px-8 py-6">
           <ErrorBoundary fallbackMessage="Произошла ошибка при отрисовке раздела. Нажмите кнопку, чтобы повторить попытку.">
-            {activeTab === "dashboard" && (
+            {activeTab === "dashboard" && !metrics && (dashboardWarning
+              ? <button onClick={loadDashboardData}>Повторить</button> : <progress aria-label="Загрузка" />)}
+            {activeTab === "dashboard" && metrics && (
               <DashboardView
+                demo={isDemoMode}
                 metrics={metrics}
                 weeklyActivity={weeklyActivity}
                 recentRequests={recentRequests}
-                announcements={announcements}
+                announcements={isDemoMode ? announcements.slice(0, 5) : recentAnnouncements}
                 onOpenAddUser={() => setIsAddUserOpen(true)}
                 onOpenCreateAnnouncement={() => setCurrentTab("announcements")}
                 onNavigateTab={(tab) => setCurrentTab(tab)}
               />
             )}
 
+            {activeTab === "users" && usersLoading && <progress aria-label="Загрузка" />}
+            {activeTab === "users" && usersFailed && <button onClick={reloadUsers}>Список недоступен. Повторить</button>}
             {activeTab === "users" && (
               <UsersView
                 users={users}
@@ -1038,15 +898,10 @@ export function App() {
                 currentPage={currentPage}
                 totalPages={totalPages}
                 selectedRole={selectedRole}
-                onRoleFilter={(role?: Role) => {
-                  setSelectedRole(role);
-                  loadUsersData(1, role, searchQuery);
-                }}
-                onSearch={(q) => {
-                  setSearchQuery(q);
-                  loadUsersData(1, selectedRole, q);
-                }}
-                onPageChange={(p) => loadUsersData(p, selectedRole, searchQuery)}
+                onRoleFilter={filter}
+                onSearch={search}
+                query={searchQuery}
+                onPageChange={setCurrentPage}
                 onToggleStatus={handleToggleUserStatus}
                 onDeleteUser={handleDeleteUser}
                 onUpdateUser={handleUpdateUser}
@@ -1099,6 +954,7 @@ export function App() {
               />
             )}
 
+            {activeTab === "announcements" && announcementsFailed && <button onClick={retryAnnouncements}>Не удалось загрузить список. Повторить</button>}
             {activeTab === "announcements" && (
               <AnnouncementsView
                 isDemoMode={isDemoMode}
@@ -1172,78 +1028,13 @@ export function App() {
         isOpen={isImportMeshGradesOpen}
         onClose={() => setIsImportMeshGradesOpen(false)}
         onSuccess={() => {
-          loadUsersData(currentPage, selectedRole, searchQuery);
+          reloadUsers();
         }}
       />
 
       {/* Mobile Bottom Navigation Bar (Visible only on mobile lg:hidden); у STAFF один раздел */}
       {!requestsOnly && (
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-t border-slate-200/80 dark:border-slate-800 z-30 px-3 py-1.5 flex items-center justify-around shadow-lg">
-        <button
-          onClick={() => setCurrentTab("dashboard")}
-          className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-xl transition-colors cursor-pointer ${
-            currentTab === "dashboard"
-              ? "text-red-900 dark:text-red-400 font-bold"
-              : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-          }`}
-        >
-          <span className="material-symbols-outlined text-xl">dashboard</span>
-          <span className="text-[10px] leading-tight">Дашборд</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setCurrentTab("requests");
-            loadRequestsData();
-          }}
-          className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-xl transition-colors cursor-pointer ${
-            currentTab === "requests"
-              ? "text-red-900 dark:text-red-400 font-bold"
-              : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-          }`}
-        >
-          <span className="material-symbols-outlined text-xl">pending_actions</span>
-          <span className="text-[10px] leading-tight">Заявки</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setCurrentTab("schedule");
-            loadScheduleData();
-          }}
-          className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-xl transition-colors cursor-pointer ${
-            currentTab === "schedule"
-              ? "text-red-900 dark:text-red-400 font-bold"
-              : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-          }`}
-        >
-          <span className="material-symbols-outlined text-xl">calendar_month</span>
-          <span className="text-[10px] leading-tight">Расписание</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setCurrentTab("users");
-            loadUsersData(1, selectedRole);
-          }}
-          className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-xl transition-colors cursor-pointer ${
-            currentTab === "users"
-              ? "text-red-900 dark:text-red-400 font-bold"
-              : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-          }`}
-        >
-          <span className="material-symbols-outlined text-xl">school</span>
-          <span className="text-[10px] leading-tight">Ученики</span>
-        </button>
-
-        <button
-          onClick={() => setIsMobileMenuOpen(true)}
-          className="flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-xl">menu</span>
-          <span className="text-[10px] leading-tight">Еще</span>
-        </button>
-      </nav>
+      <MobileNav currentTab={activeTab} onTabChange={setCurrentTab} onMenu={() => setIsMobileMenuOpen(true)} />
       )}
     </div>
   );

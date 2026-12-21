@@ -1,30 +1,10 @@
 import axios from "axios";
 
-// Determine default API base URL
-export function getApiBaseUrl(): string {
-  const savedUrl = localStorage.getItem("primakov_api_url");
-  if (savedUrl) return savedUrl;
-
-  if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL;
-  }
-
-  // vite dev-сервер (5173) ходит на локальный backend; собранную админку раздаёт сам backend
-  // (:3000) или nginx (:80/:443) — тогда API на том же хосте
-  if (import.meta.env.DEV) {
-    return "http://localhost:3000/api";
-  }
-
-  return "/api";
-}
-
-export function setApiBaseUrl(url: string) {
-  localStorage.setItem("primakov_api_url", url);
-  apiClient.defaults.baseURL = url;
-}
+import { endpoint, endSession } from "../app/session";
 
 export const apiClient = axios.create({
-  baseURL: getApiBaseUrl(),
+  baseURL: endpoint(import.meta.env.VITE_API_URL, import.meta.env.DEV),
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -32,10 +12,10 @@ export const apiClient = axios.create({
 
 // Request interceptor to attach JWT token and ensure fresh baseURL
 apiClient.interceptors.request.use((config) => {
-  config.baseURL = getApiBaseUrl();
+
   const token = localStorage.getItem("primakov_admin_token");
   // Явно переданный заголовок (вход с временным паролем) не перезаписываем сохранённым токеном
-  if (token && !config.headers.Authorization) {
+  if (config.url !== "/auth/login" && token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -78,10 +58,11 @@ export function getFriendlyErrorMessage(error: any): string {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
-      localStorage.removeItem("primakov_admin_token");
-      localStorage.removeItem("primakov_admin_user");
-    }
+    if (axios.isCancel(error)) return Promise.reject(error);
+    const token = localStorage.getItem("primakov_admin_token");
+    const authorization = error.config?.headers?.Authorization;
+    if (authorization && authorization !== "Bearer " + token) return Promise.reject(error);
+    if (error.response?.status === 401 && token && authorization) endSession();
 
     // Dispatch global event for Toasts
     if (typeof window !== "undefined") {

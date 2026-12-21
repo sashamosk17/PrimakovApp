@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import demo from '../backend/dist/infrastructure/database/demo/demoPassword.js';
 
-const base = 'http://127.0.0.1:13000';
-assert.ok((await fetch(base + '/api/health')).ok);
+const base = process.env.LOCAL_DEMO_PORT === '13001' ? 'http://127.0.0.1:13001' : 'http://127.0.0.1:13000';
+assert.ok((await fetch(base + '/api/health', {signal: AbortSignal.timeout(10000)})).ok);
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
 });
@@ -48,15 +48,32 @@ try {
     await page.click('button[type=submit]');
     assert.ok((await login).ok());
     await page.waitForSelector('input[type=password]', {hidden:true});
-    const icon = label => page.locator("::-p-xpath(//button/span[normalize-space(.)='" + label + "'])").click();
-    if (width < 600) await icon('menu');
-    await icon('school');
+    const button = label => page.locator("::-p-xpath(//button[contains(.,'" + label + "')])").click();
+    if (width < 600) {
+      const users = 'nav button[aria-label="Пользователи"]';
+      assert.ok(await page.$eval(users, el => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
+      }), "Mobile navigation obscured");
+      await page.click(users);
+    } else await button('Пользователи');
     const search = 'form input[placeholder]';
     await page.waitForSelector(search);
     await page.waitForFunction(() => document.querySelectorAll('tbody tr').length > 1);
     await page.type(search, 'zzNoSuchLocalUser9988');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.body.innerText.includes('Пользователи не найдены'));
+    const reads = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith('/api/')) reads.push(url);
+    });
+    const filtered = page.waitForResponse(r => r.url().includes('role=TEACHER'));
+    await button('Учителя');
+    assert.ok((await filtered).ok());
+    await delay(350);
+    assert.equal(reads.length, 1);
+    assert.equal(reads[0].searchParams.get('search'),'zzNoSuchLocalUser9988');
     await page.screenshot({path: '.local-check/users-' + width + '.png'});
     const unexpected = errors.filter(e => !e.includes('503'));
     console.log(width, 'login, loading, failure, users, empty search', unexpected);

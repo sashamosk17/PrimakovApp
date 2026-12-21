@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'package:primakov_app/config/school_time.dart';
+import 'package:primakov_app/services/cache/offline_cache_service.dart';
+import 'package:primakov_app/providers/auth_provider.dart';
+import 'package:primakov_app/models/api_models.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,17 +14,85 @@ import 'package:primakov_app/providers/schedule_provider.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
 import 'package:primakov_app/services/api/schedule_service.dart';
 
-class RecordingSchedule extends ScheduleNotifier {
-  RecordingSchedule() : super(ScheduleService());
+class EmptyCache extends OfflineCacheService {
+  @override
+  Future<void> saveSchedule(String userId, String date, Schedule schedule) async {}
+
+  @override
+  Future<Schedule?> getSchedule(String userId, String date) async => null;
+}
+
+class RecordingSchedule extends ScheduleService {
   final dates = <String>[];
 
   @override
-  Future<void> fetchSchedule(String userId, String date) async {
+  Future<Schedule> getScheduleByDate(String userId, String date) async {
     dates.add(date);
+    throw Exception('offline');
+  }
+}
+
+class DelayedTimetable extends ScheduleService {
+  final dates = <String, Completer<Schedule>>{};
+  @override
+  Future<Schedule> getScheduleByDate(String userId, String date) {
+    if (dates.containsKey(date)) throw StateError('duplicate GET');
+    return (dates[date] = Completer<Schedule>()).future;
+  }
+
+  void finish(String date, String subject) {
+    dates[date]!
+        .complete(Schedule(id: date, groupId: 'A', date: date, lessons: [
+      Lesson(
+          id: '1',
+          subject: subject,
+          teacherId: 'teacher',
+          startTime: '08:00',
+          endTime: '09:00',
+          room: '101',
+          floor: 1,
+          hasHomework: false)
+    ]));
   }
 }
 
 void main() {
+  testWidgets('F1 school midnight, tomorrow resolves first, home retains today',
+      (tester) async {
+    final service = DelayedTimetable();
+    await withClock(Clock.fixed(DateTime.utc(2027, 1, 3, 23, 30)), () async {
+      await tester.pumpWidget(ProviderScope(
+          overrides: [
+            userIdProvider.overrideWithValue('A'),
+            offlineCacheServiceProvider.overrideWithValue(EmptyCache()),
+            scheduleServiceProvider.overrideWithValue(service)
+          ],
+          child: MaterialApp(
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              supportedLocales: const [Locale('ru', 'RU')],
+              home: Column(children: [
+                Consumer(
+                    builder: (context, ref, _) => Text(ref
+                            .watch(currentScheduleProvider)
+                            ?.lessons
+                            .single
+                            .subject ??
+                        'waiting')),
+                const Expanded(child: ScheduleScreen()),
+              ]))));
+      await tester.pump();
+      expect(service.dates.keys, [schoolDate()]);
+      await tester.tap(find.text('5'));
+      await tester.pump();
+      service.finish('2027-01-05', 'Tuesday');
+      await tester.pump();
+      service.finish('2027-01-04', 'Monday');
+      await tester.pumpAndSettle();
+      expect(find.text('Tuesday'), findsOneWidget);
+      expect(find.text('Monday'), findsOneWidget);
+    });
+  });
+
   setUpAll(() => initializeDateFormatting('ru'));
   for (final day in [
     DateTime(2026, 12, 31),
@@ -30,7 +103,11 @@ void main() {
       final schedule = RecordingSchedule();
       await withClock(Clock.fixed(day), () async {
         await tester.pumpWidget(ProviderScope(
-          overrides: [scheduleProvider.overrideWith((ref) => schedule)],
+          overrides: [
+            userIdProvider.overrideWithValue('A'),
+            offlineCacheServiceProvider.overrideWithValue(EmptyCache()),
+            scheduleServiceProvider.overrideWithValue(schedule)
+          ],
           child: const MaterialApp(
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             supportedLocales: [Locale('ru', 'RU')],

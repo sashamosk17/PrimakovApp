@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
+import '../../utils/directory_search_debouncer.dart';
 import '../../config/app_spacing.dart';
 import '../canteen_menu_screen.dart';
 import '../rooms_list_screen.dart';
@@ -32,11 +34,17 @@ class ServicesScreen extends ConsumerStatefulWidget {
 }
 
 class _ServicesScreenState extends ConsumerState<ServicesScreen> {
+  String _query = '';
+  late final _search = DirectorySearchDebouncer(
+    (query) => setState(() => _query = query),
+  );
+
   final TextEditingController _searchController = TextEditingController();
-  bool _isSearching = false;
+  bool get _isSearching => _query.isNotEmpty;
 
   @override
   void dispose() {
+    _search.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -45,9 +53,12 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final scaffoldBg = isDark ? AppColors.darkBackgroundPrimary : AppColors.backgroundPrimary;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final scaffoldBg =
+        isDark ? AppColors.darkBackgroundPrimary : AppColors.backgroundPrimary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
     final role = ref.watch(currentUserProvider)?.role;
     final hasStudentFeatures = role?.hasStudentFeatures ?? true;
@@ -63,7 +74,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
             children: [
               // Header
               Text(
-                'Сервисы',
+                AppLocalizations.of(context).translate('campusServices'),
                 style: TextStyle(
                   fontFamily: 'Manrope',
                   fontSize: 26,
@@ -78,8 +89,9 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Поиск по гимназии',
+                  Expanded(
+                      child: Text(
+                    AppLocalizations.of(context).translate('campusSearch'),
                     style: TextStyle(
                       fontFamily: 'Manrope',
                       fontSize: 16,
@@ -87,7 +99,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                       letterSpacing: -0.3,
                       color: textPrimary,
                     ),
-                  ),
+                  )),
                   TextButton.icon(
                     onPressed: () {
                       HapticFeedback.lightImpact();
@@ -97,9 +109,11 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                         ),
                       );
                     },
-                    icon: Icon(LucideIcons.contact2, size: 16, color: primaryColor),
+                    icon: Icon(LucideIcons.contact2,
+                        size: 16, color: primaryColor),
                     label: Text(
-                      'Справочник',
+                      AppLocalizations.of(context)
+                          .translate('peopleDirectoryLabel'),
                       style: TextStyle(
                         fontFamily: 'Manrope',
                         fontSize: 13,
@@ -108,7 +122,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                       ),
                     ),
                     style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
                       visualDensity: VisualDensity.compact,
                     ),
                   ),
@@ -123,55 +138,61 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                   filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xCC161B22) : const Color(0xE6FFFFFF),
+                      color: isDark
+                          ? const Color(0xCC161B22)
+                          : const Color(0xE6FFFFFF),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
+                        color: isDark
+                            ? AppColors.darkSubtleBorder
+                            : AppColors.subtleBorder,
                         width: 1,
                       ),
-                      boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
+                      boxShadow: isDark
+                          ? AppColors.darkCardShadow
+                          : AppColors.cardShadow,
                     ),
                     child: TextField(
                       controller: _searchController,
-                      onChanged: (value) {
-                        setState(() {
-                          _isSearching = value.trim().isNotEmpty;
-                        });
-                      },
+                      onChanged: _search.call,
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 14,
                         color: textPrimary,
                       ),
                       decoration: InputDecoration(
-                        hintText: 'Поиск по имени, классу или роли...',
+                        hintText: AppLocalizations.of(context)
+                            .translate('campusHint'),
                         hintStyle: TextStyle(
                           fontFamily: 'Inter',
                           color: textSecondary,
                           fontSize: 13,
                         ),
-                        prefixIcon: Icon(LucideIcons.search, color: textSecondary, size: 18),
+                        prefixIcon: Icon(LucideIcons.search,
+                            color: textSecondary, size: 18),
                         suffixIcon: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (_isSearching)
                               IconButton(
-                                icon: Icon(LucideIcons.x, color: textSecondary, size: 16),
+                                icon: Icon(LucideIcons.x,
+                                    color: textSecondary, size: 16),
                                 onPressed: () {
                                   _searchController.clear();
-                                  setState(() {
-                                    _isSearching = false;
-                                  });
+                                  _search('');
                                 },
                               ),
                             IconButton(
-                              tooltip: 'Открыть справочник с фильтрами',
-                              icon: Icon(LucideIcons.slidersHorizontal, color: primaryColor, size: 18),
+                              tooltip: AppLocalizations.of(context)
+                                  .translate('campusFilter'),
+                              icon: Icon(LucideIcons.slidersHorizontal,
+                                  color: primaryColor, size: 18),
                               onPressed: () {
                                 HapticFeedback.lightImpact();
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
-                                    builder: (context) => const PeopleDirectoryScreen(),
+                                    builder: (context) =>
+                                        const PeopleDirectoryScreen(),
                                   ),
                                 );
                               },
@@ -182,7 +203,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 14),
                       ),
                     ),
                   ),
@@ -192,7 +214,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
               const SizedBox(height: 18),
               if (_isSearching) ...[
                 Text(
-                  'Результаты поиска',
+                  AppLocalizations.of(context).translate('campusResults'),
                   style: TextStyle(
                     fontFamily: 'Manrope',
                     fontSize: 14,
@@ -202,11 +224,16 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                 ),
                 const SizedBox(height: 8),
                 Expanded(
-                  child: ref.watch(directorySearchProvider(DirectorySearchParams(query: _searchController.text.trim()))).when(
-                        loading: () => const Center(child: CircularProgressIndicator()),
+                  child: ref
+                      .watch(directorySearchProvider(
+                          DirectorySearchParams(query: _query)))
+                      .when(
+                        loading: () =>
+                            const Center(child: CircularProgressIndicator()),
                         error: (err, stack) => Center(
                           child: Text(
-                            'Ничего не найдено',
+                            AppLocalizations.of(context)
+                                .translate('campusError'),
                             style: TextStyle(color: textSecondary),
                           ),
                         ),
@@ -214,7 +241,9 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           if (users.isEmpty) {
                             return Center(
                               child: Text(
-                                'Ничего не найдено по запросу «${_searchController.text.trim()}»',
+                                AppLocalizations.of(context)
+                                    .translate('campusEmpty')
+                                    .replaceAll('{query}', _query),
                                 style: TextStyle(color: textSecondary),
                               ),
                             );
@@ -230,7 +259,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                                 onTap: () {
                                   Navigator.of(context).push(
                                     MaterialPageRoute(
-                                      builder: (context) => UserProfileDetailScreen(
+                                      builder: (context) =>
+                                          UserProfileDetailScreen(
                                         initialUser: user,
                                       ),
                                     ),
@@ -245,7 +275,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
               ] else ...[
                 // Services Grid 2x3 (Bento Tiles)
                 Text(
-                  'Все сервисы',
+                  AppLocalizations.of(context).translate('campusAll'),
                   style: TextStyle(
                     fontFamily: 'Manrope',
                     fontSize: 16,
@@ -261,14 +291,21 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                     crossAxisCount: 2,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 1.15,
+                    mainAxisExtent:
+                        104 + MediaQuery.textScalerOf(context).scale(72),
                     children: [
                       _InteractiveBentoTile(
                         icon: LucideIcons.lifeBuoy,
-                        title: 'Заявки',
-                        subtitle: 'Обращения и помощь',
-                        pastelBg: isDark ? AppColors.darkPastelRed : AppColors.pastelRed,
-                        iconColor: isDark ? AppColors.darkPrimary : AppColors.pastelRedIcon,
+                        title: AppLocalizations.of(context)
+                            .translate('tileRequests'),
+                        subtitle: AppLocalizations.of(context)
+                            .translate('tileRequestsInfo'),
+                        pastelBg: isDark
+                            ? AppColors.darkPastelRed
+                            : AppColors.pastelRed,
+                        iconColor: isDark
+                            ? AppColors.darkPrimary
+                            : AppColors.pastelRedIcon,
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
@@ -276,12 +313,19 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      ).animate().fadeIn(duration: 250.ms, delay: 30.ms).slideY(begin: 0.05, end: 0),
+                      )
+                          .animate()
+                          .fadeIn(duration: 250.ms, delay: 30.ms)
+                          .slideY(begin: 0.05, end: 0),
                       _InteractiveBentoTile(
                         icon: LucideIcons.utensils,
-                        title: 'Столовая',
-                        subtitle: 'Меню и питание',
-                        pastelBg: isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber,
+                        title:
+                            AppLocalizations.of(context).translate('tileFood'),
+                        subtitle: AppLocalizations.of(context)
+                            .translate('tileFoodInfo'),
+                        pastelBg: isDark
+                            ? AppColors.darkPastelAmber
+                            : AppColors.pastelAmber,
                         iconColor: const Color(0xFFE65100),
                         onTap: () {
                           Navigator.of(context).push(
@@ -290,12 +334,19 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      ).animate().fadeIn(duration: 250.ms, delay: 60.ms).slideY(begin: 0.05, end: 0),
+                      )
+                          .animate()
+                          .fadeIn(duration: 250.ms, delay: 60.ms)
+                          .slideY(begin: 0.05, end: 0),
                       _InteractiveBentoTile(
                         icon: LucideIcons.calendar,
-                        title: 'Расписание',
-                        subtitle: 'Уроки и звонки',
-                        pastelBg: isDark ? AppColors.darkPastelIndigo : AppColors.pastelIndigo,
+                        title:
+                            AppLocalizations.of(context).translate('schedule'),
+                        subtitle: AppLocalizations.of(context)
+                            .translate('tileScheduleInfo'),
+                        pastelBg: isDark
+                            ? AppColors.darkPastelIndigo
+                            : AppColors.pastelIndigo,
                         iconColor: const Color(0xFF3F51B5),
                         onTap: () {
                           Navigator.of(context).push(
@@ -304,12 +355,19 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      ).animate().fadeIn(duration: 250.ms, delay: 90.ms).slideY(begin: 0.05, end: 0),
+                      )
+                          .animate()
+                          .fadeIn(duration: 250.ms, delay: 90.ms)
+                          .slideY(begin: 0.05, end: 0),
                       _InteractiveBentoTile(
                         icon: LucideIcons.map,
-                        title: 'Карта',
-                        subtitle: 'Кабинеты и зоны',
-                        pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
+                        title:
+                            AppLocalizations.of(context).translate('tileMap'),
+                        subtitle: AppLocalizations.of(context)
+                            .translate('tileMapInfo'),
+                        pastelBg: isDark
+                            ? AppColors.darkPastelGreen
+                            : AppColors.pastelGreen,
                         iconColor: const Color(0xFF2E7D32),
                         onTap: () {
                           Navigator.of(context).push(
@@ -318,12 +376,19 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      ).animate().fadeIn(duration: 250.ms, delay: 120.ms).slideY(begin: 0.05, end: 0),
+                      )
+                          .animate()
+                          .fadeIn(duration: 250.ms, delay: 120.ms)
+                          .slideY(begin: 0.05, end: 0),
                       _InteractiveBentoTile(
                         icon: LucideIcons.megaphone,
-                        title: 'Объявления',
-                        subtitle: 'События гимназии',
-                        pastelBg: isDark ? AppColors.darkPastelPink : AppColors.pastelPink,
+                        title: AppLocalizations.of(context)
+                            .translate('tileAnnouncements'),
+                        subtitle: AppLocalizations.of(context)
+                            .translate('tileAnnouncementsInfo'),
+                        pastelBg: isDark
+                            ? AppColors.darkPastelPink
+                            : AppColors.pastelPink,
                         iconColor: const Color(0xFFC2185B),
                         onTap: () {
                           Navigator.of(context).push(
@@ -332,40 +397,63 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      ).animate().fadeIn(duration: 250.ms, delay: 150.ms).slideY(begin: 0.05, end: 0),
+                      )
+                          .animate()
+                          .fadeIn(duration: 250.ms, delay: 150.ms)
+                          .slideY(begin: 0.05, end: 0),
                       _InteractiveBentoTile(
                         icon: LucideIcons.star,
-                        title: 'Рейтинги',
-                        subtitle: 'Отзывы и оценки',
-                        pastelBg: isDark ? AppColors.darkPastelBlue : AppColors.pastelBlue,
+                        title: AppLocalizations.of(context)
+                            .translate('tileRatings'),
+                        subtitle: AppLocalizations.of(context)
+                            .translate('tileRatingsInfo'),
+                        pastelBg: isDark
+                            ? AppColors.darkPastelBlue
+                            : AppColors.pastelBlue,
                         iconColor: const Color(0xFF0288D1),
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (context) => const TeacherRatingsScreen(),
+                              builder: (context) =>
+                                  const TeacherRatingsScreen(),
                             ),
                           );
                         },
-                      ).animate().fadeIn(duration: 250.ms, delay: 180.ms).slideY(begin: 0.05, end: 0),
-                      if (hasStudentFeatures) _InteractiveBentoTile(
-                        icon: LucideIcons.graduationCap,
-                        title: 'Успеваемость',
-                        subtitle: 'Оценки и GPA симулятор',
-                        pastelBg: isDark ? AppColors.darkPastelAmber : const Color(0xFFFFF3E0),
-                        iconColor: const Color(0xFFE65100),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const GradesScreen(),
-                            ),
-                          );
-                        },
-                      ).animate().fadeIn(duration: 250.ms, delay: 210.ms).slideY(begin: 0.05, end: 0),
+                      )
+                          .animate()
+                          .fadeIn(duration: 250.ms, delay: 180.ms)
+                          .slideY(begin: 0.05, end: 0),
+                      if (hasStudentFeatures)
+                        _InteractiveBentoTile(
+                          icon: LucideIcons.graduationCap,
+                          title: AppLocalizations.of(context)
+                              .translate('tileGrades'),
+                          subtitle: AppLocalizations.of(context)
+                              .translate('tileGradesInfo'),
+                          pastelBg: isDark
+                              ? AppColors.darkPastelAmber
+                              : const Color(0xFFFFF3E0),
+                          iconColor: const Color(0xFFE65100),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (context) => const GradesScreen(),
+                              ),
+                            );
+                          },
+                        )
+                            .animate()
+                            .fadeIn(duration: 250.ms, delay: 210.ms)
+                            .slideY(begin: 0.05, end: 0),
                       _InteractiveBentoTile(
                         icon: LucideIcons.shield,
-                        title: 'Кубок Домов',
-                        subtitle: 'Лига Домов Примакова',
-                        pastelBg: isDark ? AppColors.darkPastelRed : AppColors.pastelRed,
+                        title:
+                            AppLocalizations.of(context).translate('tileHouse'),
+                        subtitle: AppLocalizations.of(context)
+                            .translate('tileHouseInfo'),
+                        pastelBg: isDark
+                            ? AppColors.darkPastelRed
+                            : AppColors.pastelRed,
                         iconColor: AppColors.primary,
                         onTap: () {
                           Navigator.of(context).push(
@@ -374,21 +462,32 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      ).animate().fadeIn(duration: 250.ms, delay: 240.ms).slideY(begin: 0.05, end: 0),
-                      if (canUseBoarding) _InteractiveBentoTile(
-                        icon: LucideIcons.building,
-                        title: 'Пансион',
-                        subtitle: 'Школа-пансион Раздоры',
-                        pastelBg: isDark ? AppColors.darkPastelIndigo : AppColors.pastelIndigo,
-                        iconColor: const Color(0xFF3F51B5),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const BoardingScreen(),
-                            ),
-                          );
-                        },
-                      ).animate().fadeIn(duration: 250.ms, delay: 270.ms).slideY(begin: 0.05, end: 0),
+                      )
+                          .animate()
+                          .fadeIn(duration: 250.ms, delay: 240.ms)
+                          .slideY(begin: 0.05, end: 0),
+                      if (canUseBoarding)
+                        _InteractiveBentoTile(
+                          icon: LucideIcons.building,
+                          title: AppLocalizations.of(context)
+                              .translate('tileBoarding'),
+                          subtitle: AppLocalizations.of(context)
+                              .translate('tileBoardingInfo'),
+                          pastelBg: isDark
+                              ? AppColors.darkPastelIndigo
+                              : AppColors.pastelIndigo,
+                          iconColor: const Color(0xFF3F51B5),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (context) => const BoardingScreen(),
+                              ),
+                            );
+                          },
+                        )
+                            .animate()
+                            .fadeIn(duration: 250.ms, delay: 270.ms)
+                            .slideY(begin: 0.05, end: 0),
                     ],
                   ),
                 ),
@@ -428,9 +527,13 @@ class _InteractiveBentoTileState extends State<_InteractiveBentoTile> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? AppColors.darkBackgroundSecondary : AppColors.backgroundSecondary;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final cardBg = isDark
+        ? AppColors.darkBackgroundSecondary
+        : AppColors.backgroundSecondary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
     return AnimatedScale(
       scale: _isPressed ? 0.97 : 1.0,
@@ -453,10 +556,13 @@ class _InteractiveBentoTileState extends State<_InteractiveBentoTile> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
               border: Border.all(
-                color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
+                color: isDark
+                    ? AppColors.darkSubtleBorder
+                    : AppColors.subtleBorder,
                 width: 1,
               ),
-              boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
+              boxShadow:
+                  isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -471,7 +577,8 @@ class _InteractiveBentoTileState extends State<_InteractiveBentoTile> {
                       height: 48,
                       decoration: BoxDecoration(
                         color: widget.pastelBg,
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusTile), // 18px!
+                        borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusTile), // 18px!
                       ),
                       child: Icon(
                         widget.icon,
@@ -493,6 +600,8 @@ class _InteractiveBentoTileState extends State<_InteractiveBentoTile> {
                   children: [
                     Text(
                       widget.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: 'Manrope',
                         fontSize: 16,
@@ -509,7 +618,7 @@ class _InteractiveBentoTileState extends State<_InteractiveBentoTile> {
                         fontSize: 12,
                         color: textSecondary,
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -535,9 +644,13 @@ class _UserResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? AppColors.darkBackgroundSecondary : AppColors.backgroundSecondary;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final cardColor = isDark
+        ? AppColors.darkBackgroundSecondary
+        : AppColors.backgroundSecondary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
     final isTeacher = user.role == UserRole.TEACHER;
     final avatarBg = isTeacher
@@ -549,15 +662,15 @@ class _UserResultCard extends StatelessWidget {
 
     final fName = user.firstName.isNotEmpty ? user.firstName[0] : '';
     final lName = user.lastName.isNotEmpty ? user.lastName[0] : '';
-    final initials = '$lName$fName'.isNotEmpty ? '$lName$fName' : 'Г';
+    final initials = '$lName$fName'.isNotEmpty ? '$lName$fName' : '?';
 
-    String roleLabel = 'Учащийся';
+    String roleLabel = AppLocalizations.of(context).translate('campusStudent');
     if (isTeacher) {
-      roleLabel = 'Преподаватель';
+      roleLabel = AppLocalizations.of(context).translate('campusTeacher');
     } else if (user.role == UserRole.ADMIN) {
-      roleLabel = 'Администрация';
+      roleLabel = AppLocalizations.of(context).translate('campusAdmin');
     } else if (user.role == UserRole.STAFF) {
-      roleLabel = 'Сотрудник';
+      roleLabel = AppLocalizations.of(context).translate('campusStaff');
     }
     if (user.groupName != null && user.groupName!.isNotEmpty) {
       roleLabel = '$roleLabel • ${user.groupName}';

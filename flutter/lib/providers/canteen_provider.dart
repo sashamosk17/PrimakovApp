@@ -1,10 +1,10 @@
+import 'school_day_provider.dart';
+import '../config/school_time.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/api_models.dart';
 import '../../services/api/canteen_service.dart';
 import '../../services/cache/offline_cache_service.dart';
-import '../../config/api_config.dart';
-import 'package:dio/dio.dart';
-import 'auth_provider.dart';
+import 'session_client_provider.dart';
 
 class CanteenState {
   final List<CanteenMenu>? todayMenu;
@@ -46,80 +46,46 @@ class CanteenNotifier extends StateNotifier<CanteenState> {
       : _cacheService = cacheService,
         super(CanteenState());
 
-  Future<void> fetchTodayMenu() async {
-    // Check offline cache first for instant UX
-    if (_cacheService != null) {
-      final cached = await _cacheService!.getTodaysMenu();
-      final lastUpdated = _cacheService!.getCanteenLastUpdated();
-      if (cached != null) {
-        state = state.copyWith(
-          todayMenu: cached,
-          isLoading: true,
-          error: null,
-          isFromCache: true,
-          lastCachedAt: lastUpdated,
-        );
-      } else {
-        state = state.copyWith(isLoading: true, error: null);
-      }
-    } else {
-      state = state.copyWith(isLoading: true, error: null);
-    }
+  Future<void>? _pending;
+  Future<void> fetchTodayMenu() => _pending ??= _fetch().whenComplete(() {
+        _pending = null;
+      });
 
+  Future<void> _fetch() async {
+    final date = schoolDate();
+    state = CanteenState(isLoading: true);
     try {
-      print('🍽️ [CanteenProvider] Fetching today menu...');
-      final menus = await _canteenService.getTodaysMenuList();
-      print('🍽️ [CanteenProvider] Received ${menus.length} menus');
-
-      if (_cacheService != null) {
-        await _cacheService!.saveTodaysMenu(menus);
-      }
-
-      state = CanteenState(
-        todayMenu: menus,
-        isLoading: false,
-        error: null,
-        isFromCache: false,
-        lastCachedAt: DateTime.now(),
-      );
-    } catch (e) {
-      print('❌ [CanteenProvider] Error: $e');
-      if (state.todayMenu != null && state.todayMenu!.isNotEmpty) {
-        state = state.copyWith(
-          isLoading: false,
-          error: 'Используются кэшированные данные. ${e.toString()}',
-          isFromCache: true,
-        );
-      } else {
-        state = state.copyWith(error: e.toString(), isLoading: false);
-      }
+      final cached = await _cacheService?.getMenuForDate(date);
+      if (!mounted) return;
+      if (cached != null)
+        state = CanteenState(
+            todayMenu: cached,
+            isLoading: true,
+            isFromCache: true,
+            lastCachedAt: _cacheService?.getCanteenLastUpdated(date));
+    } on Exception {/* Network remains available without cache. */}
+    try {
+      final menus = await _canteenService.getMenuByDate(date);
+      if (!mounted || schoolDate() != date) return;
+      state = CanteenState(todayMenu: menus);
+      try {
+        await _cacheService?.saveMenuForDate(date, menus);
+      } on Exception {/* Keep confirmed menu. */}
+    } on Exception catch (error) {
+      if (mounted)
+        state = state.copyWith(isLoading: false, error: error.toString());
     }
   }
 }
 
 final canteenServiceProvider = Provider<CanteenService>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: ApiConfig.baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
-
-  // Inject token dynamically
-  dio.interceptors.add(InterceptorsWrapper(
-    onRequest: (options, handler) {
-      final token = ref.read(tokenProvider);
-      if (token != null) {
-        options.headers['Authorization'] = 'Bearer $token';
-      }
-      return handler.next(options);
-    },
-  ));
-
-  return CanteenService(dio);
+  return CanteenService(ref.watch(sessionClientProvider));
 });
 
-final canteenProvider = StateNotifierProvider<CanteenNotifier, CanteenState>((ref) {
+final canteenProvider =
+    StateNotifierProvider<CanteenNotifier, CanteenState>((ref) {
   final service = ref.watch(canteenServiceProvider);
   final cacheService = ref.watch(offlineCacheServiceProvider);
-  return CanteenNotifier(service, cacheService: cacheService);
+  ref.watch(schoolDayProvider);
+  return CanteenNotifier(service, cacheService: cacheService)..fetchTodayMenu();
 });

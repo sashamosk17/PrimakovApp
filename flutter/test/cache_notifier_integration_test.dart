@@ -30,7 +30,7 @@ class MockFailingCanteenService extends CanteenService {
   MockFailingCanteenService() : super(Dio());
 
   @override
-  Future<List<CanteenMenu>> getTodaysMenuList() async {
+  Future<List<CanteenMenu>> getMenuByDate(String date) async {
     throw Exception('Network offline');
   }
 }
@@ -40,7 +40,7 @@ class MockSuccessCanteenService extends CanteenService {
   MockSuccessCanteenService(this.menusToReturn) : super(Dio());
 
   @override
-  Future<List<CanteenMenu>> getTodaysMenuList() async {
+  Future<List<CanteenMenu>> getMenuByDate(String date) async {
     return menusToReturn;
   }
 }

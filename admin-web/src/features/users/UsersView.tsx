@@ -1,10 +1,12 @@
+import { csvRow } from "./contracts";
+import { Icon } from "../../components/ui/Icon";
 import React, { useState, useMemo } from "react";
-import type { User, Role } from "../types";
-import { ALL_GYMNASIUM_CLASSES } from "./ScheduleView";
-import { EditUserModal } from "../components/EditUserModal";
-import { UserProfileModal } from "../components/UserProfileModal";
-import { useLanguage } from "../context/LanguageContext";
-import { useToast } from "../context/ToastContext";
+import type { User, Role } from "../../types";
+import { ALL_GYMNASIUM_CLASSES } from "../../pages/ScheduleView";
+import { EditUserModal } from "../../components/EditUserModal";
+import { UserProfileModal } from "../../components/UserProfileModal";
+import { useLanguage } from "../../context/LanguageContext";
+import { useToast } from "../../context/ToastContext";
 
 interface UsersViewProps {
   users: User[];
@@ -12,6 +14,7 @@ interface UsersViewProps {
   currentPage: number;
   totalPages: number;
   onPageChange: (p: number) => void;
+  query: string;
   onSearch: (q: string) => void;
   onRoleFilter: (role?: Role) => void;
   onToggleStatus: (id: string, isActive: boolean) => void;
@@ -31,6 +34,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
   currentPage,
   totalPages,
   onPageChange,
+  query,
   onSearch,
   onRoleFilter,
   onToggleStatus,
@@ -44,7 +48,8 @@ export const UsersView: React.FC<UsersViewProps> = ({
 }) => {
   const { t } = useLanguage();
   const { showToast } = useToast();
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInput, setSearchInput] = useState(query);
+  React.useEffect(() => setSearchInput(query), [query]);
   const [selectedClass, setSelectedClass] = useState<string>("ALL");
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [viewingProfileUser, setViewingProfileUser] = useState<User | null>(null);
@@ -70,20 +75,18 @@ export const UsersView: React.FC<UsersViewProps> = ({
 
   const exportCsv = () => {
     const headers = "id,firstName,lastName,email,role,groupName,isActive\n";
-    const rows = displayedUsers
-      .map(
-        (u) =>
-          `"${u.id}","${u.firstName}","${u.lastName}","${u.email}","${u.role}","${u.groupName || ""}","${u.isActive}"`
-      )
-      .join("\n");
+    const rows = displayedUsers.map(u => csvRow([
+      u.id, u.firstName, u.lastName, u.email, u.role, u.groupName ?? "", u.isActive,
+    ])).join("\r\n");
     const blob = new Blob([headers + rows], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `primakov_users_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `primakov_users_page_${currentPage}_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     showToast("Файл CSV успешно экспортирован", "success");
   };
 
@@ -116,7 +119,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
             onClick={exportCsv}
             className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
           >
-            <span className="material-symbols-outlined text-sm">download</span>
+            <Icon className="text-sm" name="download" />
             {t("users.exportCsv")}
           </button>
 
@@ -124,7 +127,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
             onClick={onOpenImportModal}
             className="px-4 py-2.5 bg-surface-container-highest rounded-xl text-xs font-bold text-on-surface hover:bg-slate-200 transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
           >
-            <span className="material-symbols-outlined text-sm text-primary">upload_file</span>
+            <Icon className="text-sm text-primary" name="upload_file" />
             {t("users.importCsv")}
           </button>
 
@@ -134,7 +137,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
               className="px-4 py-2.5 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-900 hover:bg-red-100 transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
               title="Импорт оценок и ведомостей МЭШ"
             >
-              <span className="material-symbols-outlined text-sm text-primary">grade</span>
+              <Icon className="text-sm text-primary" name="grade" />
               Импорт МЭШ
             </button>
           )}
@@ -143,7 +146,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
             onClick={onOpenAddModal}
             className="px-4 py-2.5 bg-primary text-white rounded-xl text-xs font-bold hover:scale-[1.02] active:scale-95 transition-all flex items-center gap-2 shadow-md shadow-primary/20 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-sm">person_add</span>
+            <Icon className="text-sm" name="person_add" />
             {t("users.addUser")}
           </button>
         </div>
@@ -201,9 +204,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                 placeholder={t("users.searchPlaceholder")}
                 className="pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary w-56 sm:w-64"
               />
-              <span className="material-symbols-outlined absolute left-2.5 top-2 text-slate-400 text-sm">
-                search
-              </span>
+              <Icon className="absolute left-2.5 top-2 text-slate-400 text-sm" name="search" />
             </div>
             <button
               type="submit"
@@ -261,9 +262,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                           <div>
                             <p className="font-bold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
                               <span>{u.firstName} {u.lastName}</span>
-                              <span className="material-symbols-outlined text-xs text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                                open_in_new
-                              </span>
+                              <Icon className="text-xs text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" name="open_in_new" />
                             </p>
                             <p className="text-[10px] text-slate-400 font-mono">
                               ID: {u.id.slice(0, 8)}...
@@ -328,7 +327,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                             title={t("users.viewProfile")}
                             className="p-1.5 text-slate-500 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-base">badge</span>
+                            <Icon className="text-base" name="badge" />
                           </button>
 
                           <button
@@ -336,7 +335,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                             title={t("users.editUser")}
                             className="p-1.5 text-slate-500 hover:text-primary transition-colors rounded-lg hover:bg-slate-100 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-base">edit</span>
+                            <Icon className="text-base" name="edit" />
                           </button>
 
                           <button
@@ -344,7 +343,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                             title={t("users.resetPass")}
                             className="p-1.5 text-slate-500 hover:text-amber-600 transition-colors rounded-lg hover:bg-slate-100 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-base">lock_reset</span>
+                            <Icon className="text-base" name="lock_reset" />
                           </button>
 
                           <button
@@ -356,7 +355,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                             title={t("users.delete")}
                             className="p-1.5 text-slate-400 hover:text-red-700 transition-colors rounded-lg hover:bg-slate-100 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-base">delete</span>
+                            <Icon className="text-base" name="delete" />
                           </button>
                         </div>
                       </td>

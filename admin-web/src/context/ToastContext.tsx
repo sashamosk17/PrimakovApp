@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { createContext, useContext, useState, useCallback } from "react";
 
 export type ToastType = "success" | "error" | "warning" | "info";
@@ -56,7 +57,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={{ showToast, removeToast }}>
       {children}
       {/* Toast Container */}
-      <div className="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
+      <div className="fixed bottom-20 right-3 lg:bottom-5 lg:right-5 z-[9999] flex flex-col gap-2.5 max-w-sm w-[calc(100%-1.5rem)] pointer-events-none">
         {toasts.map((toast) => {
           const isError = toast.type === "error";
           const isSuccess = toast.type === "success";
@@ -91,9 +92,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               key={toast.id}
               className={`pointer-events-auto p-4 rounded-2xl border shadow-xl backdrop-blur-md flex items-start gap-3 animate-slideUp transition-all duration-300 ${bgBorderColor}`}
             >
-              <span className={`material-symbols-outlined text-xl mt-0.5 shrink-0 ${iconColor}`}>
-                {iconName}
-              </span>
+              <Icon className={`text-xl mt-0.5 shrink-0 ${iconColor}`} name={iconName} />
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold leading-snug">{toast.message}</p>
                 {toast.description && (
