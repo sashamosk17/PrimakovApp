@@ -79,7 +79,7 @@
 | `domain/validation/houseSchemas.ts` | Zod-схема `POST /houses/award` (`.strict()`): Дом и категория — как CHECK в БД, баллы — целое 1–500, причина непустая до 500 символов, `studentId` — UUID или `null`. | `awardHousePointsSchema`, `MAX_HOUSE_POINTS` |
 | `domain/validation/userSchemas.ts` | Zod-схемы `PUT /users/me` и `PUT /users/me/notifications` (`.strict()` против mass assignment): имя до 50, дата `YYYY-MM-DD` с 1900 года, телефон до 50 (7–15 цифр), telegram до 100 (ник, не ссылка), `""`/`null` очищает контакт, фото до 200 000 символов и только `http(s)`/`data:image/*`; настройки — только четыре boolean. Роль и query `GET /users/directory` (BE-125). | `roleSchema`, `directoryQuerySchema`, `updateProfileSchema`, `updateNotificationSettingsSchema`, `MAX_AVATAR_URL_LENGTH` |
 | `domain/validation/boardingSchemas.ts` | Zod-схемы пансиона; мутации — `.strict()`: отметка (заметка до 500, координаты в диапазоне, `null` допустим), заявление на выезд (даты до 50 символов, разбираемые, возврат не раньше выезда), смена статуса (`APPROVED`/`REJECTED`), `:id` — UUID; query списка заявлений (`status`, `days`, `limit` ≤ 100; BE-81). | `boardingCheckInSchema`, `createLeaveRequestSchema`, `updateLeaveRequestStatusSchema`, `leaveRequestIdParamsSchema`, `leaveRequestsQuerySchema` |
-| `domain/validation/deadlineSchemas.ts` | Zod-схема создания дедлайна (срок без смещения — МСК, границы дат) и `:deadlineId`. | `createDeadlineSchema` |
+| `domain/validation/deadlineSchemas.ts` | Zod-схемы создания дедлайна (срок без смещения — МСК, границы дат), статуса выполнения и `:deadlineId`. | `createDeadlineSchema`, `completeDeadlineSchema`, `deadlineIdParamsSchema` |
 
 ### 1.3. Слой сценариев (Application Layer / Use Cases)
 Каталог: [backend/src/application/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application)
@@ -102,7 +102,7 @@
 | `application/schedule/GetScheduleByDateUseCase.ts` | Сценарий выборки расписания группы на конкретный день. | `class GetScheduleByDateUseCase` |
 | `application/deadline/CreateDeadlineUseCase.ts` | Сценарий создания нового дедлайна. | `class CreateDeadlineUseCase` |
 | `application/deadline/GetUserDeadlinesUseCase.ts` | Сценарий выборки списка задач конкретного пользователя. | `class GetUserDeadlinesUseCase` |
-| `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным. | `class CompleteDeadlineUseCase` |
+| `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным и снятия отметки (повтор не меняет результат). | `class CompleteDeadlineUseCase` |
 | `application/rating/RateTeacherUseCase.ts` | Сценарий отправки анонимной оценки преподавателю. | `class RateTeacherUseCase` |
 | `application/rating/GetTeacherRatingsUseCase.ts` | Отзывы по учителю; отдаёт только опубликованные (`APPROVED`). | `class GetTeacherRatingsUseCase` |
 | `application/rating/PurgeExpiredRatingsUseCase.ts` | Retention (BE-14): удаляет отзывы `ratings`, созданные раньше `REVIEW_RETENTION_DAYS` дней. | `class PurgeExpiredRatingsUseCase` |

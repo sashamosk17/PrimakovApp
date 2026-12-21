@@ -1,4 +1,4 @@
-import { IDeadlineRepository } from "../../../domain/repositories/IDeadlineRepository";
+import { DEADLINE_NOT_FOUND, IDeadlineRepository } from "../../../domain/repositories/IDeadlineRepository";
 import { Deadline } from "../../../domain/entities/Deadline";
 import { Result } from "../../../shared/Result";
 import { DeadlineStatus } from "../../../domain/value-objects/DeadlineStatus";
@@ -111,9 +111,8 @@ export class MockDeadlineRepository implements IDeadlineRepository {
     const index = this.deadlines.findIndex(
       (d) => d.id === deadline.id && d.userId === deadline.userId
     );
-    if (index >= 0) {
-      this.deadlines[index] = deadline;
-    }
+    if (index < 0) return Result.fail(DEADLINE_NOT_FOUND);
+    this.deadlines[index] = deadline;
     return Result.ok();
   }
 }

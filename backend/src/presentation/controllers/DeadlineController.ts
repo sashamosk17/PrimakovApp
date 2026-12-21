@@ -7,7 +7,7 @@ import { CompleteDeadlineUseCase } from "../../application/deadline/CompleteDead
 import { ProcessDeadlineNotificationsUseCase } from "../../application/deadline/ProcessDeadlineNotificationsUseCase";
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { Deadline } from "../../domain/entities/Deadline";
-import type { CreateDeadlineInput } from "../../domain/validation/deadlineSchemas";
+import type { CompleteDeadlineInput, CreateDeadlineInput } from "../../domain/validation/deadlineSchemas";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
 import {
   DEADLINE_CREATE_FAILED,
@@ -69,7 +69,8 @@ export class DeadlineController {
   public completeDeadline = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { deadlineId } = req.params;
-      const result = await this.completeDeadlineUseCase.executeById(deadlineId, req.user!.userId);
+      const { status } = req.body as CompleteDeadlineInput;
+      const result = await this.completeDeadlineUseCase.executeById(deadlineId, req.user!.userId, status);
       if (result.isFailure) {
         if (result.error === DEADLINE_NOT_FOUND) {
           return res.status(404).json({ status: "error", error: { message: DEADLINE_NOT_FOUND } });

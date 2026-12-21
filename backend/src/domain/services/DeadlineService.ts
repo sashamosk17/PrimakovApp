@@ -1,12 +1,14 @@
-import { IDeadlineRepository } from "../repositories/IDeadlineRepository";
+import { DEADLINE_NOT_FOUND, IDeadlineRepository } from "../repositories/IDeadlineRepository";
 import { Deadline } from "../entities/Deadline";
 import { DeadlineStatus } from "../value-objects/DeadlineStatus";
 import { Result } from "../../shared/Result";
 
-export const DEADLINE_NOT_FOUND = "Deadline not found";
+export { DEADLINE_NOT_FOUND };
 export const DEADLINE_LIST_FAILED = "Failed to get deadlines";
 export const DEADLINE_CREATE_FAILED = "Failed to create deadline";
 export const DEADLINE_UPDATE_FAILED = "Failed to update deadline";
+
+export type CompletionStatus = DeadlineStatus.PENDING | DeadlineStatus.COMPLETED;
 
 export class DeadlineService {
   constructor(private readonly deadlineRepository: IDeadlineRepository) {}
@@ -23,25 +25,34 @@ export class DeadlineService {
     return this.deadlineRepository.update(deadline);
   }
 
-  /** Переключает статус; чужой дедлайн неотличим от несуществующего (не раскрываем факт существования). */
-  public async toggleComplete(deadlineId: string, ownerId: string): Promise<Result<Deadline>> {
+  /**
+   * Приводит дедлайн к статусу `target`: повтор запроса ничего не меняет. Без `target` — переключает
+   * (старые APK, BE-151). Чужой дедлайн неотличим от несуществующего (не раскрываем факт существования).
+   */
+  public async setCompletion(
+    deadlineId: string,
+    ownerId: string,
+    target?: CompletionStatus
+  ): Promise<Result<Deadline>> {
     const deadline = await this.deadlineRepository.findById(deadlineId);
     if (!deadline || deadline.userId !== ownerId) {
       return Result.fail(DEADLINE_NOT_FOUND);
     }
 
-    const toggleResult =
-      deadline.status === DeadlineStatus.COMPLETED
-        ? deadline.uncomplete()
-        : deadline.complete();
+    const isCompleted = deadline.status === DeadlineStatus.COMPLETED;
+    const shouldBeCompleted = target === undefined ? !isCompleted : target === DeadlineStatus.COMPLETED;
+    if (shouldBeCompleted === isCompleted) {
+      return Result.ok(deadline);
+    }
 
-    if (toggleResult.isFailure) {
-      return Result.fail(toggleResult.error as string);
+    const changeResult = shouldBeCompleted ? deadline.complete() : deadline.uncomplete();
+    if (changeResult.isFailure) {
+      return Result.fail(changeResult.error as string);
     }
 
     const updateResult = await this.deadlineRepository.update(deadline);
     if (updateResult.isFailure) {
-      return Result.fail(DEADLINE_UPDATE_FAILED);
+      return Result.fail(updateResult.error === DEADLINE_NOT_FOUND ? DEADLINE_NOT_FOUND : DEADLINE_UPDATE_FAILED);
     }
 
     return Result.ok(deadline);

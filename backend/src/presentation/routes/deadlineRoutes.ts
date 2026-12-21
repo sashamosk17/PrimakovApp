@@ -8,7 +8,11 @@ import { DeadlineService } from "../../domain/services/DeadlineService";
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { validate, validateParams } from "../middleware/validationMiddleware";
-import { createDeadlineSchema, deadlineIdParamsSchema } from "../../domain/validation/deadlineSchemas";
+import {
+  completeDeadlineSchema,
+  createDeadlineSchema,
+  deadlineIdParamsSchema,
+} from "../../domain/validation/deadlineSchemas";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 
@@ -34,6 +38,7 @@ export const deadlineRoutes = (
     authMiddleware,
     writeRateLimiter,
     validateParams(deadlineIdParamsSchema),
+    validate(completeDeadlineSchema),
     controller.completeDeadline
   );
 

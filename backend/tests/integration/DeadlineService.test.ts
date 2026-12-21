@@ -107,14 +107,14 @@ describe("CompleteDeadlineUseCase", () => {
     expect(found!.status).toBe(DeadlineStatus.COMPLETED);
   });
 
-  it("не должен завершить несуществующий дедлайн — updateById просто не найдёт его", async () => {
+  it("не должен завершить несуществующий дедлайн (BE-151)", async () => {
     const { complete } = makeUseCases();
     const ghost = makeFutureDeadline("ghost-id");
     ghost.complete();
 
-    // update возвращает ok даже если не нашёл (поведение mock — проверяем это)
     const result = await complete.execute(ghost);
-    expect(result.isSuccess).toBe(true); // mock не кидает ошибку при отсутствующем id
+
+    expect(result.error).toBe("Deadline not found");
   });
 });
 

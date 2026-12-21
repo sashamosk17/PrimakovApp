@@ -276,7 +276,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/deadlines` | Да | Список дедлайнов текущего пользователя (идентификатор берётся из JWT, `userId` в query/body игнорируется; сбой БД — `500`) |
 | `POST` | `/api/deadlines` | Да | Создание нового дедлайна пользователем (сбой БД — `500`) |
-| `PATCH` | `/api/deadlines/:deadlineId/complete`| Да | Отметка своего дедлайна как выполненного (чужой дедлайн — `404`, не-UUID `deadlineId` — `400 VALIDATION_ERROR`, сбой БД — `500`) |
+| `PATCH` | `/api/deadlines/:deadlineId/complete`| Да | Статус выполнения своего дедлайна. Тело `{"status": "COMPLETED" \| "PENDING"}` задаёт целевой статус, повтор ничего не меняет; без тела статус переключается — только для старых APK (BE-151). Чужой дедлайн — `404`, не-UUID `deadlineId`, другое значение или лишнее поле — `400 VALIDATION_ERROR`, сбой БД — `500` |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/SuperAdmin) | Ручной запуск проверки уведомлений о дедлайнах |
 
 #### `POST /api/deadlines`

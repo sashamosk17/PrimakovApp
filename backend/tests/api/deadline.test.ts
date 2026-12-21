@@ -210,7 +210,7 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     expect(res.status).toBe(401);
   });
 
-  it("владелец: COMPLETED, повторно — снова PENDING (toggle)", async () => {
+  it("без тела (старые APK): COMPLETED, повторно — снова PENDING", async () => {
     const { app, deadlineRepo } = createApp();
     const pending = await pendingOf(deadlineRepo);
     // мок отдаёт объект по ссылке, поэтому сохранение проверяем отдельно
@@ -224,6 +224,76 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     expect(second.status).toBe(200);
     expect(second.body.data.status).toBe("PENDING");
     expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it("явный статус: повтор не меняет ни статус, ни время выполнения (BE-151)", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+    const update = jest.spyOn(deadlineRepo, "update");
+    const send = (status: string) =>
+      request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER)).send({ status });
+
+    const first = await send("COMPLETED");
+    const retry = await send("COMPLETED");
+
+    expect([first.status, retry.status]).toEqual([200, 200]);
+    expect(first.body.data.status).toBe("COMPLETED");
+    expect(retry.body.data).toEqual(first.body.data);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("явный статус PENDING снимает отметку, повтор её не возвращает (BE-151)", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+    const send = (status: string) =>
+      request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER)).send({ status });
+    await send("COMPLETED");
+
+    const undo = await send("PENDING");
+    const retry = await send("PENDING");
+
+    expect([undo.body.data.status, retry.body.data.status]).toEqual(["PENDING", "PENDING"]);
+    expect((await deadlineRepo.findById(pending.id))?.completedAt).toBeUndefined();
+  });
+
+  it.each([{ status: "OVERDUE" }, { status: null }, { status: "completed" }, { completed: true }])(
+    "400 на неверное тело, статус не меняется: %j (BE-151)",
+    async (body) => {
+      const { app, deadlineRepo } = createApp();
+      const pending = await pendingOf(deadlineRepo);
+
+      const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER)).send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_ERROR");
+      expect((await deadlineRepo.findById(pending.id))?.status).toBe("PENDING");
+    }
+  );
+
+  it("404, если дедлайн исчез между чтением и записью (BE-151)", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+    jest.spyOn(deadlineRepo, "findById").mockImplementation(async () => {
+      Reflect.set(deadlineRepo, "deadlines", []);
+      return pending;
+    });
+
+    const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe("Deadline not found");
+  });
+
+  it("IDOR: явный статус не даёт доступа к чужому дедлайну (BE-151)", async () => {
+    const { app, deadlineRepo } = createApp();
+    const pending = await pendingOf(deadlineRepo);
+
+    const res = await request(app)
+      .patch(`/api/deadlines/${pending.id}/complete`)
+      .set(auth("intruder-1"))
+      .send({ status: "PENDING" });
+
+    expect(res.status).toBe(404);
   });
 
   it("IDOR: чужой пользователь получает 404, статус не меняется", async () => {

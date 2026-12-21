@@ -1284,7 +1284,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: Flutter шлёт UTC; сервер читает строку без смещения как МСК (старые APK); разумный диапазон дат; тесты.
 - Размер: small; Риск-флаги: validation, контракт APK; Зависит от: —
 
-## BE-151 Дедлайны: повторный `complete` отменяет выполнение [ ]
+## BE-151 Дедлайны: повторный `complete` отменяет выполнение [x]
+- 2026-12-22 · тесты unit+api 1949/1950 (+8; сбой — BE-197), Postgres 338/338 (+1), tsc и ESLint чистые · Flutter отменой пользуется (вкладка выполненных), поэтому `PATCH /deadlines/:id/complete` принимает необязательный `{status: COMPLETED | PENDING}`: повтор не меняет ни статус, ни `completedAt`; без тела — прежнее переключение для старых APK. `update` без подходящей строки → 404. Docs: `api_and_interfaces.md`, `file_catalog.md`. Клиент → FL-13.
 - Зачем: MEDIUM. `PATCH /deadlines/:id/complete` — переключатель: ретрай или двойной тап возвращает PENDING; `rowCount` не проверяется.
 - Где: `DeadlineService.toggleComplete`, `PostgresDeadlineRepository.update`, Flutter
 - Готово, когда: сверено, пользуется ли клиент отменой; целевой статус задаётся явно (старые APK не ломаются); повтор не меняет результат; тесты.
@@ -1694,6 +1695,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `services/api/deadline_service.dart`, `screens/main/add_deadline_screen.dart`, `deadline_screen.dart`, `widgets/deadline_card.dart`, `widgets/upcoming_deadlines_widget.dart`
 - Готово, когда: отправляется `toUtc().toIso8601String()`; все экраны показывают `toLocal()`; тест.
 - Размер: small; Риск-флаги: контракт APK; Зависит от: BE-150
+
+## FL-13 Flutter: передавать целевой статус дедлайна [ ]
+- Зачем: клиентская часть BE-151. Запрос без тела переключает статус, поэтому двойной тап или повтор по таймауту снимает отметку.
+- Где: `services/api/deadline_service.dart`, `providers/deadline_provider.dart`
+- Готово, когда: `PATCH /deadlines/:id/complete` отправляет `{"status": "COMPLETED" | "PENDING"}`; тест.
+- Размер: trivial; Риск-флаги: контракт APK; Зависит от: BE-151
 
 ## Перед выкладкой
 

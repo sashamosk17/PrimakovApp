@@ -6,7 +6,7 @@
 
 import { Pool, QueryResultRow } from "pg";
 import { Deadline } from "../../../domain/entities/Deadline";
-import { IDeadlineRepository } from "../../../domain/repositories/IDeadlineRepository";
+import { DEADLINE_NOT_FOUND, IDeadlineRepository } from "../../../domain/repositories/IDeadlineRepository";
 import { Result } from "../../../shared/Result";
 import { DeadlineStatus } from "../../../domain/value-objects/DeadlineStatus";
 
@@ -113,7 +113,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
         WHERE id = $1 AND user_id = $8
       `;
 
-      await this.pool.query(query, [
+      const result = await this.pool.query(query, [
         deadline.id,
         deadline.title,
         deadline.description,
@@ -124,7 +124,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
         deadline.userId,
       ]);
 
-      return Result.ok();
+      return result.rowCount ? Result.ok() : Result.fail(DEADLINE_NOT_FOUND);
     } catch (error) {
       console.error("Error updating deadline:", error);
       return Result.fail("Failed to update deadline");

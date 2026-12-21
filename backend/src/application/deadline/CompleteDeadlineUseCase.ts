@@ -1,4 +1,4 @@
-import { DeadlineService } from "../../domain/services/DeadlineService";
+import { CompletionStatus, DeadlineService } from "../../domain/services/DeadlineService";
 import { Deadline } from "../../domain/entities/Deadline";
 import { Result } from "../../shared/Result";
 
@@ -9,7 +9,11 @@ export class CompleteDeadlineUseCase {
     return this.deadlineService.complete(deadline);
   }
 
-  public async executeById(deadlineId: string, requesterId: string): Promise<Result<Deadline>> {
-    return this.deadlineService.toggleComplete(deadlineId, requesterId);
+  public async executeById(
+    deadlineId: string,
+    requesterId: string,
+    target?: CompletionStatus
+  ): Promise<Result<Deadline>> {
+    return this.deadlineService.setCompletion(deadlineId, requesterId, target);
   }
 }

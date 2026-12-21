@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DeadlineStatus } from '../value-objects/DeadlineStatus';
 import { parseSchoolMoment } from '../../shared/utils/moscowTime';
 
 /** Границы срока относительно сегодня: отсекают опечатки в годе, а не прошедшие дедлайны (BE-150). */
@@ -36,5 +37,14 @@ export const createDeadlineSchema = z.object({
 export const deadlineIdParamsSchema = z.object({
   deadlineId: z.guid('Invalid deadline id'),
 });
+
+/**
+ * Тело `PATCH /deadlines/:deadlineId/complete`: целевой статус. Без `status` — переключение (старые APK).
+ * `.strict()`: опечатка в поле иначе молча переключила бы статус.
+ */
+export const completeDeadlineSchema = z
+  .object({ status: z.enum([DeadlineStatus.PENDING, DeadlineStatus.COMPLETED]).optional() })
+  .strict();
+export type CompleteDeadlineInput = z.infer<typeof completeDeadlineSchema>;
 
 export type CreateDeadlineInput = z.infer<typeof createDeadlineSchema>;

@@ -134,8 +134,9 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       const otherUserId = await insertUser(db.pool);
       const foreign = makeDeadline(otherUserId, { title: "Чужое название" });
 
-      await repo.update(Object.assign(foreign, { id: deadline.id }));
+      const result = await repo.update(Object.assign(foreign, { id: deadline.id }));
 
+      expect(result.error).toBe("Deadline not found");
       expect((await repo.findById(deadline.id))?.title).toBe("Эссе по истории");
     });
 
@@ -168,6 +169,10 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
         createdAt: at(1),
       });
       expect(found!.updatedAt).not.toEqual(at(1));
+    });
+
+    it("нет такой строки — ошибка, а не успех (BE-151)", async () => {
+      expect((await repo.update(makeDeadline(userId))).error).toBe("Deadline not found");
     });
 
     it("снимает отметку о выполнении", async () => {
