@@ -62,8 +62,8 @@ import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseC
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { MockAuditRepository } from "../../infrastructure/database/memory/MockAuditRepository";
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
-import { Role } from "../../shared/types";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
+import { AdminUsersQuery, AuditLogsQuery } from "../../domain/validation/adminQuerySchemas";
 import { respondWithError } from "./respondWithError";
 
 export class AdminController {
@@ -190,13 +190,9 @@ export class AdminController {
 
   getAuditLogs = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 50;
-      const offset = req.query.offset ? parseInt(req.query.offset as string, 10) : 0;
-      const entity = req.query.entity as string | undefined;
-      const action = req.query.action as string | undefined;
-      const userId = req.query.userId as string | undefined;
-
-      const result = await this.getAuditLogsUseCase.execute({ limit, offset, entity, action, userId });
+      // Проверено auditLogsQuerySchema в adminRoutes
+      const query = req.query as unknown as AuditLogsQuery;
+      const result = await this.getAuditLogsUseCase.execute(query);
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
@@ -208,22 +204,9 @@ export class AdminController {
 
   getUsers = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
-      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
-      const search = req.query.search as string | undefined;
-      const role = req.query.role as Role | undefined;
-      const isActive =
-        req.query.isActive !== undefined
-          ? req.query.isActive === "true"
-          : undefined;
-
-      const result = await this.getUsersUseCase.execute({
-        page,
-        limit,
-        search,
-        role,
-        isActive,
-      });
+      // Проверено adminUsersQuerySchema в adminRoutes
+      const filter = req.query as unknown as AdminUsersQuery;
+      const result = await this.getUsersUseCase.execute(filter);
 
       if (result.isFailure) {
         return respondWithError(res, next, result.error);

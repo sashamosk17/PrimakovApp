@@ -29,6 +29,7 @@ import {
   teacherSubjectParamsSchema,
   userIdParamsSchema,
 } from "../../domain/validation/adminParamsSchemas";
+import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
 import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
 import { adminUpdateRequestSchema, requestIdParamsSchema } from "../../domain/validation/requestSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
@@ -132,10 +133,10 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.get("/dashboard", controller.getDashboard);
 
   // Audit Logs (Security & Compliance)
-  router.get("/audit-logs", controller.getAuditLogs);
+  router.get("/audit-logs", validateQuery(auditLogsQuerySchema), controller.getAuditLogs);
 
   // Users Management
-  router.get("/users", controller.getUsers);
+  router.get("/users", validateQuery(adminUsersQuerySchema), controller.getUsers);
   router.get(
     "/users/:id/profile",
     validateParams(userIdParamsSchema),

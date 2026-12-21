@@ -1249,7 +1249,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: дата — строгая `YYYY-MM-DD`, id — UUID, этаж — целое в диапазоне; иначе 400; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: —
 
-## BE-146 Проверка query в `GET /admin/users` и `/audit-logs` [ ]
+## BE-146 Проверка query в `GET /admin/users` и `/audit-logs` [x]
+- 2026-12-22 · тесты unit+api 1987/1988 (+33; сбой — BE-197), Postgres 336/336, tsc и ESLint чистые · query `GET /admin/users` и `/admin/audit-logs` проверяется Zod-схемами: целые `page`/`limit`/`offset`, роль, `isActive` только `true`/`false`, UUID, длина строк; иначе 400. Расхождение: предел `limit` для пользователей — 500, а не 100: admin-web (`App.tsx:318`) одним запросом берёт 500 учёток для имён в расписании и отзывах, 400 оставил бы эти экраны пустыми. Снижение до 100 — после AW-09. `adminListQuery.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: LOW. `limit=100000` отдаёт всю базу ПДн; `role=FOO`, `userId=abc` дают ошибку БД; `isActive=yes` становится `false`.
 - Где: `AdminController.ts`, `adminRoutes.ts`
 - Готово, когда: Zod-схема query (`limit` ≤ 100, enum роли, UUID, длина `search`); 400 иначе.
@@ -1654,6 +1655,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/infrastructure/config/rateLimiter.ts`, `authRoutes.ts`
 - Готово, когда: общий счётчик по email не блокирует адреса, с которых в учётку уже входили успешно (или вместо отказа — нарастающая задержка); срабатывание видно в логе; API-тесты.
 - Размер: small; Риск-флаги: auth, security; Зависит от: BE-138
+
+## AW-09 Admin-web: не загружать 500 пользователей одним запросом [ ]
+- Зачем: найдено при BE-146. `App.tsx:318` берёт `GET /admin/users?limit=500` для имён в расписании и отзывах: при большем числе учёток часть имён пропадёт, а серверный предел нельзя снизить до 100.
+- Где: `admin-web/src/App.tsx`, `ScheduleView.tsx`, `RatingsView.tsx`; затем `USERS_LIMIT_MAX` в `adminQuerySchemas.ts`
+- Готово, когда: страницы по ≤ 100 или поиск на сервере; предел на сервере — 100.
+- Размер: small; Риск-флаги: ПДн; Зависит от: BE-146
+
+## BE-203 Импорт МЭШ: вес меньше 0.05 роняет весь импорт [ ]
+- Зачем: найдено при BE-148. `grades.weight` — `NUMERIC(3,1) CHECK (weight > 0)`: `5(0.04)` проходит разбор, округляется до 0 и нарушает CHECK — 500 и откат всего файла.
+- Где: `AdminImportMeshGradesUseCase.ts` (`parseGradeTokens`)
+- Готово, когда: такой вес — ошибка строки, остальные строки импортируются; тест.
+- Размер: trivial; Риск-флаги: validation; Зависит от: —
 
 ## Перед выкладкой
 
