@@ -976,7 +976,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: БД отклоняет неизвестные значения (тест на Postgres); раздел 2.9 соответствует схеме.
 - Размер: small; Риск-флаги: migration; Зависит от: BE-43e
 
-## BE-106 View `active_requests` сортирует приоритет по алфавиту [ ]
+## BE-106 View `active_requests` сортирует приоритет по алфавиту [x]
+- 2026-12-21 · тесты 1563/1563 (290 skipped без БД), на Postgres `MigrationsCleanDatabase` 22/22 · новая миграция `042_DropUnusedRequestViews.sql` удаляет view `active_requests` и `service_requests` (без `CASCADE`, данные не трогает): backend их не читает, а `SELECT *`-view мешал менять типы колонок `requests`; тест на чистой БД и на прод-томе из `legacy-init.sql` (+2). tsc чистый. Ревью — сам (trivial). docs: `database.md` (раздел заявок, реестр миграций), `features.md`. BE-39, BE-47, BE-49 пропущены (зависят от BE-01/BE-44/BE-48), BE-91 и FL-03 — клиенты (Codex).
 - Зачем: ревью BE-43e. View из миграций 028/029 даёт порядок URGENT, MEDIUM, LOW, HIGH; код backend view не читает.
 - Где: новая миграция: пересоздать view с сортировкой по рангу или удалить вместе с `service_requests`
 - Готово, когда: view удалён или сортирует по рангу; `MigrationsCleanDatabase.test.ts` зелёный.
@@ -1607,3 +1608,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-88: импорт МЭШ больше не находит учеников без класса и по неполному имени. Перед импортом проверить, что у всех учеников заполнен класс, а имена в базе полные («Иван», не «Ваня»).
 - BE-99: если в БД есть сторис с картинкой не по `https://`, их нельзя сохранить в админке, пока ссылка не заменена (форма шлёт старую ссылку). Проверка: `SELECT id, title FROM stories WHERE image_url NOT LIKE 'https://%' AND image_url <> '' AND deleted_at IS NULL;`
 - BE-105: миграция `041` при старте необратимо заменяет неизвестные значения заявок: `type` → `MAINTENANCE`, `status` → `COMPLETED` при заполненном `completed_at`, иначе `PENDING` (заявка снова попадёт в очередь), `priority` → `MEDIUM`. До выкладки проверить: `SELECT id, type, status, priority FROM requests WHERE type NOT IN ('IT','MAINTENANCE','CLEANING') OR status NOT IN ('PENDING','IN_PROGRESS','COMPLETED','CANCELLED') OR priority NOT IN ('LOW','MEDIUM','HIGH','URGENT');` — если есть строки, решить по ним вручную.
+- BE-106: миграция `042` при старте удаляет view `active_requests` и `service_requests`. Перед выкладкой проверить, что их не читают внешние отчёты или ручные запросы на сервере (`SELECT * FROM active_requests` перестанет работать); данные заявок не затрагиваются.

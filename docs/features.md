@@ -82,7 +82,7 @@
   - Модуль администрирования: `AdminGetDashboardStatsUseCase`, `AdminGetUsersUseCase`, `AdminCreateUserUseCase`, `AdminUpdateUserUseCase`, `AdminUpdateUserStatusUseCase`, `AdminDeleteUserUseCase`, `AdminBatchImportUsersUseCase`.
 - **База данных PostgreSQL**:
   - 30 версионированных SQL-миграций (`001` – `030`).
-  - Миграция `028`: таблица `requests` с полями `sla_deadline_at`, `sla_breached`, `priority`, `type`, `creator_id`, `assignee_id` и алиас `service_requests`.
+  - Миграция `028`: таблица `requests` с полями `sla_deadline_at`, `sla_breached`, `priority`, `type`, `creator_id`, `assignee_id` и алиас `service_requests` (удалён миграцией `042`, BE-106).
   - Миграция `019`: таблица `audit_logs` для сквозного аудита мутирующих операций.
   - Миграция `026`: модуль успеваемости (`grades` с полями student_id, subject_id, value, weight, period, topic, date).
   - Миграция `027`: Лига Домов и Пансион (`house_point_transactions`, `boarding_checkins`, `weekend_leave_requests`, колонки в `users`: `house`, `is_boarding`, `room_number`).

@@ -63,6 +63,14 @@ async function expectRequestEnumsChecked(pool: Pool): Promise<void> {
   await expect(insert("IT", "PENDING", "CRITICAL")).rejects.toThrow(/requests_priority_check/);
 }
 
+/** BE-106: неиспользуемые view заявок удалены (`active_requests` сортировал приоритет по алфавиту). */
+async function expectRequestViewsDropped(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    "SELECT viewname FROM pg_views WHERE schemaname = 'public' AND viewname IN ('active_requests', 'service_requests')"
+  );
+  expect(rows).toEqual([]);
+}
+
 let clockShift = 0;
 
 async function migrate(pool: Pool): Promise<void> {
@@ -108,6 +116,10 @@ describeWithDb("Миграции на чистой БД", () => {
 
   it("BE-105: БД отклоняет неизвестные type, status и priority заявки", async () => {
     await expectRequestEnumsChecked(pool);
+  });
+
+  it("BE-106: view active_requests и service_requests удалены", async () => {
+    await expectRequestViewsDropped(pool);
   });
 
   it("BE-105: миграция 041 приводит старые значения заявок к допустимым и повторно не падает", async () => {
@@ -267,6 +279,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-105: CHECK на type, status и priority заявки есть и на прод-томе из init.sql", async () => {
     await expectRequestEnumsChecked(pool);
+  });
+
+  it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {
+    await expectRequestViewsDropped(pool);
   });
 
   it("BE-70: частичные индексы из init.sql не мешают проиндексировать ключи на users", async () => {

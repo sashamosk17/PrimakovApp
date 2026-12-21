@@ -201,7 +201,7 @@
 ---
 
 ### 2.9. Таблица `requests` (Сервисные заявки)
-Внутренняя тикетная система гимназии (IT, хозяйственная часть, клининг). Миграции: `028_CreateServiceRequestsTable.sql` и `029_SeedComprehensiveSyntheticData.sql` (столбцы переведены из enum в `VARCHAR`, FK на `rooms` снят, добавлены `sla_*` и `notes`), `041_AddRequestEnumChecks.sql` (CHECK на `type`, `status`, `priority`, BE-105).
+Внутренняя тикетная система гимназии (IT, хозяйственная часть, клининг). Миграции: `028_CreateServiceRequestsTable.sql` и `029_SeedComprehensiveSyntheticData.sql` (столбцы переведены из enum в `VARCHAR`, FK на `rooms` снят, добавлены `sla_*` и `notes`), `041_AddRequestEnumChecks.sql` (CHECK на `type`, `status`, `priority`, BE-105), `042_DropUnusedRequestViews.sql` (удаление view `active_requests` и `service_requests`, BE-106).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -223,7 +223,7 @@
 
 *Индексы*: `idx_requests_room`, `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`; на томе из `init.sql` ещё `idx_requests_type`, `idx_requests_created`, `idx_requests_status_priority` и триггер `update_requests_updated_at`. Ограничения `ON DELETE` и значения по умолчанию на таком томе — из `init.sql`.
 
-*Представления*: `active_requests` (незакрытые заявки) и `service_requests` (`SELECT * FROM requests`); backend их не читает (BE-106).
+*Представлений* у `requests` нет: `active_requests` (сортировал приоритет по алфавиту) и `service_requests` из 028/029 удалены миграцией `042` (BE-106), backend читает только таблицу.
 
 ---
 
@@ -491,4 +491,5 @@
 | `039` | `039_AddUserForeignKeyIndexes.sql` | BE-70: полные индексы на все столбцы внешних ключей на `users`, у которых их не было (`announcements.author_id`, `stories.author_id`, `house_point_transactions.awarded_by` и `student_id`, `ratings.user_id`, `system_settings.updated_by`). |
 | `040` | `040_ValidateUserForeignKeys.sql` | BE-71: в `house_point_transactions.awarded_by/student_id` и `stories.author_id` ссылки на несуществующих пользователей обнуляются (строки остаются), затем три ограничения из `034` проверяются (`VALIDATE CONSTRAINT`). |
 | `041` | `041_AddRequestEnumChecks.sql` | BE-105: значения `requests.type/status/priority` приводятся к верхнему регистру без пробелов, неизвестные заменяются (`MAINTENANCE`; `COMPLETED` при заполненном `completed_at`, иначе `PENDING`; `MEDIUM`), затем добавляются CHECK `requests_type_check`, `requests_status_check`, `requests_priority_check`. |
+| `042` | `042_DropUnusedRequestViews.sql` | BE-106: удаляются неиспользуемые view `active_requests` (сортировал `priority` по алфавиту: URGENT, MEDIUM, LOW, HIGH) и `service_requests` (`SELECT * FROM requests`). Без `CASCADE`, данные не затрагиваются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |
