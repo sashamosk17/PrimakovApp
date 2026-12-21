@@ -5,7 +5,7 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { LeaveRequestsQuery } from "../../domain/validation/boardingSchemas";
 import { BoardingCheckInUseCase } from "../../application/boarding/BoardingCheckInUseCase";
 import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetStudentBoardingStatusUseCase";
-import { CreateWeekendLeaveRequestUseCase } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
+import { CreateWeekendLeaveRequestUseCase, LEAVE_OVERLAPS } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
 import { GetLeaveRequestsUseCase } from "../../application/boarding/GetLeaveRequestsUseCase";
 import {
@@ -94,7 +94,7 @@ export class BoardingController {
     });
 
     if (result.isFailure) {
-      return respondWithError(res, next, result.error);
+      return respondWithError(res, next, result.error, result.error === LEAVE_OVERLAPS ? 409 : 400);
     }
 
     return res.json({

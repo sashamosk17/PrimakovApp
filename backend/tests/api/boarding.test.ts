@@ -4,6 +4,11 @@ import { boardingRoutes } from "../../src/presentation/routes/boardingRoutes";
 import { MockBoardingRepository } from "../../src/infrastructure/database/memory/MockBoardingRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
+import { freezeTime } from "../helpers/freezeTime";
+
+// Даты заявок на выезд — в будущем относительно этих часов (BE-154)
+beforeEach(() => freezeTime("2026-10-20T09:00:00Z"));
+afterEach(() => jest.useRealTimers());
 
 function createApp() {
   const boardingRepo = new MockBoardingRepository();
@@ -30,13 +35,6 @@ function createApp() {
 }
 
 // Статус отметки зависит от часа (после 22:00 — LATE), поэтому фиксируем время, подделывая только Date.
-const freezeTime = (iso: string) =>
-  jest.useFakeTimers({
-    now: new Date(iso),
-    doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setTimeout", "clearTimeout",
-      "setInterval", "clearInterval", "queueMicrotask", "hrtime", "performance"],
-  });
-afterEach(() => jest.useRealTimers());
 describe("Boarding API", () => {
   describe("POST /api/boarding/check-in", () => {
     it("returns 401 if unauthenticated", async () => {

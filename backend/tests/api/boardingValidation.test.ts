@@ -4,6 +4,7 @@ import { boardingRoutes } from "../../src/presentation/routes/boardingRoutes";
 import { MockBoardingRepository } from "../../src/infrastructure/database/memory/MockBoardingRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
+import { freezeTime } from "../helpers/freezeTime";
 
 const VALID_LEAVE = {
   departureDate: "2026-10-30T17:00:00Z",
@@ -35,12 +36,8 @@ function createApp() {
   return { app, boardingRepo, studentToken, adminToken };
 }
 
-const freezeTime = (iso: string) =>
-  jest.useFakeTimers({
-    now: new Date(iso),
-    doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setTimeout", "clearTimeout",
-      "setInterval", "clearInterval", "queueMicrotask", "hrtime", "performance"],
-  });
+// Даты заявок на выезд — в будущем относительно этих часов (BE-154)
+beforeEach(() => freezeTime("2026-10-20T09:00:00Z"));
 afterEach(() => jest.useRealTimers());
 
 describe("Boarding mutations validation (BE-26)", () => {

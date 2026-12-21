@@ -1,8 +1,12 @@
 import { randomUUID } from "crypto";
-import { WeekendLeaveRequest, LeaveTransportType } from "../../domain/entities/WeekendLeaveRequest";
+import { WeekendLeaveRequest, LeaveTransportType, leavePeriod } from "../../domain/entities/WeekendLeaveRequest";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
+import { moscowDateKey, moscowWallTime } from "../../shared/utils/moscowTime";
+
+export const LEAVE_DEPARTURE_IN_PAST = "Departure date must not be in the past";
+export const LEAVE_OVERLAPS = "Leave request overlaps an existing one";
 
 export interface CreateWeekendLeaveRequestDTO {
   studentId: string;
@@ -13,7 +17,10 @@ export interface CreateWeekendLeaveRequestDTO {
 }
 
 export class CreateWeekendLeaveRequestUseCase {
-  constructor(private readonly boardingRepository: IBoardingRepository) {}
+  constructor(
+    private readonly boardingRepository: IBoardingRepository,
+    private readonly now: () => Date = () => new Date()
+  ) {}
 
   public async execute(request: CreateWeekendLeaveRequestDTO): Promise<Result<WeekendLeaveRequest>> {
     try {
@@ -29,6 +36,12 @@ export class CreateWeekendLeaveRequestUseCase {
         return Result.fail(`Invalid transport type: ${request.transportType}`);
       }
 
+      const now = this.now();
+      const startOfToday = moscowWallTime(moscowDateKey(now), "00:00");
+      if (leavePeriod(request.departureDate, request.returnDate).start < startOfToday.getTime()) {
+        return Result.fail(LEAVE_DEPARTURE_IN_PAST);
+      }
+
       const leaveRequest = new WeekendLeaveRequest(
         randomUUID(),
         request.studentId,
@@ -37,10 +50,13 @@ export class CreateWeekendLeaveRequestUseCase {
         request.transportType,
         "PENDING",
         request.guardianConfirmed ?? false,
-        new Date()
+        now
       );
 
-      await this.boardingRepository.createLeaveRequest(leaveRequest);
+      const outcome = await this.boardingRepository.createLeaveRequest(leaveRequest);
+      if (outcome === "OVERLAPS") {
+        return Result.fail(LEAVE_OVERLAPS);
+      }
 
       return Result.ok<WeekendLeaveRequest>(leaveRequest);
     } catch (err) {

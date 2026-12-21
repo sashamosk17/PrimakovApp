@@ -14,8 +14,13 @@ import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorH
 import { signToken } from "../../src/shared/utils/jwt";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
 import { Role } from "../../src/shared/types";
+import { freezeTime } from "../helpers/freezeTime";
 
 const LEAVE_ID = "11111111-1111-4111-8111-111111111111";
+
+// Даты заявок на выезд — в будущем относительно этих часов (BE-154)
+beforeEach(() => freezeTime("2026-10-20T09:00:00Z"));
+afterEach(() => jest.useRealTimers());
 
 async function createApp() {
   const repo = new MockBoardingRepository();

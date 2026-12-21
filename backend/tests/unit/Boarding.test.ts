@@ -112,7 +112,7 @@ describe("Boarding Life Domain & Use Cases", () => {
 
   describe("CreateWeekendLeaveRequestUseCase", () => {
     it("should create leave request with valid parameters", async () => {
-      const useCase = new CreateWeekendLeaveRequestUseCase(boardingRepo);
+      const useCase = new CreateWeekendLeaveRequestUseCase(boardingRepo, () => new Date("2026-10-20T09:00:00Z"));
 
       const result = await useCase.execute({
         studentId: boardingStudent.id,

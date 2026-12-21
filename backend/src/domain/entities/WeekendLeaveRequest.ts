@@ -14,6 +14,14 @@ function parseLeaveMoment(value: string): number {
   return Date.parse(value.replace(LOCAL_DATE_TIME, "$1T$2+03:00"));
 }
 
+/** Полуинтервал отъезда в мс: [выезд, возвращение); дата возвращения без времени — до конца дня. */
+export function leavePeriod(departureDate: string, returnDate: string): { start: number; end: number } {
+  return {
+    start: parseLeaveMoment(departureDate),
+    end: parseLeaveMoment(returnDate) + (LOCAL_DATE.test(returnDate) ? DAY_MS : 0),
+  };
+}
+
 export class WeekendLeaveRequest {
   constructor(
     public readonly id: string,
@@ -26,12 +34,19 @@ export class WeekendLeaveRequest {
     public readonly createdAt: Date = new Date()
   ) {}
 
-  /** Ученик сейчас в отъезде: заявка одобрена, выезд наступил, возвращение — ещё нет (дата без времени — до конца дня). */
+  /** Ученик сейчас в отъезде: заявка одобрена, выезд наступил, возвращение — ещё нет. */
   public isActiveAt(now: Date): boolean {
     if (this.status !== "APPROVED") return false;
-    const departure = parseLeaveMoment(this.departureDate);
-    const returns = parseLeaveMoment(this.returnDate) + (LOCAL_DATE.test(this.returnDate) ? DAY_MS : 0);
-    return departure <= now.getTime() && now.getTime() < returns;
+    const { start, end } = leavePeriod(this.departureDate, this.returnDate);
+    return start <= now.getTime() && now.getTime() < end;
+  }
+
+  /** Мешает другой заявке того же ученика: не отклонена и пересекается по времени (встык — можно, BE-154). */
+  public conflictsWith(other: WeekendLeaveRequest): boolean {
+    if (this.status === "REJECTED" || other.status === "REJECTED") return false;
+    const mine = leavePeriod(this.departureDate, this.returnDate);
+    const theirs = leavePeriod(other.departureDate, other.returnDate);
+    return mine.start < theirs.end && theirs.start < mine.end;
   }
 
   public toJSON() {

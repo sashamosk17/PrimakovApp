@@ -25,7 +25,7 @@ const auth = (role: Role) => ({
 });
 
 const leave = (id: string, status: LeaveStatus, createdAt: Date) =>
-  new WeekendLeaveRequest(id, "student-1", "2026-10-02T16:00", "2026-10-04T19:00", "PARENTS", status, true, createdAt);
+  new WeekendLeaveRequest(id, `student-${id}`, "2026-10-02T16:00", "2026-10-04T19:00", "PARENTS", status, true, createdAt);
 
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
 

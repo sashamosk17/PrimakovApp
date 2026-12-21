@@ -4,6 +4,7 @@ import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  LeaveCreationOutcome,
   LeaveDecision,
   LeaveDecisionOutcome,
   LeaveRequestFilter,
@@ -33,8 +34,12 @@ export class MockBoardingRepository implements IBoardingRepository {
     };
   }
 
-  async createLeaveRequest(request: WeekendLeaveRequest): Promise<void> {
+  async createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome> {
+    if (this.leaveRequests.some((r) => r.studentId === request.studentId && r.conflictsWith(request))) {
+      return "OVERLAPS";
+    }
     this.leaveRequests.push(request);
+    return "CREATED";
   }
 
   async getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]> {

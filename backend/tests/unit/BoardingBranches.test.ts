@@ -15,7 +15,7 @@ import { STORAGE_FAILURE } from "../../src/shared/storageFailure";
 const stubRepo = (overrides: Partial<IBoardingRepository> = {}): IBoardingRepository => ({
   checkIn: jest.fn().mockResolvedValue(undefined),
   getStudentStatus: jest.fn().mockResolvedValue({}),
-  createLeaveRequest: jest.fn().mockResolvedValue(undefined),
+  createLeaveRequest: jest.fn().mockResolvedValue("CREATED"),
   getLeaveRequests: jest.fn().mockResolvedValue([]),
   updateLeaveRequestStatus: jest.fn().mockResolvedValue("UPDATED"),
   getBoardingRoster: jest.fn().mockResolvedValue([]),
@@ -99,6 +99,7 @@ describe("BoardingCheckInUseCase branches", () => {
 });
 
 describe("CreateWeekendLeaveRequestUseCase branches", () => {
+  const leaveNow = () => new Date("2026-12-01T09:00:00Z");
   const valid = {
     studentId: "s1",
     departureDate: "2026-12-12",
@@ -114,7 +115,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
   ])("rejects invalid input %#", async (dto, message) => {
     const repo = stubRepo();
 
-    const result = await new CreateWeekendLeaveRequestUseCase(repo).execute(dto);
+    const result = await new CreateWeekendLeaveRequestUseCase(repo, leaveNow).execute(dto);
 
     expect(result.error).toBe(message);
     expect(repo.createLeaveRequest).not.toHaveBeenCalled();
@@ -123,7 +124,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
   it("creates a PENDING request with guardianConfirmed=false by default", async () => {
     const repo = stubRepo();
 
-    const result = await new CreateWeekendLeaveRequestUseCase(repo).execute(valid);
+    const result = await new CreateWeekendLeaveRequestUseCase(repo, leaveNow).execute(valid);
 
     expect(result.value?.status).toBe("PENDING");
     expect(result.value?.guardianConfirmed).toBe(false);
@@ -131,7 +132,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
   });
 
   it("keeps guardianConfirmed=true when given", async () => {
-    const result = await new CreateWeekendLeaveRequestUseCase(stubRepo()).execute({
+    const result = await new CreateWeekendLeaveRequestUseCase(stubRepo(), leaveNow).execute({
       ...valid,
       guardianConfirmed: true,
     });
@@ -143,7 +144,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ createLeaveRequest: rejectWith(error) });
 
-    const result = await new CreateWeekendLeaveRequestUseCase(repo).execute(valid);
+    const result = await new CreateWeekendLeaveRequestUseCase(repo, leaveNow).execute(valid);
 
     expect(result.error).toBe(STORAGE_FAILURE);
     expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);

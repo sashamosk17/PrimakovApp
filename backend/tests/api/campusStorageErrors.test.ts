@@ -15,6 +15,7 @@ import { Result } from "../../src/shared/Result";
 import { Role } from "../../src/shared/types";
 import { signToken } from "../../src/shared/utils/jwt";
 import { REQ_1, withUuidIds } from "../helpers/uuidIds";
+import { freezeTime } from "../helpers/freezeTime";
 
 const DB_ERROR = 'insert or update on table "boarding_check_ins" violates foreign key constraint';
 const LEAVE_ID = "3f1c9a52-7b1e-4c2a-9d4f-1a2b3c4d5e6f";
@@ -42,6 +43,10 @@ type Method = "get" | "post" | "patch";
 type Case = [Method, string, Role, object | undefined, (c: Context) => jest.SpyInstance];
 
 const INTERNAL_ERROR = { status: "error", error: { code: "INTERNAL_ERROR", message: "Internal server error" } };
+
+// Даты заявок на выезд — в будущем относительно этих часов (BE-154)
+beforeEach(() => freezeTime("2026-12-01T09:00:00Z"));
+afterEach(() => jest.useRealTimers());
 
 describe("Сбой хранилища: пансион, Дома, заявки (BE-141)", () => {
   let consoleError: jest.SpyInstance;

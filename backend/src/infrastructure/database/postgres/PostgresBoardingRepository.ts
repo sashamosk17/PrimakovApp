@@ -1,4 +1,4 @@
-import { Pool, QueryResultRow } from "pg";
+import { Pool, PoolClient, QueryResultRow } from "pg";
 import { BoardingCheckIn, CheckInStatus } from "../../../domain/entities/BoardingCheckIn";
 import {
   WeekendLeaveRequest,
@@ -9,6 +9,7 @@ import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  LeaveCreationOutcome,
   LeaveDecision,
   LeaveDecisionOutcome,
   LeaveRequestFilter,
@@ -61,12 +62,44 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     };
   }
 
-  async createLeaveRequest(request: WeekendLeaveRequest): Promise<void> {
+  /**
+   * Строка ученика блокируется до конца транзакции: параллельные заявки одного ученика идут по одной.
+   * Пересечение считает домен: даты хранятся строками в формате клиента.
+   */
+  async createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome> {
+    const client = await this.pool.connect();
+    let releaseError: Error | undefined;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", [request.studentId]);
+      const existing = await client.query(
+        `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
+         FROM weekend_leave_requests
+         WHERE student_id = $1 AND status IN ('PENDING', 'APPROVED')`,
+        [request.studentId]
+      );
+      if (existing.rows.map(this.mapRowToLeave).some((leave) => leave.conflictsWith(request))) {
+        await client.query("ROLLBACK");
+        return "OVERLAPS";
+      }
+      await this.insertLeaveRequest(client, request);
+      await client.query("COMMIT");
+      return "CREATED";
+    } catch (error) {
+      // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
+      await client.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
+      throw error;
+    } finally {
+      client.release(releaseError);
+    }
+  }
+
+  private async insertLeaveRequest(client: PoolClient, request: WeekendLeaveRequest): Promise<void> {
     const query = `
       INSERT INTO weekend_leave_requests (id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
     `;
-    await this.pool.query(query, [
+    await client.query(query, [
       request.id,
       request.studentId,
       request.departureDate,

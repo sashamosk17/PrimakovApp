@@ -77,6 +77,19 @@ function makeLeave(studentId: string, options: LeaveOptions = {}): WeekendLeaveR
   );
 }
 
+/** Прямая вставка: createLeaveRequest не сохранит пересекающиеся заявки (BE-154), а чтению они нужны. */
+async function insertLeave(pool: Pool, leave: WeekendLeaveRequest): Promise<void> {
+  await pool.query(
+    `INSERT INTO weekend_leave_requests
+       (id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      leave.id, leave.studentId, leave.departureDate, leave.returnDate,
+      leave.transportType, leave.status, leave.guardianConfirmed, leave.createdAt,
+    ],
+  );
+}
+
 describeWithDb("PostgresBoardingRepository (Postgres)", () => {
   let db: PgTestDatabase;
   let repo: PostgresBoardingRepository;
@@ -184,11 +197,11 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
         transportType: "SHUTTLE",
         guardianConfirmed: true,
       });
-      await repo.createLeaveRequest(newest);
-      await repo.createLeaveRequest(older);
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "PENDING", createdAt: "2026-10-05T10:00:00.000Z" }));
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "REJECTED", createdAt: "2026-10-06T10:00:00.000Z" }));
-      await repo.createLeaveRequest(makeLeave(other, { status: "APPROVED", createdAt: "2026-10-07T10:00:00.000Z" }));
+      await insertLeave(db.pool, newest);
+      await insertLeave(db.pool, older);
+      await insertLeave(db.pool, makeLeave(studentId, { status: "PENDING", createdAt: "2026-10-05T10:00:00.000Z" }));
+      await insertLeave(db.pool, makeLeave(studentId, { status: "REJECTED", createdAt: "2026-10-06T10:00:00.000Z" }));
+      await insertLeave(db.pool, makeLeave(other, { status: "APPROVED", createdAt: "2026-10-07T10:00:00.000Z" }));
 
       const status = await repo.getStudentStatus(studentId, NOW);
 
@@ -199,8 +212,8 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     });
 
     it("без одобренных заявок activeLeave нет", async () => {
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "PENDING" }));
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "REJECTED" }));
+      await insertLeave(db.pool, makeLeave(studentId, { status: "PENDING" }));
+      await insertLeave(db.pool, makeLeave(studentId, { status: "REJECTED" }));
 
       const status = await repo.getStudentStatus(studentId, NOW);
 
@@ -209,8 +222,8 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
     it("activeLeave — действующая заявка, а не более новая на другие даты (BE-82)", async () => {
       const current = makeLeave(studentId, { status: "APPROVED", createdAt: "2026-09-20T10:00:00.000Z" });
-      await repo.createLeaveRequest(current);
-      await repo.createLeaveRequest(
+      await insertLeave(db.pool, current);
+      await insertLeave(db.pool, 
         makeLeave(studentId, {
           status: "APPROVED",
           createdAt: "2026-10-01T10:00:00.000Z",
@@ -238,7 +251,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
         createdAt: "2026-10-01T10:15:45.678Z",
       });
 
-      await repo.createLeaveRequest(leave);
+      expect(await repo.createLeaveRequest(leave)).toBe("CREATED");
       const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
 
       expect(saved).toBeInstanceOf(WeekendLeaveRequest);
@@ -252,6 +265,31 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
         guardianConfirmed: true,
         createdAt: "2026-10-01T10:15:45.678Z",
       });
+    });
+
+    it.each(["PENDING", "APPROVED"] as const)("не сохраняет пересечение с заявкой %s (BE-154)", async (status) => {
+      const existing = makeLeave(studentId, { status });
+      await insertLeave(db.pool, existing);
+
+      expect(await repo.createLeaveRequest(makeLeave(studentId))).toBe("OVERLAPS");
+
+      expect((await repo.getLeaveRequests({ studentId, limit: 100 })).map((l) => l.id)).toEqual([existing.id]);
+    });
+
+    it("отклонённая, чужая и неразбираемая старая заявки не мешают (BE-154)", async () => {
+      const other = await insertUser(db.pool, { lastName: "Сидоров" });
+      await insertLeave(db.pool, makeLeave(studentId, { status: "REJECTED" }));
+      await insertLeave(db.pool, makeLeave(other));
+      await insertLeave(db.pool, makeLeave(studentId, { departureDate: "пятница", returnDate: "воскресенье" }));
+
+      expect(await repo.createLeaveRequest(makeLeave(studentId))).toBe("CREATED");
+    });
+
+    it("из параллельных одинаковых заявок сохраняется одна (BE-154)", async () => {
+      const outcomes = await Promise.all([1, 2, 3, 4].map(() => repo.createLeaveRequest(makeLeave(studentId))));
+
+      expect(outcomes.filter((o) => o === "CREATED")).toHaveLength(1);
+      expect(await repo.getLeaveRequests({ studentId, limit: 100 })).toHaveLength(1);
     });
 
     it("отклоняет заявку несуществующего ученика (FK)", async () => {
@@ -269,7 +307,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const a = makeLeave(studentId, { createdAt: "2026-10-01T10:00:00.000Z" });
       const b = makeLeave(other, { createdAt: "2026-10-03T10:00:00.000Z" });
       const c = makeLeave(studentId, { createdAt: "2026-10-02T10:00:00.000Z" });
-      for (const leave of [a, b, c]) await repo.createLeaveRequest(leave);
+      for (const leave of [a, b, c]) await insertLeave(db.pool, leave);
 
       const all = await repo.getLeaveRequests({ limit: 100 });
 
@@ -279,8 +317,8 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     it("с фильтром отдаёт только заявки ученика", async () => {
       const other = await insertUser(db.pool, { lastName: "Сидоров" });
       const mine = makeLeave(studentId);
-      await repo.createLeaveRequest(mine);
-      await repo.createLeaveRequest(makeLeave(other));
+      await insertLeave(db.pool, mine);
+      await insertLeave(db.pool, makeLeave(other));
 
       const result = await repo.getLeaveRequests({ studentId, limit: 100 });
 
@@ -299,7 +337,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
           rejectedNew: makeLeave(studentId, { status: "REJECTED", createdAt: "2026-10-03T10:00:00.000Z" }),
           pendingNew: makeLeave(studentId, { createdAt: "2026-10-01T10:00:00.000Z" }),
         };
-        for (const leave of Object.values(leaves)) await repo.createLeaveRequest(leave);
+        for (const leave of Object.values(leaves)) await insertLeave(db.pool, leave);
         ids = {
           pendingOld: leaves.pendingOld.id,
           pendingNew: leaves.pendingNew.id,
@@ -339,7 +377,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     });
 
     it("заявки удаляются вместе с учеником (CASCADE)", async () => {
-      await repo.createLeaveRequest(makeLeave(studentId));
+      await insertLeave(db.pool, makeLeave(studentId));
       await repo.checkIn(makeCheckIn(studentId, "2026-10-01T18:00:00.000Z"));
 
       await db.pool.query("DELETE FROM users WHERE id = $1", [studentId]);
@@ -354,8 +392,8 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     it("меняет статус только указанной заявки", async () => {
       const target = makeLeave(studentId, { createdAt: "2026-10-02T10:00:00.000Z" });
       const untouched = makeLeave(studentId, { createdAt: "2026-10-01T10:00:00.000Z" });
-      await repo.createLeaveRequest(target);
-      await repo.createLeaveRequest(untouched);
+      await insertLeave(db.pool, target);
+      await insertLeave(db.pool, untouched);
 
       await expect(repo.updateLeaveRequestStatus(target.id, "APPROVED")).resolves.toBe("UPDATED");
 
@@ -368,7 +406,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
     it("отклонение заявки", async () => {
       const leave = makeLeave(studentId);
-      await repo.createLeaveRequest(leave);
+      await insertLeave(db.pool, leave);
 
       await repo.updateLeaveRequestStatus(leave.id, "REJECTED");
 
@@ -378,7 +416,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
     it.each(["APPROVED", "REJECTED"] as const)("решённая заявка %s не меняется (BE-79)", async (status) => {
       const leave = makeLeave(studentId, { status });
-      await repo.createLeaveRequest(leave);
+      await insertLeave(db.pool, leave);
 
       const next = status === "APPROVED" ? "REJECTED" : "APPROVED";
       await expect(repo.updateLeaveRequestStatus(leave.id, next)).resolves.toBe("ALREADY_DECIDED");
@@ -393,7 +431,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
     it("из двух одновременных решений проходит одно (BE-79)", async () => {
       const leave = makeLeave(studentId);
-      await repo.createLeaveRequest(leave);
+      await insertLeave(db.pool, leave);
 
       const outcomes = await Promise.all([
         repo.updateLeaveRequestStatus(leave.id, "APPROVED"),
@@ -470,9 +508,9 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
     it("hasActiveLeave истинно только при одобренной заявке ученика", async () => {
       const other = await insertUser(db.pool, { lastName: "Яковлев" });
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED" }));
-      await repo.createLeaveRequest(makeLeave(other, { status: "PENDING" }));
-      await repo.createLeaveRequest(makeLeave(other, { status: "REJECTED" }));
+      await insertLeave(db.pool, makeLeave(studentId, { status: "APPROVED" }));
+      await insertLeave(db.pool, makeLeave(other, { status: "PENDING" }));
+      await insertLeave(db.pool, makeLeave(other, { status: "REJECTED" }));
 
       const roster = await repo.getBoardingRoster(SINCE, NOW);
 
@@ -483,7 +521,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     });
 
     it("hasActiveLeave ложно до выезда и после возвращения (BE-82)", async () => {
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED" }));
+      await insertLeave(db.pool, makeLeave(studentId, { status: "APPROVED" }));
       const onLeaveAt = async (now: Date) => (await repo.getBoardingRoster(SINCE, now))[0].hasActiveLeave;
 
       expect(await onLeaveAt(new Date("2026-10-02T12:59:59.000Z"))).toBe(false);
@@ -492,8 +530,8 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     });
 
     it("несколько заявок — одна строка; дата, которую не разберёт Postgres, не ломает реестр (BE-82)", async () => {
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED" }));
-      await repo.createLeaveRequest(makeLeave(studentId, { status: "APPROVED", departureDate: "2026", returnDate: "2026" }));
+      await insertLeave(db.pool, makeLeave(studentId, { status: "APPROVED" }));
+      await insertLeave(db.pool, makeLeave(studentId, { status: "APPROVED", departureDate: "2026", returnDate: "2026" }));
 
       const roster = await repo.getBoardingRoster(SINCE, NOW);
 

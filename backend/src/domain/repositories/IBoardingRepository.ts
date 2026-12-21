@@ -18,6 +18,7 @@ export interface BoardingRosterItem {
   transportType?: string;
 }
 
+export type LeaveCreationOutcome = "CREATED" | "OVERLAPS";
 export type LeaveDecision = "APPROVED" | "REJECTED";
 export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "ALREADY_DECIDED";
 
@@ -33,7 +34,8 @@ export interface IBoardingRepository {
   checkIn(checkIn: BoardingCheckIn): Promise<void>;
   /** `activeLeave` — действующая на `now` заявка, а не любая одобренная. */
   getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus>;
-  createLeaveRequest(request: WeekendLeaveRequest): Promise<void>;
+  /** Атомарно проверяет пересечение с PENDING и APPROVED заявками ученика и сохраняет (BE-154). */
+  createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome>;
   /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
   getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;
   /** Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно. */

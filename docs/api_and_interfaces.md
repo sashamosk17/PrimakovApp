@@ -598,11 +598,13 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Эндпоинт | Поля |
 | :--- | :--- |
 | `POST /check-in` | `notes` — строка до 500 символов; `latitude` — число −90…90; `longitude` — число −180…180. Все необязательны, допускают `null` (так шлёт мобильный клиент). |
-| `POST /leave-request` | `departureDate`, `returnDate` — обязательные строки до 50 символов (как `VARCHAR(50)` в БД), разбираемые как дата (ISO, в т.ч. без часового пояса); `returnDate` не раньше `departureDate`; `transportType` — `SHUTTLE` / `PARENTS` / `INDEPENDENT`; `guardianConfirmed` — boolean, необязателен. |
+| `POST /leave-request` | `departureDate`, `returnDate` — обязательные строки до 50 символов (как `VARCHAR(50)` в БД) в формате ISO 8601: `YYYY-MM-DD` или дата со временем, без смещения — московское время; `returnDate` позже `departureDate` (дата без времени — до конца дня); `transportType` — `SHUTTLE` / `PARENTS` / `INDEPENDENT`; `guardianConfirmed` — boolean, необязателен. |
 | `GET /admin/leave-requests` (query) | `status` — `PENDING` / `APPROVED` / `REJECTED`, необязателен; `days` — целое 1…365, по умолчанию 30; `limit` — целое 1…100, по умолчанию 100. |
 | `PATCH /admin/leave-requests/:id/status` | `:id` — UUID (иначе 400); тело — только `status`: `APPROVED` или `REJECTED`. |
 
 `GET /admin/leave-requests` не отдаёт всю историю перемещений учеников (BE-81): `days` ограничивает решённые заявления по дате подачи (`createdAt`), `PENDING` отдаются независимо от давности. Порядок — сначала `PENDING`, затем решённые, внутри от новых к старым, поэтому `limit` срезает решённые первыми. Тест — `backend/tests/api/leaveRequestsFilter.test.ts`.
+
+Выезд раньше сегодняшнего дня по МСК → `400`. Пересечение по времени с другим заявлением ученика в статусе `PENDING` или `APPROVED`, в том числе при параллельной отправке, → `409`; отклонённые не учитываются, встык — можно (BE-154, `backend/tests/api/leaveRequestDates.test.ts`).
 
 Решение по заявлению на выезд окончательное (BE-79): меняется только `PENDING`. Несуществующее заявление → `404`; уже решённое, в том числе с тем же статусом, → `400`, статус не меняется; из двух одновременных решений проходит одно. Решение пишется в аудит: `action = LEAVE_REQUEST_STATUS_CHANGED`, `entity = BOARDING`, `entityId` — id заявления, кто решил, `details = { from, to }`; ученик и даты выезда в журнал не попадают. Тест — `backend/tests/api/leaveRequestDecision.test.ts`.
 
