@@ -486,7 +486,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
 | `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |
-| `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Удаление объявления |
+| `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Мягкое удаление объявления (`deleted_at`): исчезает из всех чтений; повтор и несуществующий id → `200` (BE-110) |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Полная ведомость вечерней переклички пансиона (статус — по отметкам после 07:00 МСК, иначе `ABSENT`) |
 | `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Заявления на выезд: все `PENDING` и решённые за 30 дней, до 100 (параметры — см. 2.14) |

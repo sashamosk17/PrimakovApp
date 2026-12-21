@@ -1004,11 +1004,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: «сегодня» считается по Europe/Moscow независимо от TZ процесса; тест с фиксированным временем 22:00 UTC.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-43h
 
-## BE-110 Удаление объявлений не работает на Postgres [ ]
+## BE-110 Удаление объявлений не работает на Postgres [x]
 - Зачем: найдено в BE-43i. `PostgresAnnouncementRepository` не реализует `delete`, поэтому `DeleteAnnouncementUseCase` всегда возвращает «not supported»; `getAll`/`getById`/`getByCategory` не фильтруют `deleted_at`.
 - Где: `PostgresAnnouncementRepository.ts`, `IAnnouncementRepository` (сделать `delete` обязательным), оба мока
 - Готово, когда: удаление из админки скрывает объявление из всех чтений; тесты, включая `tests/integration/postgres/PostgresAnnouncementRepository.test.ts`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43i
+- 2026-12-21 · тесты 1569/1569 (+293 skipped без БД), на Postgres `PostgresAnnouncementRepository` 8/8 · `PostgresAnnouncementRepository.delete` — мягкое удаление (`deleted_at = NOW()`, повтор и несуществующий id — успех); `getAll`/`getById`/`getByCategory` фильтруют `deleted_at IS NULL` (дашборд берёт `getAll` — тоже без удалённых); `delete` в `IAnnouncementRepository` обязателен, `DeleteAnnouncementUseCase` без ветки «not supported». Моки (`memory`, `mock` реэкспортирует его) уже имели `delete`. Тесты: pg +2 и проверка fail, unit +1. tsc, ESLint чистые. Ревью: `code-reviewer` APPROVE, только MEDIUM/LOW: `save` с id удалённого объявления пойдёт в UPDATE и оставит его скрытым — недостижимо (update сначала делает `getById`). docs: `api_and_interfaces.md`, `file_catalog.md`.
 
 ## BE-111 Аудит: порядок при равном времени и расхождение мока [ ]
 - Зачем: ревью BE-43i. `getRecent` сортирует только по `created_at` — записи могут повторяться или пропадать между страницами; `MockAuditRepository` не фильтрует по датам, а его `count` ограничен `limit`.
