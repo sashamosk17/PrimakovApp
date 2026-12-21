@@ -1,5 +1,6 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types";
+import { AppError } from "../../shared/errors/AppError";
 import { AdminGetDashboardStatsUseCase } from "../../application/admin/AdminGetDashboardStatsUseCase";
 import { AdminGetUsersUseCase } from "../../application/admin/AdminGetUsersUseCase";
 import { AdminCreateUserUseCase } from "../../application/admin/AdminCreateUserUseCase";
@@ -21,7 +22,7 @@ import { IRequestRepository, Request } from "../../domain/repositories/IRequestR
 import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
 import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
 import { Rating } from "../../domain/entities/Rating";
-import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
+import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../domain/repositories/IRatingRepository";
 import { IUserRepository, LAST_SUPERADMIN } from "../../domain/repositories/IUserRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
@@ -448,7 +449,7 @@ export class AdminController {
         status,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(ratingError(result.error));
       }
       return res.status(200).json({
         status: "success",
@@ -464,7 +465,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteRatingUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(ratingError(result.error));
       }
       return res.status(200).json({
         status: "success",
@@ -917,6 +918,13 @@ export class AdminController {
 /** Роуты админки стоят за authMiddleware и проверкой роли, поэтому req.user определён. */
 function actorOf(req: AuthenticatedRequest): Actor {
   return { userId: req.user!.userId, role: req.user!.role };
+}
+
+/** Прочие ошибки — сбой хранилища: 500 через errorHandlerMiddleware, текст только в лог. */
+function ratingError(error: string | undefined): Error {
+  if (error === RATING_NOT_FOUND) return new AppError(RATING_NOT_FOUND, 404, "NOT_FOUND");
+  if (error === RATING_CONFLICT) return new AppError(RATING_CONFLICT, 409, "CONFLICT");
+  return new Error(error);
 }
 
 function userErrorStatus(error: string | undefined): number {

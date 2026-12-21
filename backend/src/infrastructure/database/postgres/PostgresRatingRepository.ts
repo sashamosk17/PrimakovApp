@@ -7,7 +7,7 @@
 
 import { Pool, QueryResultRow } from "pg";
 import { Rating } from "../../../domain/entities/Rating";
-import { IRatingRepository } from "../../../domain/repositories/IRatingRepository";
+import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../../domain/repositories/IRatingRepository";
 import { Result } from "../../../shared/Result";
 
 export class PostgresRatingRepository implements IRatingRepository {
@@ -71,7 +71,7 @@ export class PostgresRatingRepository implements IRatingRepository {
   async delete(id: string): Promise<Result<void>> {
     try {
       const result = await this.pool.query("DELETE FROM ratings WHERE id = $1", [id]);
-      return result.rowCount ? Result.ok() : Result.fail("Rating not found");
+      return result.rowCount ? Result.ok() : Result.fail(RATING_NOT_FOUND);
     } catch (error) {
       console.error("Error deleting rating:", error);
       return Result.fail("Failed to delete rating");
@@ -146,7 +146,7 @@ export class PostgresRatingRepository implements IRatingRepository {
 
       // Check if update was successful (version matched)
       if (result.rowCount === 0) {
-        return Result.fail("Rating was modified by another process. Please retry.");
+        return Result.fail(RATING_CONFLICT);
       }
 
       return Result.ok();

@@ -464,8 +464,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/admin/requests` | Да (Admin) | Реестр всех сервисных заявок гимназии с данными заявителей |
 | `PATCH`| `/api/admin/requests/:id` | Да (Admin) | Модерация заявки: тело строго `{ status?, priority?, assigneeId?, notes? }` (`adminUpdateRequestSchema`) — `status` ∈ `PENDING`/`IN_PROGRESS`/`COMPLETED`/`CANCELLED`, `priority` ∈ `LOW`/`MEDIUM`/`HIGH`/`URGENT`, `assigneeId` — UUID или `null` (новый исполнитель — активный STAFF/ADMIN/SUPERADMIN, иначе `400 Invalid assignee`, заявка не меняется; уже назначенный повторно не проверяется), `notes` ≤ 2000 символов или `null`; хотя бы одно поле, лишние поля → `400`. `:id` — UUID (иначе `400 VALIDATION_ERROR`); переходы статусов — по правилам раздела 2.9, смена статуса пишется в аудит |
 | `GET` | `/api/admin/ratings` | Да (Admin) | Модерация отзывов учеников о преподавателях (с раскрытием ID авторов для администрации); все статусы |
-| `PATCH` | `/api/admin/ratings/:id/status` | Да (Admin) | `{ status }` — `APPROVED`/`HIDDEN`/`PENDING`; неизвестный отзыв → `400` |
-| `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `400` |
+| `PATCH` | `/api/admin/ratings/:id/status` | Да (Admin) | `{ status }` — `APPROVED`/`HIDDEN`/`PENDING`; неизвестный отзыв → `404`, не-UUID → `400`, отзыв изменён одновременно → `409`, сбой БД → `500` |
+| `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `404`, не-UUID → `400`, сбой БД → `500` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
 | `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date`) |
 | `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП) |

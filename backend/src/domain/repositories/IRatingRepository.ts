@@ -1,6 +1,11 @@
 import { Rating } from "../entities/Rating";
 import { Result } from "../../shared/Result";
 
+/** Отзыва с таким id нет. */
+export const RATING_NOT_FOUND = "Rating not found";
+/** Отзыв изменён или удалён после чтения (не совпала версия). */
+export const RATING_CONFLICT = "Rating was modified by another process. Please retry.";
+
 export interface IRatingRepository {
   getByTeacher(teacherId: string): Promise<Result<Rating[]>>;
   save(rating: Rating): Promise<Result<void>>;
