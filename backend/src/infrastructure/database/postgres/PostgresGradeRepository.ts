@@ -15,8 +15,17 @@ export class PostgresGradeRepository implements IGradeRepository {
     const params: unknown[] = [studentId];
 
     if (period) {
-      query += ` AND (period = $2 OR period ILIKE $2 || '%' OR period ILIKE '%' || $2 || '%' OR ($2 LIKE '%1%' AND period LIKE '%1%') OR ($2 LIKE '%2%' AND period LIKE '%2%') OR ($2 LIKE '%3%' AND period LIKE '%3%') OR ($2 ILIKE '%Итог%' AND (period ILIKE '%Итог%' OR period ILIKE '%Год%')))`;
-      params.push(period);
+      const trimester = trimesterNumber(period);
+      if (trimester) {
+        // Номер триместра — отдельное число: цифра внутри года («2026») не совпадает.
+        query += ` AND period ~ $2`;
+        params.push(`(^|[^0-9])${trimester}([^0-9]|$)`);
+      } else if (period.toLowerCase().includes("итог")) {
+        query += ` AND (period ILIKE '%Итог%' OR period ILIKE '%Год%')`;
+      } else {
+        query += ` AND period ILIKE '%' || $2 || '%'`;
+        params.push(escapeLikePattern(period));
+      }
     }
     query += ` ORDER BY date DESC`;
 
@@ -94,3 +103,12 @@ export class PostgresGradeRepository implements IGradeRepository {
   }
 }
 
+/** Номер триместра (1–3), записанный в фильтре отдельным числом: «2», «2 триместр»; не цифра года. */
+function trimesterNumber(period: string): string | undefined {
+  return /(?:^|\D)([123])(?:\D|$)/.exec(period)?.[1];
+}
+
+/** Экранирует спецсимволы LIKE (`\`, `%`, `_`), чтобы ввод искался буквально (escape по умолчанию — `\`). */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}

@@ -222,6 +222,31 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
       it("неизвестный период возвращает пустой список", async () => {
         await expect(topicsFor("Четверть")).resolves.toEqual([]);
       });
+
+      describe("период с годом (импорт МЭШ)", () => {
+        beforeEach(async () => {
+          await grades.saveBatch([makeGrade(studentId, { period: "1 триместр 2026", topic: "t1-2026" })]);
+        });
+
+        it("цифра года не совпадает с номером триместра", async () => {
+          await expect(topicsFor("2 триместр")).resolves.toEqual(["t2"]);
+          await expect(topicsFor("2")).resolves.toEqual(["t2"]);
+        });
+
+        it("свой триместр находится и с годом", async () => {
+          await expect(topicsFor("1 триместр")).resolves.toEqual(["t1", "t1-2026"]);
+        });
+      });
+
+      it.each(["%", "_", "%%", "\\"])("спецсимвол LIKE «%s» не работает как шаблон", async (period) => {
+        await expect(topicsFor(period)).resolves.toEqual([]);
+      });
+
+      it("спецсимволы в периоде ищутся буквально", async () => {
+        await grades.saveBatch([makeGrade(studentId, { period: "Модуль_А%", topic: "мод" })]);
+        await expect(topicsFor("Модуль_А%")).resolves.toEqual(["мод"]);
+        await expect(topicsFor("Модуль_")).resolves.toEqual(["мод"]);
+      });
     });
 
     describe("getStudentSummary", () => {
