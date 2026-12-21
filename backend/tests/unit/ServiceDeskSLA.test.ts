@@ -105,10 +105,9 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
         (l) => l.action === "SLA_BREACH_DETECTED" && l.entityId === "req-overdue-1"
       );
       expect(breachLog).toBeDefined();
-      expect(breachLog?.details?.title).toBe("Не работает интерактивная доска");
     });
 
-    it("records the breach as a system event without client IP or author data", async () => {
+    it("records the breach as a system event without client IP, author data or the ticket title (BE-121)", async () => {
       // Arrange
       const fiveHoursAgo = new Date(Date.now() - 5 * 60 * 60 * 1000);
       await requestRepo.save({
@@ -134,7 +133,7 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
       expect(breachLog?.ipAddress).toBeUndefined();
       expect(breachLog?.details?.source).toBe("SYSTEM");
       expect(Object.keys(breachLog?.details ?? {}).sort()).toEqual(
-        ["breachedAt", "priority", "slaDeadlineAt", "source", "title", "type"]
+        ["breachedAt", "priority", "slaDeadlineAt", "source", "type"]
       );
     });
 

@@ -1092,7 +1092,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: поле email пустое; старый файл удалён; `flutter analyze` и `flutter test` зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: FL-02
 
-## BE-121 Аудит SLA: не копировать заголовок заявки [ ]
+## BE-121 Аудит SLA: не копировать заголовок заявки [x]
+- 2026-12-22 · тесты 1625/1626 (295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `ServiceDeskSLAWorker.ts`: из `details` убран `title`; `ServiceDeskSLA.test.ts`, `SERVER_UPDATE_GUIDE.md`. admin-web поле `title` не читает: журнал показывает `details` как JSON и `entityId`. Старые записи хранят `title` до конца срока аудита.
 - Зачем: найдено при BE-63. `SLA_BREACH_DETECTED` сохраняет в `details.title` свободный текст пользователя (может содержать ФИО) на срок хранения аудита.
 - Где: `application/request/ServiceDeskSLAWorker.ts`, тест `tests/unit/ServiceDeskSLA.test.ts`
 - Готово, когда: в `details` нет `title` (заявка находится по `entityId`); проверено, что admin-web не теряет нужную информацию.

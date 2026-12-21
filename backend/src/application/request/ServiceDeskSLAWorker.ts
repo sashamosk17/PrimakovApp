@@ -89,7 +89,6 @@ export class ServiceDeskSLAWorker {
                 entity: "REQUEST",
                 entityId: req.id,
                 details: {
-                  title: req.title,
                   priority: req.priority,
                   type: req.type,
                   slaDeadlineAt: slaDeadline.toISOString(),
