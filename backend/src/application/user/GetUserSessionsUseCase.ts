@@ -1,6 +1,7 @@
 import { ISessionRepository } from "../../domain/repositories/ISessionRepository";
 import { UserSession } from "../../domain/entities/UserSession";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export class GetUserSessionsUseCase {
   constructor(private readonly sessionRepository: ISessionRepository) {}
@@ -12,7 +13,7 @@ export class GetUserSessionsUseCase {
 
     const result = await this.sessionRepository.findByUserId(userId);
     if (result.isFailure) {
-      return Result.fail(result.error as string);
+      return storageFailure("Failed to get sessions", result.error);
     }
 
     const sessions = result.value || [];

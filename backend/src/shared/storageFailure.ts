@@ -1,0 +1,13 @@
+import { Result } from "./Result";
+
+/**
+ * Сбой хранилища (БД недоступна, ошибка SQL). Контроллер отвечает на него 500 без текста
+ * (`respondWithError`), остальные ошибки use case — ошибки запроса с кодом 4xx.
+ */
+export const STORAGE_FAILURE = "Storage failure";
+
+/** Причина остаётся в серверном логе: в ней бывает SQL и ПДн, клиенту она не уходит. */
+export function storageFailure<T>(operation: string, cause: unknown): Result<T> {
+  console.error(`${operation}:`, cause);
+  return Result.fail(STORAGE_FAILURE);
+}

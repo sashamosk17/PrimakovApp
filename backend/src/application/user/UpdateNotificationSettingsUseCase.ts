@@ -1,6 +1,7 @@
 import { INotificationRepository } from "../../domain/repositories/INotificationRepository";
 import { NotificationPreferences } from "../../domain/entities/NotificationPreferences";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface UpdateNotificationSettingsInput {
   userId: string;
@@ -21,7 +22,7 @@ export class UpdateNotificationSettingsUseCase {
 
     const currentResult = await this.notificationRepository.findByUserId(userId);
     if (currentResult.isFailure) {
-      return Result.fail(currentResult.error as string);
+      return storageFailure("Failed to load notification settings", currentResult.error);
     }
 
     const prefs = currentResult.value;
@@ -29,7 +30,7 @@ export class UpdateNotificationSettingsUseCase {
 
     const saveResult = await this.notificationRepository.save(prefs);
     if (saveResult.isFailure) {
-      return Result.fail(saveResult.error as string);
+      return storageFailure("Failed to save notification settings", saveResult.error);
     }
 
     return Result.ok(prefs);

@@ -4,6 +4,7 @@ import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { Viewer, applyContactVisibility, isPrivilegedViewer } from "./contactVisibility";
 import { canViewAnyScheduleOf } from "../schedule/scheduleAccessPolicy";
+import { storageFailure } from "../../shared/storageFailure";
 
 export const USER_NOT_FOUND = "Пользователь не найден (User not found)";
 
@@ -59,7 +60,10 @@ export class GetUserProfileUseCase {
       }
 
       const userResult = await this.userRepository.findById(input.targetUserId);
-      const user = userResult.isSuccess ? userResult.value : null;
+      if (userResult.isFailure) {
+        return storageFailure("Failed to load user profile", userResult.error);
+      }
+      const user = userResult.value;
       // Деактивированных пользователей видит только администрация (в справочнике их тоже нет)
       if (!user || (!user.isActive && !isPrivilegedViewer(input.viewer))) {
         return Result.fail(USER_NOT_FOUND);
@@ -164,8 +168,7 @@ export class GetUserProfileUseCase {
 
       return Result.ok(applyContactVisibility(profile, input.viewer, user.id) as UserProfileDTO);
     } catch (error) {
-      console.error("Error in GetUserProfileUseCase:", error);
-      return Result.fail(error instanceof Error ? error.message : "Failed to get user profile");
+      return storageFailure("Error in GetUserProfileUseCase", error);
     }
   }
 }

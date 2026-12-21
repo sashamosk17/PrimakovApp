@@ -12,6 +12,7 @@ import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase"
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { Role } from "../../shared/types";
+import { respondWithError } from "./respondWithError";
 
 export class UserController {
   constructor(
@@ -33,7 +34,7 @@ export class UserController {
       const result = await this.getTeachersUseCase.execute();
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       const teachers = result.value?.map(teacher => ({
@@ -56,10 +57,7 @@ export class UserController {
       const result = await this.getCurrentUserUseCase.execute(userId);
 
       if (result.isFailure) {
-        return res.status(404).json({
-          status: "error",
-          error: { message: result.error }
-        });
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.json({
@@ -89,10 +87,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: result.error }
-        });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -118,10 +113,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: result.error }
-        });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -144,7 +136,7 @@ export class UserController {
       const result = await this.getUserSessionsUseCase.execute(userId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -169,7 +161,7 @@ export class UserController {
       const result = await this.revokeSessionUseCase.execute(userId, sessionId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -200,7 +192,7 @@ export class UserController {
       const result = await this.getNotificationSettingsUseCase.execute(userId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -231,7 +223,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -263,7 +255,7 @@ export class UserController {
       const result = await this.getUserStatsUseCase.execute(userId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -294,7 +286,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({ status: "success", data: result.value });
@@ -320,7 +312,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(404).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.json({ status: "success", data: result.value });

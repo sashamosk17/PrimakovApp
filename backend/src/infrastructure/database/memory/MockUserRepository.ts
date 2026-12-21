@@ -5,6 +5,7 @@ import {
   UserFilter,
   PaginatedUsers,
   LAST_SUPERADMIN,
+  USER_NOT_FOUND,
   USER_ROLE_CHANGED,
 } from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
@@ -194,7 +195,7 @@ export class MockUserRepository implements IUserRepository {
     const existingIndex = this.users.findIndex((u) => u.id === user.id);
     if (existingIndex >= 0) {
       // Как в Postgres: удалённую учётку save не воскрешает и не меняет (BE-101).
-      if (this.users[existingIndex].deletedAt) return Result.fail("User not found");
+      if (this.users[existingIndex].deletedAt) return Result.fail(USER_NOT_FOUND);
       this.users[existingIndex] = user;
     } else {
       this.users.push(user);
@@ -204,7 +205,7 @@ export class MockUserRepository implements IUserRepository {
 
   async updatePassword(user: User): Promise<Result<void>> {
     const stored = this.users.find((u) => u.id === user.id);
-    if (!stored) return Result.fail("User not found");
+    if (!stored) return Result.fail(USER_NOT_FOUND);
     stored.password = user.password;
     stored.mustChangePassword = user.mustChangePassword;
     stored.passwordChangedAt = user.passwordChangedAt;
@@ -214,7 +215,7 @@ export class MockUserRepository implements IUserRepository {
 
   async setActive(id: string, isActive: boolean): Promise<Result<void>> {
     const stored = this.users.find((u) => u.id === id && !u.deletedAt);
-    if (!stored) return Result.fail("User not found");
+    if (!stored) return Result.fail(USER_NOT_FOUND);
     if (!isActive && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
     stored.isActive = isActive;
     return Result.ok();
@@ -222,7 +223,7 @@ export class MockUserRepository implements IUserRepository {
 
   async update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>> {
     const stored = this.users.find((u) => u.id === id && !u.deletedAt);
-    if (!stored) return Result.fail("User not found");
+    if (!stored) return Result.fail(USER_NOT_FOUND);
     if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     const removesSuperadmin = changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN");
     if (removesSuperadmin && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
@@ -297,7 +298,7 @@ export class MockUserRepository implements IUserRepository {
 
   async delete(id: string): Promise<Result<void>> {
     const user = this.users.find((u) => u.id === id && !u.deletedAt);
-    if (!user) return Result.fail("User not found");
+    if (!user) return Result.fail(USER_NOT_FOUND);
     if (this.isLastActiveSuperadmin(user)) return Result.fail(LAST_SUPERADMIN);
     user.softDelete();
     return Result.ok();

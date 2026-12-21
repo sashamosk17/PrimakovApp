@@ -13,12 +13,14 @@ import {
   UserFilter,
   PaginatedUsers,
   LAST_SUPERADMIN,
+  USER_NOT_FOUND,
   USER_ROLE_CHANGED,
 } from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
+import { isUuid } from "./isUuid";
 
 /**
  * DATE без зоны: pg отдаёт его как Date на локальную полночь, поэтому берём локальные компоненты.
@@ -56,6 +58,7 @@ export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) { }
 
   async findById(id: string): Promise<Result<User | null>> {
+    if (!isUuid(id)) return Result.ok(null);
     try {
       const query = `
         SELECT id, email, password_hash, first_name, last_name, role, group_name,
@@ -163,7 +166,7 @@ export class PostgresUserRepository implements IUserRepository {
           user.avatarUrl || null,
           user.twoFactorEnabled ?? false,
         ]);
-        if (updated.rowCount === 0) return Result.fail("User not found");
+        if (updated.rowCount === 0) return Result.fail(USER_NOT_FOUND);
       } else {
         // Insert new user
         const insertQuery = `
@@ -215,7 +218,7 @@ export class PostgresUserRepository implements IUserRepository {
          WHERE id = $1 AND deleted_at IS NULL`,
         [user.id, user.password.hash, user.mustChangePassword, user.passwordChangedAt ?? null, user.tempPasswordExpiresAt ?? null]
       );
-      return result.rowCount === 0 ? Result.fail("User not found") : Result.ok();
+      return result.rowCount === 0 ? Result.fail(USER_NOT_FOUND) : Result.ok();
     } catch (error) {
       console.error("Error updating user password:", error);
       return Result.fail("Failed to update password");
@@ -292,7 +295,7 @@ export class PostgresUserRepository implements IUserRepository {
       );
       if (before.rows.length === 0) {
         await client.query("ROLLBACK");
-        return Result.fail("User not found");
+        return Result.fail(USER_NOT_FOUND);
       }
       if (expectedRole !== undefined && before.rows[0].role !== expectedRole) {
         await client.query("ROLLBACK");

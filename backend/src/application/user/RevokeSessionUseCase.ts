@@ -1,5 +1,6 @@
 import { ISessionRepository } from "../../domain/repositories/ISessionRepository";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export class RevokeSessionUseCase {
   constructor(private readonly sessionRepository: ISessionRepository) {}
@@ -11,7 +12,7 @@ export class RevokeSessionUseCase {
 
     const sessionResult = await this.sessionRepository.findById(sessionId);
     if (sessionResult.isFailure) {
-      return Result.fail(sessionResult.error as string);
+      return storageFailure("Failed to load session", sessionResult.error);
     }
 
     const session = sessionResult.value;
@@ -24,7 +25,8 @@ export class RevokeSessionUseCase {
       return Result.fail("Forbidden: Cannot revoke another user's session");
     }
 
-    return await this.sessionRepository.delete(sessionId);
+    const deleted = await this.sessionRepository.delete(sessionId);
+    return deleted.isFailure ? storageFailure("Failed to revoke session", deleted.error) : deleted;
   }
 }
 

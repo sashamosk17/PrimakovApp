@@ -55,6 +55,7 @@ import { MockAuditRepository } from "../../infrastructure/database/memory/MockAu
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Role } from "../../shared/types";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
+import { respondWithError } from "./respondWithError";
 
 export class AdminController {
   private getDashboardStatsUseCase: AdminGetDashboardStatsUseCase;
@@ -332,7 +333,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(404).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.status(200).json({ status: "success", data: result.value });

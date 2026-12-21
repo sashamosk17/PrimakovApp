@@ -65,7 +65,7 @@ describe("PostgresUserRepository: раздельная запись профил
     const pool = { query: jest.fn(async () => { throw Object.assign(new Error("column does not exist"), { code: "42703" }); }) } as unknown as Pool;
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
-    const result = await new PostgresUserRepository(pool).findById("u1");
+    const result = await new PostgresUserRepository(pool).findById("3f1c9a52-7b1e-4c2a-9d4f-1a2b3c4d5e6f");
 
     expect(result.isFailure).toBe(true);
     expect(pool.query).toHaveBeenCalledTimes(1);

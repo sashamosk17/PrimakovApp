@@ -1,8 +1,9 @@
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { Password } from "../../domain/value-objects/Password";
 import { passwordPolicySchema } from "../../domain/validation/passwordPolicy";
 import { issueAuthToken, TEMPORARY_PASSWORD_EXPIRED } from "../../domain/services/AuthService";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface ChangePasswordInput {
   userId: string;
@@ -28,11 +29,11 @@ export class ChangePasswordUseCase {
 
     const userResult = await this.userRepository.findById(userId);
     if (userResult.isFailure) {
-      return Result.fail(userResult.error as string);
+      return storageFailure("Failed to load user for password change", userResult.error);
     }
     const user = userResult.value;
     if (!user) {
-      return Result.fail("User not found");
+      return Result.fail(USER_NOT_FOUND);
     }
 
     if (user.isTemporaryPasswordExpired()) {
@@ -49,7 +50,8 @@ export class ChangePasswordUseCase {
 
     const saveResult = await this.userRepository.updatePassword(user);
     if (saveResult.isFailure) {
-      return Result.fail(saveResult.error as string);
+      if (saveResult.error === USER_NOT_FOUND) return Result.fail(USER_NOT_FOUND);
+      return storageFailure("Failed to save new password", saveResult.error);
     }
 
     return Result.ok({ token: issueAuthToken(user) });

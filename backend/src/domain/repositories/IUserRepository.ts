@@ -8,6 +8,9 @@ import { Role } from "../../shared/types";
  */
 export const LAST_SUPERADMIN = "Cannot remove the last active superadmin";
 
+/** Неудалённой учётки с таким id нет. */
+export const USER_NOT_FOUND = "User not found";
+
 /** Роль учётки изменилась после того, как по ней проверили права (BE-139). */
 export const USER_ROLE_CHANGED = "User role was changed by another request, please reload";
 

@@ -1,6 +1,7 @@
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface UpdateProfileInput {
   userId: string;
@@ -61,7 +62,7 @@ export class UpdateProfileUseCase {
     }
 
     // Пишутся только переданные поля: параллельная смена email, класса или роли не откатывается (BE-139)
-    return this.userRepository.update(userId, {
+    const updated = await this.userRepository.update(userId, {
       firstName: firstName?.trim(),
       lastName: lastName?.trim(),
       avatarUrl,
@@ -70,5 +71,9 @@ export class UpdateProfileUseCase {
       phone: clearedIfEmpty(phone),
       telegram: clearedIfEmpty(telegram),
     });
+    if (updated.isFailure && updated.error !== USER_NOT_FOUND) {
+      return storageFailure("Failed to update profile", updated.error);
+    }
+    return updated;
   }
 }

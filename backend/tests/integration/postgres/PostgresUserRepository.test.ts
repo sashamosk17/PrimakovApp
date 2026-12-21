@@ -188,10 +188,11 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(result.isFailure).toBe(true);
     });
 
-    it("findById с не-UUID — Result.fail, а не исключение", async () => {
+    it("findById с не-UUID — «не найдено», а не сбой хранилища (BE-140)", async () => {
       const result = await repo.findById("not-a-uuid");
 
-      expect(result.isFailure).toBe(true);
+      expect(result.isSuccess).toBe(true);
+      expect(result.value).toBeNull();
     });
   });
 

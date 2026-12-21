@@ -1204,7 +1204,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: пишутся только изменяемые столбцы с `deleted_at IS NULL`; админское изменение по устаревшей роли → 409; тесты на Postgres.
 - Размер: small; Риск-флаги: RBAC; Зависит от: —
 
-## BE-140 Ошибки БД: users → 500 без текста [ ]
+## BE-140 Ошибки БД: users → 500 без текста [x]
+- 2026-12-22 · тесты unit+api 1701/1702 (+16; сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · `storageFailure()`/`STORAGE_FAILURE` (причина — в лог) и `respondWithError()`: все маршруты `UserController` отвечают на сбой хранилища 500 `INTERNAL_ERROR`, «не найдено» — 404, ошибки ввода — 400; профиль в админке — так же. `PostgresUserRepository.findById` для не-UUID — «не найдено» без запроса к БД (`isUuid.ts`), иначе опечатка в адресе давала бы 500. Ревью: `security-reviewer` — одна LOW (NUL-байт в query → BE-145). `userStorageErrors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. Сбой даёт 404/400 на `/me`, профиле, `/teachers`, `/directory`, смене пароля; `GetUserProfileUseCase` и `SearchUsersDirectoryUseCase` отдают `error.message` (может содержать чужой email).
 - Где: `UserController.ts`, `application/user/**`
 - Готово, когда: сбой репозитория → 500 `INTERNAL_ERROR` без текста; «не найдено» остаётся 404; API-тесты с падающим моком.
@@ -1235,6 +1236,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: security; Зависит от: —
 
 ## BE-145 Проверка params и query на пользовательских GET [ ]
+- Дополнение (ревью BE-140): NUL-байт (`%00`) в query и params доходит до Postgres и даёт 500 — отклонять с 400 (тело уже чистит `sanitizationMiddleware`).
 - Зачем: MEDIUM. `/schedule/*` принимает `2026-13-45` и `1`; `/canteen/menu/2026-02-30` отдаёт 2 марта; `/rooms/.../floor/1abc` ищет этаж 1; `profile?date=abc` молча пуст; не-UUID в `/users/:id`, `/requests/:id/status` доходит до БД.
 - Где: `ScheduleController`, `CanteenController`, `RoomController`, `userRoutes.ts`, `requestRoutes.ts`
 - Готово, когда: дата — строгая `YYYY-MM-DD`, id — UUID, этаж — целое в диапазоне; иначе 400; API-тесты.
