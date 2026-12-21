@@ -1,22 +1,23 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { IRoomRepository } from "../../domain/repositories/IRoomRepository";
 import { GetAllRoomsUseCase } from "../../application/room/GetAllRoomsUseCase";
 import { GetRoomByNumberUseCase } from "../../application/room/GetRoomByNumberUseCase";
 import { GetRoomsByBuildingUseCase } from "../../application/room/GetRoomsByBuildingUseCase";
 import { GetRoomsByFloorUseCase } from "../../application/room/GetRoomsByFloorUseCase";
+import { respondWithError } from "./respondWithError";
+
+/** Предел колонки INTEGER: большее число — ошибка запроса, а не сбой БД. */
+const MAX_FLOOR = 2_147_483_647;
 
 export class RoomController {
   constructor(private repository: IRoomRepository) { }
 
-  getAll = async (req: Request, res: Response) => {
+  getAll = async (req: Request, res: Response, next: NextFunction) => {
     const useCase = new GetAllRoomsUseCase(this.repository);
     const result = await useCase.execute();
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -25,16 +26,13 @@ export class RoomController {
     });
   };
 
-  getByNumber = async (req: Request, res: Response) => {
+  getByNumber = async (req: Request, res: Response, next: NextFunction) => {
     const { number } = req.params;
     const useCase = new GetRoomByNumberUseCase(this.repository);
     const result = await useCase.execute(number);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     if (!result.value) {
@@ -50,16 +48,13 @@ export class RoomController {
     });
   };
 
-  getByBuilding = async (req: Request, res: Response) => {
+  getByBuilding = async (req: Request, res: Response, next: NextFunction) => {
     const { building } = req.params;
     const useCase = new GetRoomsByBuildingUseCase(this.repository);
     const result = await useCase.execute(building);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -68,11 +63,11 @@ export class RoomController {
     });
   };
 
-  getByFloor = async (req: Request, res: Response) => {
+  getByFloor = async (req: Request, res: Response, next: NextFunction) => {
     const { building, floor } = req.params;
     const floorNumber = parseInt(floor, 10);
 
-    if (isNaN(floorNumber)) {
+    if (isNaN(floorNumber) || Math.abs(floorNumber) > MAX_FLOOR) {
       return res.status(400).json({
         status: "error",
         error: { message: "Invalid floor number" },
@@ -83,10 +78,7 @@ export class RoomController {
     const result = await useCase.execute(building, floorNumber);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({

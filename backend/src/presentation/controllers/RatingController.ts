@@ -6,6 +6,7 @@ import { AppError } from "../../shared/errors/AppError";
 import { GetTeacherRatingsUseCase } from "../../application/rating/GetTeacherRatingsUseCase";
 import { Rating } from "../../domain/entities/Rating";
 import type { RateTeacherInput } from "../../domain/validation/ratingSchemas";
+import { respondWithError } from "./respondWithError";
 
 export class RatingController {
   constructor(
@@ -63,7 +64,7 @@ export class RatingController {
       const result = await this.getTeacherRatingsUseCase.execute(teacherId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       // Автор оценки не раскрывается никому (анонимность отзывов, до FB-01 — docs/features.md §3.5)

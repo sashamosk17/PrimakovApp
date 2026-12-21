@@ -11,6 +11,7 @@ import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "../../application/story/storyPolicy";
+import { respondWithError } from "./respondWithError";
 
 /** Роуты создания и изменения — за authMiddleware: действующее лицо только из токена. */
 const actorOf = (req: Request): StoryActor => {
@@ -37,7 +38,7 @@ export class StoryController {
     try {
       const result = await this.getStoriesUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.json({ status: "success", data: result.value });
     } catch (error) {
@@ -52,7 +53,7 @@ export class StoryController {
       const userId = (req as AuthenticatedRequest).user!.userId;
       const result = await this.markStoryAsViewedUseCase.execute(storyId, userId);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.json({ status: "success", data: {} });
     } catch (error) {
@@ -75,7 +76,7 @@ export class StoryController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
@@ -100,7 +101,7 @@ export class StoryController {
       });
 
       if (result.isFailure) {
-        return res.status(mutationStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, mutationStatus(result.error));
       }
       return res.json({ status: "success", data: result.value });
     } catch (error) {
@@ -113,7 +114,7 @@ export class StoryController {
       const { storyId } = req.params;
       const result = await this.deleteStoryUseCase.execute(storyId, actorOf(req));
       if (result.isFailure) {
-        return res.status(mutationStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, mutationStatus(result.error));
       }
       return res.json({ status: "success", data: {} });
     } catch (error) {

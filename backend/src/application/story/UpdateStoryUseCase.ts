@@ -2,6 +2,7 @@ import { Story } from "../../domain/entities/Story";
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
 import { canManageStory, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface UpdateStoryDTO {
   id: string;
@@ -25,7 +26,7 @@ export class UpdateStoryUseCase {
 
     const existingResult = await this.storyRepository.getById(dto.id);
     if (existingResult.isFailure) {
-      return Result.fail(existingResult.error || "Failed to load story");
+      return storageFailure("Failed to load story", existingResult.error);
     }
     if (!existingResult.value) {
       return Result.fail(STORY_NOT_FOUND);
@@ -73,7 +74,7 @@ export class UpdateStoryUseCase {
 
     const saveResult = await this.storyRepository.save(story);
     if (saveResult.isFailure) {
-      return Result.fail(saveResult.error || "Failed to update story");
+      return storageFailure("Failed to update story", saveResult.error);
     }
 
     return Result.ok(story);

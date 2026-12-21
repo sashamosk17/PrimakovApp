@@ -1225,7 +1225,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: сбой репозитория → 500 без текста; API-тесты.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-143 Ошибки БД: объявления, столовая, аудитории, сторис, отзывы → 500 [ ]
+## BE-143 Ошибки БД: объявления, столовая, аудитории, сторис, отзывы → 500 [x]
+- 2026-12-22 · тесты unit+api 1775/1776 (+37; сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · объявления, столовая, аудитории, сторис (включая создание, правку и удаление) и отзывы: сбой хранилища → 500 без текста; маршруты столовой и аудиторий обёрнуты в `asyncHandler()`, исключение больше не роняет процесс. Не-UUID в сторис и `?teacherId=` — «не найдено» и пустой список; этаж вне INTEGER → 400. Ревью: `code-reviewer` — LOW (`expiresInDays: 1e12`) → BE-159. `contentStorageErrors.test.ts`; docs: `api_and_interfaces.md`.
 - Зачем: MEDIUM. Все GET на сбой отвечают 400; в контроллерах столовой и аудиторий нет `try/catch` — исключение станет фатальным `unhandledRejection`.
 - Где: `AnnouncementController`, `CanteenController`, `RoomController`, `StoryController`, `RatingController`
 - Готово, когда: сбой → 500 без текста, исключение уходит в `next`, процесс жив; API-тесты.
@@ -1239,6 +1240,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: security; Зависит от: —
 
 ## BE-145 Проверка params и query на пользовательских GET [ ]
+- После BE-140…143 уже готово: не-UUID даёт 404, а не ошибку БД; не разбираемая дата в `/schedule/*` и этаж вне INTEGER → 400. Осталось: строгая `YYYY-MM-DD` (в том числе `2026-02-30`, `1` и год `0000`), `1abc` в этаже, 400 на не-UUID, `profile?date=abc`.
 - Дополнение (ревью BE-140): NUL-байт (`%00`) в query и params доходит до Postgres и даёт 500 — отклонять с 400 (тело уже чистит `sanitizationMiddleware`).
 - Зачем: MEDIUM. `/schedule/*` принимает `2026-13-45` и `1`; `/canteen/menu/2026-02-30` отдаёт 2 марта; `/rooms/.../floor/1abc` ищет этаж 1; `profile?date=abc` молча пуст; не-UUID в `/users/:id`, `/requests/:id/status` доходит до БД.
 - Где: `ScheduleController`, `CanteenController`, `RoomController`, `userRoutes.ts`, `requestRoutes.ts`
@@ -1326,6 +1328,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: background job; Зависит от: —
 
 ## BE-159 Сторис: Zod-схема тела и только `https` в ссылках [ ]
+- Дополнение (BE-143): слишком длинные `title`/ссылки и `expiresInDays` вроде `1e12` теперь дают 500 вместо прежнего 400 — схема должна отсекать их до БД.
 - Зачем: MEDIUM. Нестроковый `title` даёт 500, длинный — ошибку БД; `description` и `expiresInDays` без границ; `linkUrl`/`videoUrl` принимают `intent:`, `tel:`, `http:`, Flutter открывает их без проверки. `imageUrl` — BE-99.
 - Где: `domain/validation`, `storyRoutes.ts`, `flutter/lib/screens/main/story_viewer_screen.dart`
 - Готово, когда: `.strict()`-схемы с `.max()`, срок 1–30 дней, ссылки только `https:`; API-тесты.
@@ -1537,6 +1540,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-89
 
 ## BE-188 Заявки: UUID в `PATCH /requests/:id/status` [ ]
+- После BE-141 не-UUID здесь уже даёт 404 без запроса к БД; остался ответ 400.
 - Зачем: ревью BE-89 — `:id` не проверяется, не-UUID доходит до Postgres и пишет ошибку в лог.
 - Где: `presentation/routes/requestRoutes.ts` (`validateParams(requestIdParamsSchema)`)
 - Готово, когда: не-UUID → 400 `VALIDATION_ERROR` без запроса к БД; API-тест.

@@ -129,7 +129,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
   it("ошибки БД возвращаются как fail", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
-    expect((await repo.getById("abc")).isFailure).toBe(true);
+    expect((await repo.getById("abc")).value).toBeNull(); // не-UUID — «не найдено», а не сбой (BE-143)
     expect((await repo.delete("abc")).isFailure).toBe(true);
     expect((await repo.markAsViewed(randomUUID(), authorId)).isFailure).toBe(true);
 
@@ -137,5 +137,6 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
       throw new Error("db down");
     });
     expect((await repo.getAll()).isFailure).toBe(true);
+    expect((await repo.getById(randomUUID())).isFailure).toBe(true);
   });
 });

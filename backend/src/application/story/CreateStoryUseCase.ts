@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { Story } from "../../domain/entities/Story";
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface CreateStoryDTO {
   title: string;
@@ -47,7 +48,7 @@ export class CreateStoryUseCase {
 
     const saveResult = await this.storyRepository.save(story);
     if (saveResult.isFailure) {
-      return Result.fail(saveResult.error || "Failed to save story");
+      return storageFailure("Failed to save story", saveResult.error);
     }
 
     return Result.ok(story);

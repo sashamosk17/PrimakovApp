@@ -10,6 +10,7 @@ import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Story } from "../../../domain/entities/Story";
 import { IStoryRepository } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
+import { isUuid } from "./isUuid";
 
 export class PostgresStoryRepository implements IStoryRepository {
   constructor(private readonly pool: Pool) {}
@@ -41,6 +42,7 @@ export class PostgresStoryRepository implements IStoryRepository {
   }
 
   async getById(id: string): Promise<Result<Story | null>> {
+    if (!isUuid(id)) return Result.ok(null);
     try {
       const query = `
         SELECT s.id, s.title, s.description, s.image_url, s.video_url,

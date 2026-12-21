@@ -9,11 +9,13 @@ import { Pool, QueryResultRow } from "pg";
 import { Rating } from "../../../domain/entities/Rating";
 import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../../domain/repositories/IRatingRepository";
 import { Result } from "../../../shared/Result";
+import { isUuid } from "./isUuid";
 
 export class PostgresRatingRepository implements IRatingRepository {
   constructor(private readonly pool: Pool) {}
 
   async getByTeacher(teacherId: string): Promise<Result<Rating[]>> {
+    if (!isUuid(teacherId)) return Result.ok([]);
     try {
       const query = `
         SELECT id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at

@@ -141,12 +141,11 @@ describeWithDb("PostgresRatingRepository (Postgres)", () => {
       expect(await stored()).toEqual([]);
     });
 
-    it("getByTeacher возвращает ошибку без текста БД на не-UUID", async () => {
-      jest.spyOn(console, "error").mockImplementation(() => undefined);
-
+    it("getByTeacher с не-UUID — пустой список, а не сбой хранилища (BE-143)", async () => {
       const result = await repo.getByTeacher("not-a-uuid");
 
-      expect(result.error).toBe("Failed to get ratings");
+      expect(result.isSuccess).toBe(true);
+      expect(result.value).toEqual([]);
     });
   });
 
