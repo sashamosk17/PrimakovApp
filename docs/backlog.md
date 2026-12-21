@@ -1311,7 +1311,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: только ISO, выезд не раньше сегодня по МСК, пересечение → 409 (в т.ч. параллельно); Flutter проверен; API-тесты.
 - Размер: small; Риск-флаги: validation, контракт APK; Зависит от: —
 
-## BE-155 Рейтинг Домов отдаёт ученикам `studentId` и `awardedBy` [ ]
+## BE-155 Рейтинг Домов отдаёт ученикам `studentId` и `awardedBy` [x]
+- 2026-12-22 · тесты unit+api 1975/1976 (+3; сбой — BE-197), Postgres 344/344, tsc и ESLint чистые · лента `recentTransactions` — белый список `id`, `house`, `points`, `category`, `reason`, `createdAt` для всех ролей; ни Flutter, ни admin-web `studentId`/`awardedBy` не показывают, Flutter без них разбирает ответ (`?? ''`, проверено по коду). Ответ `POST /houses/award` начислившему не менялся. Docs: `api_and_interfaces.md` (заодно исправлено: записей 20, а не 10).
 - Зачем: MEDIUM. `GET /houses/standings` возвращает любой роли id других людей в `recentTransactions`; Flutter показывает только `reason`.
 - Где: `HouseController.getStandings`, `HousePointTransaction.toJSON`
 - Готово, когда: DTO без `studentId`/`awardedBy`; Flutter разбирает ответ; API-тест состава полей.

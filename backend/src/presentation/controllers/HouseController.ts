@@ -1,9 +1,20 @@
 import { NextFunction, Response } from "express";
 import { AuthenticatedRequest } from "../types";
+import { HousePointTransaction } from "../../domain/entities/HousePointTransaction";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { GetHouseCupStandingsUseCase } from "../../application/house/GetHouseCupStandingsUseCase";
 import { AwardHousePointsUseCase, HOUSE_POINTS_AWARD_FAILED } from "../../application/house/AwardHousePointsUseCase";
 import { respondWithError } from "./respondWithError";
+
+/** Ленту начислений видят все роли: кто начислил и кому — не отдаём (BE-155). */
+const toFeedItem = (t: HousePointTransaction) => ({
+  id: t.id,
+  house: t.house,
+  points: t.points,
+  category: t.category,
+  reason: t.reason,
+  createdAt: t.createdAt.toISOString(),
+});
 
 export class HouseController {
   constructor(private readonly houseRepository: IHouseRepository) {}
@@ -20,7 +31,7 @@ export class HouseController {
       status: "success",
       data: {
         standings: result.value.standings,
-        recentTransactions: result.value.recentTransactions.map((t) => t.toJSON()),
+        recentTransactions: result.value.recentTransactions.map(toFeedItem),
       },
     });
   };
