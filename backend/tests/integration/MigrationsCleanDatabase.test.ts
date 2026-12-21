@@ -315,6 +315,15 @@ describeWithDb("Миграции поверх БД из старого init.sql 
     expect(unindexed).toEqual([]);
   });
 
+  it("BE-128: частичные индексы автора из init.sql удалены, полные из 039 остались", async () => {
+    const { rows } = await pool.query(
+      `SELECT indexname FROM pg_indexes
+        WHERE schemaname = 'public' AND indexname LIKE ANY (ARRAY['idx_stories_author%', 'idx_announcements_author%'])
+        ORDER BY indexname`,
+    );
+    expect(rows.map((r) => r.indexname)).toEqual(["idx_announcements_author_fk", "idx_stories_author_fk"]);
+  });
+
   it("BE-71: ключи из 034 проверены и на прод-томе из init.sql", async () => {
     const { rows } = await pool.query(
       `SELECT conname FROM pg_constraint

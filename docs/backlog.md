@@ -1140,7 +1140,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: use case проверяет учителя и возвращает понятную ошибку; API-тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-69
 
-## BE-128 Убрать дублирующие частичные индексы старой схемы [ ]
+## BE-128 Убрать дублирующие частичные индексы старой схемы [x]
+- 2026-12-22 · миграции на Postgres 24/24 (+1), tsc и ESLint чистые · миграция `043_DropLegacyAuthorIndexes.sql`: `DROP INDEX IF EXISTS` для `idx_stories_author` и `idx_announcements_author`; запросов с условием по `author_id` в репозиториях нет, ключам на `users` служат индексы `_fk` из `039`; `MigrationsCleanDatabase.test.ts`, `database.md`.
 - Зачем: на прод-томе из `init.sql` частичные `idx_stories_author` и `idx_announcements_author` остаются рядом с индексами `_fk` из `039` — лишняя нагрузка на запись (ревью БД BE-70).
 - Где: новая миграция `DROP INDEX IF EXISTS`
 - Готово, когда: сверено, что запросы на них не опираются; тест на старой схеме в `MigrationsCleanDatabase.test.ts`.
