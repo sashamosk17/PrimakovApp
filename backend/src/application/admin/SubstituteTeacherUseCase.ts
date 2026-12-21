@@ -1,7 +1,9 @@
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Lesson } from "../../domain/entities/Lesson";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
+import { ensureTeacherExists } from "./teacherExists";
 
 export interface SubstituteTeacherInput {
   scheduleId?: string;
@@ -13,6 +15,7 @@ export interface SubstituteTeacherInput {
 export class SubstituteTeacherUseCase {
   constructor(
     private readonly scheduleRepo: IScheduleRepository,
+    private readonly userRepo: IUserRepository,
     private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard()
   ) {}
 
@@ -45,6 +48,11 @@ export class SubstituteTeacherUseCase {
     }
 
     const oldLesson = schedule.lessons[lessonIndex];
+
+    const teacher = await ensureTeacherExists(this.userRepo, input.newTeacherId);
+    if (teacher.isFailure) {
+      return Result.fail(teacher.error as string);
+    }
 
     // Check collision guard for the new substitute teacher (checking teacher availability)
     const collisionCheck = this.collisionGuard.validate({

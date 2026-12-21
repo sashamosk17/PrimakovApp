@@ -1,3 +1,4 @@
+import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { MockScheduleRepository } from "../../src/infrastructure/database/memory/MockScheduleRepository";
 import { SubstituteTeacherUseCase } from "../../src/application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../src/application/admin/AddLessonToScheduleUseCase";
@@ -18,8 +19,8 @@ describe("Schedule Substitution & Lesson Management Use Cases", () => {
 
   beforeEach(() => {
     scheduleRepo = new MockScheduleRepository();
-    substituteUseCase = new SubstituteTeacherUseCase(scheduleRepo);
-    addLessonUseCase = new AddLessonToScheduleUseCase(scheduleRepo);
+    substituteUseCase = new SubstituteTeacherUseCase(scheduleRepo, new MockUserRepository());
+    addLessonUseCase = new AddLessonToScheduleUseCase(scheduleRepo, new MockUserRepository());
     getAllSchedulesUseCase = new GetAllSchedulesAdminUseCase(scheduleRepo);
   });
 
@@ -27,7 +28,7 @@ describe("Schedule Substitution & Lesson Management Use Cases", () => {
     const scheduleId = randomUUID();
     const lessonId = randomUUID();
     const originalTeacherId = randomUUID();
-    const replacementTeacherId = randomUUID();
+    const replacementTeacherId = "teacher-2";
 
     const timeSlot = TimeSlot.create("09:00", "09:45").value;
     const room = Room.create("204", "Main", 2).value;
@@ -62,7 +63,7 @@ describe("Schedule Substitution & Lesson Management Use Cases", () => {
 
   it("adds a new lesson to schedule", async () => {
     const scheduleId = randomUUID();
-    const teacherId = randomUUID();
+    const teacherId = "teacher-1";
     const schedule = new Schedule(scheduleId, "11-B", today, [], today);
     await scheduleRepo.save(schedule);
 

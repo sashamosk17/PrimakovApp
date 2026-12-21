@@ -145,8 +145,8 @@ export class AdminController {
     this.getTeacherSubjectsUseCase = new GetTeacherSubjectsUseCase(this.subjectRepo);
     this.getAllSchedulesUseCase = new GetAllSchedulesAdminUseCase(this.scheduleRepo);
     this.createScheduleUseCase = new CreateScheduleUseCase(this.scheduleRepo);
-    this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo);
-    this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(this.scheduleRepo);
+    this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo, this.userRepo);
+    this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(this.scheduleRepo, this.userRepo);
 
     this.adminCreateOrUpdateMenuUseCase = new AdminCreateOrUpdateMenuUseCase(this.canteenMenuRepo);
     this.adminAddMenuItemUseCase = new AdminAddMenuItemUseCase(this.canteenMenuRepo);

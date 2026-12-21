@@ -30,8 +30,8 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
     deadlineRepo = new MockDeadlineRepository();
     collisionGuard = new ScheduleCollisionGuard();
 
-    addLessonUseCase = new AddLessonToScheduleUseCase(scheduleRepo, collisionGuard);
-    substituteUseCase = new SubstituteTeacherUseCase(scheduleRepo, collisionGuard);
+    addLessonUseCase = new AddLessonToScheduleUseCase(scheduleRepo, userRepo, collisionGuard);
+    substituteUseCase = new SubstituteTeacherUseCase(scheduleRepo, userRepo, collisionGuard);
     autoHomeworkSyncUseCase = new AutoHomeworkSyncUseCase(scheduleRepo, userRepo, deadlineRepo);
   });
 
@@ -164,7 +164,7 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
       const result = await addLessonUseCase.execute({
         scheduleId: "sch-target",
         subject: "Робототехника",
-        teacherId: "teach-free",
+        teacherId: "teacher-2",
         startTime: "09:15",
         endTime: "10:00",
         roomNumber: "502",
@@ -179,7 +179,7 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
 
   describe("SubstituteTeacherUseCase with Collision Guard", () => {
     it("blocks substitution if substitute teacher already has another lesson at that time", async () => {
-      const busyTeacherId = "busy-teacher-id";
+      const busyTeacherId = "teacher-1";
       const timeSlot = TimeSlot.create("10:00", "10:45").value;
       const testDateFuture = new Date("2026-12-15T00:00:00.000Z");
 

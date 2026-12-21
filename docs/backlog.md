@@ -1133,7 +1133,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: описание ESLint сверено с `backend/eslint.config.js`.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-127 Расписание: понятная ошибка для несуществующего учителя [ ]
+## BE-127 Расписание: понятная ошибка для несуществующего учителя [x]
+- 2026-12-22 · тесты unit+api 1635/1636 (+5; сбой — BE-197), tsc и ESLint чистые · новый `application/admin/teacherExists.ts`: добавление урока и замена проверяют учителя через `IUserRepository` до записи; не существует или удалён → 400 `Teacher not found`, сбой чтения → `Failed to check teacher`; `scheduleUnknownTeacher.test.ts`, `api_and_interfaces.md`. Роль и активность учителя — BE-170.
 - Зачем: после `038` добавление урока и замена с неизвестным `teacherId` отвечают общим «Failed to save schedule» (ревью БД BE-69).
 - Где: `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`
 - Готово, когда: use case проверяет учителя и возвращает понятную ошибку; API-тест.

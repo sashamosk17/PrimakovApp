@@ -189,7 +189,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
       const scheduleId = randomUUID();
       const lessonId = randomUUID();
       const origTeacher = randomUUID();
-      const newTeacher = randomUUID();
+      const newTeacher = "teacher-2";
 
       const timeSlot = TimeSlot.create("08:30", "09:15").value;
       const room = Room.create("301", "A", 3).value;
@@ -223,7 +223,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
         .send({
           scheduleId,
           subject: "Биология",
-          teacherId: randomUUID(),
+          teacherId: "teacher-2",
           startTime: "12:00",
           endTime: "12:45",
           roomNumber: "205",

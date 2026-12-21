@@ -1,10 +1,12 @@
 import { randomUUID } from "crypto";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Lesson } from "../../domain/entities/Lesson";
 import { TimeSlot } from "../../domain/value-objects/TimeSlot";
 import { Room } from "../../domain/value-objects/Room";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
+import { ensureTeacherExists } from "./teacherExists";
 
 export interface AddLessonInput {
   scheduleId: string;
@@ -22,6 +24,7 @@ export interface AddLessonInput {
 export class AddLessonToScheduleUseCase {
   constructor(
     private readonly scheduleRepo: IScheduleRepository,
+    private readonly userRepo: IUserRepository,
     private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard()
   ) {}
 
@@ -47,6 +50,11 @@ export class AddLessonToScheduleUseCase {
     const roomRes = Room.create(input.roomNumber, input.building || "A", floor);
     if (roomRes.isFailure || !roomRes.value) {
       return Result.fail(roomRes.error || "Invalid room");
+    }
+
+    const teacher = await ensureTeacherExists(this.userRepo, input.teacherId);
+    if (teacher.isFailure) {
+      return Result.fail(teacher.error as string);
     }
 
     // Retrieve all schedules to check for collisions
