@@ -15,6 +15,7 @@ import {
   DEADLINE_NOT_FOUND,
   DEADLINE_UPDATE_FAILED,
 } from "../../domain/services/DeadlineService";
+import { respondWithError } from "./respondWithError";
 
 export class DeadlineController {
   constructor(
@@ -95,12 +96,12 @@ export class DeadlineController {
           error: { message: "Notification service not configured" },
         });
       }
-      const refTime = req.body?.referenceTime ? new Date(req.body.referenceTime) : new Date();
-      const result = await this.processDeadlineNotificationsUseCase.execute({ referenceTime: refTime });
+      const result = await this.processDeadlineNotificationsUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
-      return res.json({ status: "success", data: result.value });
+      const { checkedCount, sentCount } = result.value;
+      return res.json({ status: "success", data: { checkedCount, sentCount } });
     } catch (error) {
       return next(error);
     }

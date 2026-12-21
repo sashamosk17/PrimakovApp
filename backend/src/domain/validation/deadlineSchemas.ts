@@ -33,6 +33,9 @@ export const createDeadlineSchema = z.object({
   subject: z.string().max(100, 'Subject too long').optional(),
 });
 
+/** Тело `POST /deadlines/check-alerts` пустое: время проверки — часы сервера (BE-152). */
+export const checkAlertsSchema = z.object({}).strict();
+
 /** `:deadlineId` — UUID (z.guid: любой UUID, который примет Postgres). */
 export const deadlineIdParamsSchema = z.object({
   deadlineId: z.guid('Invalid deadline id'),

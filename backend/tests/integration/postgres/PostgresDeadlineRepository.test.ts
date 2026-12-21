@@ -245,6 +245,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       expect((await repo.update(deadline)).isFailure).toBe(true);
       await expect(repo.findById(deadline.id)).rejects.toThrow("db down");
       expect((await log.markNotificationSent(deadline.id, 24, at(2))).isFailure).toBe(true);
+      expect((await log.unmarkNotificationSent(deadline.id, 24)).isFailure).toBe(true);
       expect((await log.hasNotificationBeenSent(deadline.id, 24)).isFailure).toBe(true);
     });
   });
@@ -263,15 +264,36 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
 
     it("повторная отметка не создаёт дубль и не меняет время отправки", async () => {
       const [deadline] = await seed(makeDeadline(userId));
-      await log.markNotificationSent(deadline.id, 2, at(2));
+      expect((await log.markNotificationSent(deadline.id, 2, at(2))).value).toBe(true);
 
-      expect((await log.markNotificationSent(deadline.id, 2, at(3))).isSuccess).toBe(true);
+      expect((await log.markNotificationSent(deadline.id, 2, at(3))).value).toBe(false);
 
       const { rows } = await db.pool.query(
         "SELECT sent_at FROM deadline_notifications WHERE deadline_id = $1",
         [deadline.id],
       );
       expect(rows).toEqual([{ sent_at: at(2) }]);
+    });
+
+    it("из параллельных отметок одного порога успешна одна (BE-152)", async () => {
+      const [deadline] = await seed(makeDeadline(userId));
+
+      const results = await Promise.all([1, 2, 3, 4].map((day) => log.markNotificationSent(deadline.id, 24, at(day))));
+
+      expect(results.filter((r) => r.value)).toHaveLength(1);
+    });
+
+    it("снятие отметки касается только своего порога и дедлайна (BE-152)", async () => {
+      const [first, second] = await seed(makeDeadline(userId), makeDeadline(userId));
+      await log.markNotificationSent(first.id, 24, at(2));
+      await log.markNotificationSent(first.id, 2, at(2));
+      await log.markNotificationSent(second.id, 24, at(2));
+
+      expect((await log.unmarkNotificationSent(first.id, 24)).isSuccess).toBe(true);
+
+      expect((await log.hasNotificationBeenSent(first.id, 24)).value).toBe(false);
+      expect((await log.hasNotificationBeenSent(first.id, 2)).value).toBe(true);
+      expect((await log.hasNotificationBeenSent(second.id, 24)).value).toBe(true);
     });
 
     it("не отмечает отправку по несуществующему дедлайну", async () => {

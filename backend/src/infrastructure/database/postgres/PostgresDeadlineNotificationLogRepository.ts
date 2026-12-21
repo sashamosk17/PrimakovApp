@@ -25,7 +25,7 @@ export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotif
     deadlineId: string,
     hoursThreshold: 24 | 2,
     sentAt: Date
-  ): Promise<Result<void>> {
+  ): Promise<Result<boolean>> {
     try {
       const type = `${hoursThreshold}h`;
       const query = `
@@ -33,11 +33,24 @@ export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotif
         VALUES ($1, $2, $3)
         ON CONFLICT (deadline_id, notification_type) DO NOTHING
       `;
-      await this.pool.query(query, [deadlineId, type, sentAt]);
-      return Result.ok();
+      const res = await this.pool.query(query, [deadlineId, type, sentAt]);
+      return Result.ok(res.rowCount === 1);
     } catch (error) {
       console.error("Error logging deadline notification:", error);
       return Result.fail("Failed to log deadline notification");
+    }
+  }
+
+  async unmarkNotificationSent(deadlineId: string, hoursThreshold: 24 | 2): Promise<Result<void>> {
+    try {
+      await this.pool.query(
+        "DELETE FROM deadline_notifications WHERE deadline_id = $1 AND notification_type = $2",
+        [deadlineId, `${hoursThreshold}h`]
+      );
+      return Result.ok();
+    } catch (error) {
+      console.error("Error removing deadline notification log:", error);
+      return Result.fail("Failed to remove deadline notification log");
     }
   }
 }

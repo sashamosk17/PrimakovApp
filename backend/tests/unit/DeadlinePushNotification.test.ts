@@ -222,6 +222,59 @@ describe("ProcessDeadlineNotificationsUseCase (Push Alerts for 24h and 2h)", () 
     expect(pushService.sentNotifications).toHaveLength(0);
   });
 
+  const dueIn2h = (userId = randomUUID()) =>
+    new Deadline(
+      randomUUID(), "ДЗ", "Описание", new Date(now.getTime() + 2 * 60 * 60 * 1000),
+      userId, DeadlineStatus.PENDING, now, now
+    );
+
+  it("два параллельных запуска отправляют один пуш (BE-152)", async () => {
+    await deadlineRepo.save(dueIn2h());
+    const send = jest.spyOn(pushService, "send");
+
+    const results = await Promise.all([
+      useCase.execute({ referenceTime: now }),
+      useCase.execute({ referenceTime: now }),
+    ]);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(results.map((r) => r.value.sentCount).sort()).toEqual([0, 1]);
+  });
+
+  it.each([
+    ["вернула ошибку", async () => Result.fail<void>("fcm unavailable")],
+    ["бросила исключение", async () => Promise.reject(new Error("fcm timeout"))],
+  ])("отправка %s: порог не помечен, следующий запуск повторяет, остальные получают пуш (BE-152)", async (_name, fail) => {
+    const broken = dueIn2h();
+    const other = dueIn2h();
+    await deadlineRepo.save(broken);
+    await deadlineRepo.save(other);
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(pushService, "send").mockImplementationOnce(fail);
+
+    const first = await useCase.execute({ referenceTime: now });
+
+    expect(first.value.sentCount).toBe(1);
+    expect((await logRepo.hasNotificationBeenSent(broken.id, 2)).value).toBe(false);
+    expect((await useCase.execute({ referenceTime: now })).value.sentCount).toBe(1);
+    expect(pushService.sentNotifications.map((n) => n.data.deadlineId)).toEqual([other.id, broken.id]);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("не записался журнал — пуш не отправляется (BE-152)", async () => {
+    await deadlineRepo.save(dueIn2h());
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(logRepo, "markNotificationSent").mockResolvedValue(Result.fail("db down"));
+
+    const result = await useCase.execute({ referenceTime: now });
+
+    expect(result.value.sentCount).toBe(0);
+    expect(pushService.sentNotifications).toHaveLength(0);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
   it("при сбое чтения журнала не отправляет пуш и продолжает с другими дедлайнами (BE-107)", async () => {
     const userId = randomUUID();
     const dueDate = new Date(now.getTime() + 2 * 60 * 60 * 1000);

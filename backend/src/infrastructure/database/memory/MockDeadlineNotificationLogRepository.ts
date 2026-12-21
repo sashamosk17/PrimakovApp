@@ -16,8 +16,15 @@ export class MockDeadlineNotificationLogRepository implements IDeadlineNotificat
     deadlineId: string,
     hoursThreshold: 24 | 2,
     sentAt: Date
-  ): Promise<Result<void>> {
-    this.logs.set(this.key(deadlineId, hoursThreshold), sentAt);
+  ): Promise<Result<boolean>> {
+    const key = this.key(deadlineId, hoursThreshold);
+    if (this.logs.has(key)) return Result.ok(false);
+    this.logs.set(key, sentAt);
+    return Result.ok(true);
+  }
+
+  async unmarkNotificationSent(deadlineId: string, hoursThreshold: 24 | 2): Promise<Result<void>> {
+    this.logs.delete(this.key(deadlineId, hoursThreshold));
     return Result.ok();
   }
 

@@ -23,6 +23,7 @@ import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { Room } from "../../src/domain/value-objects/Room";
 import { Deadline } from "../../src/domain/entities/Deadline";
 import { DeadlineStatus } from "../../src/domain/value-objects/DeadlineStatus";
+import { Result } from "../../src/shared/Result";
 import { randomUUID } from "crypto";
 
 function makeToken(userId = "admin-1", role: Role = "ADMIN") {
@@ -260,13 +261,38 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
 
       const res = await request(app)
         .post("/api/deadlines/check-alerts")
-        .set("Authorization", `Bearer ${adminToken}`)
-        .send({ referenceTime: now.toISOString() });
+        .set("Authorization", `Bearer ${adminToken}`);
 
       expect(res.status).toBe(200);
       expect(res.body.status).toBe("success");
-      expect(res.body.data.sentCount).toBe(1);
+      // Названия личных дедлайнов администратору не отдаются (BE-152)
+      expect(res.body.data).toEqual({ checkedCount: 1, sentCount: 1 });
       expect(pushService.sentNotifications.length).toBe(1);
+    });
+
+    it("400 на referenceTime: проверка всегда идёт по часам сервера (BE-152)", async () => {
+      const { app, pushService } = createFullApp();
+
+      const res = await request(app)
+        .post("/api/deadlines/check-alerts")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ referenceTime: "2030-01-01T00:00:00.000Z" });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_ERROR");
+      expect(pushService.sentNotifications).toHaveLength(0);
+    });
+
+    it("500 без текста БД при сбое (BE-152)", async () => {
+      const { app, deadlineRepo } = createFullApp();
+      const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      jest.spyOn(deadlineRepo, "getPendingDeadlines").mockResolvedValue(Result.fail('relation "deadlines" does not exist'));
+
+      const res = await request(app).post("/api/deadlines/check-alerts").set("Authorization", `Bearer ${adminToken}`);
+
+      expect(res.status).toBe(500);
+      expect(JSON.stringify(res.body)).not.toContain("relation");
+      errorSpy.mockRestore();
     });
   });
 });

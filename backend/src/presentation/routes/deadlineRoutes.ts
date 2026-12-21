@@ -9,6 +9,7 @@ import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRep
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { validate, validateParams } from "../middleware/validationMiddleware";
 import {
+  checkAlertsSchema,
   completeDeadlineSchema,
   createDeadlineSchema,
   deadlineIdParamsSchema,
@@ -32,7 +33,13 @@ export const deadlineRoutes = (
 
   router.get("/", authMiddleware, controller.getDeadlines);
   router.post("/", authMiddleware, writeRateLimiter, validate(createDeadlineSchema), controller.createDeadline);
-  router.post("/check-alerts", authMiddleware, requireRoles("ADMIN", "SUPERADMIN"), controller.checkAlerts);
+  router.post(
+    "/check-alerts",
+    authMiddleware,
+    requireRoles("ADMIN", "SUPERADMIN"),
+    validate(checkAlertsSchema),
+    controller.checkAlerts
+  );
   router.patch(
     "/:deadlineId/complete",
     authMiddleware,

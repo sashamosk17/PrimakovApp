@@ -7,7 +7,7 @@ import {
 } from "../../domain/services/IPushNotificationService";
 import { Result } from "../../shared/Result";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
-import { errorMessage } from "../../shared/errorMessage";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface ProcessDeadlineNotificationsInput {
   referenceTime?: Date;
@@ -16,7 +16,6 @@ export interface ProcessDeadlineNotificationsInput {
 export interface ProcessDeadlineNotificationsOutput {
   checkedCount: number;
   sentCount: number;
-  notifications: PushNotificationPayload[];
 }
 
 export class ProcessDeadlineNotificationsUseCase {
@@ -35,14 +34,14 @@ export class ProcessDeadlineNotificationsUseCase {
 
       const deadlinesRes = await this.deadlineRepo.getPendingDeadlines();
       if (deadlinesRes.isFailure || !deadlinesRes.value) {
-        return Result.fail(deadlinesRes.error || "Failed to load pending deadlines");
+        return storageFailure("Failed to load pending deadlines", deadlinesRes.error);
       }
 
       const pendingDeadlines = deadlinesRes.value.filter(
         (d) => d.status === DeadlineStatus.PENDING
       );
 
-      const dispatched: PushNotificationPayload[] = [];
+      let sentCount = 0;
 
       for (const deadline of pendingDeadlines) {
         const diffMs = deadline.dueDate.getTime() - refTime.getTime();
@@ -105,20 +104,56 @@ export class ProcessDeadlineNotificationsUseCase {
           },
         };
 
-        const sendRes = await this.pushService.send(payload);
-        if (sendRes.isSuccess) {
-          await this.logRepo.markNotificationSent(deadline.id, threshold, refTime);
-          dispatched.push(payload);
+        if (await this.sendOnce(payload, deadline.id, threshold, refTime)) {
+          sentCount++;
         }
       }
 
       return Result.ok({
         checkedCount: pendingDeadlines.length,
-        sentCount: dispatched.length,
-        notifications: dispatched,
+        sentCount,
       });
     } catch (error) {
-      return Result.fail(`Error processing deadline notifications: ${errorMessage(error) || error}`);
+      return storageFailure("Failed to process deadline notifications", error);
+    }
+  }
+
+  /**
+   * Порог занимается в журнале до отправки: из параллельных запусков (воркер и ручной) шлёт один (BE-152).
+   * Неудачная отправка освобождает порог. Падение процесса между записью и отправкой теряет одно
+   * напоминание — это лучше, чем дубль.
+   */
+  private async sendOnce(
+    payload: PushNotificationPayload,
+    deadlineId: string,
+    threshold: 24 | 2,
+    sentAt: Date
+  ): Promise<boolean> {
+    const claim = await this.logRepo.markNotificationSent(deadlineId, threshold, sentAt);
+    if (claim.isFailure) {
+      console.error(`Deadline notification skipped: log write failed for deadline ${deadlineId} (${threshold}h): ${claim.error}`);
+      return false;
+    }
+    if (!claim.value) return false;
+
+    const failure = await this.trySend(payload);
+    if (failure === undefined) return true;
+
+    console.error(`Deadline notification not sent for deadline ${deadlineId} (${threshold}h):`, failure);
+    const release = await this.logRepo.unmarkNotificationSent(deadlineId, threshold);
+    if (release.isFailure) {
+      console.error(`Deadline notification will not be retried for deadline ${deadlineId} (${threshold}h): ${release.error}`);
+    }
+    return false;
+  }
+
+  /** Причина неудачи; undefined — отправлено. */
+  private async trySend(payload: PushNotificationPayload): Promise<unknown> {
+    try {
+      const result = await this.pushService.send(payload);
+      return result.isSuccess ? undefined : (result.error ?? "unknown error");
+    } catch (error) {
+      return error ?? "unknown error";
     }
   }
 }
