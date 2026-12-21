@@ -213,7 +213,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
     }
   }
   ```
-- **Валидация** (`updateProfileSchema`, `backend/src/domain/validation/userSchemas.ts`, BE-28, `.strict()`): все поля необязательны, но нужно хотя бы одно (проверка в `UpdateProfileUseCase` → `400`). `firstName`, `lastName` — непустые строки до 50 символов; `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года; `phone` — до 50 символов: цифры, пробелы, `().-` и `+` в начале, от 7 до 15 цифр; `telegram` — до 100 символов: ник с `@` или без, латиница, цифры, `_`, `.`, `-`, `+` (первый символ — буква, цифра или `_`), ссылки → `400`; `""` или `null` очищает `birthDate`, `phone`, `telegram` (BE-87); `avatarUrl` — строка до 200 000 символов (помещается в лимит тела 1 МБ, BE-85): только `http(s)://…` без пробелов или `data:image/*`, иные схемы → `400` (BE-86); `null` или `""` удаляет фото; `twoFactorEnabled` — boolean. Любые другие поля (`role`, `email`, `id`, `status`, `house`, `isBoarding`, `roomNumber`, …) → `400 VALIDATION_ERROR`, профиль не меняется: их задаёт администратор через `/api/admin/users/:id`.
+- **Валидация** (`updateProfileSchema`, `backend/src/domain/validation/userSchemas.ts`, BE-28, `.strict()`): все поля необязательны, но нужно хотя бы одно (проверка в `UpdateProfileUseCase` → `400`). `firstName`, `lastName` — непустые строки до 50 символов; `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года; `phone` — до 50 символов: цифры, пробелы, `().-` и `+` в начале, от 7 до 15 цифр; `telegram` — до 100 символов: ник с `@` или без, латиница, цифры, `_`, `.`, `-`, `+` (первый символ — буква, цифра или `_`), ссылки → `400`; `""` или `null` очищает `birthDate`, `phone`, `telegram` (BE-87); `avatarUrl` — строка до 200 000 символов (помещается в лимит тела 1 МБ, BE-85): только `http(s)://…` без пробелов или `data:image/*`, иные схемы → `400` (BE-86); `null` или `""` удаляет фото; `twoFactorEnabled` — boolean. Любые другие поля (`role`, `email`, `id`, `status`, `house`, `isBoarding`, `roomNumber`, …) → `400 VALIDATION_ERROR`, профиль не меняется: их задаёт администратор через `/api/admin/users/:id`. Записываются только переданные поля: параллельная смена email или класса администратором не откатывается (BE-139).
 - **`PUT /api/users/me/notifications`** (`updateNotificationSettingsSchema`, `.strict()`): необязательные boolean `pushEnabled`, `deadlineNotifications`, `scheduleNotifications`, `announcementNotifications`; другие поля (например, `userId`) и не-boolean значения → `400 VALIDATION_ERROR`. Пользователь берётся только из токена. Тесты — `backend/tests/api/userValidation.test.ts`.
 
 #### `PUT /api/users/me/password`
@@ -456,7 +456,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page`, `limit`), фильтром по `role` и `search` |
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
 | `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive? }`, пароль не принимается. Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли: `STUDENT`, `TEACHER`, `STAFF`, `ADMIN`, `SUPERADMIN`; `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`). `STAFF` к `/api/admin/*` не допускается (`403`), кроме `/api/admin/canteen/*` (BE-24c); доступ STAFF к модулям — BE-24a…e |
-| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года, `phone` ≤ 50, `telegram` ≤ 100 символов; `null` очищает поле, иначе `400 VALIDATION_ERROR` (BE-147). Лишнее поле или пустое тело → `400` (BE-93). Пароль здесь не меняется — только через сброс. Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не менять себе роль и не блокировать себя `isActive: false` (`403`, BE-136); понижение или блокировка последнего активного `SUPERADMIN` → `409`. Роль и статус пишутся отдельными атомарными запросами до профиля: если затем не сохранится профиль (например, занятый email), роль и статус уже изменены |
+| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года, `phone` ≤ 50, `telegram` ≤ 100 символов; `null` очищает поле, иначе `400 VALIDATION_ERROR` (BE-147). Лишнее поле или пустое тело → `400` (BE-93). Пароль здесь не меняется — только через сброс. Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не менять себе роль и не блокировать себя `isActive: false` (`403`, BE-136); понижение или блокировка последнего активного `SUPERADMIN` → `409`. Пишутся только переданные поля, одним запросом: отказ (например, занятый email) не оставляет частичных изменений, параллельная правка других полей не откатывается; роль цели сменилась, пока запрос выполнялся → `409` (BE-139) |
 | `POST` | `/api/admin/users/import` | Да (Admin) | Пакетная выдача учёток: `{ users: [{ email, firstName, lastName, role, isActive? }] }`, 1–200 строк (иначе `400` — чтобы импорт с bcrypt успел до таймаута nginx и пароли не потерялись). Каждая строка проверяется отдельно: неверные поля, дубликаты в пакете и в БД, роли, которые актор не может выдать, попадают в `errors[]`, остальные создаются. Ответ: `importedCount`, `failedCount`, `errors[]` и `credentials[]` — `{ email, temporaryPassword, temporaryPasswordExpiresAt }` (показываются один раз) |
 | `POST` | `/api/admin/users/:id/reset-password` | Да (Admin) | Сброс пароля: новый временный пароль `data: { temporaryPassword, temporaryPasswordExpiresAt }`, обязательная смена при входе, все сессии пользователя завершаются. Пароли `ADMIN`/`SUPERADMIN` сбрасывает только `SUPERADMIN` (`403`), неизвестный id → `404`. Rate limit 30/мин; в аудите — действие `RESET_USER_PASSWORD` с id пользователя |
 | `PATCH`| `/api/admin/users/:id/status`| Да (Admin) | Переключение статуса активности: тело строго `{ isActive: boolean }` (`updateUserStatusSchema`, лишние поля → `400`), `:id` — UUID (иначе `400 VALIDATION_ERROR`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN`; блокировка своей учётки → `403`, последнего активного `SUPERADMIN` → `409` (BE-136) |
@@ -638,12 +638,15 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 ```typescript
 export interface IUserRepository {
-  findById(id: string): Promise<User | null>;
-  findByEmail(email: Email): Promise<User | null>;
-  save(user: User): Promise<void>;
-  update(user: User): Promise<void>;
-  delete(id: string): Promise<void>;
-  findTeachers(): Promise<User[]>;
+  findById(id: string): Promise<Result<User | null>>;
+  findByEmail(email: string): Promise<Result<User | null>>;
+  findByRole(role: Role): Promise<Result<User[]>>;
+  save(user: User): Promise<Result<void>>; // создание учётки
+  update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>>; // только переданные поля (BE-139)
+  updatePassword(user: User): Promise<Result<void>>;
+  setActive(id: string, isActive: boolean): Promise<Result<void>>;
+  delete(id: string): Promise<Result<void>>;
+  // … findAll, countByRole, findPasswordHashes, purgeDeletedBefore
 }
 
 export interface IScheduleRepository {

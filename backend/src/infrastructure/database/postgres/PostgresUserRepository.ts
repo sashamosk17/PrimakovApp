@@ -7,7 +7,14 @@
 
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { User } from "../../../domain/entities/User";
-import { IUserRepository, UserFilter, PaginatedUsers, LAST_SUPERADMIN } from "../../../domain/repositories/IUserRepository";
+import {
+  IUserRepository,
+  UserChanges,
+  UserFilter,
+  PaginatedUsers,
+  LAST_SUPERADMIN,
+  USER_ROLE_CHANGED,
+} from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
@@ -29,6 +36,21 @@ export function formatDateColumn(value: Date | string | null | undefined): strin
  * иначе два параллельных запроса увидели бы друг друга активными и убрали бы обоих (BE-136).
  */
 const SUPERADMIN_GUARD_LOCK_KEY = 136_001;
+
+/** Столбцы users для полей UserChanges: в SQL попадают только эти имена, значения — параметрами. */
+const UPDATE_COLUMNS: Record<keyof UserChanges, string> = {
+  email: "email",
+  firstName: "first_name",
+  lastName: "last_name",
+  role: "role",
+  isActive: "is_active",
+  groupName: "group_name",
+  birthDate: "birth_date",
+  phone: "phone",
+  telegram: "telegram",
+  avatarUrl: "avatar_url",
+  twoFactorEnabled: "two_factor_enabled",
+};
 
 export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) { }
@@ -201,37 +223,60 @@ export class PostgresUserRepository implements IUserRepository {
   }
 
   async setActive(id: string, isActive: boolean): Promise<Result<void>> {
-    return this.changeGuarded(
+    return this.changeGuarded({
       id,
-      `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-      [id, isActive],
-      !isActive,
-      "Failed to update user status"
-    );
+      sql: `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      params: [id, isActive],
+      canRemoveSuperadmin: !isActive,
+      failureMessage: "Failed to update user status",
+    });
   }
 
-  async setRole(id: string, role: Role): Promise<Result<void>> {
-    return this.changeGuarded(
+  async update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>> {
+    const params: unknown[] = [id];
+    const assignments: string[] = [];
+    for (const key of Object.keys(UPDATE_COLUMNS) as Array<keyof UserChanges>) {
+      const value = changes[key];
+      if (value === undefined) continue;
+      params.push(value === "" ? null : value);
+      assignments.push(`${UPDATE_COLUMNS[key]} = $${params.length}`);
+    }
+
+    return this.changeGuarded({
       id,
-      `UPDATE users SET role = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-      [id, role],
-      role !== "SUPERADMIN",
-      "Failed to update user role"
-    );
+      sql: `
+        UPDATE users
+        SET ${[...assignments, "updated_at = NOW()"].join(", ")}
+        WHERE id = $1 AND deleted_at IS NULL
+        RETURNING id, email, password_hash, first_name, last_name, role, group_name,
+                  birth_date, phone, telegram,
+                  must_change_password, password_changed_at, temp_password_expires_at,
+                  is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at`,
+      params,
+      canRemoveSuperadmin: changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN"),
+      failureMessage: "Failed to update user",
+      expectedRole,
+      toValue: (row) => this.mapRowToUser(row),
+    });
   }
 
   /**
    * Точечный UPDATE учётки в транзакции. Если он может убрать активного SUPERADMIN (canRemoveSuperadmin),
    * операции сериализуются advisory-локом, и после UPDATE проверяется, что активный SUPERADMIN остался;
    * если нет — откат и LAST_SUPERADMIN. Проверка срабатывает, только если цель была активным SUPERADMIN.
+   * expectedRole сверяется с ролью под FOR UPDATE: не совпала — откат и USER_ROLE_CHANGED.
    */
-  private async changeGuarded(
-    id: string,
-    sql: string,
-    params: unknown[],
-    canRemoveSuperadmin: boolean,
-    failureMessage: string
-  ): Promise<Result<void>> {
+  private async changeGuarded<T = void>(change: {
+    id: string;
+    sql: string;
+    params: unknown[];
+    canRemoveSuperadmin: boolean;
+    failureMessage: string;
+    expectedRole?: Role;
+    /** Разбор строки RETURNING. */
+    toValue?: (row: QueryResultRow) => T;
+  }): Promise<Result<T>> {
+    const { id, sql, params, canRemoveSuperadmin, failureMessage, expectedRole, toValue } = change;
     let client: PoolClient | undefined;
     let releaseError: Error | undefined;
     try {
@@ -241,7 +286,7 @@ export class PostgresUserRepository implements IUserRepository {
         await client.query("SELECT pg_advisory_xact_lock($1)", [SUPERADMIN_GUARD_LOCK_KEY]);
       }
       const before = await client.query(
-        `SELECT role = 'SUPERADMIN' AND is_active AS was_active_superadmin
+        `SELECT role, role = 'SUPERADMIN' AND is_active AS was_active_superadmin
          FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
         [id]
       );
@@ -249,7 +294,12 @@ export class PostgresUserRepository implements IUserRepository {
         await client.query("ROLLBACK");
         return Result.fail("User not found");
       }
-      await client.query(sql, params);
+      if (expectedRole !== undefined && before.rows[0].role !== expectedRole) {
+        await client.query("ROLLBACK");
+        return Result.fail(USER_ROLE_CHANGED);
+      }
+      const changed = await client.query(sql, params);
+      const value = toValue?.(changed.rows[0]);
       if (canRemoveSuperadmin && before.rows[0].was_active_superadmin) {
         const left = await client.query(
           `SELECT 1 FROM users WHERE role = 'SUPERADMIN' AND is_active AND deleted_at IS NULL LIMIT 1`
@@ -260,7 +310,7 @@ export class PostgresUserRepository implements IUserRepository {
         }
       }
       await client.query("COMMIT");
-      return Result.ok();
+      return Result.ok(value);
     } catch (error) {
       // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
       await client?.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
@@ -350,13 +400,13 @@ export class PostgresUserRepository implements IUserRepository {
   }
 
   async delete(id: string): Promise<Result<void>> {
-    return this.changeGuarded(
+    return this.changeGuarded({
       id,
-      `UPDATE users SET deleted_at = NOW(), is_active = false, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-      [id],
-      true,
-      "Failed to delete user"
-    );
+      sql: `UPDATE users SET deleted_at = NOW(), is_active = false, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      params: [id],
+      canRemoveSuperadmin: true,
+      failureMessage: "Failed to delete user",
+    });
   }
 
   async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {

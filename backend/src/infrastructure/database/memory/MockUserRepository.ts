@@ -1,5 +1,12 @@
 import { User } from "../../../domain/entities/User";
-import { IUserRepository, UserFilter, PaginatedUsers, LAST_SUPERADMIN } from "../../../domain/repositories/IUserRepository";
+import {
+  IUserRepository,
+  UserChanges,
+  UserFilter,
+  PaginatedUsers,
+  LAST_SUPERADMIN,
+  USER_ROLE_CHANGED,
+} from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
@@ -213,12 +220,28 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
-  async setRole(id: string, role: Role): Promise<Result<void>> {
+  async update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>> {
     const stored = this.users.find((u) => u.id === id && !u.deletedAt);
     if (!stored) return Result.fail("User not found");
-    if (role !== "SUPERADMIN" && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
-    stored.role = role;
-    return Result.ok();
+    if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
+    const removesSuperadmin = changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN");
+    if (removesSuperadmin && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
+
+    if (changes.email !== undefined) stored.email = Email.create(changes.email).value;
+    if (changes.role !== undefined) stored.role = changes.role;
+    if (changes.isActive !== undefined) stored.isActive = changes.isActive;
+    if (changes.groupName !== undefined) stored.groupName = changes.groupName || undefined;
+    stored.updateProfile(
+      changes.firstName,
+      changes.lastName,
+      undefined,
+      changes.twoFactorEnabled,
+      changes.birthDate === "" ? null : changes.birthDate,
+      changes.phone === "" ? null : changes.phone,
+      changes.telegram === "" ? null : changes.telegram
+    );
+    if (changes.avatarUrl !== undefined) stored.avatarUrl = changes.avatarUrl || undefined;
+    return Result.ok(stored);
   }
 
   /** Как в Postgres (BE-136): последнего активного SUPERADMIN нельзя удалить, заблокировать или понизить. */

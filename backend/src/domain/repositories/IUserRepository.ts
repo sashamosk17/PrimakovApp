@@ -4,9 +4,27 @@ import { Role } from "../../shared/types";
 
 /**
  * Ошибка операции, после которой не осталось бы ни одного активного SUPERADMIN (BE-136).
- * Проверку делает репозиторий атомарно: delete, setActive(false) и setRole.
+ * Проверку делает репозиторий атомарно: delete, setActive(false) и update с ролью или статусом.
  */
 export const LAST_SUPERADMIN = "Cannot remove the last active superadmin";
+
+/** Роль учётки изменилась после того, как по ней проверили права (BE-139). */
+export const USER_ROLE_CHANGED = "User role was changed by another request, please reload";
+
+/** Изменяемые поля учётки: undefined — не менять; null или пустая строка очищает необязательное поле. */
+export interface UserChanges {
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  role?: Role;
+  isActive?: boolean;
+  groupName?: string | null;
+  birthDate?: string | null;
+  phone?: string | null;
+  telegram?: string | null;
+  avatarUrl?: string | null;
+  twoFactorEnabled?: boolean;
+}
 
 export interface UserFilter {
   page?: number;
@@ -29,14 +47,21 @@ export interface IUserRepository {
   findById(id: string): Promise<Result<User | null>>;
   findByEmail(email: string): Promise<Result<User | null>>;
   findByRole(role: Role): Promise<Result<User[]>>;
-  /** Создание или обновление профиля. Для существующей учётки пароль, статус и роль НЕ пишутся — см. updatePassword/setActive/setRole. */
+  /**
+   * Создание учётки. Для существующей перезаписывает весь профиль (кроме пароля, статуса и роли) —
+   * для изменения используйте update, иначе откатится параллельная правка (BE-139).
+   */
   save(user: User): Promise<Result<void>>;
   /** Атомарно записывает только состояние пароля (хеш, обязательная смена, версия, срок временного пароля). */
   updatePassword(user: User): Promise<Result<void>>;
   /** Атомарно меняет только статус активности учётки. Блокировка последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
   setActive(id: string, isActive: boolean): Promise<Result<void>>;
-  /** Атомарно меняет только роль. Понижение последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
-  setRole(id: string, role: Role): Promise<Result<void>>;
+  /**
+   * Атомарно пишет только переданные поля неудалённой учётки и возвращает её свежее состояние.
+   * expectedRole — роль, по которой проверены права: не совпала → Result.fail(USER_ROLE_CHANGED).
+   * Понижение или блокировка последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN).
+   */
+  update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>>;
   /** Хеши паролей всех неудалённых учёток (в т.ч. заблокированных) — только для startup-guard BE-08. */
   findPasswordHashes(): Promise<Result<string[]>>;
   /** Физически удаляет учётки, мягко удалённые раньше cutoff (deleted_at < cutoff). Возвращает число удалённых. */

@@ -60,34 +60,15 @@ export class UpdateProfileUseCase {
       }
     }
 
-    // Загружаем пользователя
-    const userResult = await this.userRepository.findById(userId);
-    if (userResult.isFailure) {
-      return Result.fail(userResult.error as string);
-    }
-    if (!userResult.value) {
-      return Result.fail("User not found");
-    }
-
-    const user = userResult.value;
-
-    // Domain-метод выполняет обновление
-    user.updateProfile(
-      firstName?.trim(),
-      lastName?.trim(),
+    // Пишутся только переданные поля: параллельная смена email, класса или роли не откатывается (BE-139)
+    return this.userRepository.update(userId, {
+      firstName: firstName?.trim(),
+      lastName: lastName?.trim(),
       avatarUrl,
       twoFactorEnabled,
-      clearedIfEmpty(birthDate),
-      clearedIfEmpty(phone),
-      clearedIfEmpty(telegram)
-    );
-
-    // Сохраняем через существующий upsert-метод
-    const saveResult = await this.userRepository.save(user);
-    if (saveResult.isFailure) {
-      return Result.fail(saveResult.error as string);
-    }
-
-    return Result.ok(user);
+      birthDate: clearedIfEmpty(birthDate),
+      phone: clearedIfEmpty(phone),
+      telegram: clearedIfEmpty(telegram),
+    });
   }
 }

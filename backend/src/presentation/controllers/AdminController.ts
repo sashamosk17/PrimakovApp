@@ -23,7 +23,7 @@ import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application
 import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
 import { Rating } from "../../domain/entities/Rating";
 import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../domain/repositories/IRatingRepository";
-import { IUserRepository, LAST_SUPERADMIN } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, LAST_SUPERADMIN, USER_ROLE_CHANGED } from "../../domain/repositories/IUserRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
@@ -930,7 +930,7 @@ function ratingError(error: string | undefined): Error {
 
 function userErrorStatus(error: string | undefined): number {
   if (error === ACCOUNT_MANAGEMENT_FORBIDDEN || error === SELF_ACCOUNT_FORBIDDEN) return 403;
-  if (error === LAST_SUPERADMIN) return 409;
+  if (error === LAST_SUPERADMIN || error === USER_ROLE_CHANGED) return 409;
   if (error === USER_NOT_FOUND) return 404;
   return 400;
 }

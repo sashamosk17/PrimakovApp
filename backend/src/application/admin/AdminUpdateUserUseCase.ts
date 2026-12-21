@@ -41,67 +41,33 @@ export class AdminUpdateUserUseCase {
       return Result.fail(denied);
     }
 
-    let email = user.email;
+    let email: string | undefined;
     if (input.email) {
       const emailResult = Email.create(input.email);
       if (emailResult.isFailure) {
         return Result.fail(emailResult.error || "Invalid email format");
       }
-      email = emailResult.value;
+      email = emailResult.value.value;
     }
 
-    // Роль и статус пишутся отдельными атомарными запросами до профиля (save() их не трогает):
-    // отказ «последний SUPERADMIN» (BE-136) не должен оставить профиль изменённым.
-    if (input.role !== undefined && input.role !== user.role) {
-      const roleRes = await this.userRepo.setRole(user.id, input.role);
-      if (roleRes.isFailure) {
-        return Result.fail(roleRes.error || "Failed to update user role");
-      }
-      user.role = input.role;
-    }
-
-    if (input.isActive !== undefined && input.isActive !== user.isActive) {
-      const statusRes = await this.userRepo.setActive(user.id, input.isActive);
-      if (statusRes.isFailure) {
-        return Result.fail(statusRes.error || "Failed to update user status");
-      }
-      user.toggleActive(input.isActive);
-    }
-
-    user.email = email;
-
-    if (input.firstName !== undefined) {
-      user.firstName = input.firstName;
-    }
-
-    if (input.lastName !== undefined) {
-      user.lastName = input.lastName;
-    }
-
-    if (input.groupName !== undefined) {
-      user.groupName = input.groupName;
-    }
-
-    if (input.birthDate !== undefined) {
-      user.birthDate = input.birthDate;
-    }
-
-    if (input.phone !== undefined) {
-      user.phone = input.phone;
-    }
-
-    if (input.telegram !== undefined) {
-      user.telegram = input.telegram;
-    }
-
-    user.updatedAt = new Date();
-
-    const saveRes = await this.userRepo.save(user);
-    if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to update user");
-    }
-
-    return Result.ok(user);
+    // Один запрос только с переданными полями: отказ не оставляет частичных изменений, а параллельная
+    // правка других полей не откатывается. Права проверены по user.role — запись требует ту же роль (BE-139).
+    return this.userRepo.update(
+      user.id,
+      {
+        email,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        role: input.role,
+        // Форма присылает и прежний статус: не пишем его, чтобы не снять параллельную блокировку
+        isActive: input.isActive === user.isActive ? undefined : input.isActive,
+        groupName: input.groupName,
+        birthDate: input.birthDate,
+        phone: input.phone,
+        telegram: input.telegram,
+      },
+      user.role
+    );
   }
 
   /**
