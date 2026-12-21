@@ -147,6 +147,51 @@ describe("POST /api/deadlines", () => {
   });
 });
 
+describe("Сбой БД в GET и POST /api/deadlines (BE-115)", () => {
+  const DB_ERROR = 'relation "deadlines" does not exist';
+
+  beforeEach(() => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it("GET: 500 без текста ошибки БД, а не успех без данных", async () => {
+    const { app, deadlineRepo } = createApp();
+    jest.spyOn(deadlineRepo, "getByUser").mockResolvedValue(Result.fail(DB_ERROR));
+
+    const res = await request(app).get("/api/deadlines").set(auth(OWNER));
+
+    expect(res.status).toBe(500);
+    expect(res.body.status).toBe("error");
+    expect(JSON.stringify(res.body)).not.toContain(DB_ERROR);
+  });
+
+  it("GET: в лог попадает понятная причина", async () => {
+    const { app, deadlineRepo } = createApp();
+    jest.spyOn(deadlineRepo, "getByUser").mockResolvedValue(Result.fail(DB_ERROR));
+
+    await request(app).get("/api/deadlines").set(auth(OWNER));
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Unhandled error:",
+      expect.objectContaining({ message: "Failed to get deadlines" })
+    );
+  });
+
+  it("POST: 500 без текста ошибки БД, а не ошибка клиента", async () => {
+    const { app, deadlineRepo } = createApp();
+    jest.spyOn(deadlineRepo, "save").mockResolvedValue(Result.fail(DB_ERROR));
+
+    const res = await request(app)
+      .post("/api/deadlines")
+      .set(auth(OWNER))
+      .send({ title: "Дедлайн", dueDate: inDays(3) });
+
+    expect(res.status).toBe(500);
+    expect(res.body.status).toBe("error");
+    expect(JSON.stringify(res.body)).not.toContain(DB_ERROR);
+  });
+});
+
 // ───────────────────────────────────────────
 // PATCH /api/deadlines/:id/complete
 // ───────────────────────────────────────────

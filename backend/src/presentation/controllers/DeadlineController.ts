@@ -8,7 +8,12 @@ import { ProcessDeadlineNotificationsUseCase } from "../../application/deadline/
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { Deadline } from "../../domain/entities/Deadline";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
-import { DEADLINE_NOT_FOUND, DEADLINE_UPDATE_FAILED } from "../../domain/services/DeadlineService";
+import {
+  DEADLINE_CREATE_FAILED,
+  DEADLINE_LIST_FAILED,
+  DEADLINE_NOT_FOUND,
+  DEADLINE_UPDATE_FAILED,
+} from "../../domain/services/DeadlineService";
 
 export class DeadlineController {
   constructor(
@@ -24,6 +29,9 @@ export class DeadlineController {
       // Идентичность — только из JWT (роут защищён authMiddleware)
       const userId = req.user!.userId;
       const result = await this.getUserDeadlinesUseCase.execute(userId);
+      if (result.isFailure) {
+        return next(new Error(DEADLINE_LIST_FAILED));
+      }
       return res.json({ status: "success", data: result.value });
     } catch (error) {
       return next(error);
@@ -47,8 +55,9 @@ export class DeadlineController {
         subject
       );
       const result = await this.createDeadlineUseCase.execute(deadline);
+      // Тело уже проверено Zod: отказать может только хранилище
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(DEADLINE_CREATE_FAILED));
       }
       return res.status(201).json({ status: "success", data: deadline });
     } catch (error) {

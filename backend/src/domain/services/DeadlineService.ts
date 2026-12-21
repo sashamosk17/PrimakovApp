@@ -4,6 +4,8 @@ import { DeadlineStatus } from "../value-objects/DeadlineStatus";
 import { Result } from "../../shared/Result";
 
 export const DEADLINE_NOT_FOUND = "Deadline not found";
+export const DEADLINE_LIST_FAILED = "Failed to get deadlines";
+export const DEADLINE_CREATE_FAILED = "Failed to create deadline";
 export const DEADLINE_UPDATE_FAILED = "Failed to update deadline";
 
 export class DeadlineService {
