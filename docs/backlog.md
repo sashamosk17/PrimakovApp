@@ -1211,7 +1211,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: сбой репозитория → 500 `INTERNAL_ERROR` без текста; «не найдено» остаётся 404; API-тесты с падающим моком.
 - Размер: small; Риск-флаги: security, ПДн; Зависит от: —
 
-## BE-141 Ошибки БД: пансион, Дома, заявки → 500 без текста [ ]
+## BE-141 Ошибки БД: пансион, Дома, заявки → 500 без текста [x]
+- 2026-12-22 · тесты unit+api 1721/1722 (+20; сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · пансион, Дома и заявки: сбой репозитория → `storageFailure()` → 500 без текста. `asyncHandler()` на маршрутах: исключение репозитория заявок раньше оставляло запрос без ответа и давало `unhandledRejection`. `PATCH /admin/requests/:id` на сбой тоже отвечает 500 (общий use case). `PostgresRequestRepository.getById` для не-UUID — «не найдено» (404). Ревью: `code-reviewer` (общее для BE-141…143) — по задаче без замечаний. `campusStorageErrors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. `BoardingCheckInUseCase`, `GetStudentBoardingStatusUseCase`, `CreateWeekendLeaveRequestUseCase`, `UpdateLeaveRequestStatusUseCase`, `GetHouseCupStandingsUseCase` отдают текст ошибки pg с 400; `RequestController` отвечает на сбой 400. Кроме BE-80 и BE-84.
 - Где: перечисленные use cases, `RequestController.ts`
 - Готово, когда: сбой репозитория → 500 без текста; API-тесты по маршрутам.
@@ -1230,6 +1231,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: security; Зависит от: —
 
 ## BE-144 Ошибки БД: админка — без текста pg и без «пустых списков» [ ]
+- После BE-140…142 уже готово: `GET /admin/users/:id/profile`, `PATCH /admin/requests/:id`, `POST /admin/grades/import`. Для остальных — `storageFailure()` и `respondWithError()`.
 - Зачем: MEDIUM. Клиенту уходят «violates foreign key constraint», «invalid input syntax» (subjects, audit-logs, dashboard, roster, меню); `GET /admin/requests` и `/ratings` при сбое отдают 200 `[]`, профиль — 404.
 - Где: `AdminController.ts`, `PostgresSubjectRepository`, `PostgresAuditRepository`, `application/admin/**`
 - Готово, когда: сбой → 500 без текста; нарушение уникальности → 409; API-тесты.

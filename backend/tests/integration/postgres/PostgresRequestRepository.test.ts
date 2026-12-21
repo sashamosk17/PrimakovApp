@@ -102,6 +102,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
 
     it("возвращает null для неизвестного id", async () => {
       const found = await repo.getById(randomUUID());
+      expect((await repo.getById("not-a-uuid")).value).toBeNull(); // не-UUID — тоже «не найдено», а не сбой (BE-141)
 
       expect(found.isSuccess).toBe(true);
       expect(found.value).toBeNull();

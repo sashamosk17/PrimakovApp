@@ -3,19 +3,17 @@ import { AuthenticatedRequest } from "../types";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { GetHouseCupStandingsUseCase } from "../../application/house/GetHouseCupStandingsUseCase";
 import { AwardHousePointsUseCase, HOUSE_POINTS_AWARD_FAILED } from "../../application/house/AwardHousePointsUseCase";
+import { respondWithError } from "./respondWithError";
 
 export class HouseController {
   constructor(private readonly houseRepository: IHouseRepository) {}
 
-  getStandings = async (_req: AuthenticatedRequest, res: Response) => {
+  getStandings = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const useCase = new GetHouseCupStandingsUseCase(this.houseRepository);
     const result = await useCase.execute();
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -54,10 +52,7 @@ export class HouseController {
     }
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({

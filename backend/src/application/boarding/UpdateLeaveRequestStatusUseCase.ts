@@ -1,7 +1,7 @@
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IBoardingRepository, LeaveDecision } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
-import { errorMessage } from "../../shared/errorMessage";
+import { storageFailure } from "../../shared/storageFailure";
 
 export const LEAVE_REQUEST_NOT_FOUND = "Leave request not found";
 export const LEAVE_REQUEST_ALREADY_DECIDED = "Leave request has already been approved or rejected";
@@ -39,7 +39,7 @@ export class UpdateLeaveRequestStatusUseCase {
         return Result.fail(LEAVE_REQUEST_ALREADY_DECIDED);
       }
     } catch (error) {
-      return Result.fail(errorMessage(error) || "Failed to update leave request status");
+      return storageFailure("Failed to update leave request status", error);
     }
 
     await this.recordDecision(dto);

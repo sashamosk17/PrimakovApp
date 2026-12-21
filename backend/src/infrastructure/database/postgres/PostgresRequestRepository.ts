@@ -14,6 +14,7 @@ import {
   RequestPriority,
   IRequestRepository,
 } from "../../../domain/repositories/IRequestRepository";
+import { isUuid } from "./isUuid";
 export { Request, RequestType, RequestStatus, RequestPriority, IRequestRepository };
 
 /** `priority` — VARCHAR: сортировка по самой строке ставит HIGH после LOW. */
@@ -43,6 +44,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   }
 
   async getById(id: string): Promise<Result<Request | null>> {
+    if (!isUuid(id)) return Result.ok(null);
     try {
       const query = `
         SELECT id, type, title, description, status, priority, creator_id, assignee_id,

@@ -10,12 +10,12 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { isStatusTransitionAllowed } from "../../domain/services/requestStatusPolicy";
 import { Role } from "../../shared/types";
+import { storageFailure } from "../../shared/storageFailure";
 
 export const REQUEST_NOT_FOUND = "Request not found";
 export const REQUEST_FORBIDDEN = "Only staff, an administrator or the assignee can change the request status";
 export const REQUEST_TRANSITION_FORBIDDEN = "A completed or cancelled request cannot change its status";
 export const INVALID_ASSIGNEE = "Invalid assignee";
-export const REQUEST_UPDATE_FAILED = "Failed to update request";
 
 export interface UpdateRequestStatusCommand {
   id: string;
@@ -44,7 +44,7 @@ export class UpdateRequestStatusUseCase {
   async execute(command: UpdateRequestStatusCommand): Promise<Result<Request>> {
     const found = await this.requestRepository.getById(command.id);
     if (found.isFailure) {
-      return this.failUpdate(command.id, found.error);
+      return storageFailure(`Failed to update request ${command.id}`, found.error);
     }
     const current = found.value;
     if (!current) {
@@ -83,7 +83,7 @@ export class UpdateRequestStatusUseCase {
     const saved = await this.requestRepository.update(updated, current.status);
     if (saved.isFailure) {
       if (saved.error === REQUEST_CONFLICT) return Result.fail(REQUEST_CONFLICT);
-      return this.failUpdate(command.id, saved.error);
+      return storageFailure(`Failed to update request ${command.id}`, saved.error);
     }
     if (status !== current.status) {
       await this.recordStatusChange(command, current.status, status);
@@ -96,17 +96,11 @@ export class UpdateRequestStatusUseCase {
     if (!this.userRepository) return Result.fail(INVALID_ASSIGNEE);
     const found = await this.userRepository.findById(assigneeId);
     if (found.isFailure) {
-      return this.failUpdate(requestId, found.error);
+      return storageFailure(`Failed to update request ${requestId}`, found.error);
     }
     const user = found.value;
     const canHandle = user !== null && user.isActive && REQUEST_HANDLERS.includes(user.role);
     return canHandle ? Result.ok() : Result.fail(INVALID_ASSIGNEE);
-  }
-
-  /** Причина сбоя БД остаётся в серверном логе, клиенту уходит фиксированный текст. */
-  private failUpdate<T>(requestId: string, cause?: string): Result<T> {
-    console.error("Failed to update request:", requestId, cause);
-    return Result.fail(REQUEST_UPDATE_FAILED);
   }
 
   /** Заметки в журнал не попадают. Сбой журнала не отменяет уже сохранённую смену статуса. */

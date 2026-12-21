@@ -12,6 +12,7 @@ import {
   leaveRequestsQuerySchema,
   updateLeaveRequestStatusSchema,
 } from "../../domain/validation/boardingSchemas";
+import { asyncHandler } from "../middleware/asyncHandler";
 
 export function boardingRoutes(boardingRepository: IBoardingRepository, auditRepository?: IAuditRepository): Router {
   const router = Router();
@@ -24,28 +25,28 @@ export function boardingRoutes(boardingRepository: IBoardingRepository, auditRep
   router.use(authMiddleware);
 
   // POST /api/boarding/check-in — RBAC до валидации
-  router.post("/check-in", studentOnly, validate(boardingCheckInSchema), controller.checkIn);
+  router.post("/check-in", studentOnly, validate(boardingCheckInSchema), asyncHandler(controller.checkIn));
 
   // GET /api/boarding/my-status
-  router.get("/my-status", controller.getMyStatus);
+  router.get("/my-status", asyncHandler(controller.getMyStatus));
 
   // POST /api/boarding/leave-request
   router.post(
     "/leave-request",
     studentOnly,
     validate(createLeaveRequestSchema),
-    controller.createLeaveRequest
+    asyncHandler(controller.createLeaveRequest)
   );
 
   // GET /api/boarding/admin/roster — реестр отметок, в т.ч. отсутствующие после отбоя
-  router.get("/admin/roster", boardingStaffOnly, controller.getRoster);
+  router.get("/admin/roster", boardingStaffOnly, asyncHandler(controller.getRoster));
 
   // GET /api/boarding/admin/leave-requests?status=&days=&limit= — RBAC до валидации
   router.get(
     "/admin/leave-requests",
     boardingStaffOnly,
     validateQuery(leaveRequestsQuerySchema),
-    controller.getLeaveRequests
+    asyncHandler(controller.getLeaveRequests)
   );
 
   // PATCH /api/boarding/admin/leave-requests/:id/status — RBAC до валидации
@@ -54,7 +55,7 @@ export function boardingRoutes(boardingRepository: IBoardingRepository, auditRep
     boardingStaffOnly,
     validateParams(leaveRequestIdParamsSchema),
     validate(updateLeaveRequestStatusSchema),
-    controller.updateLeaveRequestStatus
+    asyncHandler(controller.updateLeaveRequestStatus)
   );
 
   return router;

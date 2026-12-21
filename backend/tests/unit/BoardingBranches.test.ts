@@ -8,6 +8,7 @@ import { BoardingRosterItem, IBoardingRepository } from "../../src/domain/reposi
 import { IAuditRepository } from "../../src/domain/repositories/IAuditRepository";
 import { LeaveTransportType } from "../../src/domain/entities/WeekendLeaveRequest";
 import { Result } from "../../src/shared/Result";
+import { STORAGE_FAILURE } from "../../src/shared/storageFailure";
 
 // Branch coverage for application/boarding (BE-42): validation, error and edge paths.
 
@@ -85,20 +86,15 @@ describe("BoardingCheckInUseCase branches", () => {
     expect(withNotes.value?.notes).toBe("Корпус 2");
   });
 
-  it("returns the repository error message as a failure", async () => {
-    const repo = stubRepo({ checkIn: rejectWith(new Error("db down")) });
+  it.each([new Error("db down"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const repo = stubRepo({ checkIn: rejectWith(error) });
 
     const result = await new BoardingCheckInUseCase(repo).execute({ studentId: "s1" });
 
-    expect(result.error).toBe("db down");
-  });
-
-  it("falls back to a generic message when the error has none", async () => {
-    const repo = stubRepo({ checkIn: rejectWith({}) });
-
-    const result = await new BoardingCheckInUseCase(repo).execute({ studentId: "s1" });
-
-    expect(result.error).toBe("Failed to record boarding check-in");
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    consoleError.mockRestore();
   });
 });
 
@@ -143,15 +139,15 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
     expect(result.value?.guardianConfirmed).toBe(true);
   });
 
-  it.each([
-    [new Error("insert failed"), "insert failed"],
-    [{}, "Failed to create leave request"],
-  ])("maps a repository error to a failure %#", async (error, message) => {
+  it.each([new Error("insert failed"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ createLeaveRequest: rejectWith(error) });
 
     const result = await new CreateWeekendLeaveRequestUseCase(repo).execute(valid);
 
-    expect(result.error).toBe(message);
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    consoleError.mockRestore();
   });
 });
 
@@ -189,15 +185,15 @@ describe("GetStudentBoardingStatusUseCase branches", () => {
     expect(repo.getStudentStatus).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [new Error("status failed"), "status failed"],
-    [{}, "Failed to retrieve student boarding status"],
-  ])("maps a repository error to a failure %#", async (error, message) => {
+  it.each([new Error("status failed"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ getStudentStatus: rejectWith(error) });
 
     const result = await new GetStudentBoardingStatusUseCase(repo).execute({ studentId: "s1" });
 
-    expect(result.error).toBe(message);
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    consoleError.mockRestore();
   });
 });
 
@@ -217,10 +213,8 @@ describe("UpdateLeaveRequestStatusUseCase branches", () => {
     expect(repo.updateLeaveRequestStatus).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [new Error("update failed"), "update failed"],
-    [{}, "Failed to update leave request status"],
-  ])("maps a repository error to a failure %#", async (error, message) => {
+  it.each([new Error("update failed"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ updateLeaveRequestStatus: rejectWith(error) });
 
     const result = await new UpdateLeaveRequestStatusUseCase(repo).execute({
@@ -229,7 +223,9 @@ describe("UpdateLeaveRequestStatusUseCase branches", () => {
       actorId: "staff-1",
     });
 
-    expect(result.error).toBe(message);
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    consoleError.mockRestore();
   });
 });
 

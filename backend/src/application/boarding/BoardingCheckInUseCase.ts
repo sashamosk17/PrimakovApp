@@ -2,8 +2,8 @@ import { randomUUID } from "crypto";
 import { BoardingCheckIn, CheckInStatus } from "../../domain/entities/BoardingCheckIn";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
-import { errorMessage } from "../../shared/errorMessage";
 import { isLateCheckIn } from "./curfewClock";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface BoardingCheckInRequest {
   studentId: string;
@@ -36,7 +36,7 @@ export class BoardingCheckInUseCase {
 
       return Result.ok<BoardingCheckIn>(checkIn);
     } catch (err) {
-      return Result.fail(errorMessage(err) || "Failed to record boarding check-in");
+      return storageFailure("Failed to record boarding check-in", err);
     }
   }
 }

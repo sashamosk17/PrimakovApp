@@ -157,13 +157,13 @@ describe.each(ROUTES)("$name — переходы статусов (BE-75)", ({ 
     expect((await stored()).status).toBe("COMPLETED");
   });
 
-  it("сбой сохранения: 400 и в аудите нет смены статуса", async () => {
+  it("сбой сохранения: 500 и в аудите нет смены статуса", async () => {
     const { app, requestRepo, statusAudit } = await createApp("PENDING");
     jest.spyOn(requestRepo, "update").mockResolvedValueOnce(Result.fail("Failed to update request"));
 
     const res = await patch(app, { status: "IN_PROGRESS" });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(500);
     expect(await statusAudit()).toHaveLength(0);
   });
 

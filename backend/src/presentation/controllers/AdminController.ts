@@ -410,10 +410,7 @@ export class AdminController {
 
       if (result.isFailure) {
         const code = result.error === REQUEST_NOT_FOUND ? 404 : result.error === REQUEST_CONFLICT ? 409 : 400;
-        return res.status(code).json({
-          status: "error",
-          error: { message: result.error },
-        });
+        return respondWithError(res, next, result.error, code);
       }
 
       return res.status(200).json({

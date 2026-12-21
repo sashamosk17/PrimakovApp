@@ -12,6 +12,7 @@ import {
   UpdateLeaveRequestStatusUseCase,
   LEAVE_REQUEST_NOT_FOUND,
 } from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
+import { respondWithError } from "./respondWithError";
 
 export class BoardingController {
   constructor(
@@ -19,7 +20,7 @@ export class BoardingController {
     private readonly auditRepository?: IAuditRepository
   ) {}
 
-  checkIn = async (req: AuthenticatedRequest, res: Response) => {
+  checkIn = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const studentId = req.user?.userId;
     if (!studentId) {
       return res.status(401).json({
@@ -38,10 +39,7 @@ export class BoardingController {
     });
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -50,7 +48,7 @@ export class BoardingController {
     });
   };
 
-  getMyStatus = async (req: AuthenticatedRequest, res: Response) => {
+  getMyStatus = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const studentId = req.user?.userId;
     if (!studentId) {
       return res.status(401).json({
@@ -63,10 +61,7 @@ export class BoardingController {
     const result = await useCase.execute({ studentId });
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -79,7 +74,7 @@ export class BoardingController {
     });
   };
 
-  createLeaveRequest = async (req: AuthenticatedRequest, res: Response) => {
+  createLeaveRequest = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const studentId = req.user?.userId;
     if (!studentId) {
       return res.status(401).json({
@@ -99,10 +94,7 @@ export class BoardingController {
     });
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -142,7 +134,7 @@ export class BoardingController {
     });
   };
 
-  updateLeaveRequestStatus = async (req: AuthenticatedRequest, res: Response) => {
+  updateLeaveRequestStatus = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const { id } = req.params;
     const { status } = req.body;
     const useCase = new UpdateLeaveRequestStatusUseCase(this.boardingRepository, this.auditRepository);
@@ -155,10 +147,7 @@ export class BoardingController {
     });
 
     if (result.isFailure) {
-      return res.status(result.error === LEAVE_REQUEST_NOT_FOUND ? 404 : 400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error, result.error === LEAVE_REQUEST_NOT_FOUND ? 404 : 400);
     }
 
     return res.json({
