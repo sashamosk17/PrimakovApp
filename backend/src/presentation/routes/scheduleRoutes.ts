@@ -24,8 +24,8 @@ export const scheduleRoutes = (repository: IScheduleRepository, userRepository: 
   // Любой маршрут расписания — только для авторизованных; доступ к персональному решает use case (VIS-01)
   router.use(authMiddleware);
   router.get("/user/:userId/:date", controller.getScheduleByUserId);
-  // Групповые маршруты: в схеме нет строк «класса», поиск по классу вернул бы персональное расписание
-  // какого-то ученика — поэтому только сотрудники школы (до приведения схемы, задача E); STAFF — BE-24e
+  // Групповые маршруты: расписание хранится по классу (group_id), но у строк старой схемы без класса ученика
+  // в group_id лежит id ученика (миграция 031) — поэтому только сотрудники школы; STAFF — BE-24e
   const scheduleReaders = requireRoles("TEACHER", "STAFF", "ADMIN", "SUPERADMIN");
   router.get("/:groupId", scheduleReaders, controller.getSchedule);
   router.get("/:groupId/:date", scheduleReaders, controller.getScheduleByDate);
