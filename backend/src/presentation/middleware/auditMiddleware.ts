@@ -1,6 +1,10 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types";
+import { ZodType } from "zod";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { moderateRatingSchema } from "../../domain/validation/adminContentSchemas";
+import { updateUserSchema, updateUserStatusSchema } from "../../domain/validation/adminUserSchemas";
+import { adminUpdateRequestSchema } from "../../domain/validation/requestSchemas";
 
 // Sanitize payload to strip sensitive credentials from audit logs
 function sanitizeAuditPayload(body: unknown): unknown {
@@ -41,6 +45,34 @@ function resolveBodyId(body: unknown): string | undefined {
   return typeof id === "string" && UUID_PATTERN.test(id) ? id : undefined;
 }
 
+type FieldSchemas = Record<string, ZodType>;
+
+const { role, isActive } = updateUserSchema.shape;
+const { status, priority } = adminUpdateRequestSchema.shape;
+
+/**
+ * Поля без свободного текста (перечисления и boolean), значения которых видны в журнале (BE-123).
+ * Ключ — метод и шаблон маршрута: поле, которое маршрут не меняет, не должно выглядеть изменённым.
+ */
+const AUDITED_CHANGES: Record<string, FieldSchemas> = {
+  "POST /users": { role, isActive },
+  "PUT /users/:id": { role, isActive },
+  "PATCH /users/:id": { role, isActive },
+  "PATCH /users/:id/status": { isActive: updateUserStatusSchema.shape.isActive },
+  "PATCH /requests/:id": { status, priority },
+  "PATCH /ratings/:id/status": { status: moderateRatingSchema.shape.status },
+};
+
+/** Только перечисленные поля и только со значением, которое принимает схема поля. */
+function pickValidFields(body: unknown, fields: FieldSchemas | undefined): Record<string, unknown> | undefined {
+  if (!fields || !body || typeof body !== "object") return undefined;
+  const source = body as Record<string, unknown>;
+  const picked = Object.entries(fields)
+    .filter(([key, schema]) => source[key] !== undefined && schema.safeParse(source[key]).success)
+    .map(([key]) => [key, source[key]]);
+  return picked.length > 0 ? Object.fromEntries(picked) : undefined;
+}
+
 const RESET_PASSWORD_PATH = /\/users\/([^/]+)\/reset-password\/?$/;
 
 function resolveActionName(method: string, path: string): string {
@@ -78,6 +110,9 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
         const action = resolveActionName(method, path);
         const entityId = (req.params?.id as string) || path.match(RESET_PASSWORD_PATH)?.[1] || bodyId;
 
+        // Маршрут известен только после его выполнения
+        const changes = pickValidFields(req.body, AUDITED_CHANGES[`${method} ${req.route?.path}`]);
+
         auditRepository.record({
           userId,
           userEmail,
@@ -89,6 +124,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
             path,
             statusCode: res.statusCode,
             params: req.params,
+            ...(changes && { changes }),
             ...(storedBody !== undefined && { body: storedBody }),
           },
           ipAddress,
