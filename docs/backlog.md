@@ -1126,7 +1126,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: неизвестная роль → 400; API-тест.
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
 
-## BE-126 `CLAUDE.md`: устаревшая фраза про ESLint warnings [ ]
+## BE-126 `CLAUDE.md`: устаревшая фраза про ESLint warnings [x]
+- 2026-12-22 · тесты не запускались (правка только документации) · раздел «Команды» в `CLAUDE.md` сверен с `backend/eslint.config.js` и `eslint --print-config`: `any`, неиспользуемые переменные (кроме `_`-префикса), `require` и `no-floating-promises` — error; `npx eslint src tests` чистый.
 - Зачем: после BE-65 правила снова в error, а раздел «Команды» говорит, что старые нарушения «пока warning».
 - Где: `CLAUDE.md` (раздел «Команды» → Backend)
 - Готово, когда: описание ESLint сверено с `backend/eslint.config.js`.

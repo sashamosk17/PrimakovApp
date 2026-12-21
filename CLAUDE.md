@@ -70,7 +70,7 @@ MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres
 
 - Скрипта `npm run migrate` нет, хотя корневой README его упоминает. Миграции накатываются при старте сервера.
 - Креды БД в `docker-compose.dev.yml` (`primakov` / `primakov`, база `primakovapp`, порт `5433`) не совпадают с `.env.example` — поправь `.env`.
-- Jest ищет тесты только в `backend/tests/{unit,integration,api}`. ESLint (`backend/eslint.config.js`) проверяет только `src/` и `tests/`; старые нарушения (`any`, неиспользуемые переменные, `require`) пока warning.
+- Jest ищет тесты только в `backend/tests/{unit,integration,api}`. ESLint (`backend/eslint.config.js`) проверяет только `src/` и `tests/`; `any`, `require`, неиспользуемые переменные (кроме имён с `_`) и необработанные промисы — error, warnings нет.
 
 ### Flutter (`flutter/`)
 
