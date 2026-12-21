@@ -1011,11 +1011,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: —; Зависит от: BE-43i
 - 2026-12-21 · тесты 1569/1569 (+293 skipped без БД), на Postgres `PostgresAnnouncementRepository` 8/8 · `PostgresAnnouncementRepository.delete` — мягкое удаление (`deleted_at = NOW()`, повтор и несуществующий id — успех); `getAll`/`getById`/`getByCategory` фильтруют `deleted_at IS NULL` (дашборд берёт `getAll` — тоже без удалённых); `delete` в `IAnnouncementRepository` обязателен, `DeleteAnnouncementUseCase` без ветки «not supported». Моки (`memory`, `mock` реэкспортирует его) уже имели `delete`. Тесты: pg +2 и проверка fail, unit +1. tsc, ESLint чистые. Ревью: `code-reviewer` APPROVE, только MEDIUM/LOW: `save` с id удалённого объявления пойдёт в UPDATE и оставит его скрытым — недостижимо (update сначала делает `getById`). docs: `api_and_interfaces.md`, `file_catalog.md`.
 
-## BE-111 Аудит: порядок при равном времени и расхождение мока [ ]
+## BE-111 Аудит: порядок при равном времени и расхождение мока [x]
 - Зачем: ревью BE-43i. `getRecent` сортирует только по `created_at` — записи могут повторяться или пропадать между страницами; `MockAuditRepository` не фильтрует по датам, а его `count` ограничен `limit`.
 - Где: `PostgresAuditRepository.getRecent`, `infrastructure/database/memory/MockAuditRepository.ts`
 - Готово, когда: `ORDER BY created_at DESC, id DESC`; мок фильтрует и считает как Postgres; тесты.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-43i
+- 2026-12-21 · тесты 1573/1573 (+4; 294 skipped без БД), на Postgres `PostgresAuditRepository` 10/10 (+1), tsc и ESLint чистые · `getRecent`: `ORDER BY a.created_at DESC, a.id DESC`; `MockAuditRepository` — общий фильтр для `getRecent` и `count` (даты включительно, тот же порядок, `limit` 1…200 и `offset` ≥ 0 как в Postgres), `count` без `limit`; id мока возрастающие (`audit-0000000001`…), чтобы при равном времени новая запись шла первой. Тесты: `tests/unit/MockAuditRepository.test.ts`, pg — страницы при равном `created_at`. Ревью — сам (trivial). docs не менялись: порядок и мок в них не описаны, unit-тесты в `file_catalog.md` поштучно не ведутся. BE-39, BE-47, BE-49 пропущены по зависимостям; BE-91, FL-03, FL-04, AW-01 — клиенты (Codex).
 
 ## BE-112 Расписание: устаревшее обоснование ограничения групповых маршрутов [ ]
 - Зачем: ревью BE-46. Комментарий в `tests/api/schedule.test.ts:77-79` называет `init.sql` рабочей схемой и объясняет ограничение групповых маршрутов тем, что строк «класса» нет; после миграций `031` и BE-46 это не так.

@@ -109,6 +109,20 @@ describeWithDb("PostgresAuditRepository (Postgres)", () => {
     expect(await entityIds({ limit: -5, offset: -5 })).toEqual(["201"]);
   });
 
+  it("getRecent: при равном времени порядок по id убыванию, страницы не пересекаются (BE-111)", async () => {
+    const sameTime = day(5);
+    const saved = await Promise.all([1, 2, 3, 4, 5].map(() => record({}, sameTime)));
+    const expected = saved.map((e) => e.id).sort().reverse();
+
+    const pages = [
+      await ids({ limit: 2, offset: 0 }),
+      await ids({ limit: 2, offset: 2 }),
+      await ids({ limit: 2, offset: 4 }),
+    ];
+
+    expect(pages.flat()).toEqual(expected);
+  });
+
   it("count считает все подходящие записи независимо от limit и offset", async () => {
     await record({ entity: "GRADE" });
     await record({ action: "DELETE" });
