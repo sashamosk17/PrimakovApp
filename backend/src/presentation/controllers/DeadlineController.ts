@@ -7,6 +7,7 @@ import { CompleteDeadlineUseCase } from "../../application/deadline/CompleteDead
 import { ProcessDeadlineNotificationsUseCase } from "../../application/deadline/ProcessDeadlineNotificationsUseCase";
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { Deadline } from "../../domain/entities/Deadline";
+import type { CreateDeadlineInput } from "../../domain/validation/deadlineSchemas";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
 import {
   DEADLINE_CREATE_FAILED,
@@ -41,12 +42,12 @@ export class DeadlineController {
   public createDeadline = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const userId = req.user!.userId;
-      const { title, description, dueDate, subject } = req.body;
+      const { title, description, dueDate, subject } = req.body as CreateDeadlineInput;
       const deadline = new Deadline(
         randomUUID(),
         title,
         description ?? "", // необязательно в Zod, колонка NOT NULL (BE-134)
-        new Date(dueDate),
+        dueDate,
         userId,
         DeadlineStatus.PENDING,
         new Date(),

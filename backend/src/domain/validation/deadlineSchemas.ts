@@ -1,11 +1,34 @@
 import { z } from 'zod';
+import { parseSchoolMoment } from '../../shared/utils/moscowTime';
+
+/** Границы срока относительно сегодня: отсекают опечатки в годе, а не прошедшие дедлайны (BE-150). */
+const MAX_YEARS_BACK = 1;
+const MAX_YEARS_AHEAD = 5;
+
+function yearsFromNow(years: number): Date {
+  const date = new Date();
+  date.setUTCFullYear(date.getUTCFullYear() + years);
+  return date;
+}
+
+/** ISO-строка → Date; без смещения — московское время (старые APK). */
+const dueDate = z.string().transform((value, ctx) => {
+  const moment = parseSchoolMoment(value);
+  if (!moment) {
+    ctx.addIssue({ code: 'custom', message: 'Invalid date format' });
+    return z.NEVER;
+  }
+  if (moment < yearsFromNow(-MAX_YEARS_BACK) || moment > yearsFromNow(MAX_YEARS_AHEAD)) {
+    ctx.addIssue({ code: 'custom', message: 'Due date is out of range' });
+    return z.NEVER;
+  }
+  return moment;
+});
 
 export const createDeadlineSchema = z.object({
   title: z.string().min(1, 'Title is required').max(200, 'Title too long'),
   description: z.string().max(1000, 'Description too long').optional(),
-  dueDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
-    message: 'Invalid date format',
-  }),
+  dueDate,
   subject: z.string().max(100, 'Subject too long').optional(),
 });
 

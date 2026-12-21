@@ -53,3 +53,23 @@ export function moscowWallTime(dateKey: string, hhmm: string): Date {
   const wallAsUtc = Date.UTC(year, month - 1, day, hours, minutes);
   return new Date(wallAsUtc - moscowOffsetMs(new Date(wallAsUtc)));
 }
+
+const ISO_MOMENT = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/**
+ * Момент времени из ISO-строки клиента. Без смещения — московское время: мобильный клиент шлёт
+ * локальное время без зоны (BE-150); дата без времени — полночь. Другой формат или несуществующая
+ * дата — undefined.
+ */
+export function parseSchoolMoment(value: string): Date | undefined {
+  const match = ISO_MOMENT.exec(value);
+  if (!match) return undefined;
+  const [, day, time = "00:00", offset = "+03:00"] = match;
+
+  // Date.parse переносит 30 февраля на 2 марта: сверяем день до учёта времени и смещения
+  const midnight = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(midnight.getTime()) || utcDateKey(midnight) !== day) return undefined;
+
+  const instant = new Date(`${day}T${time}${offset}`);
+  return Number.isNaN(instant.getTime()) ? undefined : instant;
+}
