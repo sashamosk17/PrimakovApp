@@ -219,7 +219,7 @@
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время смены статуса |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Время закрытия заявки |
 | `sla_deadline_at` | `TIMESTAMPTZ` | Да | — | Срок SLA по приоритету |
-| `sla_breached` | `BOOLEAN` | Нет | `DEFAULT false` | SLA нарушен (ставит SLA-воркер) |
+| `sla_breached` | `BOOLEAN` | Нет | `DEFAULT false` | SLA нарушен. Оба поля SLA после создания пишет только SLA-воркер (`updateSla`) и только у незакрытой заявки |
 
 *Индексы*: `idx_requests_room`, `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`; на томе из `init.sql` ещё `idx_requests_type`, `idx_requests_created`, `idx_requests_status_priority` и триггер `update_requests_updated_at`. Ограничения `ON DELETE` и значения по умолчанию на таком томе — из `init.sql`.
 

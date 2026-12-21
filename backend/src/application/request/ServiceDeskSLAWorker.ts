@@ -1,4 +1,4 @@
-import { IRequestRepository } from "../../domain/repositories/IRequestRepository";
+import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { TicketAutoRouter } from "../../domain/services/TicketAutoRouter";
 import { Result } from "../../shared/Result";
@@ -62,43 +62,24 @@ export class ServiceDeskSLAWorker {
 
         checked++;
 
-        // Ensure SLA deadline is set
-        let slaDeadline = req.slaDeadlineAt;
-        if (!slaDeadline) {
-          slaDeadline = TicketAutoRouter.calculateSlaDeadline(req.createdAt, req.priority);
-          req.slaDeadlineAt = slaDeadline;
-          await this.requestRepo.update(req);
+        const slaDeadline =
+          req.slaDeadlineAt ?? TicketAutoRouter.calculateSlaDeadline(req.createdAt, req.priority);
+        const isBreached = now > slaDeadline;
+        if (isBreached) breached++;
+
+        const isNewlyBreached = isBreached && !req.slaBreached;
+        if (req.slaDeadlineAt && !isNewlyBreached) continue;
+
+        // Только поля SLA: остальное могли изменить после чтения, заявку — закрыть (BE-130)
+        const saved = await this.requestRepo.updateSla(req.id, slaDeadline, isBreached || Boolean(req.slaBreached));
+        if (saved.isFailure) {
+          console.error("Failed to update request SLA:", req.id, saved.error);
+          continue;
         }
+        if (!saved.value || !isNewlyBreached) continue;
 
-        // Check breach
-        if (now > slaDeadline) {
-          breached++;
-
-          if (!req.slaBreached) {
-            req.slaBreached = true;
-            req.updatedAt = now;
-            await this.requestRepo.update(req);
-            newlyBreached++;
-
-            if (this.auditRepo) {
-              await this.auditRepo.record({
-                userId: null,
-                userEmail: "sla-watchdog@primakov.school",
-                userName: "SLA Watchdog Worker",
-                action: "SLA_BREACH_DETECTED",
-                entity: "REQUEST",
-                entityId: req.id,
-                details: {
-                  priority: req.priority,
-                  type: req.type,
-                  slaDeadlineAt: slaDeadline.toISOString(),
-                  breachedAt: now.toISOString(),
-                  source: "SYSTEM", // no fake client IP for a background job
-                },
-              });
-            }
-          }
-        }
+        newlyBreached++;
+        await this.recordBreach(req, slaDeadline, now);
       }
 
       return Result.ok({ checked, breached, newlyBreached });
@@ -106,5 +87,23 @@ export class ServiceDeskSLAWorker {
       this.isTicking = false;
     }
   }
-}
 
+  private async recordBreach(req: Request, slaDeadline: Date, breachedAt: Date): Promise<void> {
+    if (!this.auditRepo) return;
+    await this.auditRepo.record({
+      userId: null,
+      userEmail: "sla-watchdog@primakov.school",
+      userName: "SLA Watchdog Worker",
+      action: "SLA_BREACH_DETECTED",
+      entity: "REQUEST",
+      entityId: req.id,
+      details: {
+        priority: req.priority,
+        type: req.type,
+        slaDeadlineAt: slaDeadline.toISOString(),
+        breachedAt: breachedAt.toISOString(),
+        source: "SYSTEM", // no fake client IP for a background job
+      },
+    });
+  }
+}

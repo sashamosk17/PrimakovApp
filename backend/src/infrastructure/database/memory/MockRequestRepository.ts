@@ -1,5 +1,6 @@
 import {
   IRequestRepository,
+  REQUEST_CONFLICT,
   Request,
   RequestStatus,
   RequestType,
@@ -98,14 +99,25 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok();
   }
 
-  async update(request: Request): Promise<Result<void>> {
-    const index = this.requests.findIndex((r) => r.id === request.id);
-    if (index >= 0) {
-      this.requests[index] = { ...this.requests[index], ...request, updatedAt: new Date() };
-    } else {
-      this.requests.push(request);
+  async update(request: Request, expectedStatus: RequestStatus): Promise<Result<void>> {
+    const index = this.requests.findIndex((r) => r.id === request.id && r.status === expectedStatus);
+    if (index < 0) {
+      return Result.fail(REQUEST_CONFLICT);
     }
+    const { slaDeadlineAt, slaBreached } = this.requests[index];
+    this.requests[index] = { ...this.requests[index], ...request, slaDeadlineAt, slaBreached, updatedAt: new Date() };
     return Result.ok();
+  }
+
+  async updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>> {
+    const index = this.requests.findIndex(
+      (r) => r.id === id && r.status !== "COMPLETED" && r.status !== "CANCELLED"
+    );
+    if (index < 0) {
+      return Result.ok(false);
+    }
+    this.requests[index] = { ...this.requests[index], slaDeadlineAt, slaBreached, updatedAt: new Date() };
+    return Result.ok(true);
   }
 }
 

@@ -1,5 +1,6 @@
 import { Result } from "../../shared/Result";
 import {
+  REQUEST_CONFLICT,
   Request,
   IRequestRepository,
   RequestPriority,
@@ -39,7 +40,7 @@ export class UpdateRequestStatusUseCase {
     private userRepository?: IUserRepository
   ) {}
 
-  /** Меняет только переданные поля; смену статуса проверяет по правилам переходов и пишет в аудит. */
+  /** Меняет только переданные поля, если статус не успели изменить (иначе REQUEST_CONFLICT); смену статуса проверяет по правилам переходов и пишет в аудит. */
   async execute(command: UpdateRequestStatusCommand): Promise<Result<Request>> {
     const found = await this.requestRepository.getById(command.id);
     if (found.isFailure) {
@@ -79,8 +80,9 @@ export class UpdateRequestStatusUseCase {
       completedAt: status === "COMPLETED" ? current.completedAt ?? new Date() : current.completedAt,
       updatedAt: new Date(),
     };
-    const saved = await this.requestRepository.update(updated);
+    const saved = await this.requestRepository.update(updated, current.status);
     if (saved.isFailure) {
+      if (saved.error === REQUEST_CONFLICT) return Result.fail(REQUEST_CONFLICT);
       return this.failUpdate(command.id, saved.error);
     }
     if (status !== current.status) {

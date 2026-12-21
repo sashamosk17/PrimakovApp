@@ -3,6 +3,7 @@ import { MockAuditRepository } from "../../src/infrastructure/database/memory/Mo
 import { TicketAutoRouter } from "../../src/domain/services/TicketAutoRouter";
 import { ServiceDeskSLAWorker } from "../../src/application/request/ServiceDeskSLAWorker";
 import { Request } from "../../src/domain/repositories/IRequestRepository";
+import { Result } from "../../src/shared/Result";
 
 describe("Service Desk SLA Watchdog & Auto-Routing", () => {
   let requestRepo: MockRequestRepository;
@@ -135,6 +136,61 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
       expect(Object.keys(breachLog?.details ?? {}).sort()).toEqual(
         ["breachedAt", "priority", "slaDeadlineAt", "source", "type"]
       );
+    });
+
+    describe("concurrent changes (BE-130)", () => {
+      const createdAt = new Date("2026-01-10T10:00:00.000Z");
+      const overdue: Request = {
+        id: "req-race",
+        type: "IT",
+        title: "Не работает проектор",
+        description: "Кабинет 12",
+        status: "PENDING",
+        priority: "HIGH",
+        creatorId: "teacher-1",
+        createdAt,
+        updatedAt: createdAt,
+        slaBreached: false,
+      };
+      const breachLogs = async () => (await auditRepo.getRecent({ action: "SLA_BREACH_DETECTED" })).value;
+
+      /** В хранилище уже `stored`, а воркер успел прочитать прежнюю копию. */
+      async function tickWithStaleCopy(stored: Partial<Request>) {
+        await requestRepo.save({ ...overdue, ...stored });
+        jest.spyOn(requestRepo, "getActive").mockResolvedValueOnce(Result.ok([{ ...overdue }]));
+        const result = await slaWorker.tick();
+        return { result, after: (await requestRepo.getById(overdue.id)).value! };
+      }
+
+      it("does not reopen a request closed after it was read and records no breach", async () => {
+        const { result, after } = await tickWithStaleCopy({ status: "COMPLETED", completedAt: createdAt });
+
+        expect(after).toMatchObject({ status: "COMPLETED", completedAt: createdAt, slaBreached: false });
+        expect(result.value.newlyBreached).toBe(0);
+        expect(await breachLogs()).toHaveLength(0);
+      });
+
+      it("writes only SLA fields: a newer status, assignee and notes stay", async () => {
+        const changes = { status: "IN_PROGRESS", assigneeId: "staff-1", notes: "взял в работу", priority: "LOW" } as const;
+
+        const { after } = await tickWithStaleCopy(changes);
+
+        expect(after).toMatchObject({ ...changes, slaBreached: true });
+        expect(after.slaDeadlineAt).toEqual(new Date("2026-01-10T14:00:00.000Z"));
+        expect(await breachLogs()).toHaveLength(1);
+      });
+
+      it("logs a failed write and records no breach", async () => {
+        const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        jest.spyOn(requestRepo, "updateSla").mockResolvedValue(Result.fail("db down"));
+
+        const { result } = await tickWithStaleCopy({});
+
+        expect(result.value.newlyBreached).toBe(0);
+        expect(await breachLogs()).toHaveLength(0);
+        expect(log).toHaveBeenCalledWith(expect.stringContaining("SLA"), overdue.id, "db down");
+        log.mockRestore();
+      });
     });
 
     it("ignores completed or cancelled tickets even if past deadline", async () => {

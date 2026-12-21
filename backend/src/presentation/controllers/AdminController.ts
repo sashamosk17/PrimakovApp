@@ -18,7 +18,7 @@ import { GetAllSchedulesAdminUseCase } from "../../application/admin/GetAllSched
 import { CreateScheduleUseCase } from "../../application/admin/CreateScheduleUseCase";
 import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
-import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
+import { IRequestRepository, REQUEST_CONFLICT, Request } from "../../domain/repositories/IRequestRepository";
 import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
 import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
 import { Rating } from "../../domain/entities/Rating";
@@ -408,7 +408,8 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(result.error === REQUEST_NOT_FOUND ? 404 : 400).json({
+        const code = result.error === REQUEST_NOT_FOUND ? 404 : result.error === REQUEST_CONFLICT ? 409 : 400;
+        return res.status(code).json({
           status: "error",
           error: { message: result.error },
         });

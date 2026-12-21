@@ -7,6 +7,7 @@
 import { Pool, QueryResultRow } from "pg";
 import { Result } from "../../../shared/Result";
 import {
+  REQUEST_CONFLICT,
   Request,
   RequestType,
   RequestStatus,
@@ -218,7 +219,7 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
   }
 
-  async update(request: Request): Promise<Result<void>> {
+  async update(request: Request, expectedStatus: RequestStatus): Promise<Result<void>> {
     try {
       const query = `
         UPDATE requests
@@ -231,13 +232,11 @@ export class PostgresRequestRepository implements IRequestRepository {
             room_id = $8,
             completed_at = $9,
             notes = $10,
-            sla_deadline_at = $11,
-            sla_breached = $12,
             updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND status = $11
       `;
 
-      await this.pool.query(query, [
+      const result = await this.pool.query(query, [
         request.id,
         request.type,
         request.title,
@@ -248,14 +247,32 @@ export class PostgresRequestRepository implements IRequestRepository {
         request.roomId || null,
         request.completedAt || null,
         request.notes || null,
-        request.slaDeadlineAt || null,
-        request.slaBreached ?? false,
+        expectedStatus,
       ]);
 
-      return Result.ok();
+      return result.rowCount === 0 ? Result.fail(REQUEST_CONFLICT) : Result.ok();
     } catch (error) {
       console.error("Error updating request:", error);
       return Result.fail("Failed to update request");
+    }
+  }
+
+  async updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>> {
+    try {
+      const query = `
+        UPDATE requests
+        SET sla_deadline_at = $2,
+            sla_breached = $3,
+            updated_at = NOW()
+        WHERE id = $1 AND status NOT IN ('COMPLETED', 'CANCELLED')
+      `;
+
+      const result = await this.pool.query(query, [id, slaDeadlineAt, slaBreached]);
+
+      return Result.ok(result.rowCount !== 0);
+    } catch (error) {
+      console.error("Error updating request SLA:", error);
+      return Result.fail("Failed to update request SLA");
     }
   }
 

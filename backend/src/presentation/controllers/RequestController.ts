@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { Request, Response } from "express";
 import {
   IRequestRepository,
+  REQUEST_CONFLICT,
   RequestType,
   Request as SupportRequest,
 } from "../../domain/repositories/IRequestRepository";
@@ -18,6 +19,12 @@ import {
 } from "../../application/request/UpdateRequestStatusUseCase";
 import { GetActiveRequestsUseCase } from "../../application/request/GetActiveRequestsUseCase";
 import { GetRequestsByTypeUseCase } from "../../application/request/GetRequestsByTypeUseCase";
+
+const UPDATE_ERROR_STATUS: Record<string, number> = {
+  [REQUEST_NOT_FOUND]: 404,
+  [REQUEST_FORBIDDEN]: 403,
+  [REQUEST_CONFLICT]: 409,
+};
 
 export class RequestController {
   constructor(
@@ -130,8 +137,7 @@ export class RequestController {
     });
 
     if (result.isFailure) {
-      const code = result.error === REQUEST_NOT_FOUND ? 404 : result.error === REQUEST_FORBIDDEN ? 403 : 400;
-      return res.status(code).json({
+      return res.status(UPDATE_ERROR_STATUS[result.error as string] ?? 400).json({
         status: "error",
         error: { message: result.error },
       });

@@ -4,6 +4,9 @@ export type RequestType = "IT" | "MAINTENANCE" | "CLEANING";
 export type RequestStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type RequestPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 
+/** Заявку изменили после чтения (статус уже другой) или её больше нет. */
+export const REQUEST_CONFLICT = "Request was modified by another process. Please retry.";
+
 export interface Request {
   id: string;
   type: RequestType;
@@ -32,6 +35,12 @@ export interface IRequestRepository {
   getByRoom(roomId: string): Promise<Result<Request[]>>;
   getActive(): Promise<Result<Request[]>>;
   save(request: Request): Promise<Result<void>>;
-  update(request: Request): Promise<Result<void>>;
+  /**
+   * Записывает поля заявки, кроме SLA, только если её статус в хранилище всё ещё `expectedStatus`.
+   * Иначе — Result.fail(REQUEST_CONFLICT).
+   */
+  update(request: Request, expectedStatus: RequestStatus): Promise<Result<void>>;
+  /** Записывает только поля SLA. false — заявка уже закрыта или не существует, ничего не записано. */
+  updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>>;
 }
 

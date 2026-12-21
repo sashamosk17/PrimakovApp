@@ -5,7 +5,7 @@
 import { randomUUID } from "crypto";
 import { Pool } from "pg";
 import { PostgresRequestRepository } from "../../../src/infrastructure/database/postgres/PostgresRequestRepository";
-import { Request, RequestPriority } from "../../../src/domain/repositories/IRequestRepository";
+import { REQUEST_CONFLICT, Request, RequestPriority } from "../../../src/domain/repositories/IRequestRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
@@ -135,17 +135,21 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
         roomId: "Атриум",
         completedAt: at(4),
         notes: "Готово",
-        slaDeadlineAt: at(5),
-        slaBreached: true,
         creatorId: randomUUID(),
         createdAt: at(20),
       };
 
-      const result = await repo.update(changed);
+      const result = await repo.update(changed, "PENDING");
 
       expect(result.isSuccess).toBe(true);
       const found = (await repo.getById(request.id)).value!;
-      expect(found).toEqual({ ...changed, creatorId, createdAt: request.createdAt, updatedAt: found.updatedAt });
+      expect(found).toEqual({
+        ...changed,
+        creatorId,
+        createdAt: request.createdAt,
+        updatedAt: found.updatedAt,
+        slaBreached: false,
+      });
       expect(found.updatedAt.getTime()).toBeGreaterThan(request.updatedAt.getTime());
       expect((await repo.getById(other.id)).value?.title).toBe(other.title);
     });
@@ -153,24 +157,85 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
     it("снимает исполнителя, аудиторию, заметки и даты", async () => {
       const assigneeId = await insertUser(db.pool);
       const [request] = await seed(
-        makeRequest(creatorId, { assigneeId, roomId: "1", notes: "x", completedAt: at(2), slaDeadlineAt: at(3) }),
+        makeRequest(creatorId, { assigneeId, roomId: "1", notes: "x", completedAt: at(2) }),
       );
 
-      await repo.update(makeRequest(creatorId, { id: request.id }));
+      await repo.update(makeRequest(creatorId, { id: request.id }), "PENDING");
 
       const found = (await repo.getById(request.id)).value!;
       expect(found).toMatchObject({ assigneeId: null, roomId: null, notes: null });
       expect(found.completedAt).toBeUndefined();
-      expect(found.slaDeadlineAt).toBeUndefined();
+    });
+
+    it("не пишет поверх изменённого статуса и сообщает о конфликте (BE-130)", async () => {
+      const [request] = await seed(makeRequest(creatorId, { status: "COMPLETED", completedAt: at(2) }));
+
+      const stale = await repo.update({ ...request, status: "IN_PROGRESS", notes: "x" }, "PENDING");
+      const missing = await repo.update(makeRequest(creatorId), "PENDING");
+
+      expect(stale.error).toBe(REQUEST_CONFLICT);
+      expect(missing.error).toBe(REQUEST_CONFLICT);
+      expect((await repo.getById(request.id)).value).toMatchObject({ status: "COMPLETED", notes: null });
+    });
+
+    it("из двух одновременных смен статуса проходит одна (BE-130)", async () => {
+      const [request] = await seed(makeRequest(creatorId));
+
+      const results = await Promise.all([
+        repo.update({ ...request, status: "COMPLETED", completedAt: at(2) }, "PENDING"),
+        repo.update({ ...request, status: "CANCELLED" }, "PENDING"),
+      ]);
+
+      expect(results.filter((r) => r.isSuccess)).toHaveLength(1);
+      expect(results.find((r) => r.isFailure)?.error).toBe(REQUEST_CONFLICT);
+    });
+
+    it("не трогает поля SLA, записанные воркером (BE-130)", async () => {
+      const [request] = await seed(makeRequest(creatorId));
+      await repo.updateSla(request.id, at(3), true);
+
+      await repo.update({ ...request, status: "IN_PROGRESS" }, "PENDING");
+
+      expect((await repo.getById(request.id)).value).toMatchObject({
+        status: "IN_PROGRESS",
+        slaDeadlineAt: at(3),
+        slaBreached: true,
+      });
     });
 
     it("возвращает ошибку, если исполнителя нет в users", async () => {
       jest.spyOn(console, "error").mockImplementation(() => undefined);
       const [request] = await seed(makeRequest(creatorId));
 
-      const result = await repo.update({ ...request, assigneeId: randomUUID() });
+      const result = await repo.update({ ...request, assigneeId: randomUUID() }, "PENDING");
 
       expect(result.isFailure).toBe(true);
+      expect(result.error).not.toBe(REQUEST_CONFLICT);
+    });
+  });
+
+  describe("updateSla (BE-130)", () => {
+    it("пишет только поля SLA активной заявки", async () => {
+      const [request] = await seed(makeRequest(creatorId, { status: "IN_PROGRESS", notes: "в работе" }));
+
+      const result = await repo.updateSla(request.id, at(3), true);
+
+      expect(result.value).toBe(true);
+      const found = (await repo.getById(request.id)).value!;
+      expect(found).toMatchObject({ status: "IN_PROGRESS", notes: "в работе", slaDeadlineAt: at(3), slaBreached: true });
+      expect(found.updatedAt.getTime()).toBeGreaterThan(request.updatedAt.getTime());
+    });
+
+    it("закрытую и неизвестную заявку не меняет и возвращает false", async () => {
+      const [completed, cancelled] = await seed(
+        makeRequest(creatorId, { status: "COMPLETED" }),
+        makeRequest(creatorId, { status: "CANCELLED" }),
+      );
+
+      for (const id of [completed.id, cancelled.id, randomUUID()]) {
+        expect((await repo.updateSla(id, at(3), true)).value).toBe(false);
+      }
+      expect((await repo.getById(completed.id)).value?.slaBreached).toBe(false);
     });
   });
 
@@ -285,9 +350,10 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       repo.getByRoom("1"),
       repo.getActive(),
       repo.save(request),
-      repo.update(request),
+      repo.update(request, "PENDING"),
+      repo.updateSla(request.id, at(1), true),
     ]);
 
-    expect(results.map((r) => r.isFailure)).toEqual(Array(10).fill(true));
+    expect(results.map((r) => r.isFailure)).toEqual(Array(11).fill(true));
   });
 });
