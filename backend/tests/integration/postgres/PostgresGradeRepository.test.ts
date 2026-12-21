@@ -6,6 +6,8 @@ import { randomUUID } from "crypto";
 import { Pool } from "pg";
 import { PostgresGradeRepository } from "../../../src/infrastructure/database/postgres/PostgresGradeRepository";
 import { PostgresSubjectRepository } from "../../../src/infrastructure/database/postgres/PostgresSubjectRepository";
+import { PostgresUserRepository } from "../../../src/infrastructure/database/postgres/PostgresUserRepository";
+import { AdminImportMeshGradesUseCase } from "../../../src/application/grades/AdminImportMeshGradesUseCase";
 import { Grade } from "../../../src/domain/entities/Grade";
 import { ASSIGNMENT_TARGET_NOT_FOUND, SUBJECT_EXISTS } from "../../../src/domain/repositories/ISubjectRepository";
 import { Subject } from "../../../src/domain/entities/Subject";
@@ -136,26 +138,31 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
         await expect(grades.findByStudentAndPeriod(randomUUID())).resolves.toEqual([]);
       });
 
-      it("повторное сохранение с тем же id обновляет значение, вес и тему, но не дату и период", async () => {
+      it("оценка с существующим id пропускается, возвращается число добавленных (BE-148)", async () => {
         const id = randomUUID();
-        await grades.saveBatch([makeGrade(studentId, { id, value: 3, weight: 1, topic: "черновик" })]);
+        await expect(grades.saveBatch([makeGrade(studentId, { id, value: 3 })])).resolves.toBe(1);
 
-        await grades.saveBatch([
-          makeGrade(studentId, {
-            id,
-            value: 5,
-            weight: 2,
-            topic: "исправлено",
-            date: "2026-11-11T09:00:00.000Z",
-            period: "2 триместр",
-          }),
-        ]);
+        await expect(
+          grades.saveBatch([makeGrade(studentId, { id, value: 5 }), makeGrade(studentId, { value: 4 })]),
+        ).resolves.toBe(1);
+
         const found = await grades.findByStudentAndPeriod(studentId);
+        expect(found.map((g) => g.value).sort()).toEqual([3, 4]);
+      });
 
-        expect(found).toHaveLength(1);
-        expect(found[0]).toMatchObject({ value: 5, weight: 2, topic: "исправлено" });
-        expect(found[0].date).toBe("2026-10-01T09:00:00.000Z");
-        expect(found[0].period).toBe("1 триместр");
+      it("повторный и параллельный импорт одного CSV не меняют число оценок (BE-148)", async () => {
+        const users = new PostgresUserRepository(db.pool);
+        await db.pool.query("UPDATE users SET group_name = '10А' WHERE id = $1", [studentId]);
+        const rows = ["Алгебра", "Физика", "Химия", "Биология"].map((s) => `10А;Петров Иван;${s};5 5 4(1.5) 3;1 триместр`);
+        const run = (lines: string[]) =>
+          new AdminImportMeshGradesUseCase(grades, users).execute({ csvData: lines.join("\n") });
+
+        const parallel = await Promise.all([run(rows), run([...rows].reverse()), run(rows)]);
+        const repeated = await run(rows);
+
+        expect(parallel.reduce((sum, r) => sum + r.value.importedGradesCount, 0)).toBe(16);
+        expect(repeated.value).toMatchObject({ importedGradesCount: 0, skippedGradesCount: 16 });
+        await expect(grades.findByStudentAndPeriod(studentId)).resolves.toHaveLength(16);
       });
 
       it("сбой одной оценки откатывает весь пакет", async () => {

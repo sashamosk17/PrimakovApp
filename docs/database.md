@@ -342,7 +342,7 @@
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
-| `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор оценки |
+| `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор оценки; при импорте МЭШ — хеш содержания (`importedGradeId.ts`), поэтому `ON CONFLICT (id) DO NOTHING` отсекает повторный импорт (BE-148) |
 | `student_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Гимназист |
 | `subject_id` | `UUID` | Да | `REFERENCES subjects(id) ON DELETE SET NULL` | Привязка к предмету из справочника |
 | `subject_name`| `VARCHAR(150)`| Нет | — | Название дисциплины (для отчетов МЭШ) |

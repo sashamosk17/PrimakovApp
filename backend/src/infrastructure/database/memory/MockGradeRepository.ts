@@ -11,8 +11,12 @@ export class MockGradeRepository implements IGradeRepository {
     );
   }
 
-  async saveBatch(grades: Grade[]): Promise<void> {
-    this.grades.push(...grades);
+  async saveBatch(grades: Grade[]): Promise<number> {
+    const before = this.grades.length;
+    for (const grade of grades) {
+      if (!this.grades.some((g) => g.id === grade.id)) this.grades.push(grade);
+    }
+    return this.grades.length - before;
   }
 
   async getStudentSummary(studentId: string, period?: string): Promise<SubjectGradeSummary[]> {

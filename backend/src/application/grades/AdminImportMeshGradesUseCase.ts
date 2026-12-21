@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { Grade } from "../../domain/entities/Grade";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
@@ -12,6 +11,7 @@ import {
   MIN_STUDENT_NAME_LENGTH,
 } from "../../domain/validation/gradeSchemas";
 import { normalizeGroup, StudentNameMatcher } from "./studentNameMatcher";
+import { createGradeIdGenerator } from "./importedGradeId";
 import { storageFailure } from "../../shared/storageFailure";
 
 const GRADE_TOKEN = /([2-5])(?:\(([0-9.]+)\))?/g;
@@ -43,7 +43,10 @@ export interface AdminImportMeshGradesRequest {
 }
 
 export interface AdminImportMeshGradesResponse {
+  /** Добавлено новых оценок. */
   importedGradesCount: number;
+  /** Уже были импортированы раньше — повторно не добавлены (BE-148). */
+  skippedGradesCount: number;
   matchedStudentsCount: number;
   unmatchedStudents: string[];
   errors: string[];
@@ -52,7 +55,8 @@ export interface AdminImportMeshGradesResponse {
 export class AdminImportMeshGradesUseCase {
   constructor(
     private readonly gradeRepository: IGradeRepository,
-    private readonly userRepository: IUserRepository
+    private readonly userRepository: IUserRepository,
+    private readonly now: () => Date = () => new Date()
   ) {}
 
   public async execute(
@@ -80,6 +84,8 @@ export class AdminImportMeshGradesUseCase {
       const unmatchedStudentsSet = new Set<string>();
       const errors: string[] = [];
       const gradesToSave: Grade[] = [];
+      const importedAt = this.now();
+      const nextGradeId = createGradeIdGenerator(importedAt);
 
       // Check if line 0 is a header row
       let startIndex = 0;
@@ -153,25 +159,24 @@ export class AdminImportMeshGradesUseCase {
         for (const { value, weight } of parsed.grades) {
           gradesToSave.push(
             new Grade(
-              randomUUID(),
+              nextGradeId({ studentId: match.studentId, subjectName: rawSubject, period: rawPeriod, value, weight }),
               match.studentId,
               this.slugify(rawSubject),
               rawSubject,
               value,
               weight,
-              new Date().toISOString(),
+              importedAt.toISOString(),
               rawPeriod
             )
           );
         }
       }
 
-      if (gradesToSave.length > 0) {
-        await this.gradeRepository.saveBatch(gradesToSave);
-      }
+      const savedCount = await this.gradeRepository.saveBatch(gradesToSave);
 
       return Result.ok<AdminImportMeshGradesResponse>({
-        importedGradesCount: gradesToSave.length,
+        importedGradesCount: savedCount,
+        skippedGradesCount: gradesToSave.length - savedCount,
         matchedStudentsCount: matchedStudentIds.size,
         unmatchedStudents: Array.from(unmatchedStudentsSet),
         errors,

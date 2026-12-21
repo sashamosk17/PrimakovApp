@@ -33,8 +33,8 @@ export class PostgresGradeRepository implements IGradeRepository {
     return res.rows.map(this.mapRowToGrade);
   }
 
-  async saveBatch(grades: Grade[]): Promise<void> {
-    if (grades.length === 0) return;
+  async saveBatch(grades: Grade[]): Promise<number> {
+    if (grades.length === 0) return 0;
 
     const client = await this.pool.connect();
     try {
@@ -42,14 +42,14 @@ export class PostgresGradeRepository implements IGradeRepository {
       const insertQuery = `
         INSERT INTO grades (id, student_id, subject_id, subject_name, value, weight, date, period, topic)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        ON CONFLICT (id) DO UPDATE SET
-          value = EXCLUDED.value,
-          weight = EXCLUDED.weight,
-          topic = EXCLUDED.topic
+        ON CONFLICT (id) DO NOTHING
       `;
 
-      for (const g of grades) {
-        await client.query(insertQuery, [
+      // Один порядок вставки у всех импортов: параллельные ждут друг друга, а не попадают в deadlock
+      const ordered = [...grades].sort((a, b) => (a.id < b.id ? -1 : 1));
+      let inserted = 0;
+      for (const g of ordered) {
+        const result = await client.query(insertQuery, [
           g.id,
           g.studentId,
           g.subjectId,
@@ -60,8 +60,10 @@ export class PostgresGradeRepository implements IGradeRepository {
           g.period,
           g.topic || null,
         ]);
+        inserted += result.rowCount ?? 0;
       }
       await client.query("COMMIT");
+      return inserted;
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;
