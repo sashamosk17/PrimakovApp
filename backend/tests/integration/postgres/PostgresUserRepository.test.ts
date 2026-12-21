@@ -217,6 +217,39 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect((await repo.findById(user.id)).value).toBeNull();
       expect((await repo.findByEmail("hidden@primakov.school")).value).toBeNull();
     });
+
+    it("повторное удаление — Result.fail, срок удаления не сдвигается (BE-101)", async () => {
+      const user = makeUser("twice@primakov.school");
+      await saveAll(user);
+      await repo.delete(user.id);
+      await db.pool.query("UPDATE users SET deleted_at = '2026-01-01T00:00:00' WHERE id = $1", [user.id]);
+
+      const again = await repo.delete(user.id);
+      const { rows } = await db.pool.query("SELECT deleted_at FROM users WHERE id = $1", [user.id]);
+
+      expect(again.isFailure).toBe(true);
+      expect(rows[0].deleted_at).toEqual(new Date(2026, 0, 1));
+    });
+
+    it("удаление несуществующего id — Result.fail", async () => {
+      const result = await repo.delete(randomUUID());
+
+      expect(result.isFailure).toBe(true);
+    });
+
+    it("save удалённого пользователя — Result.fail, строка не меняется (BE-101)", async () => {
+      const user = makeUser("ghost@primakov.school");
+      await saveAll(user);
+      await repo.delete(user.id);
+      user.firstName = "Призрак";
+
+      const result = await repo.save(user);
+      const { rows } = await db.pool.query("SELECT first_name, deleted_at FROM users WHERE id = $1", [user.id]);
+
+      expect(result.isFailure).toBe(true);
+      expect(rows[0].first_name).toBe("Иван");
+      expect(rows[0].deleted_at).not.toBeNull();
+    });
   });
 
   describe("findByRole", () => {
@@ -418,6 +451,19 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(page2.value!.users.map((u) => u.id)).toEqual([users[2].id, users[1].id]);
       expect(page2.value).toMatchObject({ total: 5, page: 2, limit: 2, totalPages: 3 });
       expect(page3.value!.users.map((u) => u.id)).toEqual([users[0].id]);
+    });
+
+    it("при одинаковом created_at страницы не повторяют и не теряют строки (BE-101)", async () => {
+      const users = Array.from({ length: 7 }, (_, i) => makeUser(`same${i}@primakov.school`));
+      await saveAll(...users);
+
+      const seen: string[] = [];
+      for (let page = 1; page <= 4; page++) {
+        const result = await repo.findAll({ page, limit: 2 });
+        seen.push(...result.value!.users.map((u) => u.id));
+      }
+
+      expect(seen).toEqual(users.map((u) => u.id).sort());
     });
 
     it("некорректные page и limit приводятся к минимуму 1", async () => {

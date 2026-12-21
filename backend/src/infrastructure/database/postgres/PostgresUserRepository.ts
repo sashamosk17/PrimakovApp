@@ -107,12 +107,11 @@ export class PostgresUserRepository implements IUserRepository {
 
   async save(user: User): Promise<Result<void>> {
     try {
-      // Check if user exists
       const existsQuery = "SELECT id FROM users WHERE id = $1";
       const existsResult = await this.pool.query(existsQuery, [user.id]);
 
       if (existsResult.rows.length > 0) {
-        // Update existing user
+        // Удалённую учётку save не меняет: строка ждёт окончательного удаления (BE-101).
         const updateQuery = `
           UPDATE users
           SET email = $2,
@@ -126,10 +125,10 @@ export class PostgresUserRepository implements IUserRepository {
               avatar_url = $10,
               two_factor_enabled = $11,
               updated_at = NOW()
-          WHERE id = $1
+          WHERE id = $1 AND deleted_at IS NULL
         `;
 
-        await this.pool.query(updateQuery, [
+        const updated = await this.pool.query(updateQuery, [
           user.id,
           user.email.value,
           user.firstName,
@@ -142,6 +141,7 @@ export class PostgresUserRepository implements IUserRepository {
           user.avatarUrl || null,
           user.twoFactorEnabled ?? false,
         ]);
+        if (updated.rowCount === 0) return Result.fail("User not found");
       } else {
         // Insert new user
         const insertQuery = `
@@ -328,7 +328,7 @@ export class PostgresUserRepository implements IUserRepository {
                is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
         FROM users
         ${whereClause}
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id
         LIMIT $${paramIndex++} OFFSET $${paramIndex++}
       `;
       params.push(limit, offset);
@@ -403,8 +403,8 @@ export class PostgresUserRepository implements IUserRepository {
   }
 
   /**
-   * Map database row to User entity
-   * Reconstructs value objects (Email, Password) from stored data
+   * Строка SELECT → User. Читаются только столбцы из SELECT: удалённые строки не выбираются (deletedAt
+   * всегда пуст), house/is_boarding/room_number не читаются — остаются значения по умолчанию (BE-101).
    */
   private mapRowToUser(row: QueryResultRow): User {
     const emailResult = Email.create(row.email);
@@ -427,14 +427,11 @@ export class PostgresUserRepository implements IUserRepository {
       row.vk_id,
       row.avatar_url,
       row.two_factor_enabled ?? false,
-      row.deleted_at ? new Date(row.deleted_at) : undefined,
+      undefined,
       row.group_name || undefined,
       formatDateColumn(row.birth_date),
       row.phone || undefined,
-      row.telegram || undefined,
-      row.house || undefined,
-      row.is_boarding ?? false,
-      row.room_number || undefined
+      row.telegram || undefined
     );
     user.mustChangePassword = row.must_change_password ?? false;
     user.passwordChangedAt = row.password_changed_at ? new Date(row.password_changed_at) : undefined;

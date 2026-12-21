@@ -186,6 +186,8 @@ export class MockUserRepository implements IUserRepository {
   async save(user: User): Promise<Result<void>> {
     const existingIndex = this.users.findIndex((u) => u.id === user.id);
     if (existingIndex >= 0) {
+      // Как в Postgres: удалённую учётку save не воскрешает и не меняет (BE-101).
+      if (this.users[existingIndex].deletedAt) return Result.fail("User not found");
       this.users[existingIndex] = user;
     } else {
       this.users.push(user);

@@ -941,7 +941,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: найден тест, причина устранена; 5 прогонов подряд с `--coverage` зелёные.
 - Размер: small; Риск-флаги: —; Зависит от: —
 
-## BE-101 `PostgresUserRepository`: пагинация, повторное удаление, мёртвый маппинг [ ]
+## BE-101 `PostgresUserRepository`: пагинация, повторное удаление, мёртвый маппинг [x]
+- 2026-12-21 · тесты 1550/1550 (unit/api; 278 skipped без БД), tsc и lint чистые; новые тесты на Postgres локально не запускались (Docker Engine отвечал 500) — их проверит job backend-db в CI · `findAll` — `ORDER BY created_at DESC, id`; `save` не меняет удалённую учётку (Result.fail), мок так же; из `mapRowToUser` убраны `house`/`is_boarding`/`room_number`/`deleted_at`. Повторный `delete` уже был исправлен в BE-136 (`changeGuarded`), добавлены регрессионные тесты.
 - Зачем: ревью BE-43a. `findAll` сортирует только по `created_at DESC` — при одинаковом времени (массовый импорт) строки повторяются или пропадают между страницами; `delete` без `deleted_at IS NULL` — повторное удаление сдвигает срок окончательного удаления и возвращает ok для несуществующего id; `save` при существующем удалённом пользователе молча обновляет удалённую строку; `mapRowToUser` читает `house`, `is_boarding`, `room_number`, `deleted_at`, которых нет ни в одном SELECT.
 - Где: `backend/src/infrastructure/database/postgres/PostgresUserRepository.ts`
 - Готово, когда: `ORDER BY created_at DESC, id`; повторный `delete` не меняет `deleted_at`; маппинг соответствует SELECT; тесты в `tests/integration/postgres/PostgresUserRepository.test.ts`.
@@ -1549,6 +1550,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `sanitizationMiddleware.ts`
 - Готово, когда: `__proto__` не переносится в тело; тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-194 `MockUserRepository.findAll` не сортирует, как Postgres [ ]
+- Зачем: найдено в BE-101. Мок отдаёт пользователей в порядке вставки, Postgres — `created_at DESC, id`; API-тесты на моке не ловят ошибки порядка и пагинации.
+- Где: `backend/src/infrastructure/database/memory/MockUserRepository.ts` (`findAll`)
+- Готово, когда: мок сортирует как Postgres; API-тесты списка пользователей зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-101
 
 ## Перед выкладкой
 
