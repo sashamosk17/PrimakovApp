@@ -1,11 +1,7 @@
 import { randomUUID } from "crypto";
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types";
-import {
-  RateTeacherUseCase,
-  TEACHER_LOOKUP_FAILED,
-  TEACHER_NOT_FOUND,
-} from "../../application/rating/RateTeacherUseCase";
+import { RateTeacherUseCase, TEACHER_NOT_FOUND } from "../../application/rating/RateTeacherUseCase";
 import { AppError } from "../../shared/errors/AppError";
 import { GetTeacherRatingsUseCase } from "../../application/rating/GetTeacherRatingsUseCase";
 import { Rating } from "../../domain/entities/Rating";
@@ -37,11 +33,9 @@ export class RatingController {
       if (result.error === TEACHER_NOT_FOUND) {
         return next(new AppError(TEACHER_NOT_FOUND, 404, "NOT_FOUND"));
       }
-      if (result.error === TEACHER_LOOKUP_FAILED) {
-        return next(new Error(TEACHER_LOOKUP_FAILED));
-      }
+      // Остальное — сбой хранилища: 500 через errorHandlerMiddleware
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
 
       return res.status(201).json({
