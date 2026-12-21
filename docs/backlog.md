@@ -1032,7 +1032,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: compose задаёт `NODE_ENV: production` явно; `validateEnvironment` трактует незаданный `NODE_ENV` как production; unit-тест.
 - Размер: trivial; Риск-флаги: security, deploy; Зависит от: BE-51
 
-## BE-114 `.env.server.example`: `ALLOWED_ORIGINS` со звёздочкой [ ]
+## BE-114 `.env.server.example`: `ALLOWED_ORIGINS` со звёздочкой [x]
+- 2026-12-22 · тесты 1583/1584 (+3; 294 skipped без БД; единственный сбой — тест столовой, зависящий от времени суток, BE-197), tsc и ESLint чистые · `backend/.env.server.example`: убраны `*` и `localhost`, добавлен `https://primakov.ddns.net:9443` (порт входит в origin); новый `tests/unit/EnvServerExampleCors.test.ts`.
 - Зачем: ревью BE-51. Шаблон содержит `http://localhost:3000,*` — с `*` прод-сервер не стартует, `localhost` в проде лишний.
 - Где: `backend/.env.server.example`
 - Готово, когда: в шаблоне только явные прод-адреса; тест читает шаблон и проверяет, что `assertCorsConfig` принимает значение.
@@ -1585,6 +1586,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `ALLOWED_ORIGINS` обязателен при любом `NODE_ENV`, кроме `development` и `test` (общая функция для обоих файлов); unit-тест на `staging`.
 - Размер: trivial; Риск-флаги: security; Зависит от: BE-113
 
+## BE-197 Нестабильный тест столовой с 00:00 до 03:00 МСК [ ]
+- Зачем: найдено при BE-114. `canteen.test.ts` («200 и меню для конкретного приёма пищи») берёт дату по UTC, а мок после BE-109 — по Москве: ночью по МСК тест получает 404.
+- Где: `backend/tests/api/canteen.test.ts`
+- Готово, когда: время в тесте зафиксировано или дата берётся через `moscowDateKey`; тест зелёный при 00:30 и 12:00 МСК.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-109
+
 ## Перед выкладкой
 
 ### Обязательно (без этого не выкладывать)
@@ -1627,3 +1634,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-99: если в БД есть сторис с картинкой не по `https://`, их нельзя сохранить в админке, пока ссылка не заменена (форма шлёт старую ссылку). Проверка: `SELECT id, title FROM stories WHERE image_url NOT LIKE 'https://%' AND image_url <> '' AND deleted_at IS NULL;`
 - BE-105: миграция `041` при старте необратимо заменяет неизвестные значения заявок: `type` → `MAINTENANCE`, `status` → `COMPLETED` при заполненном `completed_at`, иначе `PENDING` (заявка снова попадёт в очередь), `priority` → `MEDIUM`. До выкладки проверить: `SELECT id, type, status, priority FROM requests WHERE type NOT IN ('IT','MAINTENANCE','CLEANING') OR status NOT IN ('PENDING','IN_PROGRESS','COMPLETED','CANCELLED') OR priority NOT IN ('LOW','MEDIUM','HIGH','URGENT');` — если есть строки, решить по ним вручную.
 - BE-106: миграция `042` при старте удаляет view `active_requests` и `service_requests`. Перед выкладкой проверить, что их не читают внешние отчёты или ручные запросы на сервере (`SELECT * FROM active_requests` перестанет работать); данные заявок не затрагиваются.
+- BE-114: `ALLOWED_ORIGINS` на сервере должен содержать каждый адрес, с которого открывают админку, вместе с портом: `https://primakov.ddns.net:9443`, а пока открыт порт 3000 (до BE-01) — и `http://<IP>:3000`, иначе вход в панель с этого адреса отклоняется.
