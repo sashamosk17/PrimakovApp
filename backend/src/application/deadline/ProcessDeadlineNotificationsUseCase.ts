@@ -60,9 +60,15 @@ export class ProcessDeadlineNotificationsUseCase {
           continue;
         }
 
-        // Check deduplication
-        const alreadySent = await this.logRepo.hasNotificationBeenSent(deadline.id, threshold);
-        if (alreadySent) {
+        // Дедупликация: если журнал не прочитать, не шлём — повтор на следующем тике (BE-107)
+        const sentRes = await this.logRepo.hasNotificationBeenSent(deadline.id, threshold);
+        if (sentRes.isFailure) {
+          console.error(
+            `Deadline notification skipped: log check failed for deadline ${deadline.id} (${threshold}h): ${sentRes.error}`
+          );
+          continue;
+        }
+        if (sentRes.value) {
           continue;
         }
 

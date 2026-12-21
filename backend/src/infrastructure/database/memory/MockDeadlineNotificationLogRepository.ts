@@ -8,8 +8,8 @@ export class MockDeadlineNotificationLogRepository implements IDeadlineNotificat
     return `${deadlineId}_${hoursThreshold}h`;
   }
 
-  async hasNotificationBeenSent(deadlineId: string, hoursThreshold: 24 | 2): Promise<boolean> {
-    return this.logs.has(this.key(deadlineId, hoursThreshold));
+  async hasNotificationBeenSent(deadlineId: string, hoursThreshold: 24 | 2): Promise<Result<boolean>> {
+    return Result.ok(this.logs.has(this.key(deadlineId, hoursThreshold)));
   }
 
   async markNotificationSent(

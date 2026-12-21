@@ -983,7 +983,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: view удалён или сортирует по рангу; `MigrationsCleanDatabase.test.ts` зелёный.
 - Размер: trivial; Риск-флаги: migration; Зависит от: BE-43e
 
-## BE-107 Уведомления о дедлайнах: сбой чтения журнала даёт повторный пуш [ ]
+## BE-107 Уведомления о дедлайнах: сбой чтения журнала даёт повторный пуш [x]
+- 2026-12-21 · тесты 1564/1564 (+1; 290 skipped без БД), на Postgres `PostgresDeadlineRepository` 17/17, tsc и ESLint чистые · `hasNotificationBeenSent` возвращает `Result<boolean>` (интерфейс, Postgres, мок): сбой БД → `Result.fail`; `ProcessDeadlineNotificationsUseCase` при сбое логирует id дедлайна и пропускает его до следующего тика, остальные обрабатываются; регрессионный тест в `DeadlinePushNotification.test.ts`. Ревью — сам (trivial). docs: `database.md` (2.14). BE-39, BE-47, BE-49 пропущены (зависимости), BE-91, FL-03, FL-04, AW-01 — клиенты (Codex).
 - Зачем: найдено в BE-43f. `PostgresDeadlineNotificationLogRepository.hasNotificationBeenSent` при ошибке БД возвращает `false`, и use case отправляет уведомление ещё раз.
 - Где: `PostgresDeadlineNotificationLogRepository.ts`, `IDeadlineNotificationLogRepository`, `ProcessDeadlineNotificationsUseCase.ts`
 - Готово, когда: при сбое чтения журнала уведомление не отправляется (повтор на следующем тике); unit-тест.

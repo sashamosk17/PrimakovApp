@@ -5,7 +5,7 @@ import { Result } from "../../../shared/Result";
 export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotificationLogRepository {
   constructor(private readonly pool: Pool) {}
 
-  async hasNotificationBeenSent(deadlineId: string, hoursThreshold: 24 | 2): Promise<boolean> {
+  async hasNotificationBeenSent(deadlineId: string, hoursThreshold: 24 | 2): Promise<Result<boolean>> {
     try {
       const type = `${hoursThreshold}h`;
       const query = `
@@ -14,10 +14,10 @@ export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotif
         LIMIT 1
       `;
       const res = await this.pool.query(query, [deadlineId, type]);
-      return res.rows.length > 0;
+      return Result.ok(res.rows.length > 0);
     } catch (error) {
       console.error("Error checking deadline notification status:", error);
-      return false;
+      return Result.fail("Failed to check deadline notification status");
     }
   }
 

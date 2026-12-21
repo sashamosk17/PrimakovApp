@@ -240,20 +240,20 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       expect((await repo.update(deadline)).isFailure).toBe(true);
       await expect(repo.findById(deadline.id)).rejects.toThrow("db down");
       expect((await log.markNotificationSent(deadline.id, 24, at(2))).isFailure).toBe(true);
-      expect(await log.hasNotificationBeenSent(deadline.id, 24)).toBe(false);
+      expect((await log.hasNotificationBeenSent(deadline.id, 24)).isFailure).toBe(true);
     });
   });
 
   describe("журнал уведомлений", () => {
     it("отмечает отправку отдельно для каждого порога и дедлайна", async () => {
       const [first, second] = await seed(makeDeadline(userId), makeDeadline(userId));
-      expect(await log.hasNotificationBeenSent(first.id, 24)).toBe(false);
+      expect((await log.hasNotificationBeenSent(first.id, 24)).value).toBe(false);
 
       expect((await log.markNotificationSent(first.id, 24, at(2))).isSuccess).toBe(true);
 
-      expect(await log.hasNotificationBeenSent(first.id, 24)).toBe(true);
-      expect(await log.hasNotificationBeenSent(first.id, 2)).toBe(false);
-      expect(await log.hasNotificationBeenSent(second.id, 24)).toBe(false);
+      expect((await log.hasNotificationBeenSent(first.id, 24)).value).toBe(true);
+      expect((await log.hasNotificationBeenSent(first.id, 2)).value).toBe(false);
+      expect((await log.hasNotificationBeenSent(second.id, 24)).value).toBe(false);
     });
 
     it("повторная отметка не создаёт дубль и не меняет время отправки", async () => {
@@ -281,7 +281,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
 
       await db.pool.query("DELETE FROM deadlines WHERE id = $1", [deadline.id]);
 
-      expect(await log.hasNotificationBeenSent(deadline.id, 24)).toBe(false);
+      expect((await log.hasNotificationBeenSent(deadline.id, 24)).value).toBe(false);
     });
   });
 });

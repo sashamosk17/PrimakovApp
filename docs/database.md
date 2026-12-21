@@ -332,7 +332,8 @@
 | `sent_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Момент фактической отправки уведомления |
 
 *Ограничение уникальности*: `CONSTRAINT uq_deadline_notification_type UNIQUE (deadline_id, notification_type)`.  
-*Индексы*: `idx_deadline_notifications_lookup ON (deadline_id, notification_type)`.
+*Индексы*: `idx_deadline_notifications_lookup ON (deadline_id, notification_type)`.  
+*Сбой чтения журнала*: `hasNotificationBeenSent` возвращает `Result.fail`, воркер пропускает дедлайн до следующего тика — повторного пуша нет (BE-107).
 
 ---
 
