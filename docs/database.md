@@ -444,7 +444,7 @@
 
 Расположение: [backend/src/infrastructure/database/migrations/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations)
 
-Миграции выполняются автоматически при старте сервера модулем [migrationRunner.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations/migrationRunner.ts) с контролем выполнения через таблицу служебных записей `migrations`. При сборке Docker-контейнера скрипт `scripts/copy-migrations.js` гарантированно копирует все `.sql` файлы в директорию `dist/`.
+Миграции выполняются автоматически при старте сервера модулем [migrationRunner.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations/migrationRunner.ts) с контролем выполнения через таблицу служебных записей `migrations`. Одновременно миграции выполняет один процесс (advisory lock `123456789`): второй экземпляр ждёт до 2 минут и затем применяет недостающие, а если блокировка не освободилась — не стартует (BE-119). При сборке Docker-контейнера скрипт `scripts/copy-migrations.js` гарантированно копирует все `.sql` файлы в директорию `dist/`.
 
 | № | Файл миграции | Назначение и SQL-изменения |
 | :---: | :--- | :--- |

@@ -1,24 +1,27 @@
 import fs from "fs";
 import path from "path";
 import { Pool } from "pg";
+import type { MigrationLockOptions } from "../../src/infrastructure/database/migrations/migrationRunner";
 
 const MIGRATIONS_DIR = path.resolve(__dirname, "../../src/infrastructure/database/migrations");
 
 interface FakeOptions {
-  acquired?: boolean;
+  /** How many attempts find the lock taken by another process. */
+  busyAttempts?: number;
   failOn?: string;
 }
 
-function createFakePool({ acquired = true, failOn }: FakeOptions = {}) {
+function createFakePool({ busyAttempts = 0, failOn }: FakeOptions = {}) {
   // All migrations are reported as applied, so the runner only deals with the lock
   const applied = fs.readdirSync(MIGRATIONS_DIR).map((name) => ({ name }));
   const calls: string[] = [];
+  let busy = busyAttempts;
   const query = jest.fn(async (sql: string, _params?: unknown[]) => {
     calls.push(sql);
     if (failOn && sql.includes(failOn)) {
       throw new Error(`failed: ${failOn}`);
     }
-    if (sql.includes("pg_try_advisory_lock")) return { rows: [{ acquired }] };
+    if (sql.includes("pg_try_advisory_lock")) return { rows: [{ acquired: busy-- <= 0 }] };
     if (sql.includes("SELECT name FROM migrations")) return { rows: applied };
     return { rows: [] };
   });
@@ -30,13 +33,13 @@ function createFakePool({ acquired = true, failOn }: FakeOptions = {}) {
 }
 
 // The runner keeps per-process state, so every test loads a fresh module
-async function run(pool: Pool): Promise<void> {
+async function run(pool: Pool, lock?: MigrationLockOptions): Promise<void> {
   let pending: Promise<void> = Promise.resolve();
   jest.isolateModules(() => {
     const runner = jest.requireActual<typeof import("../../src/infrastructure/database/migrations/migrationRunner")>(
       "../../src/infrastructure/database/migrations/migrationRunner"
     );
-    pending = runner.runMigrations(pool);
+    pending = runner.runMigrations(pool, lock);
   });
   await pending;
 }
@@ -74,11 +77,25 @@ describe("runMigrations advisory lock", () => {
     expect(unlockCalls(query)).toHaveLength(1);
   });
 
-  it("does not unlock a lock held by another process", async () => {
-    const { pool, query, release } = createFakePool({ acquired: false });
+  it("waits for another process and then checks which migrations are missing (BE-119)", async () => {
+    const { pool, query, calls } = createFakePool({ busyAttempts: 2 });
 
-    await run(pool);
+    await run(pool, { timeoutMs: 5_000, retryMs: 1 });
 
+    const attempts = calls.filter((c) => c.includes("pg_try_advisory_lock"));
+    expect(attempts).toHaveLength(3);
+    expect(calls.findIndex((c) => c.includes("SELECT name FROM migrations"))).toBeGreaterThan(
+      calls.lastIndexOf(attempts[0])
+    );
+    expect(unlockCalls(query)).toHaveLength(1);
+  });
+
+  it("refuses to start when the lock is not released in time, without unlocking it (BE-119)", async () => {
+    const { pool, query, release, calls } = createFakePool({ busyAttempts: Infinity });
+
+    await expect(run(pool, { timeoutMs: 20, retryMs: 1 })).rejects.toThrow(/migration lock/i);
+
+    expect(calls.some((c) => c.includes("SELECT name FROM migrations"))).toBe(false);
     expect(unlockCalls(query)).toHaveLength(0);
     expect(release).toHaveBeenCalledWith(false);
   });

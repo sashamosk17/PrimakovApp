@@ -38,7 +38,7 @@ async function migrate(pool: Pool): Promise<void> {
   } finally {
     now.mockRestore();
   }
-  // Раннер молча пропускает миграции, если занята блокировка: не даём тестам идти на пустой схеме.
+  // Раннер молча пропускает повторный запуск в том же процессе: не даём тестам идти на пустой схеме.
   const { rows } = await pool.query("SELECT count(*)::int AS n FROM migrations");
   if (rows[0].n === 0) throw new Error("Миграции не применены к тестовой БД");
 }

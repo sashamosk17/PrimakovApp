@@ -8,7 +8,11 @@
 import fs from "fs";
 import path from "path";
 import { Pool } from "pg";
-import { runMigrations } from "../../src/infrastructure/database/migrations/migrationRunner";
+import {
+  MIGRATION_LOCK_ID,
+  MigrationLockOptions,
+  runMigrations,
+} from "../../src/infrastructure/database/migrations/migrationRunner";
 import { PostgresRoomRepository } from "../../src/infrastructure/database/postgres/PostgresRoomRepository";
 import { PostgresScheduleRepository } from "../../src/infrastructure/database/postgres/PostgresScheduleRepository";
 import { Schedule } from "../../src/domain/entities/Schedule";
@@ -73,11 +77,11 @@ async function expectRequestViewsDropped(pool: Pool): Promise<void> {
 
 let clockShift = 0;
 
-async function migrate(pool: Pool): Promise<void> {
+async function migrate(pool: Pool, lock?: MigrationLockOptions): Promise<void> {
   // раннер пропускает повторный запуск в течение 5 с в том же процессе
   const now = jest.spyOn(Date, "now").mockReturnValue(Date.now() + (clockShift += 3_600_000));
   try {
-    await runMigrations(pool);
+    await runMigrations(pool, lock);
   } finally {
     now.mockRestore();
   }
@@ -108,6 +112,27 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(names).toContain("032_FixMalformedSeedEmail.sql");
     expect(names).toContain("033_DisableDemoPasswords.sql");
     expect(names).toContain("035_AddStaffRole.sql");
+  });
+
+  it("BE-119: ждёт блокировку другого процесса, по таймауту — ошибка", async () => {
+    const other = await pool.connect();
+    try {
+      await other.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
+      await expect(migrate(pool, { timeoutMs: 100, retryMs: 20 })).rejects.toThrow(/migration lock/i);
+
+      let finished = false;
+      const waiting = migrate(pool, { timeoutMs: 30_000, retryMs: 20 }).then(() => {
+        finished = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(finished).toBe(false);
+
+      await other.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]);
+      await waiting;
+      expect(finished).toBe(true);
+    } finally {
+      other.release(true);
+    }
   });
 
   it("BE-23: роль STAFF принимается БД и читается репозиторием, неизвестная роль — нет", async () => {

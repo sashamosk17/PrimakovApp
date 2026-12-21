@@ -103,7 +103,40 @@ export function splitSqlStatements(sql: string): string[] {
   return statements;
 }
 
-const MIGRATION_LOCK_ID = 123456789;
+export const MIGRATION_LOCK_ID = 123456789;
+
+export interface MigrationLockOptions {
+  /** How long to wait for another process to finish its migrations. */
+  timeoutMs?: number;
+  /** Pause between attempts to take the lock. */
+  retryMs?: number;
+}
+
+const DEFAULT_LOCK_TIMEOUT_MS = 120_000;
+const DEFAULT_LOCK_RETRY_MS = 1_000;
+
+/**
+ * Waits until no other process is running migrations. Starting without the lock
+ * would mean serving requests on a schema that may not be migrated yet, so a
+ * timeout is an error. The clock is monotonic: system time changes do not matter.
+ */
+async function acquireMigrationLock(client: PoolClient, options: MigrationLockOptions): Promise<void> {
+  const { timeoutMs = DEFAULT_LOCK_TIMEOUT_MS, retryMs = DEFAULT_LOCK_RETRY_MS } = options;
+  const deadline = performance.now() + timeoutMs;
+
+  for (let attempt = 1; ; attempt++) {
+    const { rows } = await client.query("SELECT pg_try_advisory_lock($1) as acquired", [MIGRATION_LOCK_ID]);
+    if (rows[0].acquired) return;
+
+    if (performance.now() >= deadline) {
+      throw new Error(`Migration lock is still held by another process after ${timeoutMs} ms`);
+    }
+    if (attempt === 1) {
+      console.log(`  → Another migration process is running, waiting up to ${timeoutMs} ms...`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, retryMs));
+  }
+}
 
 /**
  * A session-level advisory lock survives release() because the connection stays
@@ -132,7 +165,7 @@ async function releaseMigrationLock(client: PoolClient, lockAcquired: boolean): 
 let migrationRunning = false;
 let lastMigrationAttempt = 0;
 
-export async function runMigrations(pool: Pool): Promise<void> {
+export async function runMigrations(pool: Pool, lock: MigrationLockOptions = {}): Promise<void> {
   // Prevent multiple migrations in the same process
   if (migrationRunning) {
     console.log("  ⊘ Migration already running in this process. Skipping...");
@@ -158,16 +191,8 @@ export async function runMigrations(pool: Pool): Promise<void> {
     lockClient = await pool.connect();
 
     console.log("  → Acquiring migration lock...");
-    const lockResult = await lockClient.query(
-      "SELECT pg_try_advisory_lock($1) as acquired",
-      [MIGRATION_LOCK_ID]
-    );
-    lockAcquired = Boolean(lockResult.rows[0].acquired);
-
-    if (!lockAcquired) {
-      console.log("  ⊘ Another migration process is running. Skipping...");
-      return;
-    }
+    await acquireMigrationLock(lockClient, lock);
+    lockAcquired = true;
 
     // Create migrations tracking table
     await lockClient.query(`

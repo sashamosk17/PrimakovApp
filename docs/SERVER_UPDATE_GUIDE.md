@@ -164,6 +164,13 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U primakov -d prim
 docker compose -f docker-compose.prod.yml logs --tail=50 backend
 ```
 
+### 4. Backend не стартует: `Migration lock is still held by another process`
+Миграции выполняет один процесс, остальные ждут его до 2 минут и потом завершаются с ошибкой. Посмотрите, кто держит блокировку:
+```bash
+docker compose -f docker-compose.prod.yml exec postgres psql -U primakov -d primakovapp -c "SELECT a.pid, a.client_addr, a.state, a.query_start, left(a.query, 80) AS query FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND l.objid = 123456789 AND l.granted;"
+```
+Если миграции ещё идут (второй backend, ручной запуск) — дождитесь их. Если процесса уже нет, а соединение осталось — закройте его: `SELECT pg_terminate_backend(<pid>);`.
+
 ---
 
 ## 🚨 Ручное применение миграций (если потребуется отдельно)
