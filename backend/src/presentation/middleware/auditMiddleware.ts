@@ -2,22 +2,14 @@ import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types";
 import { ZodType } from "zod";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
-import { moderateRatingSchema } from "../../domain/validation/adminContentSchemas";
+import {
+  canteenMenuItemSchema,
+  copyWeekMenuSchema,
+  createCanteenMenuSchema,
+  moderateRatingSchema,
+} from "../../domain/validation/adminContentSchemas";
 import { updateUserSchema, updateUserStatusSchema } from "../../domain/validation/adminUserSchemas";
 import { adminUpdateRequestSchema } from "../../domain/validation/requestSchemas";
-
-// Sanitize payload to strip sensitive credentials from audit logs
-function sanitizeAuditPayload(body: unknown): unknown {
-  if (!body || typeof body !== "object") return body;
-  const clone: Record<string, unknown> = { ...body };
-  const sensitiveKeys = ["password", "token", "refreshToken", "secret", "hash", "salt"];
-  for (const key of Object.keys(clone)) {
-    if (sensitiveKeys.some((s) => key.toLowerCase().includes(s))) {
-      clone[key] = "********";
-    }
-  }
-  return clone;
-}
 
 function resolveEntityFromPath(path: string): string {
   if (path.includes("/users")) return "USER";
@@ -34,9 +26,6 @@ function resolveEntityFromPath(path: string): string {
   return "SYSTEM";
 }
 
-// Тело запроса хранится в аудите только там, где в нём нет ПДн и свободного текста о людях (BE-64).
-// Новый маршрут по умолчанию пишется без тела: остаются действие, сущность и id.
-const PATHS_WITH_STORED_BODY = /^\/canteen\//;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // id из тела не проверен схемой: без проверки формата в журнал попал бы произвольный текст
@@ -73,7 +62,54 @@ function pickValidFields(body: unknown, fields: FieldSchemas | undefined): Recor
   return picked.length > 0 ? Object.fromEntries(picked) : undefined;
 }
 
-const RESET_PASSWORD_PATH = /\/users\/([^/]+)\/reset-password\/?$/;
+/**
+ * Тело запроса хранится в аудите только для меню столовой: в нём нет ПДн и свободного текста о людях (BE-64).
+ * Поля вне схемы отбрасываются (BE-124). Новый маршрут по умолчанию пишется без тела.
+ */
+const STORED_BODIES: Record<string, FieldSchemas> = {
+  "POST /canteen/menu": createCanteenMenuSchema.shape,
+  "POST /canteen/items": canteenMenuItemSchema.shape,
+  "PUT /canteen/items/:id": canteenMenuItemSchema.shape,
+  "POST /canteen/copy-week": copyWeekMenuSchema.shape,
+};
+
+const INVALID_ID = "[invalid]";
+const UNMATCHED_PATH = "[unmatched]";
+
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/**
+ * Путь и параметры для журнала: слова маршрута — из его шаблона, из URL — только UUID (BE-124).
+ * `req.params` не годится: после ошибки обработчика Express возвращает его к значению до маршрута.
+ */
+function resolveAuditedPath(pattern: string | undefined, rawPath: string) {
+  const params: Record<string, string> = {};
+  if (pattern === undefined) return { path: UNMATCHED_PATH, params };
+
+  const rawSegments = rawPath.split("/");
+  const segments = pattern.split("/").map((segment, index) => {
+    if (!segment.startsWith(":")) return segment;
+    const value = safeDecode(rawSegments[index] ?? "");
+    const id = UUID_PATTERN.test(value) ? value : INVALID_ID;
+    params[segment.slice(1)] = id;
+    return id;
+  });
+  return { path: segments.join("/"), params };
+}
+
+/** Непроверенный id из URL не заменяется id из тела: запись указывала бы на чужую сущность. */
+function resolveEntityId(params: Record<string, string>, body: unknown): string | undefined {
+  if (params.id === undefined) return resolveBodyId(body);
+  return params.id === INVALID_ID ? undefined : params.id;
+}
+
+const RESET_PASSWORD_PATH = /\/users\/[^/]+\/reset-password\/?$/;
 
 function resolveActionName(method: string, path: string): string {
   // Сброс пароля даёт администратору временный пароль чужой учётки — отдельное действие в журнале
@@ -95,23 +131,24 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
 
     // Capture request context
     const method = req.method;
-    const path = req.path || req.originalUrl || "";
+    const rawPath = req.path || req.originalUrl || "";
     // req.ip учитывает настройку trust proxy; сырой X-Forwarded-For подделывается клиентом
     const ipAddress = req.ip || req.socket?.remoteAddress || undefined;
-    const storedBody = PATHS_WITH_STORED_BODY.test(path) ? sanitizeAuditPayload(req.body) : undefined;
-    const bodyId = resolveBodyId(req.body);
 
     res.on("finish", () => {
       // Record in background after response finishes
       try {
         const userId = req.user?.userId || null;
         const userEmail = req.user?.email || undefined;
-        const entity = resolveEntityFromPath(path);
-        const action = resolveActionName(method, path);
-        const entityId = (req.params?.id as string) || path.match(RESET_PASSWORD_PATH)?.[1] || bodyId;
-
-        // Маршрут известен только после его выполнения
-        const changes = pickValidFields(req.body, AUDITED_CHANGES[`${method} ${req.route?.path}`]);
+        // Маршрут и разобранное схемой тело известны только после выполнения маршрута
+        const pattern = typeof req.route?.path === "string" ? req.route.path : undefined;
+        const { path, params } = resolveAuditedPath(pattern, rawPath);
+        const route = `${method} ${pattern}`;
+        const entity = resolveEntityFromPath(pattern ?? rawPath);
+        const action = resolveActionName(method, pattern ?? rawPath);
+        const entityId = pattern === undefined ? undefined : resolveEntityId(params, req.body);
+        const changes = pickValidFields(req.body, AUDITED_CHANGES[route]);
+        const storedBody = pickValidFields(req.body, STORED_BODIES[route]);
 
         auditRepository.record({
           userId,
@@ -123,9 +160,9 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
             method,
             path,
             statusCode: res.statusCode,
-            params: req.params,
+            params,
             ...(changes && { changes }),
-            ...(storedBody !== undefined && { body: storedBody }),
+            ...(storedBody && { body: storedBody }),
           },
           ipAddress,
         }).catch((err) => {

@@ -109,6 +109,8 @@ describe("Audit Logging & Control System", () => {
 
 
 describe("Аудит сброса пароля и IP-адреса (ACC-01, ревью безопасности)", () => {
+  const USER_ID = "3f2b9c1a-8d4e-4f6a-9b2c-1a2b3c4d5e6f";
+
   async function recordOf(req: Record<string, unknown>, statusCode = 200) {
     const auditRepo = new MockAuditRepository();
     const res = Object.assign(new EventEmitter(), { statusCode }) as unknown as Response;
@@ -121,8 +123,8 @@ describe("Аудит сброса пароля и IP-адреса (ACC-01, ре�
   it("сброс пароля пишется отдельным действием с id пользователя, а не как создание", async () => {
     const log = await recordOf({
       method: "POST",
-      path: "/users/user-42/reset-password",
-      params: {},
+      path: `/users/${USER_ID}/reset-password`,
+      route: { path: "/users/:id/reset-password" },
       body: {},
       ip: "203.0.113.7",
       headers: {},
@@ -130,14 +132,14 @@ describe("Аудит сброса пароля и IP-адреса (ACC-01, ре�
     });
 
     expect(log.action).toBe("RESET_USER_PASSWORD");
-    expect(log.entityId).toBe("user-42");
+    expect(log.entityId).toBe(USER_ID);
   });
 
   it("IP берётся из req.ip (с учётом trust proxy), а не из подделываемого X-Forwarded-For", async () => {
     const log = await recordOf({
       method: "PATCH",
-      path: "/users/user-42/status",
-      params: {},
+      path: `/users/${USER_ID}/status`,
+      route: { path: "/users/:id/status" },
       body: { isActive: false },
       ip: "203.0.113.7",
       headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.7" },

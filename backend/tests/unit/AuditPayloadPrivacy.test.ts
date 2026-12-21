@@ -9,11 +9,11 @@ import { AuthenticatedRequest } from "../../src/presentation/types";
 
 const ID = "3f2b9c1a-8d4e-4f6a-9b2c-1a2b3c4d5e6f";
 
-async function recordOf(req: Record<string, unknown>, statusCode = 200) {
+async function recordOf(req: { path: string } & Record<string, unknown>, statusCode = 200) {
   const auditRepo = new MockAuditRepository();
   const res = Object.assign(new EventEmitter(), { statusCode }) as unknown as Response;
   createAuditMiddleware(auditRepo)(
-    { params: {}, ip: "203.0.113.7", user: { userId: "admin-1" }, ...req } as unknown as AuthenticatedRequest,
+    { route: { path: req.path.replace(ID, ":id") }, ip: "203.0.113.7", user: { userId: "admin-1" }, ...req } as unknown as AuthenticatedRequest,
     res,
     jest.fn()
   );
@@ -41,7 +41,7 @@ describe("Аудит без тела запроса с ПДн (BE-64)", () => {
     });
 
     expect(log.entity).toBe(entity);
-    expect(log.details).toEqual({ method, path, statusCode: 200, params: {} });
+    expect(log.details).toEqual({ method, path, statusCode: 200, params: path.includes(ID) ? { id: ID } : {} });
     expect(JSON.stringify(log)).not.toContain("Иванов");
   });
 
@@ -60,13 +60,13 @@ describe("Аудит без тела запроса с ПДн (BE-64)", () => {
     expect(withText.entityId).toBeUndefined();
   });
 
-  it("меню столовой не содержит ПДн: тело сохраняется, секреты замаскированы", async () => {
+  it("меню столовой не содержит ПДн: тело сохраняется, поля вне схемы отброшены", async () => {
     const log = await recordOf({
       method: "POST",
       path: "/canteen/items",
       body: { name: "Суп", token: "abc" },
     });
 
-    expect(log.details?.body).toEqual({ name: "Суп", token: "********" });
+    expect(log.details?.body).toEqual({ name: "Суп" });
   });
 });
