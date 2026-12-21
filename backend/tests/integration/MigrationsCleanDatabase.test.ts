@@ -47,6 +47,22 @@ async function expectStaffRoleAccepted(pool: Pool): Promise<void> {
   await expect(insert("parent.be23@primakov.school", "PARENT")).rejects.toThrow();
 }
 
+/** BE-105: допустимые значения заявки проходят, неизвестные `type`/`status`/`priority` БД отклоняет. */
+async function expectRequestEnumsChecked(pool: Pool): Promise<void> {
+  const { rows } = await pool.query("SELECT id FROM users ORDER BY created_at LIMIT 1");
+  const insert = (type: string, status: string, priority: string) =>
+    pool.query(
+      `INSERT INTO requests (type, title, description, status, priority, creator_id)
+       VALUES ($1, 'BE-105', 'проверка', $2, $3, $4)`,
+      [type, status, priority, rows[0].id]
+    );
+
+  await expect(insert("IT", "PENDING", "URGENT")).resolves.toBeDefined();
+  await expect(insert("PLUMBING", "PENDING", "LOW")).rejects.toThrow(/requests_type_check/);
+  await expect(insert("IT", "DONE", "LOW")).rejects.toThrow(/requests_status_check/);
+  await expect(insert("IT", "PENDING", "CRITICAL")).rejects.toThrow(/requests_priority_check/);
+}
+
 let clockShift = 0;
 
 async function migrate(pool: Pool): Promise<void> {
@@ -88,6 +104,41 @@ describeWithDb("Миграции на чистой БД", () => {
 
   it("BE-23: роль STAFF принимается БД и читается репозиторием, неизвестная роль — нет", async () => {
     await expectStaffRoleAccepted(pool);
+  });
+
+  it("BE-105: БД отклоняет неизвестные type, status и priority заявки", async () => {
+    await expectRequestEnumsChecked(pool);
+  });
+
+  it("BE-105: миграция 041 приводит старые значения заявок к допустимым и повторно не падает", async () => {
+    await pool.query(
+      `ALTER TABLE requests DROP CONSTRAINT requests_type_check,
+         DROP CONSTRAINT requests_status_check, DROP CONSTRAINT requests_priority_check`
+    );
+    const { rows: users } = await pool.query("SELECT id FROM users ORDER BY created_at LIMIT 1");
+    const { rows: inserted } = await pool.query(
+      `INSERT INTO requests (type, title, description, status, priority, creator_id, completed_at)
+       VALUES (' it ', 'be105-a', 'a', 'in_progress', 'high', $1, NULL),
+              ('PLUMBING', 'be105-b', 'b', 'WAITING', 'CRITICAL', $1, NULL),
+              ('IT', 'be105-c', 'c', 'DONE', 'LOW', $1, NOW())
+       RETURNING id`,
+      [users[0].id]
+    );
+    const sql = fs.readFileSync(path.join(migrationsDir, "041_AddRequestEnumChecks.sql"), "utf-8");
+
+    await pool.query(sql);
+    await pool.query(sql);
+
+    const { rows } = await pool.query(
+      "SELECT type, status, priority FROM requests WHERE id = ANY ($1) ORDER BY title",
+      [inserted.map((r) => r.id)]
+    );
+    expect(rows).toEqual([
+      { type: "IT", status: "IN_PROGRESS", priority: "HIGH" },
+      { type: "MAINTENANCE", status: "PENDING", priority: "MEDIUM" },
+      { type: "IT", status: "COMPLETED", priority: "LOW" },
+    ]);
+    await expectRequestEnumsChecked(pool);
   });
 
   it("сиды не оставляют некорректных email (иначе падает список пользователей в админке)", async () => {
@@ -212,6 +263,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-23: роль STAFF принимается и на прод-томе из init.sql (enum user_role)", async () => {
     await expectStaffRoleAccepted(pool);
+  });
+
+  it("BE-105: CHECK на type, status и priority заявки есть и на прод-томе из init.sql", async () => {
+    await expectRequestEnumsChecked(pool);
   });
 
   it("BE-70: частичные индексы из init.sql не мешают проиндексировать ключи на users", async () => {

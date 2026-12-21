@@ -201,23 +201,29 @@
 ---
 
 ### 2.9. Таблица `requests` (Сервисные заявки)
-Внутренняя тикетная система гимназии (IT, хозяйственная часть, клининг).
+Внутренняя тикетная система гимназии (IT, хозяйственная часть, клининг). Миграции: `028_CreateServiceRequestsTable.sql` и `029_SeedComprehensiveSyntheticData.sql` (столбцы переведены из enum в `VARCHAR`, FK на `rooms` снят, добавлены `sla_*` и `notes`), `041_AddRequestEnumChecks.sql` (CHECK на `type`, `status`, `priority`, BE-105).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
-| `id` | `UUID` | Нет | `PRIMARY KEY` | Номер тикета |
-| `type` | `VARCHAR(50)` | Нет | `CHECK in ('IT', 'MAINTENANCE', 'CLEANING')` | Тип проблемы |
-| `title` | `VARCHAR(255)`| Нет | — | Краткая суть заявки |
+| `id` | `UUID` | Нет | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Номер тикета |
+| `type` | `VARCHAR(30)` | Нет | `requests_type_check`: `IN ('IT', 'MAINTENANCE', 'CLEANING')` | Тип проблемы |
+| `title` | `VARCHAR(255)` (на томе из `init.sql` — `VARCHAR(200)`) | Нет | — | Краткая суть заявки |
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
-| `status` | `VARCHAR(30)` | Нет | `CHECK in ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')` | Статус выполнения |
-| `priority` | `VARCHAR(20)` | Нет | `CHECK in ('LOW', 'MEDIUM', 'HIGH', 'URGENT')` | Приоритет срочности |
-| `creator_id` | `UUID` | Нет | `REFERENCES users(id)` | Пользователь, создавший заявку |
-| `assignee_id` | `UUID` | Да | `REFERENCES users(id)` | Ответственный исполнитель |
-| `room_id` | `UUID` | Да | `REFERENCES rooms(id)` | Аудитория, где возникла проблема |
+| `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'`, `requests_status_check`: `IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')` | Статус выполнения |
+| `priority` | `VARCHAR(20)` | Нет | `DEFAULT 'MEDIUM'`, `requests_priority_check`: `IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')` | Приоритет срочности |
+| `creator_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Пользователь, создавший заявку |
+| `assignee_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Ответственный исполнитель |
+| `room_id` | `VARCHAR(100)` | Да | без FK (аудитория строкой) | Аудитория, где возникла проблема |
 | `notes` | `TEXT` | Да | — | Служебные заметки исполнителя |
-| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявки |
-| `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время смены статуса |
+| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время подачи заявки |
+| `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время смены статуса |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Время закрытия заявки |
+| `sla_deadline_at` | `TIMESTAMPTZ` | Да | — | Срок SLA по приоритету |
+| `sla_breached` | `BOOLEAN` | Нет | `DEFAULT false` | SLA нарушен (ставит SLA-воркер) |
+
+*Индексы*: `idx_requests_room`, `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`; на томе из `init.sql` ещё `idx_requests_type`, `idx_requests_created`, `idx_requests_status_priority` и триггер `update_requests_updated_at`. Ограничения `ON DELETE` и значения по умолчанию на таком томе — из `init.sql`.
+
+*Представления*: `active_requests` (незакрытые заявки) и `service_requests` (`SELECT * FROM requests`); backend их не читает (BE-106).
 
 ---
 
@@ -484,4 +490,5 @@
 | `038` | `038_AddLessonTeacherForeignKey.sql` | BE-69: `lessons.teacher_id` теряет `NOT NULL`, ссылки на несуществующих пользователей обнуляются, ключ на `users` создаётся как `ON DELETE SET NULL` (старые находятся по столбцу), индекс `idx_lessons_teacher`. |
 | `039` | `039_AddUserForeignKeyIndexes.sql` | BE-70: полные индексы на все столбцы внешних ключей на `users`, у которых их не было (`announcements.author_id`, `stories.author_id`, `house_point_transactions.awarded_by` и `student_id`, `ratings.user_id`, `system_settings.updated_by`). |
 | `040` | `040_ValidateUserForeignKeys.sql` | BE-71: в `house_point_transactions.awarded_by/student_id` и `stories.author_id` ссылки на несуществующих пользователей обнуляются (строки остаются), затем три ограничения из `034` проверяются (`VALIDATE CONSTRAINT`). |
+| `041` | `041_AddRequestEnumChecks.sql` | BE-105: значения `requests.type/status/priority` приводятся к верхнему регистру без пробелов, неизвестные заменяются (`MAINTENANCE`; `COMPLETED` при заполненном `completed_at`, иначе `PENDING`; `MEDIUM`), затем добавляются CHECK `requests_type_check`, `requests_status_check`, `requests_priority_check`. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

@@ -969,7 +969,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: срок ДЗ = дата урока + время начала по Europe/Moscow независимо от TZ процесса; unit-тест с фиксированным временем при разных TZ.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43c
 
-## BE-105 `requests`: нет CHECK на `type`, `status`, `priority` [ ]
+## BE-105 `requests`: нет CHECK на `type`, `status`, `priority` [x]
+- 2026-12-21 · тесты 1563/1563 (288 skipped без БД), на Postgres 316/316; tsc и ESLint чистые · миграция `041_AddRequestEnumChecks.sql`: регистр/пробелы нормализуются, неизвестные значения → `MAINTENANCE` / `COMPLETED` (при `completed_at`) или `PENDING` / `MEDIUM`, затем CHECK `requests_{type,status,priority}_check`; тесты в `MigrationsCleanDatabase.test.ts` (чистая БД, починка данных и повторный запуск, том из `init.sql`); фикстура `DeletedUserPurge.test.ts` (`REPAIR` → `MAINTENANCE`); `docs/database.md` 2.9 и реестр. Ревью: code-reviewer, database-reviewer (MEDIUM про статус закрытых заявок исправлен).
 - Зачем: найдено в BE-43e. Миграции 028/029 перевели столбцы из enum в VARCHAR без ограничений — БД примет любое значение. `docs/database.md` (раздел 2.9) всё ещё описывает CHECK, `room_id UUID` и FK на `rooms`, которых нет.
 - Где: новая миграция (привести неизвестные значения, затем CHECK), `docs/database.md`
 - Готово, когда: БД отклоняет неизвестные значения (тест на Postgres); раздел 2.9 соответствует схеме.
@@ -1605,3 +1606,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-87: старые APK при каждом сохранении профиля шлют все заполненные контакты. Если в БД есть телефон или telegram не по новому формату, такой пользователь получит 400 даже при смене имени. Проверить: `SELECT id, phone, telegram FROM users WHERE (phone <> '' AND (phone !~ '^\+?[0-9 ().-]+$' OR length(regexp_replace(phone, '[^0-9]', '', 'g')) NOT BETWEEN 7 AND 15)) OR (telegram <> '' AND telegram !~ '^@?[A-Za-z0-9_][A-Za-z0-9_.+-]*$');` и исправить найденное в админке.
 - BE-88: импорт МЭШ больше не находит учеников без класса и по неполному имени. Перед импортом проверить, что у всех учеников заполнен класс, а имена в базе полные («Иван», не «Ваня»).
 - BE-99: если в БД есть сторис с картинкой не по `https://`, их нельзя сохранить в админке, пока ссылка не заменена (форма шлёт старую ссылку). Проверка: `SELECT id, title FROM stories WHERE image_url NOT LIKE 'https://%' AND image_url <> '' AND deleted_at IS NULL;`
+- BE-105: миграция `041` при старте необратимо заменяет неизвестные значения заявок: `type` → `MAINTENANCE`, `status` → `COMPLETED` при заполненном `completed_at`, иначе `PENDING` (заявка снова попадёт в очередь), `priority` → `MEDIUM`. До выкладки проверить: `SELECT id, type, status, priority FROM requests WHERE type NOT IN ('IT','MAINTENANCE','CLEANING') OR status NOT IN ('PENDING','IN_PROGRESS','COMPLETED','CANCELLED') OR priority NOT IN ('LOW','MEDIUM','HIGH','URGENT');` — если есть строки, решить по ним вручную.

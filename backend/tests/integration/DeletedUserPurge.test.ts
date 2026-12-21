@@ -92,7 +92,7 @@ describeWithDb("Окончательное удаление пользовате
     const requestId = randomUUID();
     await db.pool.query(
       `INSERT INTO requests (id, type, title, description, creator_id, assignee_id)
-       VALUES ($1, 'REPAIR', 'Кран', 'Течёт', $2, $3)`,
+       VALUES ($1, 'MAINTENANCE', 'Кран', 'Течёт', $2, $3)`,
       [requestId, keeper, gone],
     );
     const ratingId = randomUUID();
