@@ -180,6 +180,7 @@
 | `presentation/middleware/bearerToken.ts` | Единый разбор заголовка `Authorization` (только схема Bearer). | `extractBearerToken` |
 | `presentation/middleware/sessionGuardMiddleware.ts` | Проверка сессии по учётке: блокировка, версия пароля, обязательная смена. | `sessionGuard` |
 | `shared/utils/temporaryPassword.ts` | Криптостойкий генератор временных паролей без похожих символов. | `generateTemporaryPassword` |
+| `shared/utils/moscowTime.ts` | Календарный день и время по часам Europe/Moscow независимо от TZ процесса; DATE домена — UTC-полночь дня. | `moscowDateKey`, `utcDateKey`, `addDaysToDateKey`, `moscowWallTime` |
 | `presentation/middleware/rbacMiddleware.ts` | Проверка прав доступа пользователя по списку `Permission`. | `requirePermission`, `requireRoles` |
 | `presentation/middleware/accessDeniedLogger.ts` | Строка `[ACCESS_DENIED]` в серверном логе на каждый ответ 403: `userId`, роль, метод, путь (BE-95). | `accessDeniedLogger` |
 | `presentation/middleware/validationMiddleware.ts` | Валидация тела (`validate`), параметров пути (`validateParams`) и query (`validateQuery`) против схемы Zod; ошибка — 400 `VALIDATION_ERROR`. `validate` кладёт в `req.body` результат разбора: `.trim()`/`.default()` применены, поля вне схемы отброшены; `validateQuery` так же заменяет `req.query`; `req.params` не меняется. | `validate`, `validateParams`, `validateQuery` |

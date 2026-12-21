@@ -5,6 +5,11 @@ import { IDeadlineRepository } from "../../domain/repositories/IDeadlineReposito
 import { Deadline } from "../../domain/entities/Deadline";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
 import { Result } from "../../shared/Result";
+import { addDaysToDateKey, moscowDateKey, moscowWallTime, utcDateKey } from "../../shared/utils/moscowTime";
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DEFAULT_LESSON_START = "08:30";
+const FALLBACK_DUE_TIME = "18:00";
 
 export interface AutoHomeworkSyncInput {
   lessonId: string;
@@ -93,33 +98,33 @@ export class AutoHomeworkSyncUseCase {
     return Result.ok({ createdCount, studentIds });
   }
 
+  /**
+   * Start of the next lesson of the subject after the Moscow day of `currentDate`;
+   * otherwise 18:00 a week later. Lesson times are school (Moscow) time,
+   * schedule dates are UTC midnights of calendar days.
+   */
   private async findNextLessonDueDate(groupId: string, subject: string, currentDate: Date): Promise<Date> {
     const allSchedulesRes = await this.scheduleRepo.getAll();
     const norm = (str?: string) => (str || "").replace(/[^0-9a-zA-Zа-яА-ЯёЁ]/g, "").toLowerCase();
     const targetGroup = norm(groupId);
     const targetSubject = norm(subject);
+    const lessonDay = moscowDateKey(currentDate);
 
     if (allSchedulesRes.isSuccess && allSchedulesRes.value) {
       const sorted = allSchedulesRes.value
-        .filter((s) => norm(s.groupId) === targetGroup && new Date(s.date) > new Date(currentDate))
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        .filter((s) => norm(s.groupId) === targetGroup && utcDateKey(s.date) > lessonDay)
+        .sort((a, b) => a.date.getTime() - b.date.getTime());
 
       for (const s of sorted) {
         const matchingLesson = s.lessons.find((l) => norm(l.subject) === targetSubject);
         if (matchingLesson) {
-          const nextDate = new Date(s.date);
-          const [hours, mins] = matchingLesson.timeSlot.startTime.split(":").map(Number);
-          nextDate.setHours(hours || 8, mins || 30, 0, 0);
-          return nextDate;
+          const start = matchingLesson.timeSlot.startTime;
+          return moscowWallTime(utcDateKey(s.date), HHMM.test(start) ? start : DEFAULT_LESSON_START);
         }
       }
     }
 
-    // Default: 7 days later at 18:00
-    const fallback = new Date(currentDate);
-    fallback.setDate(fallback.getDate() + 7);
-    fallback.setHours(18, 0, 0, 0);
-    return fallback;
+    return moscowWallTime(addDaysToDateKey(lessonDay, 7), FALLBACK_DUE_TIME);
   }
 }
 

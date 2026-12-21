@@ -962,7 +962,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: номер триместра сравнивается как отдельное число (не цифра внутри года), `%`/`_` экранируются; тесты в `tests/integration/postgres/PostgresGradeRepository.test.ts` на `1 триместр 2026` и `%`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43b
 
-## BE-104 Автосинхронизация ДЗ: время урока по зоне процесса [ ]
+## BE-104 Автосинхронизация ДЗ: время урока по зоне процесса [x]
+- 2026-12-21 · тесты 1563/1563 (+13; 285 skipped без БД), tsc и ESLint чистые · новый `shared/utils/moscowTime.ts`; `AutoHomeworkSyncUseCase`: срок = день урока + начало по Europe/Moscow, уроки того же московского дня пропускаются, фолбэк — 18:00 МСК через 7 дней; `memory/MockScheduleRepository` хранит даты как UTC-полночь и ищет по календарному дню, как Postgres; `tests/unit/AutoHomeworkSyncDueDate.test.ts` (TZ UTC, New_York, Vladivostok); `file_catalog.md`. Ревью — сам (small, без риск-флагов). Use case по-прежнему не подключён к роутам (см. ниже, LOW из ревью BE-43c).
 - Зачем: ревью BE-43c. `AutoHomeworkSyncUseCase.findNextLessonDueDate` берёт `schedule.date` (UTC-полночь дня) и ставит время урока через локальный `setHours`: при TZ процесса западнее UTC срок ДЗ уходит на день раньше, а при TZ=UTC урок «09:00» становится 09:00 UTC (12:00 МСК). Время уроков — школьное, МСК.
 - Где: `backend/src/application/schedule/AutoHomeworkSyncUseCase.ts:101-112`; `MockScheduleRepository` хранит даты как локальную полночь — привести к UTC-полуночи, как в Postgres.
 - Готово, когда: срок ДЗ = дата урока + время начала по Europe/Moscow независимо от TZ процесса; unit-тест с фиксированным временем при разных TZ.

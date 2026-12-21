@@ -1,5 +1,6 @@
 import { IScheduleRepository } from "../../../domain/repositories/IScheduleRepository";
 import { Result } from "../../../shared/Result";
+import { moscowDateKey, utcDateKey } from "../../../shared/utils/moscowTime";
 import { Schedule } from "../../../domain/entities/Schedule";
 import { Lesson } from "../../../domain/entities/Lesson";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
@@ -167,9 +168,10 @@ export class MockScheduleRepository implements IScheduleRepository {
           const lessonDefs = schedule[dayIdx];
           if (!lessonDefs || lessonDefs.length === 0) continue;
 
-          const date = new Date(weekStart);
-          date.setDate(weekStart.getDate() + dayIdx);
-          date.setHours(0, 0, 0, 0);
+          const localDay = new Date(weekStart);
+          localDay.setDate(weekStart.getDate() + dayIdx);
+          // DATE расписания в домене — UTC-полночь календарного дня, как в PostgresScheduleRepository.
+          const date = new Date(Date.UTC(localDay.getFullYear(), localDay.getMonth(), localDay.getDate()));
 
           // Уникальные id уроков с учётом недели
           const lessons = lessonDefs.map((def) => {
@@ -191,21 +193,17 @@ export class MockScheduleRepository implements IScheduleRepository {
   }
 
   async getScheduleByGroup(groupId: string): Promise<Result<Schedule | null>> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = moscowDateKey(new Date());
     const schedule = this.schedules.find(
-      (s) => s.groupId === groupId && s.date.toDateString() === today.toDateString()
+      (s) => s.groupId === groupId && utcDateKey(s.date) === today
     ) || this.schedules.find((s) => s.groupId === groupId) || null;
     return Result.ok(schedule);
   }
 
   async getScheduleByDate(groupId: string, date: Date): Promise<Result<Schedule | null>> {
-    const target = new Date(date);
-    target.setHours(0, 0, 0, 0);
+    const target = utcDateKey(date);
     const schedule =
-      this.schedules.find(
-        (s) => s.groupId === groupId && s.date.toDateString() === target.toDateString()
-      ) || null;
+      this.schedules.find((s) => s.groupId === groupId && utcDateKey(s.date) === target) || null;
     return Result.ok(schedule);
   }
 
