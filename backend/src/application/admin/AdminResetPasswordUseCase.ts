@@ -1,9 +1,8 @@
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
+import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canManageAccount } from "./userManagementPolicy";
 import { assignTemporaryPassword, TemporaryCredentials } from "./temporaryCredentials";
-
-export const USER_NOT_FOUND = "User not found";
 
 /**
  * Сброс пароля администрацией (ACC-01): новый временный пароль, обязательная смена при входе,
@@ -15,7 +14,7 @@ export class AdminResetPasswordUseCase {
   async execute(userId: string, actor: Actor): Promise<Result<TemporaryCredentials>> {
     const found = await this.userRepo.findById(userId);
     if (found.isFailure) {
-      return Result.fail(found.error || "Failed to load user");
+      return storageFailure("Failed to load user", found.error);
     }
     const user = found.value;
     if (!user) {
@@ -28,7 +27,7 @@ export class AdminResetPasswordUseCase {
     const credentials = await assignTemporaryPassword(user);
     const saved = await this.userRepo.updatePassword(user);
     if (saved.isFailure) {
-      return Result.fail(saved.error || "Failed to reset password");
+      return repositoryFailure("Failed to reset password", saved.error, [USER_NOT_FOUND]);
     }
     return Result.ok(credentials);
   }

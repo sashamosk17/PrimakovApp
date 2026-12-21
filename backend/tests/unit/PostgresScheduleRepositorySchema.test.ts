@@ -38,7 +38,7 @@ describe("PostgresScheduleRepository: расписание по классу (gr
     const repo = new PostgresScheduleRepository(pool);
 
     await repo.getScheduleByGroup("10-А");
-    await repo.findById("s1");
+    await repo.findById("3f1f7c7e-4a57-4b5e-9a0e-0c1d2e3f4a5b");
     await repo.getAll();
 
     const selects = scheduleSelects(queries);

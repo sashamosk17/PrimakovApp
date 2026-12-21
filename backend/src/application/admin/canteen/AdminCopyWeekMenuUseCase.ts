@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { CanteenMenu, ICanteenMenuRepository } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
+import { storageFailure } from "../../../shared/storageFailure";
 
 export interface CopyWeekMenuDTO {
   fromWeekStart: Date;
@@ -68,7 +69,7 @@ export class AdminCopyWeekMenuUseCase {
   private async copyDay(from: Date, to: Date): Promise<Result<CopyWeekResult>> {
     const source = await this.canteenRepository.getByDate(from);
     const target = await this.canteenRepository.getByDate(to);
-    if (source.isFailure || target.isFailure) return Result.fail(COPY_FAILED);
+    if (source.isFailure || target.isFailure) return storageFailure(COPY_FAILED, source.error ?? target.error);
 
     const existing = new Set((target.value ?? []).map((menu) => menu.mealType));
     const menus = source.value ?? [];
@@ -76,7 +77,7 @@ export class AdminCopyWeekMenuUseCase {
 
     for (const menu of toCopy) {
       const saved = await this.canteenRepository.save(menu);
-      if (saved.isFailure) return Result.fail(COPY_FAILED);
+      if (saved.isFailure) return storageFailure(COPY_FAILED, saved.error);
     }
 
     return Result.ok({

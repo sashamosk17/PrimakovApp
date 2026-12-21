@@ -1,6 +1,7 @@
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, LAST_SUPERADMIN, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
 import { Result } from "../../shared/Result";
+import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN, canManageAccount, isOwnAccount } from "./userManagementPolicy";
 
 export class AdminUpdateUserStatusUseCase {
@@ -8,8 +9,11 @@ export class AdminUpdateUserStatusUseCase {
 
   async execute(id: string, isActive: boolean, actor: Actor): Promise<Result<User>> {
     const userRes = await this.userRepo.findById(id);
-    if (userRes.isFailure || !userRes.value) {
-      return Result.fail("User not found");
+    if (userRes.isFailure) {
+      return storageFailure("Failed to load user", userRes.error);
+    }
+    if (!userRes.value) {
+      return Result.fail(USER_NOT_FOUND);
     }
 
     const user = userRes.value;
@@ -22,7 +26,7 @@ export class AdminUpdateUserStatusUseCase {
     // Атомарно меняем только статус: блокировку не откатит параллельное обновление профиля
     const saveRes = await this.userRepo.setActive(user.id, isActive);
     if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to update user");
+      return repositoryFailure("Failed to update user status", saveRes.error, [LAST_SUPERADMIN, USER_NOT_FOUND]);
     }
     user.toggleActive(isActive);
 

@@ -4,7 +4,7 @@ import {
   UserChanges,
   UserFilter,
   PaginatedUsers,
-  LAST_SUPERADMIN,
+  LAST_SUPERADMIN, USER_EMAIL_TAKEN,
   USER_NOT_FOUND,
   USER_ROLE_CHANGED,
 } from "../../../domain/repositories/IUserRepository";
@@ -228,7 +228,10 @@ export class MockUserRepository implements IUserRepository {
     const removesSuperadmin = changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN");
     if (removesSuperadmin && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
 
-    if (changes.email !== undefined) stored.email = Email.create(changes.email).value;
+    const email = changes.email === undefined ? undefined : Email.create(changes.email).value;
+    // Как UNIQUE в Postgres: удалённая, но не стёртая учётка тоже занимает email
+    if (email && this.users.some((u) => u.id !== id && u.email.value === email.value)) return Result.fail(USER_EMAIL_TAKEN);
+    if (email) stored.email = email;
     if (changes.role !== undefined) stored.role = changes.role;
     if (changes.isActive !== undefined) stored.isActive = changes.isActive;
     if (changes.groupName !== undefined) stored.groupName = changes.groupName || undefined;

@@ -1,6 +1,7 @@
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { Announcement } from "../../domain/entities/Announcement";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface UpdateAnnouncementInput {
   id: string;
@@ -20,7 +21,10 @@ export class UpdateAnnouncementUseCase {
     }
 
     const existingRes = await this.announcementRepo.getById(input.id);
-    if (existingRes.isFailure || !existingRes.value) {
+    if (existingRes.isFailure) {
+      return storageFailure("Failed to load announcement", existingRes.error);
+    }
+    if (!existingRes.value) {
       return Result.fail(`Announcement with ID ${input.id} not found`);
     }
 
@@ -51,7 +55,7 @@ export class UpdateAnnouncementUseCase {
 
     const saveRes = await this.announcementRepo.save(announcement);
     if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to save announcement");
+      return storageFailure("Failed to update announcement", saveRes.error);
     }
 
     return Result.ok(announcement);

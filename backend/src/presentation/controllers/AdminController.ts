@@ -7,7 +7,7 @@ import { AdminCreateUserUseCase } from "../../application/admin/AdminCreateUserU
 import { AdminUpdateUserStatusUseCase } from "../../application/admin/AdminUpdateUserStatusUseCase";
 import { AdminDeleteUserUseCase } from "../../application/admin/AdminDeleteUserUseCase";
 import { AdminBatchImportUsersUseCase } from "../../application/admin/AdminBatchImportUsersUseCase";
-import { AdminResetPasswordUseCase, USER_NOT_FOUND } from "../../application/admin/AdminResetPasswordUseCase";
+import { AdminResetPasswordUseCase } from "../../application/admin/AdminResetPasswordUseCase";
 import { GetSubjectsUseCase } from "../../application/admin/GetSubjectsUseCase";
 import { CreateSubjectUseCase } from "../../application/admin/CreateSubjectUseCase";
 import { DeleteSubjectUseCase } from "../../application/admin/DeleteSubjectUseCase";
@@ -18,14 +18,23 @@ import { GetAllSchedulesAdminUseCase } from "../../application/admin/GetAllSched
 import { CreateScheduleUseCase } from "../../application/admin/CreateScheduleUseCase";
 import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
-import { IRequestRepository, REQUEST_CONFLICT, Request } from "../../domain/repositories/IRequestRepository";
+import { IRequestRepository, REQUEST_CONFLICT } from "../../domain/repositories/IRequestRepository";
 import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
 import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
-import { Rating } from "../../domain/entities/Rating";
 import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../domain/repositories/IRatingRepository";
-import { IUserRepository, LAST_SUPERADMIN, USER_ROLE_CHANGED } from "../../domain/repositories/IUserRepository";
+import {
+  IUserRepository,
+  LAST_SUPERADMIN,
+  USER_EMAIL_TAKEN,
+  USER_NOT_FOUND,
+  USER_ROLE_CHANGED,
+} from "../../domain/repositories/IUserRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
-import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
+import {
+  ASSIGNMENT_TARGET_NOT_FOUND,
+  ISubjectRepository,
+  SUBJECT_EXISTS,
+} from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
@@ -171,7 +180,7 @@ export class AdminController {
     try {
       const result = await this.getDashboardStatsUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -189,7 +198,7 @@ export class AdminController {
 
       const result = await this.getAuditLogsUseCase.execute({ limit, offset, entity, action, userId });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -217,7 +226,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -232,7 +241,7 @@ export class AdminController {
       const { email, firstName, lastName, role, isActive } = req.body;
       const result = await this.createUserUseCase.execute({ email, firstName, lastName, role, isActive, actor: actorOf(req) });
       if (result.isFailure || !result.value) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
       // Временный пароль отдаётся один раз — повторно его получить нельзя, только сбросить
       return res.status(201).json({ status: "success", data: result.value });
@@ -249,7 +258,7 @@ export class AdminController {
 
       const result = await this.updateUserStatusUseCase.execute(id, isActive, actorOf(req));
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -263,7 +272,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteUserUseCase.execute(id, actorOf(req));
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
 
       return res.status(200).json({
@@ -295,7 +304,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
 
       const u = result.value;
@@ -346,7 +355,7 @@ export class AdminController {
     try {
       const result = await this.resetPasswordUseCase.execute(req.params.id, actorOf(req));
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -359,7 +368,7 @@ export class AdminController {
       // Размер пакета проверен importUsersSchema; каждую строку проверяет use case (ошибки — в errors[])
       const result = await this.batchImportUsersUseCase.execute(req.body.users as unknown[], actorOf(req));
       if (result.isFailure || !result.value) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.status(200).json({
@@ -373,19 +382,10 @@ export class AdminController {
 
   getRequests = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      let requests: Request[] = [];
-      if (this.requestRepo.getAll) {
-        const allRes = await this.requestRepo.getAll();
-        requests = allRes.value || [];
-      } else {
-        const activeRes = await this.requestRepo.getActive();
-        requests = activeRes.value || [];
-      }
+      const result = this.requestRepo.getAll ? await this.requestRepo.getAll() : await this.requestRepo.getActive();
+      if (result.isFailure) return next(new Error(result.error));
 
-      return res.status(200).json({
-        status: "success",
-        data: requests,
-      });
+      return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
     }
@@ -424,16 +424,10 @@ export class AdminController {
 
   getRatings = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      let ratings: ReturnType<Rating["toJSON"]>[] = [];
-      if (this.ratingRepo.getAll) {
-        const result = await this.ratingRepo.getAll();
-        ratings = (result.value || []).map((r) => r.toJSON());
-      }
+      const result = await this.ratingRepo.getAll();
+      if (result.isFailure) return next(new Error(result.error));
 
-      return res.status(200).json({
-        status: "success",
-        data: ratings,
-      });
+      return res.status(200).json({ status: "success", data: result.value.map((r) => r.toJSON()) });
     } catch (error) {
       next(error);
     }
@@ -481,7 +475,7 @@ export class AdminController {
     try {
       const result = await this.getSubjectsUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -497,7 +491,7 @@ export class AdminController {
       const { name, description } = req.body;
       const result = await this.createSubjectUseCase.execute({ name, description });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === SUBJECT_EXISTS ? 409 : 400);
       }
       return res.status(201).json({
         status: "success",
@@ -513,7 +507,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteSubjectUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -529,7 +523,7 @@ export class AdminController {
       const { teacherId } = req.params;
       const result = await this.getTeacherSubjectsUseCase.execute(teacherId);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -546,7 +540,7 @@ export class AdminController {
       const { subjectId } = req.body;
       const result = await this.assignTeacherSubjectUseCase.execute({ teacherId, subjectId });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === ASSIGNMENT_TARGET_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({
         status: "success",
@@ -562,7 +556,7 @@ export class AdminController {
       const { teacherId, subjectId } = req.params;
       const result = await this.removeTeacherSubjectUseCase.execute({ teacherId, subjectId });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -577,7 +571,7 @@ export class AdminController {
     try {
       const result = await this.subjectRepo.getAllAssignments();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
       return res.status(200).json({
         status: "success",
@@ -594,7 +588,7 @@ export class AdminController {
     try {
       const result = await this.getAllSchedulesUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       const data = (result.value || []).map((s) => ({
         id: s.id,
@@ -626,7 +620,7 @@ export class AdminController {
       const { groupId, date } = req.body;
       const result = await this.createScheduleUseCase.execute({ groupId, date });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
@@ -647,7 +641,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       const l = result.value;
@@ -673,7 +667,7 @@ export class AdminController {
     try {
       const result = await this.addLessonToScheduleUseCase.execute(req.body);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       const l = result.value;
       return res.status(201).json({
@@ -704,7 +698,7 @@ export class AdminController {
         lessonId,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -726,7 +720,7 @@ export class AdminController {
       }
       const result = await this.canteenMenuRepo.getByDate(parsedDate);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -748,7 +742,7 @@ export class AdminController {
         isActive,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -760,7 +754,7 @@ export class AdminController {
     try {
       const result = await this.adminAddMenuItemUseCase.execute(req.body);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
@@ -777,7 +771,7 @@ export class AdminController {
         id,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -790,7 +784,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.adminDeleteMenuItemUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: null });
     } catch (error) {
@@ -806,7 +800,7 @@ export class AdminController {
         toWeekStart: new Date(toWeekStart),
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -830,7 +824,7 @@ export class AdminController {
         authorId,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
@@ -854,7 +848,7 @@ export class AdminController {
         imageUrl,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -870,7 +864,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteAnnouncementUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", message: "Announcement deleted successfully" });
     } catch (error) {
@@ -904,7 +898,7 @@ export class AdminController {
       const result = await useCase.execute();
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -928,7 +922,7 @@ function ratingError(error: string | undefined): Error {
 
 function userErrorStatus(error: string | undefined): number {
   if (error === ACCOUNT_MANAGEMENT_FORBIDDEN || error === SELF_ACCOUNT_FORBIDDEN) return 403;
-  if (error === LAST_SUPERADMIN || error === USER_ROLE_CHANGED) return 409;
+  if (error === LAST_SUPERADMIN || error === USER_ROLE_CHANGED || error === USER_EMAIL_TAKEN) return 409;
   if (error === USER_NOT_FOUND) return 404;
   return 400;
 }

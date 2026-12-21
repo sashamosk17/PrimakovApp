@@ -3,6 +3,7 @@ import {
   MenuItem,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
+import { storageFailure } from "../../../shared/storageFailure";
 
 export interface UpdateMenuItemDTO {
   id: string;
@@ -33,7 +34,10 @@ export class AdminUpdateMenuItemUseCase {
       }
 
       const menuRes = await this.canteenRepository.findById(dto.menuId);
-      if (menuRes.isFailure || !menuRes.value) {
+      if (menuRes.isFailure) {
+        return storageFailure("Failed to load menu", menuRes.error);
+      }
+      if (!menuRes.value) {
         return Result.fail("Menu not found");
       }
 
@@ -62,12 +66,12 @@ export class AdminUpdateMenuItemUseCase {
 
       const updateRes = await this.canteenRepository.updateMenuItem(updatedItem);
       if (updateRes.isFailure) {
-        return Result.fail(updateRes.error || "Failed to update menu item");
+        return storageFailure("Failed to update menu item", updateRes.error);
       }
 
       return Result.ok(updatedItem);
     } catch (error) {
-      return Result.fail(`Failed to update menu item: ${error}`);
+      return storageFailure("Failed to update menu item", error);
     }
   }
 }

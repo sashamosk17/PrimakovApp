@@ -58,13 +58,14 @@ describe("Announcement Management UseCases", () => {
     expect(all.value?.some((a) => a.id === "announcement-1")).toBe(false);
   });
 
-  it("delete returns the repository failure as is (BE-110)", async () => {
+  it("delete reports the repository failure without its text (BE-110, BE-144)", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
     jest.spyOn(announcementRepo, "delete").mockResolvedValue(Result.fail("Failed to delete announcement"));
 
     const result = await deleteUseCase.execute("announcement-1");
 
     expect(result.isFailure).toBe(true);
-    expect(result.error).toBe("Failed to delete announcement");
+    expect(result.error).toBe("Storage failure");
   });
 
   it("should fail validation when title is missing", async () => {

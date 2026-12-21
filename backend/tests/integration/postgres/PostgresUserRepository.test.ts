@@ -9,7 +9,7 @@ import { User } from "../../../src/domain/entities/User";
 import { Email } from "../../../src/domain/value-objects/Email";
 import { Password } from "../../../src/domain/value-objects/Password";
 import { Role } from "../../../src/shared/types";
-import { LAST_SUPERADMIN, USER_ROLE_CHANGED } from "../../../src/domain/repositories/IUserRepository";
+import { LAST_SUPERADMIN, USER_EMAIL_TAKEN, USER_ROLE_CHANGED } from "../../../src/domain/repositories/IUserRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 /** Готовые bcrypt-хеши: хешировать в каждом тесте незачем. */
@@ -185,7 +185,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
 
       const result = await repo.save(makeUser("dup@primakov.school"));
 
-      expect(result.isFailure).toBe(true);
+      expect(result.error).toBe(USER_EMAIL_TAKEN);
     });
 
     it("findById с не-UUID — «не найдено», а не сбой хранилища (BE-140)", async () => {
@@ -554,7 +554,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
 
       const result = await repo.update(user.id, { email: "taken@primakov.school", role: "TEACHER", isActive: false });
 
-      expect(result.isFailure).toBe(true);
+      expect(result.error).toBe(USER_EMAIL_TAKEN);
       expect((await repo.findById(user.id)).value).toMatchObject({ role: "STUDENT", isActive: true });
     });
 

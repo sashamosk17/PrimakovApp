@@ -1,5 +1,6 @@
-import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
+import { ASSIGNMENT_TARGET_NOT_FOUND, ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
 import { Result } from "../../shared/Result";
+import { repositoryFailure } from "../../shared/storageFailure";
 
 export interface AssignTeacherSubjectInput {
   teacherId: string;
@@ -16,7 +17,10 @@ export class AssignTeacherSubjectUseCase {
     if (!input.subjectId) {
       return Result.fail("Subject ID is required");
     }
-    return this.subjectRepo.assignTeacherSubject(input.teacherId, input.subjectId);
+    const assigned = await this.subjectRepo.assignTeacherSubject(input.teacherId, input.subjectId);
+    return assigned.isFailure
+      ? repositoryFailure("Failed to assign teacher to subject", assigned.error, [ASSIGNMENT_TARGET_NOT_FOUND])
+      : assigned;
   }
 }
 

@@ -450,6 +450,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 *Параметры пути `:id`, `:teacherId`, `:subjectId`, `:scheduleId`, `:lessonId` во всех маршрутах `/api/admin/*` — UUID (`adminParamsSchemas.ts`, `requestIdParamsSchema`), иначе `400 VALIDATION_ERROR` с именем параметра в `details[].field` (BE-90). Роль проверяется раньше: без доступа — `403`.*
 
+*Сбой БД в любом маршруте `/api/admin/*` → `500 INTERNAL_ERROR` без текста, причина — в серверном логе; списки и сводка больше не отвечают `200` с пустыми или подставными данными (BE-144). Занятый email при создании и изменении учётки → `409` `User with this email already exists` (email удалённой, но ещё не стёртой учётки тоже занят). Тест — `backend/tests/api/adminStorageErrors.test.ts`.*
+
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии, график недельной активности, заявки и анонсы |
@@ -467,18 +469,18 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PATCH` | `/api/admin/ratings/:id/status` | Да (Admin) | `{ status }` — `APPROVED`/`HIDDEN`/`PENDING`; неизвестный отзыв → `404`, не-UUID → `400`, отзыв изменён одновременно → `409`, сбой БД → `500` |
 | `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `404`, не-UUID → `400`, сбой БД → `500` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
-| `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date`) |
+| `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`) |
 | `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). Учитель не существует или удалён → `400` `Teacher not found` |
 | `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`). Учитель не существует или удалён → `400` `Teacher not found` |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
-| `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр |
+| `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр; имя уже есть (без учёта регистра) → `409` |
 | `DELETE`| `/api/admin/subjects/:id` | Да (Admin) | Удаление дисциплины из справочника |
 | `GET` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Список закрепленных предметов конкретного преподавателя |
-| `POST` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Закрепление дисциплины за педагогом (аккредитация) |
+| `POST` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Закрепление дисциплины за педагогом (аккредитация); нет учителя или предмета → `404` |
 | `DELETE`| `/api/admin/teachers/:teacherId/subjects/:subjectId` | Да (Admin) | Снятие закрепления дисциплины с педагога |
 | `GET` | `/api/admin/teacher-assignments` | Да (Admin) | Полная сводная матрица закрепления преподавателей по предметам |
 | `GET` | `/api/admin/canteen/menu/:date` | Да (Admin, Staff) | Детальное меню столовой на дату со всеми приемами пищи и блюдами |
-| `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | Создание или активация меню столовой на день |
+| `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | Создание или активация меню столовой на день: `date` — существующая дата `YYYY-MM-DD`, `id` (необязательный) — UUID, иначе `400 VALIDATION_ERROR` |
 | `POST` | `/api/admin/canteen/items` | Да (Admin, Staff) | Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена) |
 | `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Обновление параметров блюда |
 | `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню |
@@ -695,5 +697,5 @@ export interface IRatingRepository {
 | **`400 Bad Request`** (тело) | Тело с `Content-Type: application/json` не разбирается как JSON | `error.code: "INVALID_JSON"`, текст исключения парсера не отдаётся (`errorHandlerMiddleware`) | Отдельной обработки нет |
 | **`413 Payload Too Large`** | Тело запроса больше 1 МБ: nginx `client_max_body_size 1m`, express `JSON_BODY_LIMIT = "1mb"` (`presentation/middleware/jsonBodyParser.ts`) | За nginx — ответ nginx; напрямую в express — `error.code: "PAYLOAD_TOO_LARGE"` | Отдельной обработки нет |
 | **`429 Too Many Requests`** | Превышен лимит запросов Rate Limiter (брутфорс авторизации, спам заявками) | Заголовок `Retry-After` (секунды до сброса окна), `error.code: "RATE_LIMIT_EXCEEDED"`, сообщение о превышении лимита | Блокирует кнопку отправки на указанное время с таймером |
-| **`500 Internal Error`** | Падение пула соединений БД или необработанное исключение | Логирование в консоль/файл; клиенту — `{ code: "INTERNAL_ERROR", message: "Internal server error" }` без текста исключения | Отображает экран «Ошибка связи с сервером гимназии. Попробуйте позже». Сбой хранилища, который use case вернул как `STORAGE_FAILURE` (`backend/src/shared/storageFailure.ts`), тоже даёт этот ответ, а не `400`/`404`: `/users/*` (BE-140), `/boarding/*`, `/houses/*`, `/requests/*` и `PATCH /admin/requests/:id` (BE-141), `/schedule/*`, `/grades/*` и `POST /admin/grades/import` (BE-142; неверная дата или `period` не строкой — `400`), `/announcements/*`, `/canteen/*`, `/rooms/*`, `/stories/*`, `/ratings` (BE-143) |
+| **`500 Internal Error`** | Падение пула соединений БД или необработанное исключение | Логирование в консоль/файл; клиенту — `{ code: "INTERNAL_ERROR", message: "Internal server error" }` без текста исключения | Отображает экран «Ошибка связи с сервером гимназии. Попробуйте позже». Сбой хранилища, который use case вернул как `STORAGE_FAILURE` (`backend/src/shared/storageFailure.ts`), тоже даёт этот ответ, а не `400`/`404`: `/users/*` (BE-140), `/boarding/*`, `/houses/*`, `/requests/*` и `PATCH /admin/requests/:id` (BE-141), `/schedule/*`, `/grades/*` и `POST /admin/grades/import` (BE-142; неверная дата или `period` не строкой — `400`), `/announcements/*`, `/canteen/*`, `/rooms/*`, `/stories/*`, `/ratings` (BE-143), `/admin/*` (BE-144) |
 | **Сеть недоступна** | Отсутствие интернета у клиента | Запрос не доходит | `DioException.connectionTimeout`: Flutter показывает offline-баннер |

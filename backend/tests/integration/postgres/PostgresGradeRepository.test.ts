@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { PostgresGradeRepository } from "../../../src/infrastructure/database/postgres/PostgresGradeRepository";
 import { PostgresSubjectRepository } from "../../../src/infrastructure/database/postgres/PostgresSubjectRepository";
 import { Grade } from "../../../src/domain/entities/Grade";
+import { ASSIGNMENT_TARGET_NOT_FOUND, SUBJECT_EXISTS } from "../../../src/domain/repositories/ISubjectRepository";
 import { Subject } from "../../../src/domain/entities/Subject";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
@@ -346,7 +347,24 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
         );
 
         expect(result.isFailure).toBe(true);
-        expect(result.error).toMatch(/subjects_pkey/);
+        expect(result.error).not.toMatch(/pkey/);
+      });
+
+      it("параллельное создание с одним именем: второй — SUBJECT_EXISTS (BE-144)", async () => {
+        const make = () => new Subject(randomUUID(), "Гонка", undefined, CREATED_AT, UPDATED_AT);
+
+        const results = await Promise.all([subjects.create(make()), subjects.create(make())]);
+
+        expect(results.filter((r) => r.isSuccess)).toHaveLength(1);
+        expect(results.find((r) => r.isFailure)!.error).toBe(SUBJECT_EXISTS);
+      });
+
+      it("findById и findByName: сбой БД — исключение, а не «не найдено» (BE-144)", async () => {
+        const query = jest.spyOn(db.pool, "query").mockRejectedValue(new Error("connection lost") as never);
+
+        await expect(subjects.findById(randomUUID())).rejects.toThrow("connection lost");
+        await expect(subjects.findByName("История")).rejects.toThrow("connection lost");
+        query.mockRestore();
       });
 
       it("findAll сортирует по имени", async () => {
@@ -431,7 +449,7 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
 
         const result = await subjects.assignTeacherSubject(teacherId, randomUUID());
 
-        expect(result.isFailure).toBe(true);
+        expect(result.error).toBe(ASSIGNMENT_TARGET_NOT_FOUND);
       });
 
       it("assign с не-UUID id отклоняется без запроса к БД", async () => {
@@ -440,7 +458,7 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
         const result = await subjects.assignTeacherSubject("teacher-1", algebra.id);
 
         expect(result.isFailure).toBe(true);
-        expect(result.error).toMatch(/Invalid UUID/);
+        expect(result.error).toBe(ASSIGNMENT_TARGET_NOT_FOUND);
         expect(query).not.toHaveBeenCalled();
       });
 

@@ -108,8 +108,8 @@ describe("Расписание: учитель должен существова
     jest.spyOn(userRepository, "findById").mockResolvedValue(Result.fail("connection refused 10.0.0.5"));
 
     for (const res of [await addLesson("teacher-2"), await substitute("teacher-2")]) {
-      expect(res.status).toBe(400);
-      expect(res.body.error.message).toBe("Failed to check teacher");
+      expect(res.status).toBe(500);
+      expect(res.body.error).toEqual({ code: "INTERNAL_ERROR", message: "Internal server error" });
     }
     expect(await lessons()).toHaveLength(1);
   });

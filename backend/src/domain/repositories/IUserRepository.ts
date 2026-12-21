@@ -11,6 +11,9 @@ export const LAST_SUPERADMIN = "Cannot remove the last active superadmin";
 /** Неудалённой учётки с таким id нет. */
 export const USER_NOT_FOUND = "User not found";
 
+/** Email уже занят другой учёткой, в том числе удалённой, но ещё не стёртой (UNIQUE в БД). */
+export const USER_EMAIL_TAKEN = "User with this email already exists";
+
 /** Роль учётки изменилась после того, как по ней проверили права (BE-139). */
 export const USER_ROLE_CHANGED = "User role was changed by another request, please reload";
 
@@ -53,6 +56,7 @@ export interface IUserRepository {
   /**
    * Создание учётки. Для существующей перезаписывает весь профиль (кроме пароля, статуса и роли) —
    * для изменения используйте update, иначе откатится параллельная правка (BE-139).
+   * Email занят — Result.fail(USER_EMAIL_TAKEN).
    */
   save(user: User): Promise<Result<void>>;
   /** Атомарно записывает только состояние пароля (хеш, обязательная смена, версия, срок временного пароля). */
@@ -63,6 +67,7 @@ export interface IUserRepository {
    * Атомарно пишет только переданные поля неудалённой учётки и возвращает её свежее состояние.
    * expectedRole — роль, по которой проверены права: не совпала → Result.fail(USER_ROLE_CHANGED).
    * Понижение или блокировка последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN).
+   * Email занят — Result.fail(USER_EMAIL_TAKEN).
    */
   update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>>;
   /** Хеши паролей всех неудалённых учёток (в т.ч. заблокированных) — только для startup-guard BE-08. */

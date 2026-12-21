@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { Schedule } from "../../domain/entities/Schedule";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface CreateScheduleInput {
   groupId: string;
@@ -18,7 +19,10 @@ export class CreateScheduleUseCase {
 
     const targetDate = new Date(input.date);
     const existing = await this.scheduleRepo.getScheduleByDate(input.groupId, targetDate);
-    if (existing.isSuccess && existing.value) {
+    if (existing.isFailure) {
+      return storageFailure("Failed to check existing schedule", existing.error);
+    }
+    if (existing.value) {
       return Result.ok(existing.value);
     }
 
@@ -33,7 +37,7 @@ export class CreateScheduleUseCase {
 
     const saveRes = await this.scheduleRepo.save(schedule);
     if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to create schedule");
+      return storageFailure("Failed to create schedule", saveRes.error);
     }
 
     return Result.ok(schedule);

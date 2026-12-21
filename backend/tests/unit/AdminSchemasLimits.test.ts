@@ -76,9 +76,6 @@ const stringCases: Case[] = [
   { name: 'addLesson.building', schema: addLessonSchema, base: lesson, field: 'building', max: 100 },
   { name: 'addLesson.homeworkDescription', schema: addLessonSchema, base: lesson, field: 'homeworkDescription', max: 5000 },
 
-  { name: 'createCanteenMenu.id', schema: createCanteenMenuSchema, base: { date: '2026-12-10', mealType: 'LUNCH' }, field: 'id', max: 100 },
-  { name: 'createCanteenMenu.date', schema: createCanteenMenuSchema, base: { mealType: 'LUNCH' }, field: 'date', max: 50 },
-
   { name: 'menuItem.menuId', schema: canteenMenuItemSchema, base: menuItem, field: 'menuId', max: 100 },
   { name: 'menuItem.name', schema: canteenMenuItemSchema, base: menuItem, field: 'name', max: 255 },
   { name: 'menuItem.description', schema: canteenMenuItemSchema, base: menuItem, field: 'description', max: 2000 },
@@ -124,6 +121,13 @@ describe('Admin schemas: existing rules are kept (BE-31)', () => {
 
   it('still requires a non-empty menu item name', () => {
     expect(canteenMenuItemSchema.safeParse({ menuId: 'm1', name: '' }).success).toBe(false);
+  });
+
+  it.each([
+    ['2026-12-10', true], ['2026-02-30', false], ['0000-01-01', false], ['+200000-01-01', false], ['1', false],
+  ])('menu date %s: valid = %s (BE-144)', (date, valid) => {
+    expect(createCanteenMenuSchema.safeParse({ date, mealType: 'LUNCH' }).success).toBe(valid);
+    expect(createScheduleSchema.safeParse({ date, groupId: '10А' }).success).toBe(valid);
   });
 
   it('still accepts a minimal valid lesson', () => {

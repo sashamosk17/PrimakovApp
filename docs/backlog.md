@@ -1232,7 +1232,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: сбой → 500 без текста, исключение уходит в `next`, процесс жив; API-тесты.
 - Размер: small; Риск-флаги: security; Зависит от: —
 
-## BE-144 Ошибки БД: админка — без текста pg и без «пустых списков» [ ]
+## BE-144 Ошибки БД: админка — без текста pg и без «пустых списков» [x]
+- 2026-12-22 · тесты unit+api 1895/1896 (+120; сбой — BE-197), Postgres 336/336, tsc и ESLint чистые · все маршруты `/admin/*`: сбой хранилища → 500 без текста (`storageFailure()`/`repositoryFailure()`), в том числе сводка, списки заявок и отзывов, общий счётчик аудита. `findById`/`findByName` расписаний и предметов при сбое бросают исключение вместо «не найдено»; урок и замена не проходят, если не удалось прочитать расписания для проверки пересечений. Занятый email и имя предмета → 409 (UNIQUE ловится и при гонке), назначение на несуществующие предмет или учителя → 404. Чтобы ошибка ввода не стала 500: дата расписания и меню — существующая `YYYY-MM-DD`, `id` меню — UUID. `adminStorageErrors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - После BE-140…142 уже готово: `GET /admin/users/:id/profile`, `PATCH /admin/requests/:id`, `POST /admin/grades/import`. Для остальных — `storageFailure()` и `respondWithError()`.
 - Зачем: MEDIUM. Клиенту уходят «violates foreign key constraint», «invalid input syntax» (subjects, audit-logs, dashboard, roster, меню); `GET /admin/requests` и `/ratings` при сбое отдают 200 `[]`, профиль — 404.
 - Где: `AdminController.ts`, `PostgresSubjectRepository`, `PostgresAuditRepository`, `application/admin/**`
@@ -1389,6 +1390,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
 ## BE-169 Расписание: параллельные правки теряют уроки [ ]
+- После BE-144 уже готово: при сбое чтения расписаний урок и замена отклоняются.
 - Зачем: MEDIUM. Read → `DELETE FROM lessons` → вставка: из двух одновременных добавлений остаётся одно; проверка пересечений пропускает урок, если `getAll` упал.
 - Где: `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`, `DeleteLessonFromScheduleUseCase`, `PostgresScheduleRepository`
 - Готово, когда: точечные операции в транзакции с блокировкой; при сбое чтения — отказ; тесты на Postgres.
@@ -1407,6 +1409,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: migration, data loss; Зависит от: —
 
 ## BE-172 Занятый email даёт невнятную ошибку [ ]
+- После BE-144 уже готово: 409 с понятным текстом при создании и изменении, в том числе для удалённых учёток и при гонке. Осталось: импорт пользователей и повторное использование email (BE-68).
 - Зачем: LOW. Поиск чувствителен к регистру и не видит удалённых, а UNIQUE их учитывает: «Failed to save user».
 - Где: `AdminCreateUserUseCase`, `AdminUpdateUserUseCase`, репозиторий пользователей
 - Готово, когда: 409 с понятным текстом, в т.ч. при гонке; API-тесты. Повторное использование email — вместе с BE-68.
@@ -1547,6 +1550,7 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
 
 ## BE-189 Админка: дата меню в пути и id в телах запросов [ ]
+- После BE-144 уже готово: `date` и `id` в `POST /admin/canteen/menu`, дата в `POST /admin/schedules`. Осталось: `GET /admin/canteen/menu/:date`, `menuId`, `scheduleId`, `teacherId`, `newTeacherId`.
 - Зачем: найдено в BE-90. `GET /admin/canteen/menu/:date` разбирает дату через `new Date` (`2026-02-30` → 2 марта, `1` проходит); `newTeacherId`, `scheduleId`, `teacherId` в схемах замены и урока — строки без проверки UUID, не-UUID доходит до Postgres.
 - Где: `adminRoutes.ts`, `AdminController.getCanteenMenuByDate`, `src/domain/validation/adminContentSchemas.ts`
 - Готово, когда: дата — существующая `YYYY-MM-DD`, id в телах — UUID, иначе 400 `VALIDATION_ERROR`; API-тесты.

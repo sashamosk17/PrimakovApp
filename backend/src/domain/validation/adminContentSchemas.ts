@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDate } from "./calendarDate";
 
 /**
  * Схемы контента админки (BE-31): у каждой строки и массива есть верхний предел.
@@ -59,7 +60,7 @@ export const substituteTeacherSchema = z.object({
 
 export const createScheduleSchema = z.object({
   groupId: z.string().min(1).max(50),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: calendarDate,
 });
 
 export const addLessonSchema = z.object({
@@ -76,8 +77,8 @@ export const addLessonSchema = z.object({
 });
 
 export const createCanteenMenuSchema = z.object({
-  id: z.string().max(ID_MAX).optional(),
-  date: z.string().min(1).max(50),
+  id: z.guid().optional(),
+  date: calendarDate,
   mealType: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
   isActive: z.boolean().optional(),
 });

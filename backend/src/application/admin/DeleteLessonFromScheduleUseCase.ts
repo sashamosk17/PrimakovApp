@@ -1,5 +1,6 @@
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface DeleteLessonInput {
   scheduleId: string;
@@ -10,15 +11,7 @@ export class DeleteLessonFromScheduleUseCase {
   constructor(private readonly scheduleRepo: IScheduleRepository) {}
 
   async execute(input: DeleteLessonInput): Promise<Result<void>> {
-    let schedule = await this.scheduleRepo.findById(input.scheduleId);
-
-    if (!schedule) {
-      const allSchedulesRes = await this.scheduleRepo.getAll();
-      if (allSchedulesRes.isSuccess && allSchedulesRes.value) {
-        schedule = allSchedulesRes.value.find((s) => s.id === input.scheduleId);
-      }
-    }
-
+    const schedule = await this.scheduleRepo.findById(input.scheduleId);
     if (!schedule) {
       return Result.fail("Schedule not found");
     }
@@ -33,7 +26,7 @@ export class DeleteLessonFromScheduleUseCase {
 
     const updateRes = await this.scheduleRepo.update(schedule);
     if (updateRes.isFailure) {
-      return Result.fail(updateRes.error || "Failed to update schedule");
+      return storageFailure("Failed to delete lesson from schedule", updateRes.error);
     }
 
     return Result.ok();

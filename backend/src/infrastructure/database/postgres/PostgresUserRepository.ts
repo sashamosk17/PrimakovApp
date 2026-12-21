@@ -13,6 +13,7 @@ import {
   UserFilter,
   PaginatedUsers,
   LAST_SUPERADMIN,
+  USER_EMAIL_TAKEN,
   USER_NOT_FOUND,
   USER_ROLE_CHANGED,
 } from "../../../domain/repositories/IUserRepository";
@@ -21,6 +22,7 @@ import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 import { isUuid } from "./isUuid";
+import { isUniqueViolation } from "./pgErrors";
 
 /**
  * DATE без зоны: pg отдаёт его как Date на локальную полночь, поэтому берём локальные компоненты.
@@ -200,6 +202,7 @@ export class PostgresUserRepository implements IUserRepository {
 
       return Result.ok();
     } catch (error) {
+      if (isUniqueViolation(error)) return Result.fail(USER_EMAIL_TAKEN);
       console.error("Error saving user:", error);
       return Result.fail("Failed to save user");
     }
@@ -317,6 +320,7 @@ export class PostgresUserRepository implements IUserRepository {
     } catch (error) {
       // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
       await client?.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
+      if (isUniqueViolation(error)) return Result.fail(USER_EMAIL_TAKEN);
       console.error(`${failureMessage}:`, error);
       return Result.fail(failureMessage);
     } finally {

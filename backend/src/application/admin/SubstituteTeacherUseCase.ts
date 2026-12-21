@@ -2,6 +2,7 @@ import { IScheduleRepository } from "../../domain/repositories/IScheduleReposito
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Lesson } from "../../domain/entities/Lesson";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
 import { ensureTeacherExists } from "./teacherExists";
 
@@ -30,7 +31,10 @@ export class SubstituteTeacherUseCase {
 
     // If schedule not found directly by scheduleId, scan all schedules
     const allRes = await this.scheduleRepo.getAll();
-    const allSchedules = allRes.isSuccess && allRes.value ? allRes.value : [];
+    if (allRes.isFailure) {
+      return storageFailure("Failed to load schedules for substitution", allRes.error);
+    }
+    const allSchedules = allRes.value;
 
     if (!schedule) {
       schedule = allSchedules.find((s) =>
@@ -64,7 +68,7 @@ export class SubstituteTeacherUseCase {
       excludeLessonId: oldLesson.id,
       checkGroup: false,
       checkRoom: false,
-      allSchedules: allSchedules.length > 0 ? allSchedules : [schedule],
+      allSchedules,
     });
 
     if (collisionCheck.isFailure) {
@@ -91,7 +95,7 @@ export class SubstituteTeacherUseCase {
 
     const saveRes = await this.scheduleRepo.update(schedule);
     if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to update schedule lesson");
+      return storageFailure("Failed to update schedule lesson", saveRes.error);
     }
 
     return Result.ok(updatedLesson);

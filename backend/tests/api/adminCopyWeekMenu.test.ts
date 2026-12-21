@@ -102,11 +102,12 @@ describe("POST /api/admin/canteen/copy-week: повтор и сбои (BE-94)", 
 
   it.each(["getByDate", "save"] as const)("сбой БД в %s → ошибка без внутреннего текста, а не успех", async (method) => {
     const { repo, copy } = await createApp();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
     jest.spyOn(repo, method).mockResolvedValue(Result.fail<never>("relation canteen_menu does not exist"));
 
     const res = await copy();
 
-    expect(res.status).toBe(400);
-    expect(res.body.error.message).toBe("Failed to copy week menu");
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toBe("Internal server error");
   });
 });

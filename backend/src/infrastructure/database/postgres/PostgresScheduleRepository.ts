@@ -13,6 +13,7 @@ import { Result } from "../../../shared/Result";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
 import { formatDateColumn } from "./PostgresUserRepository";
+import { isUuid } from "./isUuid";
 
 /**
  * DATE расписания в домене — UTC-полночь календарного дня (как `new Date("YYYY-MM-DD")` в контроллере).
@@ -102,20 +103,16 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     return this.getScheduleByDate(groupName, date);
   }
 
+  /** Сбой БД — исключение: вернув undefined, мы выдали бы его за «расписание не найдено» (BE-144). */
   async findById(id: string): Promise<Schedule | undefined> {
-    try {
-      const scheduleQuery = `
-        SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
-        FROM schedules s
-        WHERE s.id = $1
-      `;
-      const result = await this.pool.query(scheduleQuery, [id]);
-      if (result.rows.length === 0) return undefined;
-      return await this.loadSchedule(result.rows[0]);
-    } catch (error) {
-      console.error("Error finding schedule by id:", error);
-      return undefined;
-    }
+    if (!isUuid(id)) return undefined;
+    const result = await this.pool.query(
+      `SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
+       FROM schedules s
+       WHERE s.id = $1`,
+      [id]
+    );
+    return result.rows.length === 0 ? undefined : this.loadSchedule(result.rows[0]);
   }
 
   async getAll(): Promise<Result<Schedule[]>> {

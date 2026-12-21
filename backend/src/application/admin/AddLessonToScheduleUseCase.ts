@@ -5,6 +5,7 @@ import { Lesson } from "../../domain/entities/Lesson";
 import { TimeSlot } from "../../domain/value-objects/TimeSlot";
 import { Room } from "../../domain/value-objects/Room";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
 import { ensureTeacherExists } from "./teacherExists";
 
@@ -59,7 +60,10 @@ export class AddLessonToScheduleUseCase {
 
     // Retrieve all schedules to check for collisions
     const allSchedulesRes = await this.scheduleRepo.getAll();
-    const allSchedules = allSchedulesRes.isSuccess && allSchedulesRes.value ? allSchedulesRes.value : [schedule];
+    // Без списка расписаний пересечения не проверить: урок не добавляем
+    if (allSchedulesRes.isFailure) {
+      return storageFailure("Failed to load schedules for collision check", allSchedulesRes.error);
+    }
 
     // Check collision guard
     const collisionCheck = this.collisionGuard.validate({
@@ -68,7 +72,7 @@ export class AddLessonToScheduleUseCase {
       teacherId: input.teacherId,
       room: roomRes.value,
       groupId: schedule.groupId,
-      allSchedules,
+      allSchedules: allSchedulesRes.value,
     });
 
     if (collisionCheck.isFailure) {
@@ -91,7 +95,7 @@ export class AddLessonToScheduleUseCase {
 
     const saveRes = await this.scheduleRepo.update(schedule);
     if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to save lesson to schedule");
+      return storageFailure("Failed to save lesson to schedule", saveRes.error);
     }
 
     return Result.ok(lesson);

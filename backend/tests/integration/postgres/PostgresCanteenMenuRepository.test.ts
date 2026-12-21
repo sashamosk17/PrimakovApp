@@ -117,11 +117,14 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     expect(rows).toEqual([{ date: "2026-10-05" }]);
   });
 
-  it("findById: null для неизвестного id, fail для не-UUID", async () => {
+  it("findById: null для неизвестного id и не-UUID, сбой БД — fail", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
     expect((await repo.findById(randomUUID())).value).toBeNull();
-    expect((await repo.findById("abc")).isFailure).toBe(true);
+    expect((await repo.findById("abc")).value).toBeNull();
+    const query = jest.spyOn(db.pool, "query").mockRejectedValueOnce(new Error("connection lost") as never);
+    expect((await repo.findById(randomUUID())).isFailure).toBe(true);
+    query.mockRestore();
   });
 
   it("getByDate отдаёт активные меню дня по порядку приёмов пищи, блюда по displayOrder", async () => {

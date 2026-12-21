@@ -180,6 +180,13 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       await expect(repo.findById("not-a-uuid")).resolves.toBeUndefined();
     });
 
+    it("findById: сбой БД — исключение, а не «не найдено» (BE-144)", async () => {
+      const query = jest.spyOn(db.pool, "query").mockRejectedValueOnce(new Error("connection lost") as never);
+
+      await expect(repo.findById(randomUUID())).rejects.toThrow("connection lost");
+      query.mockRestore();
+    });
+
     it("повторный save обновляет класс и дату и заменяет уроки целиком", async () => {
       const id = randomUUID();
       await saveOk(makeSchedule("10А", "2026-10-01", [makeLesson(teacherId), makeLesson(teacherId, { start: "10:00", end: "10:45" })], id));

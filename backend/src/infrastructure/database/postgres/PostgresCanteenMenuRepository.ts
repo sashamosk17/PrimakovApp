@@ -14,6 +14,7 @@ import {
   CanteenMenu,
   ICanteenMenuRepository,
 } from "../../../domain/repositories/ICanteenMenuRepository";
+import { isUuid } from "./isUuid";
 export { MealType, MenuItem, CanteenMenu, ICanteenMenuRepository };
 
 /** DATE меню в домене — UTC-полночь календарного дня; pg отдаёт DATE как локальную полночь. */
@@ -25,6 +26,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   constructor(private readonly pool: Pool) {}
 
   async findById(id: string): Promise<Result<CanteenMenu | null>> {
+    if (!isUuid(id)) return Result.ok(null);
     try {
       const menuQuery = `
         SELECT id, date, meal_type, is_active, created_at, updated_at

@@ -1,6 +1,13 @@
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import {
+  IUserRepository,
+  LAST_SUPERADMIN,
+  USER_EMAIL_TAKEN,
+  USER_NOT_FOUND,
+  USER_ROLE_CHANGED,
+} from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
 import { Result } from "../../shared/Result";
+import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
 import { Email } from "../../domain/value-objects/Email";
 import { Role } from "../../shared/types";
 import {
@@ -26,13 +33,18 @@ export interface AdminUpdateUserInput {
   actor: Actor;
 }
 
+const UPDATE_REFUSALS = [LAST_SUPERADMIN, USER_EMAIL_TAKEN, USER_NOT_FOUND, USER_ROLE_CHANGED];
+
 export class AdminUpdateUserUseCase {
   constructor(private readonly userRepo: IUserRepository) {}
 
   async execute(input: AdminUpdateUserInput): Promise<Result<User>> {
     const userRes = await this.userRepo.findById(input.userId);
-    if (userRes.isFailure || !userRes.value) {
-      return Result.fail("User not found");
+    if (userRes.isFailure) {
+      return storageFailure("Failed to load user", userRes.error);
+    }
+    if (!userRes.value) {
+      return Result.fail(USER_NOT_FOUND);
     }
 
     const user = userRes.value;
@@ -52,7 +64,7 @@ export class AdminUpdateUserUseCase {
 
     // Один запрос только с переданными полями: отказ не оставляет частичных изменений, а параллельная
     // правка других полей не откатывается. Права проверены по user.role — запись требует ту же роль (BE-139).
-    return this.userRepo.update(
+    const updated = await this.userRepo.update(
       user.id,
       {
         email,
@@ -68,6 +80,7 @@ export class AdminUpdateUserUseCase {
       },
       user.role
     );
+    return updated.isFailure ? repositoryFailure("Failed to update user", updated.error, UPDATE_REFUSALS) : updated;
   }
 
   /**

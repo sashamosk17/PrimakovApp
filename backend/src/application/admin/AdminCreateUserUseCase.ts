@@ -2,8 +2,9 @@ import crypto from "crypto";
 import { User } from "../../domain/entities/User";
 import { Email } from "../../domain/value-objects/Email";
 import { Password } from "../../domain/value-objects/Password";
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_EMAIL_TAKEN } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
+import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
 import { Role } from "../../shared/types";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole } from "./userManagementPolicy";
 import { assignTemporaryPassword, TemporaryCredentials } from "./temporaryCredentials";
@@ -36,8 +37,11 @@ export class AdminCreateUserUseCase {
     }
 
     const existing = await this.userRepo.findByEmail(input.email);
-    if (existing.isSuccess && existing.value) {
-      return Result.fail("User with this email already exists");
+    if (existing.isFailure) {
+      return storageFailure("Failed to check email of a new user", existing.error);
+    }
+    if (existing.value) {
+      return Result.fail(USER_EMAIL_TAKEN);
     }
 
     const now = new Date();
@@ -57,7 +61,7 @@ export class AdminCreateUserUseCase {
 
     const saveResult = await this.userRepo.save(user);
     if (saveResult.isFailure) {
-      return Result.fail(saveResult.error || "Failed to save user");
+      return repositoryFailure("Failed to create user", saveResult.error, [USER_EMAIL_TAKEN]);
     }
 
     return Result.ok({ user, ...credentials });

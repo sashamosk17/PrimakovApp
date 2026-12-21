@@ -5,6 +5,7 @@ import {
   MealType,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
+import { storageFailure } from "../../../shared/storageFailure";
 
 export interface CreateOrUpdateMenuDTO {
   id?: string;
@@ -21,7 +22,10 @@ export class AdminCreateOrUpdateMenuUseCase {
       // 1. If id provided, check if exists
       if (dto.id) {
         const existing = await this.canteenRepository.findById(dto.id);
-        if (existing.isSuccess && existing.value) {
+        if (existing.isFailure) {
+          return storageFailure("Failed to load menu", existing.error);
+        }
+        if (existing.value) {
           const updated: CanteenMenu = {
             ...existing.value,
             date: dto.date,
@@ -31,7 +35,7 @@ export class AdminCreateOrUpdateMenuUseCase {
           };
           const updateRes = await this.canteenRepository.update(updated);
           if (updateRes.isFailure) {
-            return Result.fail(updateRes.error || "Failed to update menu");
+            return storageFailure("Failed to update menu", updateRes.error);
           }
           return Result.ok(updated);
         }
@@ -43,7 +47,10 @@ export class AdminCreateOrUpdateMenuUseCase {
         dto.mealType
       );
 
-      if (existingByDate.isSuccess && existingByDate.value) {
+      if (existingByDate.isFailure) {
+        return storageFailure("Failed to load menu by date", existingByDate.error);
+      }
+      if (existingByDate.value) {
         const updated: CanteenMenu = {
           ...existingByDate.value,
           isActive: dto.isActive !== undefined ? dto.isActive : existingByDate.value.isActive,
@@ -51,7 +58,7 @@ export class AdminCreateOrUpdateMenuUseCase {
         };
         const updateRes = await this.canteenRepository.update(updated);
         if (updateRes.isFailure) {
-          return Result.fail(updateRes.error || "Failed to update menu");
+          return storageFailure("Failed to update menu", updateRes.error);
         }
         return Result.ok(updated);
       }
@@ -70,12 +77,12 @@ export class AdminCreateOrUpdateMenuUseCase {
 
       const saveRes = await this.canteenRepository.save(newMenu);
       if (saveRes.isFailure) {
-        return Result.fail(saveRes.error || "Failed to save menu");
+        return storageFailure("Failed to save menu", saveRes.error);
       }
 
       return Result.ok(newMenu);
     } catch (error) {
-      return Result.fail(`Failed to create or update menu: ${error}`);
+      return storageFailure("Failed to create or update menu", error);
     }
   }
 }

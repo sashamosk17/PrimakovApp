@@ -1,4 +1,10 @@
-import { ISubjectRepository, TeacherAssignment } from "../../../domain/repositories/ISubjectRepository";
+import {
+  ASSIGNMENT_TARGET_NOT_FOUND,
+  ISubjectRepository,
+  SUBJECT_EXISTS,
+  SUBJECT_NOT_FOUND,
+  TeacherAssignment,
+} from "../../../domain/repositories/ISubjectRepository";
 import { Subject } from "../../../domain/entities/Subject";
 import { Result } from "../../../shared/Result";
 import { randomUUID } from "crypto";
@@ -47,7 +53,7 @@ export class MockSubjectRepository implements ISubjectRepository {
   async create(subject: Subject): Promise<Result<Subject>> {
     const exists = await this.findByName(subject.name);
     if (exists) {
-      return Result.fail(`Subject with name '${subject.name}' already exists`);
+      return Result.fail(SUBJECT_EXISTS);
     }
     this.subjects.push(subject);
     return Result.ok(subject);
@@ -56,7 +62,7 @@ export class MockSubjectRepository implements ISubjectRepository {
   async delete(id: string): Promise<Result<void>> {
     const idx = this.subjects.findIndex((s) => s.id === id);
     if (idx === -1) {
-      return Result.fail("Subject not found");
+      return Result.fail(SUBJECT_NOT_FOUND);
     }
     this.subjects.splice(idx, 1);
     this.assignments = this.assignments.filter((a) => a.subjectId !== id);
@@ -75,7 +81,7 @@ export class MockSubjectRepository implements ISubjectRepository {
   async assignTeacherSubject(teacherId: string, subjectId: string): Promise<Result<void>> {
     const subject = await this.findById(subjectId);
     if (!subject) {
-      return Result.fail("Subject not found");
+      return Result.fail(ASSIGNMENT_TARGET_NOT_FOUND);
     }
 
     const alreadyAssigned = this.assignments.some(

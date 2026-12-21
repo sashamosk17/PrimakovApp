@@ -5,6 +5,7 @@ export interface IScheduleRepository {
   getScheduleByGroup(groupId: string): Promise<Result<Schedule | null>>;
   getScheduleByDate(groupId: string, date: Date): Promise<Result<Schedule | null>>;
   getScheduleByUserId(userId: string, date: Date): Promise<Result<Schedule | null>>;
+  /** Сбой хранилища — исключение, а не undefined. */
   findById(id: string): Promise<Schedule | undefined>;
   getAll(): Promise<Result<Schedule[]>>;
   save(schedule: Schedule): Promise<Result<void>>;
