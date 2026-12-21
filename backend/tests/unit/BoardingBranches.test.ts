@@ -63,11 +63,11 @@ describe("BoardingCheckInUseCase branches", () => {
   });
 
   it.each([
-    [new Date(2026, 11, 8, 20, 0), "PRESENT"],
-    [new Date(2026, 11, 8, 22, 0), "LATE"],
-    [new Date(2026, 11, 9, 5, 59), "LATE"],
-    [new Date(2026, 11, 9, 6, 0), "PRESENT"],
-  ])("check-in at %s (server local time) gets status %s", async (at, expected) => {
+    [new Date("2026-12-08T20:00:00+03:00"), "PRESENT"],
+    [new Date("2026-12-08T22:00:00+03:00"), "LATE"],
+    [new Date("2026-12-09T05:59:00+03:00"), "LATE"],
+    [new Date("2026-12-09T06:00:00+03:00"), "PRESENT"],
+  ])("check-in at %s (Moscow time) gets status %s", async (at, expected) => {
     jest.useFakeTimers().setSystemTime(at);
 
     const result = await new BoardingCheckInUseCase(stubRepo()).execute({ studentId: "s1" });

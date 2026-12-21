@@ -601,6 +601,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 Решение по заявлению на выезд окончательное (BE-79): меняется только `PENDING`. Несуществующее заявление → `404`; уже решённое, в том числе с тем же статусом, → `400`, статус не меняется; из двух одновременных решений проходит одно. Решение пишется в аудит: `action = LEAVE_REQUEST_STATUS_CHANGED`, `entity = BOARDING`, `entityId` — id заявления, кто решил, `details = { from, to }`; ученик и даты выезда в журнал не попадают. Тест — `backend/tests/api/leaveRequestDecision.test.ts`.
 
+Статус отметки `POST /check-in` ставит сервер по московскому времени, независимо от своего часового пояса: с 22:00 до 06:00 — `LATE`, иначе `PRESENT` (BE-120). `LATE` — ученик на месте: нарушение комендантского часа не пишется, в доле присутствующих на дашборде он учитывается. Правила — `isLateCheckIn()` и `isOnCampus()`, тест — `backend/tests/unit/BoardingLateCheckIn.test.ts`.
+
 `hasActiveLeave` в `GET /admin/roster` и `activeLeave` в `GET /my-status` учитывают только действующий отъезд: заявление `APPROVED`, выезд уже наступил, возвращение — ещё нет (BE-82). Время без часового пояса считается московским, дата возвращения без времени — до конца дня. Ученик, не отметившийся после возвращения, снова попадает в нарушения комендантского часа. Правило — `WeekendLeaveRequest.isActiveAt()`, тест — `backend/tests/unit/WeekendLeaveRequest.test.ts`.
 
 Сбой БД при чтении `GET /admin/roster` и `GET /admin/leave-requests` → `500 INTERNAL_ERROR` без текста ошибки БД, причина — в серверном логе (BE-80). Тест — `backend/tests/api/boardingReadErrors.test.ts`.

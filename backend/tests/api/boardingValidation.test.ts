@@ -68,7 +68,7 @@ describe("Boarding mutations validation (BE-26)", () => {
     });
 
     it("accepts nulls the mobile client sends for empty fields", async () => {
-      freezeTime("2026-11-02T20:00:00");
+      freezeTime("2026-11-02T20:00:00+03:00");
       const { req } = post({ notes: null, latitude: null, longitude: null });
       const res = await req;
 
@@ -77,7 +77,7 @@ describe("Boarding mutations validation (BE-26)", () => {
     });
 
     it("accepts empty body and valid coordinates", async () => {
-      freezeTime("2026-11-02T20:00:00");
+      freezeTime("2026-11-02T20:00:00+03:00");
       const empty = await post({}).req;
       const withCoords = await post({ notes: "Корпус 1", latitude: 55.7, longitude: 37.2 }).req;
 

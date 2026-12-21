@@ -5,6 +5,10 @@ const CURFEW_TIME_ZONE = "Europe/Moscow";
 export const DEFAULT_CURFEW_TIME = "21:30";
 export const DEFAULT_WAKE_UP_TIME = "07:00";
 
+/** Check-ins in [22:00, 06:00) by Moscow time are LATE. */
+const LATE_CHECK_IN_FROM = "22:00";
+const LATE_CHECK_IN_UNTIL = "06:00";
+
 const moscowClockFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: CURFEW_TIME_ZONE,
   hour: "2-digit",
@@ -56,6 +60,10 @@ export function isWithinCurfewWindow(now: Date, curfewTime: string, wakeUpTime: 
   return start <= end
     ? current >= start && current < end
     : current >= start || current < end;
+}
+
+export function isLateCheckIn(at: Date): boolean {
+  return isWithinCurfewWindow(at, LATE_CHECK_IN_FROM, LATE_CHECK_IN_UNTIL);
 }
 
 /**

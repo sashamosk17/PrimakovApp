@@ -43,7 +43,7 @@
 | `domain/entities/Announcement.ts` | Сущность официального объявления с категоризацией. | `class Announcement` |
 | `domain/entities/Grade.ts` | Сущность академической оценки (значение 2-5, вес 1 / 1.5 / 2, триместр, дата, тема). | `class Grade`, `interface SubjectGradeSummary` |
 | `domain/entities/HousePointTransaction.ts` | Сущность транзакции баллов Лиги Домов (`NORTH`, `SOUTH`, `EAST`, `WEST`). | `class HousePointTransaction` |
-| `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (геолокация, статус, комната). | `class BoardingCheckIn` |
+| `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (геолокация, статус, комната); `PRESENT` и `LATE` — ученик на месте. | `class BoardingCheckIn`, `isOnCampus()` |
 | `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED); `isActiveAt()` — действует ли отъезд в заданный момент (BE-82). | `class WeekendLeaveRequest` |
 | `domain/value-objects/Email.ts` | Value Object валидного адреса электронной почты с нормализацией. | `class Email` |
 | `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
@@ -115,7 +115,7 @@
 | `application/house/GetHouseCupStandingsUseCase.ts` | Сценарий расчета турнирной таблицы Кубка Лиги Домов и получения последних транзакций. | `class GetHouseCupStandingsUseCase` |
 | `application/boarding/BoardingCheckInUseCase.ts` | Сценарий вечерней переклички воспитанника пансиона с валидацией геолокации. | `class BoardingCheckInUseCase` |
 | `application/boarding/CreateWeekendLeaveRequestUseCase.ts` | Сценарий подачи заявления на выезд из пансиона на выходные. | `class CreateWeekendLeaveRequestUseCase` |
-| `application/boarding/curfewClock.ts` | Расчёты по московскому времени: окно комендантского часа, начало ночи, граница отметок реестра (последний подъём). | `isWithinCurfewWindow()`, `curfewNightStart()`, `rosterCheckInCutoff()` |
+| `application/boarding/curfewClock.ts` | Расчёты по московскому времени: окно комендантского часа, начало ночи, граница отметок реестра (последний подъём), поздняя отметка (22:00–06:00). | `isWithinCurfewWindow()`, `curfewNightStart()`, `rosterCheckInCutoff()`, `isLateCheckIn()` |
 | `application/boarding/GetBoardingRosterUseCase.ts` | Сценарий выборки суточного ростера переклички воспитанников пансиона. | `class GetBoardingRosterUseCase` |
 | `application/boarding/GetLeaveRequestsUseCase.ts` | Сценарий чтения заявлений на выезд: все `PENDING` и решённые за `days` дней, с лимитом (BE-81); сбой БД — общий текст в `Result`, причина в серверном логе (BE-80). | `class GetLeaveRequestsUseCase` |
 | `application/boarding/GetStudentBoardingStatusUseCase.ts` | Сценарий получения статуса пансиона гимназиста (сегодняшний чек-ин, активные заявления). | `class GetStudentBoardingStatusUseCase` |

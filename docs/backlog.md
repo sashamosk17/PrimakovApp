@@ -1079,7 +1079,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: процесс ждёт блокировку с таймаутом (по истечении — отказ старта) и затем применяет недостающие миграции; unit-тест.
 - Размер: small; Риск-флаги: migration, deploy; Зависит от: BE-60
 
-## BE-120 Пансион: статус LATE считается по зоне сервера и даёт нарушение [ ]
+## BE-120 Пансион: статус LATE считается по зоне сервера и даёт нарушение [x]
+- 2026-12-22 · тесты 1625/1626 (+23; 295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `curfewClock.ts`: `isLateCheckIn()` — 22:00–06:00 МСК; `BoardingCheckIn.ts`: `isOnCampus()` (PRESENT и LATE), на нём воркер и дашборд; новый `BoardingLateCheckIn.test.ts`, в старых тестах время задано с `+03:00`; `api_and_interfaces.md`, `file_catalog.md`. Ревью: `code-reviewer` APPROVE.
 - Зачем: найдено в ревью BE-61. `BoardingCheckInUseCase` ставит LATE по `getHours()` процесса, а не по МСК; воркер считает присутствующим только PRESENT, поэтому отметившийся после 22:00 (LATE) получает нарушение.
 - Где: `application/boarding/BoardingCheckInUseCase.ts`, `BoardingCurfewWorker.ts`, `AdminGetDashboardStatsUseCase.ts`
 - Готово, когда: LATE считается по Europe/Moscow через `curfewClock.ts`; LATE в реестре не считается отсутствием; unit-тесты с фиксированным временем при разных TZ.

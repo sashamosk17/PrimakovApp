@@ -1,4 +1,5 @@
 import { rosterCheckInCutoff } from "../boarding/curfewClock";
+import { isOnCampus } from "../../domain/entities/BoardingCheckIn";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
@@ -115,7 +116,7 @@ export class AdminGetDashboardStatsUseCase {
           const now = new Date();
           const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(now), now);
           if (roster && roster.length > 0) {
-            const presentCount = roster.filter((r) => r.status?.toUpperCase() === "PRESENT").length;
+            const presentCount = roster.filter((r) => isOnCampus(r.status)).length;
             boardingPresentRate = Math.round((presentCount / roster.length) * 1000) / 10;
           }
         } catch {

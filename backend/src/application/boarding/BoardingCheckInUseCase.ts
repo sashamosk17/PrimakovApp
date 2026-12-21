@@ -3,6 +3,7 @@ import { BoardingCheckIn, CheckInStatus } from "../../domain/entities/BoardingCh
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
 import { errorMessage } from "../../shared/errorMessage";
+import { isLateCheckIn } from "./curfewClock";
 
 export interface BoardingCheckInRequest {
   studentId: string;
@@ -21,12 +22,7 @@ export class BoardingCheckInUseCase {
       }
 
       const now = new Date();
-      // Check evening time (e.g. after 21:00 or standard checkin)
-      const hours = now.getHours();
-      let status: CheckInStatus = "PRESENT";
-      if (hours >= 22 || hours < 6) {
-        status = "LATE";
-      }
+      const status: CheckInStatus = isLateCheckIn(now) ? "LATE" : "PRESENT";
 
       const checkIn = new BoardingCheckIn(
         randomUUID(),

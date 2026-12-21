@@ -1,3 +1,4 @@
+import { isOnCampus } from "../../domain/entities/BoardingCheckIn";
 import { IBoardingRepository, BoardingRosterItem } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { Result } from "../../shared/Result";
@@ -133,7 +134,7 @@ export class BoardingCurfewWorker {
       const unaccountedAbsences: BoardingRosterItem[] = [];
 
       for (const student of roster) {
-        const isPresent = student.status?.toUpperCase() === "PRESENT";
+        const isPresent = isOnCampus(student.status);
         const hasLeave = Boolean(student.hasActiveLeave);
 
         if (isPresent) {

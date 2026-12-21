@@ -46,7 +46,7 @@ describe("Boarding API", () => {
     });
 
     it("registers check-in when student is authenticated", async () => {
-      freezeTime("2026-11-02T20:00:00");
+      freezeTime("2026-11-02T20:00:00+03:00");
       const { app, studentToken } = createApp();
       const res = await request(app)
         .post("/api/boarding/check-in")
