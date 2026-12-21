@@ -8,6 +8,9 @@ import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorH
 import { Result } from "../../src/shared/Result";
 import { Role } from "../../src/shared/types";
 import { signToken } from "../../src/shared/utils/jwt";
+import { adminRoutes } from "../../src/presentation/routes/adminRoutes";
+import { MockRequestRepository } from "../../src/infrastructure/database/memory/MockRequestRepository";
+import { MockRatingRepository } from "../../src/infrastructure/database/memory/MockRatingRepository";
 import { gradeRoutes } from "../../src/presentation/routes/gradeRoutes";
 import { scheduleRoutes } from "../../src/presentation/routes/scheduleRoutes";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
@@ -29,7 +32,11 @@ function createContext() {
   const users = withUuidIds(new MockUserRepository(), "users");
   const app = express();
   app.use(express.json());
-  app.use("/api/grades", gradeRoutes(grades, users));
+  app.use("/api/grades", gradeRoutes(grades));
+  app.use("/api/admin", adminRoutes({
+    userRepository: users, gradeRepository: grades,
+    requestRepository: new MockRequestRepository(), ratingRepository: new MockRatingRepository(),
+  }));
   app.use("/api/schedule", scheduleRoutes(schedules, users));
   app.use(errorHandlerMiddleware);
   return { app, grades, schedules, users };
@@ -46,11 +53,11 @@ describe("Сбой хранилища: расписание и оценки (BE-
     ["get", "/schedule/10A/2026-12-22", "getScheduleByDate", "TEACHER", undefined, (c) => jest.spyOn(c.schedules, "getScheduleByDate")],
     ["get", `/schedule/user/${USER_1}/2026-12-22`, "getScheduleByUserId", "STUDENT", undefined, (c) => jest.spyOn(c.schedules, "getScheduleByUserId")],
     ["get", `/schedule/user/${TEACHER_1}/2026-12-22`, "users.findById", "STUDENT", undefined, (c) => jest.spyOn(c.users, "findById")],
-    ["post", "/grades/admin/import", "users.findByRole", "ADMIN", CSV, (c) => jest.spyOn(c.users, "findByRole")],
+    ["post", "/admin/grades/import", "users.findByRole", "ADMIN", CSV, (c) => jest.spyOn(c.users, "findByRole")],
   ];
   const gradeCases: Case[] = [
     ["get", "/grades/my", "getStudentSummary", "STUDENT", undefined, (c) => jest.spyOn(c.grades, "getStudentSummary")],
-    ["post", "/grades/admin/import", "saveBatch", "ADMIN", CSV, (c) => jest.spyOn(c.grades, "saveBatch")],
+    ["post", "/admin/grades/import", "saveBatch", "ADMIN", CSV, (c) => jest.spyOn(c.grades, "saveBatch")],
   ];
 
   it.each([...scheduleCases, ...gradeCases])("%s %s: исключение %s → 500 без текста", async (method, path, _name, role, body, spyOn) => {

@@ -104,7 +104,7 @@
 | Эндпоинт | Роли | Задачи |
 | --- | --- | --- |
 | `GET /api/grades/my` | все вошедшие | BE-103, BE-142 |
-| `POST /api/grades/admin/import` | ADMIN, SA | BE-88, BE-148, BE-149 |
+| `POST /api/grades/admin/import` | — | удалён (BE-149) |
 
 ## /api/houses
 

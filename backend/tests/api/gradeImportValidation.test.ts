@@ -1,10 +1,9 @@
 /**
- * BE-29: импорт оценок МЭШ валидируется Zod-схемой на обоих маршрутах
- * (`/api/grades/admin/import` и `/api/admin/grades/import` — его вызывает admin-web).
+ * BE-29: импорт оценок МЭШ валидируется Zod-схемой
+ * (`/api/admin/grades/import`).
  */
 import request from "supertest";
 import express from "express";
-import { gradeRoutes } from "../../src/presentation/routes/gradeRoutes";
 import { adminRoutes } from "../../src/presentation/routes/adminRoutes";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
@@ -39,7 +38,6 @@ async function createApp() {
 
   const app = express();
   app.use(express.json()); // лимит тела как в main.ts
-  app.use("/api/grades", gradeRoutes(gradeRepo, userRepo));
   app.use("/api/admin", adminRoutes({
     userRepository: userRepo,
     requestRepository: new MockRequestRepository(),
@@ -52,7 +50,7 @@ async function createApp() {
   return { app, gradeRepo, userRepo, token };
 }
 
-const PATHS = ["/api/grades/admin/import", "/api/admin/grades/import"];
+const PATHS = ["/api/admin/grades/import"];
 
 describe.each(PATHS)("POST %s — валидация тела", (path) => {
   const post = async (body: unknown) => {

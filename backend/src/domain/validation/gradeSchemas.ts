@@ -28,7 +28,7 @@ const countNonEmptyLines = (text: string): number =>
   text.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
 
 /**
- * Тело `POST /grades/admin/import` и `POST /admin/grades/import` — как шлёт
+ * Тело `POST /admin/grades/import` — как шлёт
  * admin-web (`ImportMeshGradesModal.tsx`). Поля строк CSV проверяет use case:
  * строка с неверными полями попадает в `errors`, а не валит весь импорт.
  */

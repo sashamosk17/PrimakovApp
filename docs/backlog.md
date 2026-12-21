@@ -1270,7 +1270,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: повторный и параллельный импорт того же CSV не меняют число оценок; тест на Postgres.
 - Размер: small; Риск-флаги: migration; Зависит от: —
 
-## BE-149 Второй маршрут импорта оценок без аудита [ ]
+## BE-149 Второй маршрут импорта оценок без аудита [x]
+- 2026-12-22 · тесты unit+api 1938/1939 (−54: прогоны по второму маршруту удалены вместе с ним; сбой — BE-197), Postgres 337/337, tsc и ESLint чистые · `POST /api/grades/admin/import` удалён (404), импорт — только через `/api/admin/grades/import` с аудитом. Расхождение: отдельного `writeRateLimiter` нет и на оставшемся маршруте, действует только общий лимит. Docs: `api_and_interfaces.md`, `endpoint_audit.md`, `file_catalog.md`.
 - Зачем: MEDIUM. `POST /grades/admin/import` дублирует `/admin/grades/import`, но без аудита и `writeRateLimiter`; admin-web его не вызывает.
 - Где: `gradeRoutes.ts`
 - Готово, когда: дубль удалён (или аудируется); тест; `api_and_interfaces.md` обновлён.
