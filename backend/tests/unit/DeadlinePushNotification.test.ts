@@ -166,6 +166,22 @@ describe("ProcessDeadlineNotificationsUseCase (Push Alerts for 24h and 2h)", () 
     expect(is2hLogged.value).toBe(true);
   });
 
+  it("настройки не прочитались → не шлёт и повторяет на следующем тике (BE-166)", async () => {
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const dueDate = new Date(now.getTime() + 60 * 60 * 1000);
+    const deadline = new Deadline(randomUUID(), "Эссе", "", dueDate, randomUUID(), DeadlineStatus.PENDING, now);
+    await deadlineRepo.save(deadline);
+    jest.spyOn(notificationRepo, "findByUserId").mockResolvedValueOnce(Result.fail("db down"));
+
+    const failed = await useCase.execute({ referenceTime: now });
+    const retried = await useCase.execute({ referenceTime: now });
+
+    expect(failed.value.sentCount).toBe(0);
+    expect(retried.value.sentCount).toBe(1);
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    errorLog.mockRestore();
+  });
+
   it("should suppress notification if user has disabled deadline push in preferences", async () => {
     const userId = randomUUID();
     const deadlineId = randomUUID();

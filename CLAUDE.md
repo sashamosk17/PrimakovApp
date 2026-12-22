@@ -102,7 +102,7 @@ npm run lint    # oxlint
 - Путь фичи: интерфейс в `domain/repositories` → use case в `application/<модуль>` (возвращает `Result` из `shared/Result.ts`) → контроллер и роут в `presentation` → реализация в `infrastructure/database/postgres` и in-memory мок.
 - RBAC: `authMiddleware` плюс проверки ролей в роутах; ошибки передаются через `next(...)` в `errorHandlerMiddleware`.
 - Фоновые воркеры (дедлайны, SLA заявок, комендантский час пансиона) запускаются из `main.ts` и останавливаются там же в `shutdown`.
-- Уведомления пока на моках: `MockPushNotificationService`, `MockNotificationPreferencesRepository`.
+- Отправка уведомлений пока на моке (`MockPushNotificationService`); настройки уведомлений — в БД (`PostgresNotificationPreferencesRepository`).
 - Если есть `admin-web/dist`, бэкенд сам раздаёт панель на том же порту.
 
 ### Миграции

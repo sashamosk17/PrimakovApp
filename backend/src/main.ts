@@ -53,12 +53,12 @@ import {
   PostgresCanteenMenuRepository,
   PostgresSubjectRepository,
   PostgresDeadlineNotificationLogRepository,
+  PostgresNotificationPreferencesRepository,
   PostgresGradeRepository,
   PostgresHouseRepository,
   PostgresBoardingRepository,
   PostgresAuditRepository,
 } from "./infrastructure/database/postgres";
-import { MockNotificationPreferencesRepository } from "./infrastructure/database/memory/MockNotificationPreferencesRepository";
 import { MockPushNotificationService } from "./infrastructure/external-services/MockPushNotificationService";
 import { ProcessDeadlineNotificationsUseCase } from "./application/deadline/ProcessDeadlineNotificationsUseCase";
 import { DeadlineNotificationWorker } from "./application/deadline/DeadlineNotificationWorker";
@@ -108,7 +108,7 @@ async function startServer() {
     const houseRepository = new PostgresHouseRepository(pool);
     const boardingRepository = new PostgresBoardingRepository(pool);
     const auditRepository = new PostgresAuditRepository(pool);
-    const notificationPreferencesRepository = new MockNotificationPreferencesRepository();
+    const notificationPreferencesRepository = new PostgresNotificationPreferencesRepository(pool);
     const pushNotificationService = new MockPushNotificationService();
 
     const processDeadlineNotificationsUseCase = new ProcessDeadlineNotificationsUseCase(
@@ -205,7 +205,12 @@ async function startServer() {
 
     // Routes - using PostgreSQL repositories
     app.use("/api/auth", authRoutes(userRepository));
-    app.use("/api/users", userRoutes(userRepository, { scheduleRepository, gradeRepository, deadlineRepository }));
+    app.use("/api/users", userRoutes(userRepository, {
+      notificationRepository: notificationPreferencesRepository,
+      scheduleRepository,
+      gradeRepository,
+      deadlineRepository,
+    }));
     app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
     app.use("/api/deadlines", deadlineRoutes(deadlineRepository, processDeadlineNotificationsUseCase));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));

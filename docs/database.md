@@ -337,6 +337,20 @@
 *Индексы*: `idx_deadline_notifications_lookup ON (deadline_id, notification_type)`.  
 *Сбой чтения журнала*: `hasNotificationBeenSent` возвращает `Result.fail`, воркер пропускает дедлайн до следующего тика — повторного пуша нет (BE-107).
 
+#### Таблица `notification_preferences` (Настройки уведомлений)
+Миграция: `044_CreateNotificationPreferences.sql` (BE-166).
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `user_id` | `UUID` | Нет | `PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` | Владелец настроек |
+| `push_enabled` | `BOOLEAN` | Нет | `DEFAULT TRUE` | Уведомления вообще |
+| `deadline_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О дедлайнах |
+| `schedule_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О расписании |
+| `announcement_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | Об объявлениях |
+| `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время изменения |
+
+Нет строки — всё включено. Воркер дедлайнов читает те же настройки; если их не прочитать, уведомление не отправляется до следующего тика.
+
 ---
 
 ### 2.15. Таблица `grades` (Академическая успеваемость и оценки МЭШ)
@@ -496,4 +510,5 @@
 | `041` | `041_AddRequestEnumChecks.sql` | BE-105: значения `requests.type/status/priority` приводятся к верхнему регистру без пробелов, неизвестные заменяются (`MAINTENANCE`; `COMPLETED` при заполненном `completed_at`, иначе `PENDING`; `MEDIUM`), затем добавляются CHECK `requests_type_check`, `requests_status_check`, `requests_priority_check`. |
 | `042` | `042_DropUnusedRequestViews.sql` | BE-106: удаляются неиспользуемые view `active_requests` (сортировал `priority` по алфавиту: URGENT, MEDIUM, LOW, HIGH) и `service_requests` (`SELECT * FROM requests`). Без `CASCADE`, данные не затрагиваются. |
 | `043` | `043_DropLegacyAuthorIndexes.sql` | BE-128: на томе из старого `init.sql` удаляются частичные `idx_stories_author` и `idx_announcements_author`, дублирующие полные индексы из `039`. На чистой БД ничего не меняет. |
+| `044` | `044_CreateNotificationPreferences.sql` | BE-166: таблица `notification_preferences` — настройки уведомлений пользователя (раньше хранились в памяти процесса). |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

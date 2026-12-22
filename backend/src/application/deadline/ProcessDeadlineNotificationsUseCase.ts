@@ -72,11 +72,16 @@ export class ProcessDeadlineNotificationsUseCase {
         }
 
         // Check user notification preferences
+        // Настройки не прочитать — не шлём: пользователь мог их отключить; повтор на следующем тике (BE-166)
         const prefRes = await this.notificationRepo.findByUserId(deadline.userId);
-        if (prefRes.isSuccess && prefRes.value) {
-          if (!prefRes.value.pushEnabled || !prefRes.value.deadlineNotifications) {
-            continue;
-          }
+        if (prefRes.isFailure) {
+          console.error(
+            `Deadline notification skipped: preferences check failed for deadline ${deadline.id} (${threshold}h): ${prefRes.error}`
+          );
+          continue;
+        }
+        if (!prefRes.value.pushEnabled || !prefRes.value.deadlineNotifications) {
+          continue;
         }
 
         // Format push payload

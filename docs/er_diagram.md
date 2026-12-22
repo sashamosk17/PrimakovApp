@@ -112,6 +112,15 @@ erDiagram
         timestamptz sent_at "Время отправки push-уведомления"
     }
 
+    notification_preferences {
+        uuid user_id PK "FK users"
+        boolean push_enabled
+        boolean deadline_notifications
+        boolean schedule_notifications
+        boolean announcement_notifications
+        timestamptz updated_at
+    }
+
     grades {
         uuid id PK
         uuid student_id FK "Ученик"
@@ -263,6 +272,7 @@ erDiagram
 
     users ||--o{ deadlines : "manages"
     deadlines ||--o{ deadline_notifications : "sends"
+    users ||--o| notification_preferences : "configures"
 
     users ||--o{ grades : "receives"
 
@@ -292,7 +302,7 @@ erDiagram
 
 | Домен (Context) | Сущности (Таблицы) | Ключевые инварианты и связи |
 | :--- | :--- | :--- |
-| **Identity & Security** | `users`, `audit_logs`, `system_settings` | Единая ролевая модель (RBAC: `STUDENT`, `TEACHER`, `ADMIN`, `SUPERADMIN`), сквозной аудит мутирующих операций в `audit_logs`, поддержка 2FA и мягкого удаления `deleted_at`. |
+| **Identity & Security** | `users`, `notification_preferences`, `audit_logs`, `system_settings` | Единая ролевая модель (RBAC: `STUDENT`, `TEACHER`, `ADMIN`, `SUPERADMIN`), сквозной аудит мутирующих операций в `audit_logs`, поддержка 2FA и мягкого удаления `deleted_at`. |
 | **Academic Core** | `schedules`, `lessons`, `subjects`, `teacher_subjects`, `deadlines`, `deadline_notifications`, `grades` | Расписание связывает группу с уроками, контроль коллизий учителей/кабинетов (`ScheduleCollisionGuard`), автосинхронизация ДЗ в `deadlines` с Push-воркером уведомлений за 24 ч и 2 ч. |
 | **Campus Operations & Boarding** | `boarding_checkins`, `weekend_leave_requests`, `requests` (Helpdesk) | Учет пансиона (проверка геолокации при чекине, QR-пропуск на выезд), Helpdesk с контролем жестких сроков регламента (`sla_deadline_at`, `sla_breached`). |
 | **Campus Life & Dining** | `canteen_menu`, `menu_items`, `house_point_transactions`, `ratings`, `announcements`, `stories`, `story_views` | Меню столовой с расчетом КБЖУ и аллергенов, турнирная таблица 4 Домов гимназии, анонимный сбор обратной связи о педагогах с защитой от спама через `ip_hash`. |

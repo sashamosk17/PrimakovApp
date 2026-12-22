@@ -15,6 +15,7 @@ export { PostgresRequestRepository } from "./PostgresRequestRepository";
 export { PostgresCanteenMenuRepository } from "./PostgresCanteenMenuRepository";
 export { PostgresSubjectRepository } from "./PostgresSubjectRepository";
 export { PostgresDeadlineNotificationLogRepository } from "./PostgresDeadlineNotificationLogRepository";
+export { PostgresNotificationPreferencesRepository } from "./PostgresNotificationPreferencesRepository";
 export { PostgresGradeRepository } from "./PostgresGradeRepository";
 export { PostgresHouseRepository } from "./PostgresHouseRepository";
 export { PostgresBoardingRepository } from "./PostgresBoardingRepository";
