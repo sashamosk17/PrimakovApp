@@ -213,6 +213,16 @@ export class MockScheduleRepository implements IScheduleRepository {
     return this.getScheduleByDate(groupId, date);
   }
 
+  async getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>> {
+    const target = utcDateKey(date);
+    const lessons = this.schedules
+      .filter((s) => utcDateKey(s.date) === target)
+      .flatMap((s) => s.lessons)
+      .filter((l) => l.teacherId === teacherId)
+      .sort((a, b) => a.timeSlot.startTime.localeCompare(b.timeSlot.startTime));
+    return Result.ok(lessons);
+  }
+
   async findById(id: string): Promise<Schedule | undefined> {
     return this.schedules.find((s) => s.id === id);
   }

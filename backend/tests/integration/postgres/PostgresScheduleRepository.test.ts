@@ -390,6 +390,46 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
     });
   });
 
+  describe("getLessonsByTeacher (BE-167)", () => {
+    const day = new Date("2026-10-02");
+
+    it("уроки учителя за день из всех классов одним запросом, по времени начала", async () => {
+      const namesakeId = await insertUser(db.pool, { role: "TEACHER", firstName: "Мария", lastName: "Иванова", groupName: null });
+      await saveOk(makeSchedule("10А", "2026-10-02", [
+        makeLesson(teacherId, { subject: "Физика", start: "11:00", end: "11:45", hasHomework: true, homework: "§12" }),
+        makeLesson(namesakeId, { subject: "Химия", start: "10:00", end: "10:45" }),
+      ]));
+      await saveOk(makeSchedule("10Б", "2026-10-02", [makeLesson(teacherId, { start: "09:00", end: "09:45" })]));
+      await saveOk(makeSchedule("10А", "2026-10-01", [makeLesson(teacherId, { subject: "Вчера" })]));
+      await saveOk(makeSchedule("10А", "2026-10-03", [makeLesson(teacherId, { subject: "Завтра" })]));
+      const query = jest.spyOn(db.pool, "query");
+
+      const result = await repo.getLessonsByTeacher(teacherId, day);
+
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(result.value.map((l) => l.subject)).toEqual(["Алгебра", "Физика"]);
+      expect(result.value[1]).toMatchObject({ teacherId, teacherName: "Мария Иванова", hasHomework: true, homeworkDescription: "§12" });
+    });
+
+    it("учитель без уроков и не-UUID id — пустой список", async () => {
+      await saveOk(makeSchedule("10А", "2026-10-02", [makeLesson(teacherId)]));
+
+      for (const id of [randomUUID(), "not-a-uuid"]) {
+        await expect(repo.getLessonsByTeacher(id, day)).resolves.toMatchObject({ isSuccess: true, value: [] });
+      }
+    });
+
+    it("сбой БД — fail", async () => {
+      silenceErrors();
+      jest.spyOn(db.pool, "query").mockRejectedValueOnce(new Error("connection lost") as never);
+
+      await expect(repo.getLessonsByTeacher(teacherId, day)).resolves.toMatchObject({
+        isFailure: true,
+        error: "Failed to get lessons",
+      });
+    });
+  });
+
   describe("getAll", () => {
     it("возвращает все расписания от поздних к ранним с уроками", async () => {
       const first = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]);

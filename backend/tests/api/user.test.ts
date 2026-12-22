@@ -2,6 +2,11 @@ import request from "supertest";
 import express from "express";
 import { userRoutes } from "../../src/presentation/routes/userRoutes";
 import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
+import { MockScheduleRepository } from "../../src/infrastructure/database/mock/MockScheduleRepository";
+import { Schedule } from "../../src/domain/entities/Schedule";
+import { Lesson } from "../../src/domain/entities/Lesson";
+import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
+import { Room } from "../../src/domain/value-objects/Room";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
 import { TEACHER_1, USER_1, USER_2, withUuidIds } from "../helpers/uuidIds";
@@ -476,5 +481,35 @@ describe("Профиль: уроки чужого ученика не раскр
     const res = await request(app).get(`/api/users/${USER_2}/profile?date=2026-11-02`).set("Authorization", authAs(USER_1, "STUDENT"));
     expect(res.status).toBe(200);
     expect(res.body.data.todayLessons).toEqual([]);
+  });
+});
+
+describe("Профиль учителя: только его уроки за дату (BE-167)", () => {
+  const lesson = (id: string, teacherId: string, teacherName: string) =>
+    new Lesson(id, "Алгебра", teacherId, TimeSlot.create("09:00", "09:45").value, Room.create("305", "A", 3).value, 3, false, undefined, teacherName);
+
+  it("уроки тёзки и другого дня не попадают в todayLessons", async () => {
+    const users = withUuidIds(new MockUserRepository(), "users");
+    const schedules = new MockScheduleRepository();
+    const teacher = (await users.findById(TEACHER_1)).value!;
+    const name = `${teacher.firstName} ${teacher.lastName}`;
+    await schedules.save(new Schedule("s1", "9A", new Date("2027-03-01"), [lesson("own", TEACHER_1, name)], new Date()));
+    await schedules.save(new Schedule("s2", "9B", new Date("2027-03-01"), [lesson("namesake", USER_2, name)], new Date()));
+    await schedules.save(new Schedule("s3", "9A", new Date("2027-03-02"), [lesson("other-day", TEACHER_1, name)], new Date()));
+    const app = express();
+    app.use("/api/users", userRoutes(users, { scheduleRepository: schedules }));
+    app.use(errorHandlerMiddleware);
+
+    const res = await request(app)
+      .get(`/api/users/${TEACHER_1}/profile?date=2027-03-01`)
+      .set("Authorization", `Bearer ${makeToken()}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.todayLessons).toEqual([
+      {
+        id: "own", subject: "Алгебра", teacherId: TEACHER_1, teacherName: name,
+        startTime: "09:00", endTime: "09:45", room: "305", floor: 3, hasHomework: false,
+      },
+    ]);
   });
 });

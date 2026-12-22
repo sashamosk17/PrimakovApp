@@ -52,7 +52,7 @@
 | `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
 | `domain/validation/passwordPolicy.ts` | Политика паролей ACC-01: 10–72 символа, заглавная, строчная, цифра. | `passwordPolicySchema` |
 | `domain/repositories/IUserRepository.ts` | Контракт интерфейса репозитория пользователей. | `interface IUserRepository` |
-| `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний. | `interface IScheduleRepository` |
+| `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний; `getLessonsByTeacher` — уроки учителя за день (BE-167). | `interface IScheduleRepository` |
 | `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов. | `interface IDeadlineRepository` |
 | `domain/repositories/IRatingRepository.ts` | Контракт интерфейса репозитория оценок и отзывов. | `interface IRatingRepository` |
 | `domain/repositories/IStoryRepository.ts` | Контракт интерфейса репозитория историй гимназии. | `interface IStoryRepository` |

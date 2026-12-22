@@ -103,6 +103,27 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     return this.getScheduleByDate(groupName, date);
   }
 
+  async getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>> {
+    if (!isUuid(teacherId)) return Result.ok([]);
+    try {
+      const { rows } = await this.pool.query(
+        `SELECT l.id, l.subject, l.teacher_id, l.start_time, l.end_time,
+                l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description,
+                NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
+         FROM lessons l
+         JOIN schedules s ON s.id = l.schedule_id
+         LEFT JOIN users u ON u.id = l.teacher_id
+         WHERE l.teacher_id = $1 AND s.date = $2
+         ORDER BY l.start_time, l.id`,
+        [teacherId, date.toISOString().split("T")[0]]
+      );
+      return Result.ok(rows.map((row) => this.mapRowToLesson(row)));
+    } catch (error) {
+      console.error("Error getting lessons by teacher:", error);
+      return Result.fail("Failed to get lessons");
+    }
+  }
+
   /** Сбой БД — исключение: вернув undefined, мы выдали бы его за «расписание не найдено» (BE-144). */
   async findById(id: string): Promise<Schedule | undefined> {
     if (!isUuid(id)) return undefined;

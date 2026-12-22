@@ -1,6 +1,11 @@
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { MockScheduleRepository } from "../../src/infrastructure/database/memory/MockScheduleRepository";
 import { GetUserProfileUseCase } from "../../src/application/user/GetUserProfileUseCase";
+import { Schedule } from "../../src/domain/entities/Schedule";
+import { Lesson } from "../../src/domain/entities/Lesson";
+import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
+import { Room } from "../../src/domain/value-objects/Room";
+import { Result } from "../../src/shared/Result";
 import { SearchUsersDirectoryUseCase } from "../../src/application/user/SearchUsersDirectoryUseCase";
 
 describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
@@ -82,6 +87,57 @@ describe("User Profile and Campus Directory Use Cases (Strict TDD)", () => {
       expect(profile.phone).toBe("+7 (916) 123-45-67");
       expect(profile.telegram).toBe("@ivanov_math");
       expect(profile.role).toBe("TEACHER");
+    });
+
+    describe("уроки учителя (BE-167)", () => {
+      const lesson = (id: string, teacherId: string, start: string, end: string, teacherName?: string) =>
+        new Lesson(id, "Алгебра", teacherId, TimeSlot.create(start, end).value, Room.create("305", "A", 3).value, 3, false, undefined, teacherName);
+      const saveDay = (groupId: string, day: string, lessons: Lesson[]) =>
+        scheduleRepo.save(new Schedule(`${groupId}-${day}`, groupId, new Date(day), lessons, new Date()));
+      const lessonIds = async (date?: string) => {
+        const result = await getUserProfileUseCase.execute({ targetUserId: "teacher-1", viewer, date });
+        return result.value.todayLessons.map((l) => l.id);
+      };
+
+      it("только свои уроки за дату из всех классов по времени начала, без тёзки", async () => {
+        const teacher = (await userRepo.findById("teacher-1")).value!;
+        const namesake = `${teacher.lastName} ${teacher.firstName}`;
+        await saveDay("9A", "2027-03-01", [
+          lesson("late", "teacher-1", "11:00", "11:45"),
+          lesson("namesake", "teacher-namesake", "10:00", "10:45", namesake),
+        ]);
+        await saveDay("9B", "2027-03-01", [lesson("early", "teacher-1", "09:00", "09:45")]);
+        await saveDay("9A", "2027-03-02", [lesson("other-day", "teacher-1", "09:00", "09:45")]);
+
+        await expect(lessonIds("2027-03-01")).resolves.toEqual(["early", "late"]);
+      });
+
+      it("не читает все расписания школы", async () => {
+        const getAll = jest.spyOn(scheduleRepo, "getAll");
+
+        await lessonIds("2026-11-02");
+
+        expect(getAll).not.toHaveBeenCalled();
+      });
+
+      it("сбой чтения уроков — профиль без уроков", async () => {
+        jest.spyOn(scheduleRepo, "getLessonsByTeacher").mockResolvedValue(Result.fail("Failed to get lessons"));
+
+        await expect(lessonIds("2026-11-02")).resolves.toEqual([]);
+      });
+    });
+
+    describe("дата по умолчанию — сегодня по Москве (BE-167)", () => {
+      // 00:30 МСК понедельника 02.11.2026: по UTC ещё воскресенье, уроков нет
+      beforeEach(() => jest.setSystemTime(new Date("2026-11-01T21:30:00.000Z")));
+
+      it.each(["teacher-1", "user-1"])("%s видит уроки понедельника", async (targetUserId) => {
+        const byDefault = await getUserProfileUseCase.execute({ targetUserId, viewer });
+        const monday = await getUserProfileUseCase.execute({ targetUserId, viewer, date: "2026-11-02" });
+
+        expect(byDefault.value.todayLessons.length).toBeGreaterThan(0);
+        expect(byDefault.value.todayLessons).toEqual(monday.value.todayLessons);
+      });
     });
 
     it("should fail gracefully if user is not found", async () => {

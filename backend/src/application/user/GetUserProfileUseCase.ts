@@ -5,6 +5,8 @@ import { Role } from "../../shared/types";
 import { Viewer, applyContactVisibility, isPrivilegedViewer } from "./contactVisibility";
 import { canViewAnyScheduleOf } from "../schedule/scheduleAccessPolicy";
 import { storageFailure } from "../../shared/storageFailure";
+import { moscowDateKey } from "../../shared/utils/moscowTime";
+import { Lesson } from "../../domain/entities/Lesson";
 
 export const USER_NOT_FOUND = "Пользователь не найден (User not found)";
 
@@ -46,6 +48,21 @@ export interface UserProfileDTO {
   todayLessons: LessonProfileDTO[];
 }
 
+function toLessonProfile(lesson: Lesson): LessonProfileDTO {
+  return {
+    id: lesson.id,
+    subject: lesson.subject,
+    teacherId: lesson.teacherId,
+    teacherName: lesson.teacherName,
+    startTime: lesson.timeSlot.startTime,
+    endTime: lesson.timeSlot.endTime,
+    room: lesson.room.number,
+    floor: lesson.room.floor,
+    hasHomework: lesson.hasHomework,
+    homeworkDescription: lesson.homeworkDescription,
+  };
+}
+
 export class GetUserProfileUseCase {
   constructor(
     private readonly userRepository: IUserRepository,
@@ -68,7 +85,8 @@ export class GetUserProfileUseCase {
       if (!user || (!user.isActive && !isPrivilegedViewer(input.viewer))) {
         return Result.fail(USER_NOT_FOUND);
       }
-      const targetDate = input.date ? new Date(input.date) : new Date();
+      // Без даты — сегодня по Москве: после полуночи МСК день по UTC ещё вчерашний
+      const targetDate = new Date(input.date || moscowDateKey(new Date()));
 
       // Retrieve lessons for this user on the target date
       let todayLessons: LessonProfileDTO[] = [];
@@ -83,63 +101,21 @@ export class GetUserProfileUseCase {
           const scheduleResult = await this.scheduleRepository.getScheduleByDate(normGroup, targetDate);
           
           if (scheduleResult.isSuccess && scheduleResult.value) {
-            todayLessons = scheduleResult.value.lessons.map((l) => ({
-              id: l.id,
-              subject: l.subject,
-              teacherId: l.teacherId,
-              teacherName: l.teacherName,
-              startTime: l.timeSlot.startTime,
-              endTime: l.timeSlot.endTime,
-              room: l.room.number,
-              floor: l.room.floor,
-              hasHomework: l.hasHomework,
-              homeworkDescription: l.homeworkDescription,
-            }));
+            todayLessons = scheduleResult.value.lessons.map(toLessonProfile);
           } else {
             // Персональное расписание ученика — только ему, учителям и администрации (VIS-01)
             const userSchedResult = await this.scheduleRepository.getScheduleByUserId(user.id, targetDate);
             if (userSchedResult.isSuccess && userSchedResult.value) {
-              todayLessons = userSchedResult.value.lessons.map((l) => ({
-                id: l.id,
-                subject: l.subject,
-                teacherId: l.teacherId,
-                teacherName: l.teacherName,
-                startTime: l.timeSlot.startTime,
-                endTime: l.timeSlot.endTime,
-                room: l.room.number,
-                floor: l.room.floor,
-                hasHomework: l.hasHomework,
-                homeworkDescription: l.homeworkDescription,
-              }));
+              todayLessons = userSchedResult.value.lessons.map(toLessonProfile);
             }
           }
         } else if (user.isTeacher()) {
-          // For teachers, search lessons across schedules where teacher matches
-          const allSchedulesResult = await this.scheduleRepository.getAll();
-          if (allSchedulesResult.isSuccess && allSchedulesResult.value) {
-            const allLessons: LessonProfileDTO[] = [];
-            for (const sched of allSchedulesResult.value) {
-              for (const l of sched.lessons) {
-                if (
-                  l.teacherId === user.id ||
-                  (l.teacherName && (l.teacherName.includes(user.lastName) || l.teacherName.includes(user.firstName)))
-                ) {
-                  allLessons.push({
-                    id: l.id,
-                    subject: l.subject,
-                    teacherId: l.teacherId,
-                    teacherName: l.teacherName || `${user.lastName} ${user.firstName}`,
-                    startTime: l.timeSlot.startTime,
-                    endTime: l.timeSlot.endTime,
-                    room: l.room.number,
-                    floor: l.room.floor,
-                    hasHomework: l.hasHomework,
-                    homeworkDescription: l.homeworkDescription,
-                  });
-                }
-              }
-            }
-            todayLessons = allLessons;
+          const lessonsResult = await this.scheduleRepository.getLessonsByTeacher(user.id, targetDate);
+          if (lessonsResult.isSuccess) {
+            todayLessons = lessonsResult.value.map((l) => ({
+              ...toLessonProfile(l),
+              teacherName: l.teacherName || `${user.lastName} ${user.firstName}`,
+            }));
           }
         }
       } catch (err) {
