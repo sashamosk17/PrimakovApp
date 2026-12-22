@@ -76,6 +76,8 @@ describe('validateEnvironment', () => {
       ['production', 'production'],
       ['не задан', undefined],
       ['пустой', ''],
+      ['staging', 'staging'],
+      ['Production', 'Production'],
     ])('NODE_ENV %s без ALLOWED_ORIGINS — ошибка', (_label, value) => {
       if (value === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = value;

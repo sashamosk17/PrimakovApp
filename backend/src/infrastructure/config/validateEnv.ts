@@ -1,4 +1,5 @@
 import { isValidAppVersion } from './appVersion';
+import { isAllowedOriginsRequired } from './nodeEnv';
 import { parseTrustProxyIps } from './trustProxy';
 
 export class ConfigurationError extends Error {
@@ -72,9 +73,9 @@ export const validateEnvironment = (): void => {
     errors.push('DB_PASSWORD is required');
   }
 
-  // In production, validate ALLOWED_ORIGINS. Unset or empty NODE_ENV means production, as in cors.ts
-  if ((process.env.NODE_ENV || 'production') === 'production' && !process.env.ALLOWED_ORIGINS) {
-    errors.push('ALLOWED_ORIGINS is required in production');
+  // Same rule as in cors.ts
+  if (isAllowedOriginsRequired() && !process.env.ALLOWED_ORIGINS) {
+    errors.push('ALLOWED_ORIGINS is required in production (any NODE_ENV except development and test)');
   }
 
   const demoMode = process.env.DEMO_MODE;

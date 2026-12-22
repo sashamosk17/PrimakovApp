@@ -1657,7 +1657,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: метод удалён (или переведён на существующий эндпоинт урока); `flutter analyze` и `flutter test` зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-196 `validateEnv` и `cors.ts` по-разному понимают `NODE_ENV` вне development/production/test [ ]
+## BE-196 `validateEnv` и `cors.ts` по-разному понимают `NODE_ENV` вне development/production/test [x]
+- 2026-12-22 · тесты 2687/2687 с Postgres (общий прогон BE-192…196), tsc и ESLint чистые · общее правило в новом `nodeEnv.ts`; при `NODE_ENV=test` без `ALLOWED_ORIGINS` `cors.ts` теперь не падает, а отклоняет запросы с `Origin`.
 - Зачем: ревью BE-113 (LOW). При `NODE_ENV=staging` или `Production` `cors.ts` считает режим production, а `validateEnvironment` не требует `ALLOWED_ORIGINS`: старт падает позже и с менее понятной ошибкой (fail-safe, CORS не ослабляется).
 - Где: `src/infrastructure/config/validateEnv.ts`, `cors.ts`
 - Готово, когда: `ALLOWED_ORIGINS` обязателен при любом `NODE_ENV`, кроме `development` и `test` (общая функция для обоих файлов); unit-тест на `staging`.
@@ -1855,6 +1856,24 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `AdminImportMeshGradesUseCase.ts`
 - Готово, когда: один ученик — одна запись; тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-186
+
+## BE-222 Санитайзер: нет предела вложенности JSON [ ]
+- Зачем: LOW (ревью BE-193). `sanitizeObject` рекурсивен без предела: тело с вложенностью около 5000 (10 КБ, без авторизации) даёт `RangeError` — 500 и стек в логе, процесс не падает.
+- Где: `sanitizationMiddleware.ts`
+- Готово, когда: слишком глубокое тело — 400; тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-223 CORS: запрещённый Origin получает 500 [ ]
+- Зачем: LOW (ревью BE-196). Отказ CORS идёт как необработанная ошибка: 500 вместо 403 и стек в логе.
+- Где: `backend/src/infrastructure/config/cors.ts`, `errorHandlerMiddleware.ts`
+- Готово, когда: ответ 403 без стека в логе; API-тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-224 Моки пользователей и оценок: остальные расхождения с Postgres [ ]
+- Зачем: найдено при BE-194 и BE-195. `MockUserRepository.findAll` ищет ещё по классу, телефону и telegram (Postgres — по имени, фамилии и email); `findByRole` не сортирует по `last_name, first_name`; `MockGradeRepository.findByStudentAndPeriod` не сортирует по `date DESC`.
+- Где: `backend/src/infrastructure/database/memory/MockUserRepository.ts`, `MockGradeRepository.ts`
+- Готово, когда: поиск и порядок совпадают с Postgres; unit-тесты.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-194, BE-195
 
 ## Перед выкладкой
 
