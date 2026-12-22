@@ -5,7 +5,11 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { LeaveRequestsQuery } from "../../domain/validation/boardingSchemas";
 import { BoardingCheckInUseCase } from "../../application/boarding/BoardingCheckInUseCase";
 import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetStudentBoardingStatusUseCase";
-import { CreateWeekendLeaveRequestUseCase, LEAVE_OVERLAPS } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
+import {
+  CreateWeekendLeaveRequestUseCase,
+  LEAVE_OVERLAPS,
+  LEAVE_PENDING_LIMIT,
+} from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
 import { GetLeaveRequestsUseCase } from "../../application/boarding/GetLeaveRequestsUseCase";
 import {
@@ -13,6 +17,7 @@ import {
   LEAVE_REQUEST_NOT_FOUND,
   LEAVE_REQUEST_OWN,
 } from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
+import { AppError } from "../../shared/errors/AppError";
 import { respondWithError } from "./respondWithError";
 
 const LEAVE_DECISION_ERROR_STATUS: Record<string, number> = {
@@ -100,6 +105,9 @@ export class BoardingController {
     });
 
     if (result.isFailure) {
+      if (result.error === LEAVE_PENDING_LIMIT) {
+        return next(new AppError(LEAVE_PENDING_LIMIT, 409, "LEAVE_PENDING_LIMIT"));
+      }
       return respondWithError(res, next, result.error, result.error === LEAVE_OVERLAPS ? 409 : 400);
     }
 

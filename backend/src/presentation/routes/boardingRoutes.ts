@@ -12,6 +12,7 @@ import {
   leaveRequestsQuerySchema,
   updateLeaveRequestStatusSchema,
 } from "../../domain/validation/boardingSchemas";
+import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { asyncHandler } from "../middleware/asyncHandler";
 
 export function boardingRoutes(boardingRepository: IBoardingRepository, auditRepository?: IAuditRepository): Router {
@@ -34,6 +35,7 @@ export function boardingRoutes(boardingRepository: IBoardingRepository, auditRep
   router.post(
     "/leave-request",
     studentOnly,
+    writeRateLimiter,
     validate(createLeaveRequestSchema),
     asyncHandler(controller.createLeaveRequest)
   );

@@ -4,6 +4,7 @@ import {
   WeekendLeaveRequest,
   LeaveTransportType,
   LeaveStatus,
+  leaveCreationRefusal,
 } from "../../../domain/entities/WeekendLeaveRequest";
 import {
   IBoardingRepository,
@@ -64,7 +65,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
 
   /**
    * Строка ученика блокируется до конца транзакции: параллельные заявки одного ученика идут по одной.
-   * Пересечение считает домен: даты хранятся строками в формате клиента.
+   * Пересечение и число нерассмотренных считает домен: даты хранятся строками в формате клиента.
    */
   async createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome> {
     const client = await this.pool.connect();
@@ -78,9 +79,10 @@ export class PostgresBoardingRepository implements IBoardingRepository {
          WHERE student_id = $1 AND status IN ('PENDING', 'APPROVED')`,
         [request.studentId]
       );
-      if (existing.rows.map(this.mapRowToLeave).some((leave) => leave.conflictsWith(request))) {
+      const refusal = leaveCreationRefusal(request, existing.rows.map(this.mapRowToLeave));
+      if (refusal) {
         await client.query("ROLLBACK");
-        return "OVERLAPS";
+        return refusal;
       }
       await this.insertLeaveRequest(client, request);
       await client.query("COMMIT");

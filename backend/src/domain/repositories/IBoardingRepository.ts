@@ -1,5 +1,5 @@
 import { BoardingCheckIn } from "../entities/BoardingCheckIn";
-import { LeaveStatus, WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
+import { LeaveCreationRefusal, LeaveStatus, WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
 
 export interface StudentBoardingStatus {
   lastCheckIn?: BoardingCheckIn;
@@ -18,7 +18,7 @@ export interface BoardingRosterItem {
   transportType?: string;
 }
 
-export type LeaveCreationOutcome = "CREATED" | "OVERLAPS";
+export type LeaveCreationOutcome = "CREATED" | LeaveCreationRefusal;
 export type LeaveDecision = "APPROVED" | "REJECTED";
 export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "OWN_REQUEST" | "ALREADY_DECIDED";
 
@@ -36,7 +36,10 @@ export interface IBoardingRepository {
   checkIn(checkIn: BoardingCheckIn): Promise<void>;
   /** `activeLeave` — действующая на `now` заявка, а не любая одобренная. */
   getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus>;
-  /** Атомарно проверяет пересечение с PENDING и APPROVED заявками ученика и сохраняет (BE-154). */
+  /**
+   * Атомарно проверяет заявку против остальных заявок ученика и сохраняет: пересечение с PENDING и APPROVED (BE-154),
+   * число непросроченных PENDING на момент `request.createdAt` (BE-206). Правило — `leaveCreationRefusal`.
+   */
   createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome>;
   /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
   getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;

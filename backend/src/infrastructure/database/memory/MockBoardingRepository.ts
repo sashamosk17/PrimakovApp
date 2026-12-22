@@ -1,5 +1,5 @@
 import { BoardingCheckIn } from "../../../domain/entities/BoardingCheckIn";
-import { WeekendLeaveRequest } from "../../../domain/entities/WeekendLeaveRequest";
+import { WeekendLeaveRequest, leaveCreationRefusal } from "../../../domain/entities/WeekendLeaveRequest";
 import {
   IBoardingRepository,
   StudentBoardingStatus,
@@ -35,9 +35,11 @@ export class MockBoardingRepository implements IBoardingRepository {
   }
 
   async createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome> {
-    if (this.leaveRequests.some((r) => r.studentId === request.studentId && r.conflictsWith(request))) {
-      return "OVERLAPS";
-    }
+    const refusal = leaveCreationRefusal(
+      request,
+      this.leaveRequests.filter((r) => r.studentId === request.studentId)
+    );
+    if (refusal) return refusal;
     this.leaveRequests.push(request);
     return "CREATED";
   }

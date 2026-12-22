@@ -294,6 +294,46 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       expect(await repo.getLeaveRequests({ studentId, limit: 100 })).toHaveLength(1);
     });
 
+    describe("не больше 5 нерассмотренных на ученика (BE-206)", () => {
+      /** Заявка на один день октября; createdAt — 1 октября, 13:00 МСК. */
+      const dayLeave = (day: number, status: LeaveStatus = "PENDING", student = studentId) => {
+        const date = `2026-10-${String(day).padStart(2, "0")}`;
+        return makeLeave(student, { departureDate: date, returnDate: date, status });
+      };
+      const savedCount = async () => (await repo.getLeaveRequests({ studentId, limit: 100 })).length;
+
+      it("5-я сохраняется, 6-я — TOO_MANY_PENDING; другой ученик не затронут", async () => {
+        const other = await insertUser(db.pool, { lastName: "Сидоров" });
+        for (const day of [5, 6, 7, 8]) await insertLeave(db.pool, dayLeave(day));
+
+        expect(await repo.createLeaveRequest(dayLeave(9))).toBe("CREATED");
+        expect(await repo.createLeaveRequest(dayLeave(10))).toBe("TOO_MANY_PENDING");
+
+        expect(await savedCount()).toBe(5);
+        expect(await repo.createLeaveRequest(dayLeave(10, "PENDING", other))).toBe("CREATED");
+      });
+
+      it("решённые и просроченные не считаются", async () => {
+        for (const day of [5, 6, 7, 8]) await insertLeave(db.pool, dayLeave(day));
+        await insertLeave(db.pool, dayLeave(11, "APPROVED"));
+        await insertLeave(db.pool, dayLeave(12, "REJECTED"));
+        await insertLeave(db.pool, makeLeave(studentId, { departureDate: "2026-09-29", returnDate: "2026-09-30" }));
+
+        expect(await repo.createLeaveRequest(dayLeave(9))).toBe("CREATED");
+        expect(await repo.createLeaveRequest(dayLeave(10))).toBe("TOO_MANY_PENDING");
+      });
+
+      it("из параллельных непересекающихся заявок сохраняются только 5", async () => {
+        const days = Array.from({ length: 12 }, (_, i) => i + 5);
+
+        const outcomes = await Promise.all(days.map((day) => repo.createLeaveRequest(dayLeave(day))));
+
+        expect(outcomes.filter((o) => o === "CREATED")).toHaveLength(5);
+        expect(outcomes.filter((o) => o === "TOO_MANY_PENDING")).toHaveLength(7);
+        expect(await savedCount()).toBe(5);
+      });
+    });
+
     it("отклоняет заявку несуществующего ученика (FK)", async () => {
       await expect(repo.createLeaveRequest(makeLeave(randomUUID()))).rejects.toThrow();
     });

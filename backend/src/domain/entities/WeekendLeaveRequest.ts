@@ -1,6 +1,12 @@
 export type LeaveTransportType = "SHUTTLE" | "PARENTS" | "INDEPENDENT";
 export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED";
 
+/** Сколько нерассмотренных непросроченных заявок может быть у ученика одновременно (BE-206). */
+export const MAX_ACTIVE_PENDING_LEAVES = 5;
+
+/** Почему новую заявку нельзя сохранить рядом с имеющимися. */
+export type LeaveCreationRefusal = "OVERLAPS" | "TOO_MANY_PENDING";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOCAL_DATE_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
@@ -68,3 +74,15 @@ export class WeekendLeaveRequest {
   }
 }
 
+/**
+ * Проверка новой заявки против остальных заявок того же ученика. Пересечение важнее лимита:
+ * повторная отправка той же заявки должна получить ответ о дубле. Просроченность — на момент подачи.
+ */
+export function leaveCreationRefusal(
+  request: WeekendLeaveRequest,
+  existing: WeekendLeaveRequest[]
+): LeaveCreationRefusal | undefined {
+  if (existing.some((leave) => leave.conflictsWith(request))) return "OVERLAPS";
+  const activePending = existing.filter((leave) => leave.status === "PENDING" && !leave.hasEndedBy(request.createdAt));
+  return activePending.length >= MAX_ACTIVE_PENDING_LEAVES ? "TOO_MANY_PENDING" : undefined;
+}

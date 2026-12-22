@@ -1,12 +1,28 @@
 import { randomUUID } from "crypto";
-import { WeekendLeaveRequest, LeaveTransportType, leavePeriod } from "../../domain/entities/WeekendLeaveRequest";
+import {
+  WeekendLeaveRequest,
+  LeaveTransportType,
+  MAX_ACTIVE_PENDING_LEAVES,
+  leavePeriod,
+} from "../../domain/entities/WeekendLeaveRequest";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 import { moscowDateKey, moscowWallTime } from "../../shared/utils/moscowTime";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Выезд — не позже чем через столько дней от текущего момента (BE-206). */
+const MAX_DEPARTURE_AHEAD_DAYS = 180;
+/** Летние каникулы помещаются целиком (BE-206). */
+const MAX_LEAVE_DURATION_DAYS = 100;
+
 export const LEAVE_DEPARTURE_IN_PAST = "Departure date must not be in the past";
 export const LEAVE_OVERLAPS = "Leave request overlaps an existing one";
+export const LEAVE_DEPARTURE_TOO_FAR = `Departure date must be within ${MAX_DEPARTURE_AHEAD_DAYS} days from now`;
+/** Закончившиеся заявки не входят в лимит PENDING: без этой проверки их можно подать сколько угодно (BE-206). */
+export const LEAVE_ALREADY_ENDED = "Return date must be in the future";
+export const LEAVE_TOO_LONG = `Leave must not be longer than ${MAX_LEAVE_DURATION_DAYS} days`;
+export const LEAVE_PENDING_LIMIT = `Нельзя иметь больше ${MAX_ACTIVE_PENDING_LEAVES} нерассмотренных заявок на выезд. Дождитесь решения воспитателя`;
 
 export interface CreateWeekendLeaveRequestDTO {
   studentId: string;
@@ -38,8 +54,18 @@ export class CreateWeekendLeaveRequestUseCase {
 
       const now = this.now();
       const startOfToday = moscowWallTime(moscowDateKey(now), "00:00");
-      if (leavePeriod(request.departureDate, request.returnDate).start < startOfToday.getTime()) {
+      const { start, end } = leavePeriod(request.departureDate, request.returnDate);
+      if (start < startOfToday.getTime()) {
         return Result.fail(LEAVE_DEPARTURE_IN_PAST);
+      }
+      if (end <= now.getTime()) {
+        return Result.fail(LEAVE_ALREADY_ENDED);
+      }
+      if (start > now.getTime() + MAX_DEPARTURE_AHEAD_DAYS * DAY_MS) {
+        return Result.fail(LEAVE_DEPARTURE_TOO_FAR);
+      }
+      if (end - start > MAX_LEAVE_DURATION_DAYS * DAY_MS) {
+        return Result.fail(LEAVE_TOO_LONG);
       }
 
       const leaveRequest = new WeekendLeaveRequest(
@@ -56,6 +82,9 @@ export class CreateWeekendLeaveRequestUseCase {
       const outcome = await this.boardingRepository.createLeaveRequest(leaveRequest);
       if (outcome === "OVERLAPS") {
         return Result.fail(LEAVE_OVERLAPS);
+      }
+      if (outcome === "TOO_MANY_PENDING") {
+        return Result.fail(LEAVE_PENDING_LIMIT);
       }
 
       return Result.ok<WeekendLeaveRequest>(leaveRequest);
