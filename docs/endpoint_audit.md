@@ -141,10 +141,10 @@
 | `POST /api/admin/users` | ADMIN, SA | BE-101, BE-146, BE-172 |
 | `PUT /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172, BE-175 |
 | `PATCH /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172 |
-| `PATCH /api/admin/users/:id/status` | ADMIN, SA | BE-136 |
-| `DELETE /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172 |
+| `PATCH /api/admin/users/:id/status` | ADMIN, SA | BE-136, BE-180 |
+| `DELETE /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172, BE-180 |
 | `POST /api/admin/users/import` | ADMIN, SA | BE-174 |
-| `POST /api/admin/users/:id/reset-password` | ADMIN, SA | BE-90 |
+| `POST /api/admin/users/:id/reset-password` | ADMIN, SA | BE-90, BE-180 |
 | `GET /api/admin/requests` | ADMIN, SA | BE-89, BE-130, BE-144 |
 | `PATCH /api/admin/requests/:id` | ADMIN, SA | BE-89, BE-130, BE-144 |
 | `GET /api/admin/ratings` | ADMIN, SA | BE-57, BE-117, BE-144 |

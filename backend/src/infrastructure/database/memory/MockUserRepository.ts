@@ -205,9 +205,10 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
-  async updatePassword(user: User): Promise<Result<void>> {
-    const stored = this.users.find((u) => u.id === user.id);
+  async updatePassword(user: User, expectedRole?: Role): Promise<Result<void>> {
+    const stored = this.users.find((u) => u.id === user.id && !u.deletedAt);
     if (!stored) return Result.fail(USER_NOT_FOUND);
+    if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     stored.password = user.password;
     stored.mustChangePassword = user.mustChangePassword;
     stored.passwordChangedAt = user.passwordChangedAt;
@@ -215,9 +216,10 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
-  async setActive(id: string, isActive: boolean): Promise<Result<void>> {
+  async setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>> {
     const stored = this.users.find((u) => u.id === id && !u.deletedAt);
     if (!stored) return Result.fail(USER_NOT_FOUND);
+    if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     if (!isActive && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
     stored.isActive = isActive;
     return Result.ok();
@@ -305,9 +307,10 @@ export class MockUserRepository implements IUserRepository {
     });
   }
 
-  async delete(id: string): Promise<Result<void>> {
+  async delete(id: string, expectedRole?: Role): Promise<Result<void>> {
     const user = this.users.find((u) => u.id === id && !u.deletedAt);
     if (!user) return Result.fail(USER_NOT_FOUND);
+    if (expectedRole !== undefined && user.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     if (this.isLastActiveSuperadmin(user)) return Result.fail(LAST_SUPERADMIN);
     user.softDelete();
     return Result.ok();

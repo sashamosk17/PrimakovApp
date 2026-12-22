@@ -212,29 +212,28 @@ export class PostgresUserRepository implements IUserRepository {
    * Пароль и статус пишутся отдельными точечными UPDATE, а не через save(): иначе параллельное
    * обновление профиля (read-modify-write) могло бы откатить сброс пароля или блокировку.
    */
-  async updatePassword(user: User): Promise<Result<void>> {
-    try {
-      const result = await this.pool.query(
-        `UPDATE users
+  async updatePassword(user: User, expectedRole?: Role): Promise<Result<void>> {
+    return this.changeGuarded({
+      id: user.id,
+      sql: `UPDATE users
          SET password_hash = $2, must_change_password = $3, password_changed_at = $4,
              temp_password_expires_at = $5, updated_at = NOW()
          WHERE id = $1 AND deleted_at IS NULL`,
-        [user.id, user.password.hash, user.mustChangePassword, user.passwordChangedAt ?? null, user.tempPasswordExpiresAt ?? null]
-      );
-      return result.rowCount === 0 ? Result.fail(USER_NOT_FOUND) : Result.ok();
-    } catch (error) {
-      console.error("Error updating user password:", error);
-      return Result.fail("Failed to update password");
-    }
+      params: [user.id, user.password.hash, user.mustChangePassword, user.passwordChangedAt ?? null, user.tempPasswordExpiresAt ?? null],
+      canRemoveSuperadmin: false,
+      failureMessage: "Failed to update password",
+      expectedRole,
+    });
   }
 
-  async setActive(id: string, isActive: boolean): Promise<Result<void>> {
+  async setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>> {
     return this.changeGuarded({
       id,
       sql: `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
       params: [id, isActive],
       canRemoveSuperadmin: !isActive,
       failureMessage: "Failed to update user status",
+      expectedRole,
     });
   }
 
@@ -406,13 +405,14 @@ export class PostgresUserRepository implements IUserRepository {
     }
   }
 
-  async delete(id: string): Promise<Result<void>> {
+  async delete(id: string, expectedRole?: Role): Promise<Result<void>> {
     return this.changeGuarded({
       id,
       sql: `UPDATE users SET deleted_at = NOW(), is_active = false, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
       params: [id],
       canRemoveSuperadmin: true,
       failureMessage: "Failed to delete user",
+      expectedRole,
     });
   }
 

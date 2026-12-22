@@ -35,7 +35,7 @@ describe("PostgresUserRepository: раздельная запись профил
     }
   });
 
-  it("updatePassword() пишет только столбцы пароля одним запросом", async () => {
+  it("updatePassword() пишет только столбцы пароля одним UPDATE", async () => {
     const { pool, queries } = fakePool(true);
     const u = user();
     u.issueTemporaryPassword(Password.fromHash("new-hash"), new Date("2026-09-08T00:00:00Z"), new Date("2026-09-01T00:00:00Z"));
@@ -43,10 +43,12 @@ describe("PostgresUserRepository: раздельная запись профил
     const result = await new PostgresUserRepository(pool).updatePassword(u);
 
     expect(result.isSuccess).toBe(true);
-    expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(/UPDATE users\s+SET password_hash = \$2/);
-    expect(queries[0].text).not.toContain("first_name");
-    expect(queries[0].values).toEqual(["u1", "new-hash", true, u.passwordChangedAt, u.tempPasswordExpiresAt]);
+    const updates = queries.filter((q) => /^\s*UPDATE users/.test(q.text));
+    expect(updates).toHaveLength(1);
+    expect(updates[0].text).toMatch(/UPDATE users\s+SET password_hash = \$2/);
+    expect(updates[0].text).not.toContain("first_name");
+    expect(queries.map((q) => q.text).at(-1)).toBe("COMMIT");
+    expect(updates[0].values).toEqual(["u1", "new-hash", true, u.passwordChangedAt, u.tempPasswordExpiresAt]);
   });
 
   it("setActive() меняет только статус", async () => {

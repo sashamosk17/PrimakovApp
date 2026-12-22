@@ -1,6 +1,7 @@
 import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
-import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
+import { storageFailure } from "../../shared/storageFailure";
+import { writeManagedAccount } from "./managedAccountWrite";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canManageAccount } from "./userManagementPolicy";
 import { assignTemporaryPassword, TemporaryCredentials } from "./temporaryCredentials";
 
@@ -25,9 +26,11 @@ export class AdminResetPasswordUseCase {
     }
 
     const credentials = await assignTemporaryPassword(user);
-    const saved = await this.userRepo.updatePassword(user);
+    const saved = await writeManagedAccount(this.userRepo, actor, user, "Failed to reset password", (role) =>
+      this.userRepo.updatePassword(user, role)
+    );
     if (saved.isFailure) {
-      return repositoryFailure("Failed to reset password", saved.error, [USER_NOT_FOUND]);
+      return Result.fail(saved.error!);
     }
     return Result.ok(credentials);
   }

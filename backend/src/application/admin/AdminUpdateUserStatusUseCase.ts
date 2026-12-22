@@ -1,7 +1,8 @@
-import { IUserRepository, LAST_SUPERADMIN, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
 import { Result } from "../../shared/Result";
-import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
+import { storageFailure } from "../../shared/storageFailure";
+import { writeManagedAccount } from "./managedAccountWrite";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN, canManageAccount, isOwnAccount } from "./userManagementPolicy";
 
 export class AdminUpdateUserStatusUseCase {
@@ -24,9 +25,11 @@ export class AdminUpdateUserStatusUseCase {
       return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
     }
     // Атомарно меняем только статус: блокировку не откатит параллельное обновление профиля
-    const saveRes = await this.userRepo.setActive(user.id, isActive);
+    const saveRes = await writeManagedAccount(this.userRepo, actor, user, "Failed to update user status", (role) =>
+      this.userRepo.setActive(user.id, isActive, role)
+    );
     if (saveRes.isFailure) {
-      return repositoryFailure("Failed to update user status", saveRes.error, [LAST_SUPERADMIN, USER_NOT_FOUND]);
+      return Result.fail(saveRes.error!);
     }
     user.toggleActive(isActive);
 

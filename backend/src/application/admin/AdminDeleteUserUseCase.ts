@@ -1,6 +1,7 @@
-import { IUserRepository, LAST_SUPERADMIN, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
-import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
+import { storageFailure } from "../../shared/storageFailure";
+import { writeManagedAccount } from "./managedAccountWrite";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN, canManageAccount, isOwnAccount } from "./userManagementPolicy";
 
 export class AdminDeleteUserUseCase {
@@ -22,10 +23,9 @@ export class AdminDeleteUserUseCase {
     if (!canManageAccount(actor, user.role)) {
       return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
     }
-    const deleted = await this.userRepo.delete(id);
-    return deleted.isFailure
-      ? repositoryFailure("Failed to delete user", deleted.error, [LAST_SUPERADMIN, USER_NOT_FOUND])
-      : deleted;
+    return writeManagedAccount(this.userRepo, actor, user, "Failed to delete user", (role) =>
+      this.userRepo.delete(user.id, role)
+    );
   }
 }
 

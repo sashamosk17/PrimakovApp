@@ -14,7 +14,7 @@ export const USER_NOT_FOUND = "User not found";
 /** Email уже занят другой учёткой, в том числе удалённой, но ещё не стёртой (UNIQUE в БД). */
 export const USER_EMAIL_TAKEN = "User with this email already exists";
 
-/** Роль учётки изменилась после того, как по ней проверили права (BE-139). */
+/** Роль учётки изменилась после того, как по ней проверили права (BE-139, BE-180). */
 export const USER_ROLE_CHANGED = "User role was changed by another request, please reload";
 
 /** Изменяемые поля учётки: undefined — не менять; null или пустая строка очищает необязательное поле. */
@@ -49,6 +49,10 @@ export interface PaginatedUsers {
   totalPages: number;
 }
 
+/**
+ * expectedRole в методах записи — роль, по которой проверены права. Она сверяется с текущей атомарно с записью:
+ * не совпала → Result.fail(USER_ROLE_CHANGED), учётка не меняется.
+ */
 export interface IUserRepository {
   findById(id: string): Promise<Result<User | null>>;
   findByEmail(email: string): Promise<Result<User | null>>;
@@ -60,12 +64,11 @@ export interface IUserRepository {
    */
   save(user: User): Promise<Result<void>>;
   /** Атомарно записывает только состояние пароля (хеш, обязательная смена, версия, срок временного пароля). */
-  updatePassword(user: User): Promise<Result<void>>;
+  updatePassword(user: User, expectedRole?: Role): Promise<Result<void>>;
   /** Атомарно меняет только статус активности учётки. Блокировка последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
-  setActive(id: string, isActive: boolean): Promise<Result<void>>;
+  setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>>;
   /**
    * Атомарно пишет только переданные поля неудалённой учётки и возвращает её свежее состояние.
-   * expectedRole — роль, по которой проверены права: не совпала → Result.fail(USER_ROLE_CHANGED).
    * Понижение или блокировка последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN).
    * Email занят — Result.fail(USER_EMAIL_TAKEN).
    */
@@ -76,6 +79,6 @@ export interface IUserRepository {
   purgeDeletedBefore(cutoff: Date): Promise<Result<number>>;
   findAll?(filter?: UserFilter): Promise<Result<PaginatedUsers>>;
   /** Мягкое удаление. Последний активный SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
-  delete(id: string): Promise<Result<void>>;
+  delete(id: string, expectedRole?: Role): Promise<Result<void>>;
   countByRole?(): Promise<Result<Record<Role, number>>>;
 }
