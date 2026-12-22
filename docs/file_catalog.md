@@ -141,6 +141,7 @@
 | `application/admin/CreateSubjectUseCase.ts` | Сценарий создания новой учебной дисциплины. | `class CreateSubjectUseCase` |
 | `application/admin/DeleteSubjectUseCase.ts` | Сценарий удаления дисциплины из общешкольного реестра. | `class DeleteSubjectUseCase` |
 | `application/admin/AssignTeacherSubjectUseCase.ts` | Сценарий закрепления дисциплины за педагогом (аккредитация). | `class AssignTeacherSubjectUseCase` |
+| `application/admin/teacherExists.ts` | Общая проверка: предмет, урок и замену можно назначить только активному `TEACHER` (BE-127, BE-170). | `ensureActiveTeacher()` |
 | `application/admin/RemoveTeacherSubjectUseCase.ts` | Сценарий отзыва закрепления дисциплины у педагога. | `class RemoveTeacherSubjectUseCase` |
 | `application/admin/GetTeacherSubjectsUseCase.ts` | Сценарий выборки дисциплин конкретного преподавателя. | `class GetTeacherSubjectsUseCase` |
 | `application/admin/canteen/AdminCreateOrUpdateMenuUseCase.ts` | Сценарий создания или обновления меню столовой на день. | `class AdminCreateOrUpdateMenuUseCase` |

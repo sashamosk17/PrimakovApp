@@ -6,7 +6,7 @@ import { TimeSlot } from "../../domain/value-objects/TimeSlot";
 import { Room } from "../../domain/value-objects/Room";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
-import { ensureTeacherExists } from "./teacherExists";
+import { ensureActiveTeacher } from "./teacherExists";
 
 export interface AddLessonInput {
   scheduleId: string;
@@ -47,7 +47,7 @@ export class AddLessonToScheduleUseCase {
       return Result.fail(roomRes.error || "Invalid room");
     }
 
-    const teacher = await ensureTeacherExists(this.userRepo, input.teacherId);
+    const teacher = await ensureActiveTeacher(this.userRepo, input.teacherId);
     if (teacher.isFailure) {
       return Result.fail(teacher.error as string);
     }

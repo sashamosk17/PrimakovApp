@@ -18,6 +18,9 @@ import { signToken } from "../../src/shared/utils/jwt";
 import { Role } from "../../src/shared/types";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
 import { Schedule } from "../../src/domain/entities/Schedule";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
+import { Password } from "../../src/domain/value-objects/Password";
 import { Lesson } from "../../src/domain/entities/Lesson";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { Room } from "../../src/domain/value-objects/Room";
@@ -137,8 +140,11 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
     });
 
     it("POST /api/admin/teachers/:teacherId/subjects assigns teacher to subject", async () => {
-      const { app, subjectRepo } = createFullApp();
+      const { app, subjectRepo, userRepo } = createFullApp();
       const teacherId = randomUUID();
+      await userRepo.save(
+        new User(teacherId, Email.create("new.teacher@primakov.school").value, Password.fromHash("x"), "Имя", "Фамилия", "TEACHER", new Date())
+      );
       const subjects = (await subjectRepo.findAll()).value;
       const targetSubject = subjects[0];
 

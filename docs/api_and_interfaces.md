@@ -487,13 +487,13 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `404`, не-UUID → `400`, сбой БД → `500` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
 | `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`) |
-| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found` |
-| `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`). Учитель не существует или удалён → `400` `Teacher not found` |
+| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
+| `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`). Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
 | `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр; имя уже есть (без учёта регистра) → `409` |
 | `DELETE`| `/api/admin/subjects/:id` | Да (Admin) | Удаление дисциплины из справочника |
 | `GET` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Список закрепленных предметов конкретного преподавателя |
-| `POST` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Закрепление дисциплины за педагогом (аккредитация); нет учителя или предмета → `404` |
+| `POST` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Закрепление дисциплины за педагогом (аккредитация); нет учителя или предмета → `404`; не `TEACHER` или заблокирован → `400` |
 | `DELETE`| `/api/admin/teachers/:teacherId/subjects/:subjectId` | Да (Admin) | Снятие закрепления дисциплины с педагога |
 | `GET` | `/api/admin/teacher-assignments` | Да (Admin) | Полная сводная матрица закрепления преподавателей по предметам |
 | `GET` | `/api/admin/canteen/menu/:date` | Да (Admin, Staff) | Детальное меню столовой на дату со всеми приемами пищи и блюдами |

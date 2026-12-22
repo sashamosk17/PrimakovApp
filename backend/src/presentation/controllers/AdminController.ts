@@ -150,7 +150,7 @@ export class AdminController {
     this.getSubjectsUseCase = new GetSubjectsUseCase(this.subjectRepo);
     this.createSubjectUseCase = new CreateSubjectUseCase(this.subjectRepo);
     this.deleteSubjectUseCase = new DeleteSubjectUseCase(this.subjectRepo);
-    this.assignTeacherSubjectUseCase = new AssignTeacherSubjectUseCase(this.subjectRepo);
+    this.assignTeacherSubjectUseCase = new AssignTeacherSubjectUseCase(this.subjectRepo, this.userRepo);
     this.removeTeacherSubjectUseCase = new RemoveTeacherSubjectUseCase(this.subjectRepo);
     this.getTeacherSubjectsUseCase = new GetTeacherSubjectsUseCase(this.subjectRepo);
     this.getAllSchedulesUseCase = new GetAllSchedulesAdminUseCase(this.scheduleRepo);

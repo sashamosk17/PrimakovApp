@@ -4,7 +4,7 @@ import { Lesson } from "../../domain/entities/Lesson";
 import { Schedule } from "../../domain/entities/Schedule";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
-import { ensureTeacherExists } from "./teacherExists";
+import { ensureActiveTeacher } from "./teacherExists";
 
 export interface SubstituteTeacherInput {
   scheduleId?: string;
@@ -25,7 +25,7 @@ export class SubstituteTeacherUseCase {
       return Result.fail("Lesson ID and new Teacher ID are required");
     }
 
-    const teacher = await ensureTeacherExists(this.userRepo, input.newTeacherId);
+    const teacher = await ensureActiveTeacher(this.userRepo, input.newTeacherId);
     if (teacher.isFailure) {
       return Result.fail(teacher.error as string);
     }
