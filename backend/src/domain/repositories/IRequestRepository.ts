@@ -25,13 +25,20 @@ export interface Request {
   slaBreached?: boolean;
 }
 
+export interface RequestPage {
+  limit: number;
+  offset: number;
+}
+
 export interface IRequestRepository {
   getAll?(): Promise<Result<Request[]>>;
   getById(id: string): Promise<Result<Request | null>>;
-  getByCreator(creatorId: string): Promise<Result<Request[]>>;
+  /** Новые первыми. */
+  getByCreator(creatorId: string, page: RequestPage): Promise<Result<Request[]>>;
   getByAssignee(assigneeId: string): Promise<Result<Request[]>>;
   getByStatus(status: RequestStatus): Promise<Result<Request[]>>;
-  getByType(type: RequestType): Promise<Result<Request[]>>;
+  /** От срочных к низким, при равном приоритете новые первыми. */
+  getByType(type: RequestType, page: RequestPage): Promise<Result<Request[]>>;
   getByRoom(roomId: string): Promise<Result<Request[]>>;
   getActive(): Promise<Result<Request[]>>;
   save(request: Request): Promise<Result<void>>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { integerParam, OFFSET_MAX } from "./paginationSchemas";
 import { roleSchema } from "./userSchemas";
 
 /** Query списков админки (BE-146). */
@@ -6,12 +7,6 @@ import { roleSchema } from "./userSchemas";
 /** Админка загружает одним запросом до 500 учёток, чтобы показать имена в расписании и отзывах. */
 const USERS_LIMIT_MAX = 500;
 const AUDIT_LIMIT_MAX = 200;
-/** Дальше листать незачем, а без предела OFFSET не помещается в BIGINT. */
-const OFFSET_MAX = 1_000_000;
-
-/** Целое из строки: `10abc` и пустое значение отклоняются. */
-const integerParam = (min: number, max: number) =>
-  z.string().regex(/^\d+$/, "Must be an integer").transform(Number).pipe(z.number().min(min).max(max));
 
 export const adminUsersQuerySchema = z.object({
   page: integerParam(1, OFFSET_MAX).default(1),

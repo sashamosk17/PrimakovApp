@@ -69,6 +69,7 @@
 | `domain/services/requestStatusPolicy.ts` | Правила переходов статусов заявки: `COMPLETED` и `CANCELLED` окончательные. | `isStatusTransitionAllowed` |
 | `domain/validation/adminUserSchemas.ts` | Zod-схемы учёток в админке: создание, пакетный импорт (≤ 200 строк), изменение (email ≤ 254, имя/фамилия ≤ 100, класс ≤ 50; лишние поля и пустое тело → 400), статус `{ isActive }`. | `createUserSchema`, `importUsersSchema`, `updateUserSchema`, `updateUserStatusSchema` |
 | `domain/validation/adminParamsSchemas.ts` | Zod-схемы параметров пути админки (BE-90): все id — UUID (`z.guid`), иначе 400. | `userIdParamsSchema`, `ratingIdParamsSchema`, `teacherSubjectParamsSchema`, `scheduleLessonParamsSchema` и др. |
+| `domain/validation/paginationSchemas.ts` | Общие части Zod-схем постраничных списков: целое из строки query, предел `offset` (BE-157). | `integerParam`, `OFFSET_MAX` |
 | `domain/validation/adminQuerySchemas.ts` | Zod-схемы query списков пользователей и аудита (BE-146). | `adminUsersQuerySchema`, `auditLogsQuerySchema` |
 | `domain/validation/calendarDate.ts` | Zod-тип «календарный день»: строгая существующая `YYYY-MM-DD` (BE-144). | `calendarDate` |
 | `domain/validation/readParamsSchemas.ts` | Zod-схемы параметров чтений: дата, id профиля и расписания, этаж (BE-145). | `dateParamsSchema`, `userScheduleParamsSchema`, `profileParamsSchema`, `profileQuerySchema`, `floorParamsSchema` |

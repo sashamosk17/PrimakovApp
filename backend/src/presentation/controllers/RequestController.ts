@@ -8,7 +8,7 @@ import {
 } from "../../domain/repositories/IRequestRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { AuthenticatedRequest } from "../types";
-import { CreateRequestInput, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
+import { CreateRequestInput, RequestListQuery, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
 import { CreateRequestUseCase } from "../../application/request/CreateRequestUseCase";
 import { GetUserRequestsUseCase } from "../../application/request/GetUserRequestsUseCase";
 import { GetAssignedRequestsUseCase } from "../../application/request/GetAssignedRequestsUseCase";
@@ -79,7 +79,7 @@ export class RequestController {
     }
 
     const useCase = new GetUserRequestsUseCase(this.repository);
-    const result = await useCase.execute(userId);
+    const result = await useCase.execute(userId, req.query as unknown as RequestListQuery);
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);
@@ -164,7 +164,7 @@ export class RequestController {
     }
 
     const useCase = new GetRequestsByTypeUseCase(this.repository);
-    const result = await useCase.execute(requestType);
+    const result = await useCase.execute(requestType, req.query as unknown as RequestListQuery);
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);

@@ -2,10 +2,18 @@ import {
   IRequestRepository,
   REQUEST_CONFLICT,
   Request,
+  RequestPage,
+  RequestPriority,
   RequestStatus,
   RequestType,
 } from "../../../domain/repositories/IRequestRepository";
 import { Result } from "../../../shared/Result";
+
+const PRIORITY_RANK: Record<RequestPriority, number> = { URGENT: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+
+const newestFirst = (a: Request, b: Request): number => b.createdAt.getTime() - a.createdAt.getTime();
+const urgentFirst = (a: Request, b: Request): number =>
+  PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || newestFirst(a, b);
 
 export class MockRequestRepository implements IRequestRepository {
   private requests: Request[] = [];
@@ -68,8 +76,9 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok(req || null);
   }
 
-  async getByCreator(creatorId: string): Promise<Result<Request[]>> {
-    return Result.ok(this.requests.filter((r) => r.creatorId === creatorId));
+  async getByCreator(creatorId: string, { limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    const own = this.requests.filter((r) => r.creatorId === creatorId).sort(newestFirst);
+    return Result.ok(own.slice(offset, offset + limit));
   }
 
   async getByAssignee(assigneeId: string): Promise<Result<Request[]>> {
@@ -80,8 +89,9 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok(this.requests.filter((r) => r.status === status));
   }
 
-  async getByType(type: RequestType): Promise<Result<Request[]>> {
-    return Result.ok(this.requests.filter((r) => r.type === type));
+  async getByType(type: RequestType, { limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    const ofType = this.requests.filter((r) => r.type === type).sort(urgentFirst);
+    return Result.ok(ofType.slice(offset, offset + limit));
   }
 
   async getByRoom(roomId: string): Promise<Result<Request[]>> {

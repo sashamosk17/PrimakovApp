@@ -35,6 +35,7 @@ function makeRequest(creatorId: string, overrides: Partial<Request> = {}): Reque
   };
 }
 
+const ALL = { limit: 100, offset: 0 };
 const at = (day: number): Date => new Date(Date.UTC(2026, 9, day, 10, 0, 0));
 const PRIORITIES_HIGHEST_FIRST: RequestPriority[] = ["URGENT", "HIGH", "MEDIUM", "LOW"];
 
@@ -249,9 +250,23 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
         makeRequest(otherId),
       );
 
-      const result = await repo.getByCreator(creatorId);
+      const result = await repo.getByCreator(creatorId, ALL);
 
       expect(ids(result.value)).toEqual([newer.id, older.id]);
+    });
+
+    it("getByCreator и getByType листаются без повторов даже при равном времени создания (BE-157)", async () => {
+      const all = await seed(...Array.from({ length: 5 }, () => makeRequest(creatorId)));
+      const read = (list: (page: { limit: number; offset: number }) => ReturnType<typeof repo.getByType>) =>
+        Promise.all([0, 2, 4].map(async (offset) => ids((await list({ limit: 2, offset })).value)));
+
+      const byCreator = await read((page) => repo.getByCreator(creatorId, page));
+      const byType = await read((page) => repo.getByType("IT", page));
+
+      for (const pages of [byCreator, byType]) {
+        expect(pages.map((page) => page.length)).toEqual([2, 2, 1]);
+        expect(pages.flat().sort()).toEqual(ids(all).sort());
+      }
     });
 
     it("getByRoom — только эта аудитория, новые первыми", async () => {
@@ -303,7 +318,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
     it("getByType — только этот тип, от срочных к низким", async () => {
       await seed(...prioritized({ type: "CLEANING" }), makeRequest(creatorId, { type: "IT" }));
 
-      const result = await repo.getByType("CLEANING");
+      const result = await repo.getByType("CLEANING", ALL);
 
       expect(priorities(result.value)).toEqual(PRIORITIES_HIGHEST_FIRST);
     });
@@ -330,7 +345,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       expect(ids((await repo.getByStatus("PENDING")).value)).toEqual(oldestFirst);
       expect(ids((await repo.getByAssignee(assigneeId)).value)).toEqual(oldestFirst);
       expect(ids((await repo.getAll()).value)).toEqual(newestFirst);
-      expect(ids((await repo.getByType("IT")).value)).toEqual(newestFirst);
+      expect(ids((await repo.getByType("IT", ALL)).value)).toEqual(newestFirst);
     });
   });
 
@@ -344,10 +359,10 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
     const results = await Promise.all([
       repo.getAll(),
       repo.getById(request.id),
-      repo.getByCreator(creatorId),
+      repo.getByCreator(creatorId, ALL),
       repo.getByAssignee(creatorId),
       repo.getByStatus("PENDING"),
-      repo.getByType("IT"),
+      repo.getByType("IT", ALL),
       repo.getByRoom("1"),
       repo.getActive(),
       repo.save(request),

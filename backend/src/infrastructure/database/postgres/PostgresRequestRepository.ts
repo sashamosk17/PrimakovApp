@@ -11,6 +11,7 @@ import {
   Request,
   RequestType,
   RequestStatus,
+  RequestPage,
   RequestPriority,
   IRequestRepository,
 } from "../../../domain/repositories/IRequestRepository";
@@ -67,17 +68,18 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
   }
 
-  async getByCreator(creatorId: string): Promise<Result<Request[]>> {
+  async getByCreator(creatorId: string, page: RequestPage): Promise<Result<Request[]>> {
     try {
       const query = `
         SELECT id, type, title, description, status, priority, creator_id, assignee_id,
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE creator_id = $1
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id
+        LIMIT $2 OFFSET $3
       `;
 
-      const result = await this.pool.query(query, [creatorId]);
+      const result = await this.pool.query(query, [creatorId, page.limit, page.offset]);
       const requests = result.rows.map((row) => this.mapRowToRequest(row));
 
       return Result.ok(requests);
@@ -127,17 +129,18 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
   }
 
-  async getByType(type: RequestType): Promise<Result<Request[]>> {
+  async getByType(type: RequestType, page: RequestPage): Promise<Result<Request[]>> {
     try {
       const query = `
         SELECT id, type, title, description, status, priority, creator_id, assignee_id,
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE type = $1
-        ORDER BY ${PRIORITY_RANK} DESC, created_at DESC
+        ORDER BY ${PRIORITY_RANK} DESC, created_at DESC, id
+        LIMIT $2 OFFSET $3
       `;
 
-      const result = await this.pool.query(query, [type]);
+      const result = await this.pool.query(query, [type, page.limit, page.offset]);
       const requests = result.rows.map((row) => this.mapRowToRequest(row));
 
       return Result.ok(requests);

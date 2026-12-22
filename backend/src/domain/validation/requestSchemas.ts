@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { integerParam, OFFSET_MAX } from "./paginationSchemas";
 
 const requestType = z.enum(["IT", "MAINTENANCE", "CLEANING"]);
 const requestPriority = z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]);
@@ -22,6 +23,15 @@ export const updateRequestStatusSchema = z.object({
 
 export type CreateRequestInput = z.infer<typeof createRequestSchema>;
 export type UpdateRequestStatusInput = z.infer<typeof updateRequestStatusSchema>;
+
+const REQUESTS_LIMIT_MAX = 100;
+
+/** Страница списка заявок (BE-157). Старые APK параметров не шлют и получают `limit` по умолчанию. */
+export const requestListQuerySchema = z.object({
+  limit: integerParam(1, REQUESTS_LIMIT_MAX).default(REQUESTS_LIMIT_MAX),
+  offset: integerParam(0, OFFSET_MAX).default(0),
+});
+export type RequestListQuery = z.infer<typeof requestListQuerySchema>;
 
 /** `:id` заявки — UUID. */
 export const requestIdParamsSchema = z.object({
