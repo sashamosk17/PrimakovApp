@@ -813,7 +813,8 @@ export class AdminController {
         return res.status(500).json({ status: "error", error: { message: "Announcement repository not initialized" } });
       }
       const { title, category, content, description, imageUrl } = req.body;
-      const authorId = req.user?.userId || "admin";
+      // автор — только владелец токена (маршрут за authMiddleware)
+      const authorId = req.user!.userId;
       const result = await this.createAnnouncementUseCase.execute({
         title,
         category,
