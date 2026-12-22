@@ -1984,7 +1984,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `EXPLAIN` на большой таблице показывает индекс; пропущенная строка не прерывает тик; тесты на Postgres.
 - Размер: small; Риск-флаги: migration, SQL; Зависит от: BE-219
 
-## BE-234 Docs: интерфейсы дедлайнов и отзывов по коду [ ]
+## BE-234 Docs: интерфейсы дедлайнов и отзывов по коду [x]
+- 2026-12-22 · тесты не запускались (код не менялся), сигнатуры сверены с `domain/repositories` скриптом: 5/5 и 7/7 · блоки `IDeadlineRepository` и `IRatingRepository` в `api_and_interfaces.md` переписаны по коду (`Result`, `update`, `getPendingDeadlines`, `deleteOlderThan`, коды ошибок); `IUserRepository` и `IScheduleRepository` расхождений не имеют.
 - Зачем: LOW, найдено при BE-215. Блоки `IDeadlineRepository` и `IRatingRepository` в `api_and_interfaces.md`, похоже, устарели; с кодом не сверялись.
 - Где: `docs/api_and_interfaces.md`, раздел 3.1
 - Готово, когда: сигнатуры совпадают с `domain/repositories`.

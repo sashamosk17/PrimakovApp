@@ -694,16 +694,21 @@ export interface IScheduleRepository {
 }
 
 export interface IDeadlineRepository {
-  findByUserId(userId: string): Promise<Deadline[]>;
-  findById(id: string): Promise<Deadline | null>;
-  save(deadline: Deadline): Promise<void>;
-  complete(id: string): Promise<void>;
+  getByUser(userId: string): Promise<Result<Deadline[]>>;
+  findById(id: string): Promise<Deadline | undefined>; // сбой хранилища — исключение
+  getPendingDeadlines(): Promise<Result<Deadline[]>>; // все PENDING неудалённых пользователей, для уведомлений
+  save(deadline: Deadline): Promise<Result<void>>;
+  update(deadline: Deadline): Promise<Result<void>>; // нет строки у владельца — DEADLINE_NOT_FOUND
 }
 
 export interface IRatingRepository {
-  save(rating: Rating): Promise<Rating>;
-  findByTeacherId(teacherId: string): Promise<Rating[]>;
-  getAllRatings(): Promise<Rating[]>;
+  getByTeacher(teacherId: string): Promise<Result<Rating[]>>;
+  save(rating: Rating): Promise<Result<Rating>>; // повторная оценка обновляет прежний отзыв, id и статус сохраняются (BE-163)
+  update(rating: Rating): Promise<Result<void>>; // не совпала версия — RATING_CONFLICT
+  getAll(): Promise<Result<Rating[]>>;
+  getById(id: string): Promise<Result<Rating | null>>;
+  delete(id: string): Promise<Result<void>>; // нет отзыва — RATING_NOT_FOUND
+  deleteOlderThan(cutoff: Date): Promise<Result<number>>; // число удалённых
 }
 ```
 
