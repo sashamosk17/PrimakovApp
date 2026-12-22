@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { birthDateSchema, roleSchema } from "./userSchemas";
+import { birthDateSchema, phoneSchema, roleSchema, telegramSchema } from "./userSchemas";
 
 /** Учётка, выдаваемая администрацией. Пароль не принимается — временный генерирует сервер (ACC-01). */
 export const createUserSchema = z.object({
@@ -21,9 +21,13 @@ export const importUsersSchema = z.object({
 
 export type CreateUserRow = z.infer<typeof createUserSchema>;
 
+/** `""` очищает контакт так же, как `null`. */
+const emptyToNull = (value: string): string | null => value || null;
+
 /**
  * Изменение учётки админом (PUT/PATCH /admin/users/:id); пределы — по VARCHAR в `users` (email — 254 по RFC 5321).
  * `null` в контактных полях очищает их — так шлёт admin-web (`EditUserModal.tsx`).
+ * Формат телефона и telegram — как в `updateProfileSchema` (BE-185).
  * Лишние поля и пустое тело → 400 (BE-93).
  */
 export const updateUserSchema = z
@@ -35,8 +39,8 @@ export const updateUserSchema = z
     groupName: z.string().max(50).optional(),
     isActive: z.boolean().optional(),
     birthDate: birthDateSchema.nullish(),
-    phone: z.string().max(50).nullish(),
-    telegram: z.string().max(100).nullish(),
+    phone: phoneSchema.transform(emptyToNull).nullish(),
+    telegram: telegramSchema.transform(emptyToNull).nullish(),
   })
   .strict()
   .refine((body) => Object.keys(body).length > 0, { message: "Nothing to update" });

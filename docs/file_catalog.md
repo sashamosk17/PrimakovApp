@@ -27,6 +27,7 @@
 | backend/tests/helpers/uuidIds.ts | UUID вместо коротких id моков для маршрутов, проверяющих id в пути (BE-145). | `withUuidIds()`, `USER_1`, `REQ_1` … |
 | backend/tests/api/adminImportTakenEmail.test.ts | BE-172: занятый email при импорте — понятная ошибка в `errors[]`. | — |
 | backend/tests/integration/postgres/AdminImportTakenEmail.test.ts | BE-172: то же на Postgres — регистр, удалённая учётка, параллельный импорт. | — |
+| backend/tests/api/adminUserContacts.test.ts | BE-185: формат телефона и telegram при правке учётки администратором. | — |
 | backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
 | backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн. | — |
 | backend/tests/integration/SeedDemo.test.ts | BE-07, BE-178: демо-сид на Postgres; у каждого теста своя копия БД, данные миграций не дублируются. | — |

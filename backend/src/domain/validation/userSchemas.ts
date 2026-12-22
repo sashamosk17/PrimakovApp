@@ -52,14 +52,17 @@ function isPhone(value: string): boolean {
  */
 const TELEGRAM_HANDLE = /^@?[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
 
-/** Контакт, который пользователь может очистить: "" (так шлёт Flutter) или null. */
-const clearableContact = (field: string, maxLength: number, isValid: (value: string) => boolean) =>
+/** Контакт; `""` — очистить (так шлёт Flutter). */
+const contactSchema = (field: string, maxLength: number, isValid: (value: string) => boolean) =>
   z
     .string()
     .max(maxLength, `${field} too long`)
     .trim()
-    .refine((value) => value === "" || isValid(value), `${field} has invalid format`)
-    .nullish();
+    .refine((value) => value === "" || isValid(value), `${field} has invalid format`);
+
+/** Общие для профиля и админки (BE-185). */
+export const phoneSchema = contactSchema("phone", 50, isPhone);
+export const telegramSchema = contactSchema("telegram", 100, (value) => TELEGRAM_HANDLE.test(value));
 
 /**
  * Тело `PUT /users/me`. `.strict()` — только поля профиля, которые пользователь
@@ -78,8 +81,8 @@ export const updateProfileSchema = z
       .nullish(),
     twoFactorEnabled: z.boolean().optional(),
     birthDate: z.union([z.literal(""), birthDateSchema]).nullish(),
-    phone: clearableContact("phone", 50, isPhone),
-    telegram: clearableContact("telegram", 100, (value) => TELEGRAM_HANDLE.test(value)),
+    phone: phoneSchema.nullish(),
+    telegram: telegramSchema.nullish(),
   })
   .strict();
 
