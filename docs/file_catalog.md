@@ -29,6 +29,8 @@
 | backend/tests/integration/postgres/AdminImportTakenEmail.test.ts | BE-172: то же на Postgres — регистр, удалённая учётка, параллельный импорт. | — |
 | backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
 | backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн. | — |
+| backend/tests/integration/SeedDemo.test.ts | BE-07, BE-178: демо-сид на Postgres; у каждого теста своя копия БД, данные миграций не дублируются. | — |
+| backend/tests/unit/demoDates.test.ts | BE-178: границы суток по Москве, конец месяца и года. | — |
 | backend/tests/integration/postgres/ScheduleMenuUniqueness.test.ts | BE-171: слияние дублей миграцией 045, параллельное создание расписаний и меню. | — |
 | backend/tests/integration/fixtures/legacy-init.sql | Бывший `backend/init.sql` (BE-46): старая схема прод-тома Postgres. Только для `MigrationsCleanDatabase.test.ts`, который накатывает миграции поверх неё; схему задают только миграции. Отсутствие `init.sql` и его монтирования в compose проверяет `tests/unit/SingleSchemaSource.test.ts`. | — |
 | [backend/src/infrastructure/config/database.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |

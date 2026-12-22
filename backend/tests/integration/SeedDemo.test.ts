@@ -1,7 +1,10 @@
 /**
  * Демо-скрипт (BE-07a) на чистой БД. Нужен живой Postgres: MIGRATION_TEST_DATABASE_URL,
  * как в MigrationsCleanDatabase.test.ts. Без переменной тесты пропускаются.
+ * Каждый тест получает свою копию эталонной БД, поэтому порядок тестов не важен (BE-178).
  */
+import fs from "fs";
+import path from "path";
 import { Pool } from "pg";
 import {
   DEMO_ACCOUNTS,
@@ -14,43 +17,71 @@ import {
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { AuthService } from "../../src/domain/services/AuthService";
 
+const migrationsDir = path.join(__dirname, "../../src/infrastructure/database/migrations");
 const adminUrl = process.env.MIGRATION_TEST_DATABASE_URL;
 const describeWithDb = adminUrl ? describe : describe.skip;
 
-async function createDatabase(admin: Pool, dbName: string): Promise<Pool> {
-  await admin.query(`CREATE DATABASE ${dbName}`);
+async function createDatabase(admin: Pool, dbName: string, template?: string): Promise<Pool> {
+  await admin.query(`CREATE DATABASE ${dbName}${template ? ` TEMPLATE ${template}` : ""}`);
   const url = new URL(adminUrl!);
   url.pathname = `/${dbName}`;
   return new Pool({ connectionString: url.toString() });
 }
 
 describeWithDb("seedDemo на чистой БД", () => {
-  const dbName = `primakov_seed_demo_${Date.now()}`;
+  // Понедельник далеко за пределами дат, которые создают сиды миграций
+  const today = "2031-03-03";
+  const templateName = `primakov_seed_demo_${Date.now()}`;
   const demoEmails = DEMO_ACCOUNTS.map((a) => a.email);
   let admin: Pool;
   let pool: Pool;
+  let dbName: string;
+  let copies = 0;
 
+  const dropDatabase = (name: string) => admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+
+  // Эталон: первый запуск на пустой БД вместе с миграциями
   beforeAll(async () => {
     admin = new Pool({ connectionString: adminUrl });
-    pool = await createDatabase(admin, dbName);
+    const template = await createDatabase(admin, templateName);
+    try {
+      await seedDemo(template, true, today);
+    } finally {
+      await template.end();
+    }
+  }, 180_000);
+
+  beforeEach(async () => {
+    dbName = `${templateName}_${++copies}`;
+    pool = await createDatabase(admin, dbName, templateName);
+  });
+
+  afterEach(async () => {
+    await pool?.end();
+    await dropDatabase(dbName);
   });
 
   afterAll(async () => {
-    await pool?.end();
-    await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
-    await admin?.end();
+    await dropDatabase(templateName);
+    await admin.end();
   });
 
   it("без DEMO_MODE падает, а БД остаётся пустой", async () => {
-    await expect(seedDemo(pool, false)).rejects.toThrow(DEMO_MODE_REQUIRED);
+    const emptyName = `${templateName}_empty`;
+    const empty = await createDatabase(admin, emptyName);
+    try {
+      await expect(seedDemo(empty, false)).rejects.toThrow(DEMO_MODE_REQUIRED);
 
-    const { rows } = await pool.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public'");
-    expect(rows[0].n).toBe(0);
+      const { rows } = await empty.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public'");
+      expect(rows[0].n).toBe(0);
+    } finally {
+      await empty.end();
+      await dropDatabase(emptyName);
+    }
   });
 
   it("два запуска подряд не дают дублей, демо-вход работает", async () => {
-    await seedDemo(pool, true);
-    await seedDemo(pool, true);
+    await seedDemo(pool, true, today);
 
     const { rows } = await pool.query("SELECT email, count(*)::int AS n FROM users WHERE email = ANY($1) GROUP BY email", [demoEmails]);
     expect(rows).toHaveLength(DEMO_ACCOUNTS.length);
@@ -59,7 +90,7 @@ describeWithDb("seedDemo на чистой БД", () => {
     const login = await new AuthService(new PostgresUserRepository(pool)).login("admin@primakov.school", DEMO_PASSWORD);
     expect(login.isSuccess).toBe(true);
     expect(login.value!.user.role).toBe("ADMIN");
-  }, 180_000);
+  });
 
   it("восстанавливает учётки, отключённые миграцией 033, и не трогает сменивших пароль", async () => {
     await pool.query("UPDATE users SET password_hash = $1 WHERE email = 'elena.sokolova@primakov.school'", [DISABLED_DEMO_PASSWORD_HASH]);
@@ -94,16 +125,21 @@ describeWithDb("seedDemo на чистой БД", () => {
   });
 
   describe("меню, расписание и сторис (BE-07b)", () => {
-    // Понедельник далеко за пределами дат, которые создают сиды миграций
-    const today = "2031-03-03";
     const groups = ["10-А", "11-А"];
     const count = async (sql: string, params: unknown[] = []): Promise<number> =>
       (await pool.query(`SELECT count(*)::int AS n FROM (${sql}) q`, params)).rows[0].n;
 
-    beforeAll(async () => {
+    // Второй запуск поверх эталона
+    beforeEach(async () => {
       await seedDemo(pool, true, today);
-      await seedDemo(pool, true, today);
-    }, 180_000);
+    });
+
+    interface MenuItemRow { menu_id: string; date: string; meal_type: string; name: string; display_order: number }
+    const menuItems = async (): Promise<MenuItemRow[]> =>
+      (await pool.query<MenuItemRow>(
+        `SELECT i.*, m.date::text AS date, m.meal_type FROM canteen_menu m JOIN menu_items i ON i.menu_id = m.id
+         ORDER BY m.date, m.meal_type, i.display_order, i.id`
+      )).rows;
 
     it("расписание на две недели без воскресений, по одному на класс и день", async () => {
       const inWindow = "SELECT group_id, date FROM schedules WHERE group_id = ANY($1) AND date BETWEEN $2::date AND $2::date + 13";
@@ -134,12 +170,48 @@ describeWithDb("seedDemo на чистой БД", () => {
       )).toBe(0);
     });
 
-    it("не дублирует меню и расписание из сидов миграций", async () => {
-      await seedDemo(pool, true);
+    // День миграций берём из самих данных, а не из часов: сиды пишут CURRENT_DATE базы,
+    // и около полуночи по Москве он расходится с moscowDate.
+    it("меню и расписание из сидов миграций остаются прежними", async () => {
+      // сид 029 создаёт меню со второго дня до текущего
+      const { rows: [seed] } = await pool.query<{ day: string }>("SELECT (min(date) + 2)::text AS day FROM canteen_menu");
+      const lessons = async () => (await pool.query(
+        `SELECT l.*, s.group_id, s.date::text AS date FROM schedules s JOIN lessons l ON l.schedule_id = s.id
+         ORDER BY s.date, s.group_id, l.start_time, l.id`
+      )).rows;
+      const [itemsBefore, lessonsBefore] = [await menuItems(), await lessons()];
+      const menuIds = new Set(itemsBefore.map((i) => i.menu_id));
+      const scheduleIds = new Set(lessonsBefore.map((l) => l.schedule_id));
+      expect(itemsBefore.some((i) => i.date === seed.day)).toBe(true);
+      expect(lessonsBefore.some((l) => l.date > seed.day && l.date < today)).toBe(true);
 
+      await seedDemo(pool, true, seed.day);
+
+      expect((await menuItems()).filter((i) => menuIds.has(i.menu_id))).toEqual(itemsBefore);
+      expect((await lessons()).filter((l) => scheduleIds.has(l.schedule_id))).toEqual(lessonsBefore);
       expect(await count("SELECT date, meal_type FROM canteen_menu GROUP BY date, meal_type HAVING count(*) > 1")).toBe(0);
       expect(await count("SELECT group_id, date FROM schedules GROUP BY group_id, date HAVING count(*) > 1")).toBe(0);
-    }, 180_000);
+    });
+
+    // Миграция 029 заменяет меню сида 010 своим, поэтому здесь сид 010 выполняется заново
+    it("меню сида 010 за сегодня остаётся одно и с теми же позициями", async () => {
+      const seedMenuId = "550e8400-e29b-41d4-a716-446655440001";
+      await pool.query("DELETE FROM canteen_menu");
+      await pool.query(fs.readFileSync(path.join(migrationsDir, "010_SeedCanteenMenu.sql"), "utf-8"));
+      const before = await menuItems();
+      const day = before[0].date;
+
+      const summary = await seedDemo(pool, true, day);
+
+      const { rows } = await pool.query("SELECT id FROM canteen_menu WHERE date = $1 AND meal_type = 'BREAKFAST'", [day]);
+      expect(rows).toEqual([{ id: seedMenuId }]);
+      const after = (await menuItems()).filter((i) => i.date === day);
+      expect(after.filter((i) => i.menu_id === seedMenuId).map((i) => i.name)).toEqual([
+        "Овсяная каша", "Омлет с сыром", "Блины с вареньем", "Йогурт с гранолой",
+      ]);
+      expect(after).toEqual(before);
+      expect(summary.menus).toBe(6 * 4); // остальные дни недели
+    });
 
     it("сторис активны, не повторяют заголовки миграций и продлеваются повторным запуском", async () => {
       await pool.query("UPDATE stories SET expires_at = NOW() - INTERVAL '1 day'");
