@@ -7,9 +7,11 @@ export class MockGradeRepository implements IGradeRepository {
   private grades: Grade[] = [];
 
   async findByStudentAndPeriod(studentId: string, period?: string): Promise<Grade[]> {
-    return this.grades.filter(
+    const found = this.grades.filter(
       (g) => g.studentId === studentId && matchesGradePeriod(g.period, period)
     );
+    // Как в Postgres: `date DESC`.
+    return found.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
   }
 
   async saveBatch(grades: Grade[]): Promise<number> {

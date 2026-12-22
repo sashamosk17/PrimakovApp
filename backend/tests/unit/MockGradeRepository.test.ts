@@ -48,3 +48,23 @@ describe("MockGradeRepository фильтрует период как Postgres (B
     expect(summary.grades.map((g) => g.period)).toEqual(["2 триместр"]);
   });
 });
+
+describe("MockGradeRepository сортирует как Postgres: date DESC (BE-224)", () => {
+  const grade = (id: string, date: string): Grade =>
+    new Grade(id, STUDENT, "s-1", "Алгебра", 5, 1, date, "1 триместр");
+
+  it("новые оценки идут первыми, в том числе в сводке по предмету", async () => {
+    const repo = new MockGradeRepository();
+    await repo.saveBatch([
+      grade("middle", "2026-10-02T10:00:00.000Z"),
+      grade("old", "2026-09-01T10:00:00.000Z"),
+      grade("new", "2026-11-01T10:00:00.000Z"),
+    ]);
+
+    const ids = (await repo.findByStudentAndPeriod(STUDENT)).map((g) => g.id);
+    const [summary] = await repo.getStudentSummary(STUDENT);
+
+    expect(ids).toEqual(["new", "middle", "old"]);
+    expect(summary.grades.map((g) => g.id)).toEqual(["new", "middle", "old"]);
+  });
+});

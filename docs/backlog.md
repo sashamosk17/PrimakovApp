@@ -1894,7 +1894,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: ответ 403 без стека в логе; API-тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-224 Моки пользователей и оценок: остальные расхождения с Postgres [ ]
+## BE-224 Моки пользователей и оценок: остальные расхождения с Postgres [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · `findAll` ищет только по имени, фамилии и email (каждое поле отдельно, `%` и `_` буквально), `findByRole` сортирует по `last_name, first_name`, `findByStudentAndPeriod` — по `date DESC`. `MockUserRepository.test.ts`, `MockGradeRepository.test.ts`; docs не нужны: поведение API не изменилось.
 - Зачем: найдено при BE-194 и BE-195. `MockUserRepository.findAll` ищет ещё по классу, телефону и telegram (Postgres — по имени, фамилии и email); `findByRole` не сортирует по `last_name, first_name`; `MockGradeRepository.findByStudentAndPeriod` не сортирует по `date DESC`.
 - Где: `backend/src/infrastructure/database/memory/MockUserRepository.ts`, `MockGradeRepository.ts`
 - Готово, когда: поиск и порядок совпадают с Postgres; unit-тесты.
@@ -1979,6 +1980,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: сигнатуры совпадают с `domain/repositories`.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
+## BE-235 Тесты: `SeedDemo` падает по таймауту при параллельном прогоне [ ]
+- Зачем: найдено при BE-220…224. Полный `npx jest` с `MIGRATION_TEST_DATABASE_URL` запускает наборы параллельно, и тест «без DEMO_MODE падает, а БД остаётся пустой» не укладывается в 15 с; отдельно и в `test:pg` (`--runInBand`) нагрузки нет.
+- Где: `backend/tests/integration/SeedDemo.test.ts`
+- Готово, когда: полный параллельный прогон с Postgres зелёный несколько раз подряд.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
 ## Перед выкладкой
 
 ### Обязательно (без этого не выкладывать)
@@ -2051,3 +2058,5 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-210…214: ревью `code-reviewer`, миграция и SQL — `database-reviewer` (2026-12-22) — CRITICAL, HIGH и MEDIUM нет; остаток → AW-13.
 - BE-219: первый старт после выкладки сразу отклонит все накопленные нерешённые заявки на выезд с прошедшей датой возвращения. Вернуть их нельзя: решение окончательное.
 - BE-215…219: ревью `code-reviewer`, SQL — `database-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-226, BE-233, BE-234.
+- BE-220…223: ревью `security-reviewer` (2026-12-22) — находок нет; BE-224 (только моки) проверена без агента.
+- BE-223: адрес самой admin-web должен быть в `ALLOWED_ORIGINS`, даже если её раздаёт backend: браузер шлёт `Origin` и на свой адрес, без записи вход получит 403 (раньше 500).

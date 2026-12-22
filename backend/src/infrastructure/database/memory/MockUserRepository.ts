@@ -20,6 +20,10 @@ const SEED_PASSWORD_HASH = "$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWe
 const byNewestThenId = (a: User, b: User): number =>
   b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1);
 
+/** Порядок `findByRole` как в Postgres: `last_name, first_name`. */
+const byLastThenFirstName = (a: User, b: User): number =>
+  a.lastName.localeCompare(b.lastName, "ru") || a.firstName.localeCompare(b.firstName, "ru");
+
 export class MockUserRepository implements IUserRepository {
   private users: User[] = [];
 
@@ -192,7 +196,7 @@ export class MockUserRepository implements IUserRepository {
 
   async findByRole(role: Role): Promise<Result<User[]>> {
     const users = this.users.filter((u) => u.role === role && u.isActive && !u.deletedAt);
-    return Result.ok(users);
+    return Result.ok(users.sort(byLastThenFirstName));
   }
 
   async save(user: User): Promise<Result<void>> {
@@ -283,15 +287,13 @@ export class MockUserRepository implements IUserRepository {
       filtered = filtered.filter((u) => u.groupName === filter.groupName);
     }
     if (filter?.search) {
+      // Как ILIKE в Postgres: только эти три поля, каждое отдельно; % и _ — буквально.
       const q = filter.search.toLowerCase();
       filtered = filtered.filter(
         (u) =>
           u.firstName.toLowerCase().includes(q) ||
           u.lastName.toLowerCase().includes(q) ||
-          u.email.value.toLowerCase().includes(q) ||
-          (u.groupName && u.groupName.toLowerCase().includes(q)) ||
-          (u.phone && u.phone.includes(q)) ||
-          (u.telegram && u.telegram.toLowerCase().includes(q))
+          u.email.value.toLowerCase().includes(q)
       );
     }
 
