@@ -50,7 +50,6 @@ export class AuthService {
       return Result.fail(TEMPORARY_PASSWORD_EXPIRED);
     }
 
-    user.updateLastLogin();
     return Result.ok({ user, token: issueAuthToken(user) });
   }
 }

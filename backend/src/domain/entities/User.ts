@@ -75,10 +75,6 @@ export class User {
     return this.mustChangePassword && !!this.tempPasswordExpiresAt && now.getTime() > this.tempPasswordExpiresAt.getTime();
   }
 
-  public updateLastLogin(): void {
-    this.updatedAt = new Date();
-  }
-
   public updateProfile(
     firstName?: string,
     lastName?: string,

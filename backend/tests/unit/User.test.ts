@@ -98,18 +98,6 @@ describe("User Entity", () => {
     });
   });
 
-  describe("updateLastLogin()", () => {
-    it("должен обновить updatedAt", () => {
-      const user = makeUser();
-      const oldUpdatedAt = user.updatedAt.getTime();
-      user.updatedAt = new Date(oldUpdatedAt - 1000); // делаем updatedAt в прошлом
-
-      user.updateLastLogin();
-
-      expect(user.updatedAt.getTime()).toBeGreaterThan(oldUpdatedAt - 1000);
-    });
-  });
-
   describe("toJSON()", () => {
     it("должен не включать хеш пароля в сериализацию", () => {
       const user = makeUser();

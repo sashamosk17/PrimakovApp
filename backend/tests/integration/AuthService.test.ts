@@ -60,15 +60,16 @@ describe("AuthService — login()", () => {
     expect(result.value.user.role).toBe("ADMIN");
   });
 
-  it("должен обновить updatedAt пользователя после логина", async () => {
+  it("не меняет updatedAt: вход не правит учётную запись", async () => {
     const { service, repo } = makeAuthService();
-    const before = Date.now();
+    const updatedAt = new Date("2026-01-15T09:00:00.000Z");
+    const stored = await repo.findByEmail("ivan.petrov@primakov.school");
+    stored.value!.updatedAt = updatedAt;
 
-    await service.login("ivan.petrov@primakov.school", "password123");
+    const result = await service.login("ivan.petrov@primakov.school", "password123");
 
-    const userResult = await repo.findByEmail("ivan.petrov@primakov.school");
-    expect(userResult.isSuccess).toBe(true);
-    expect(userResult.value!.updatedAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(result.isSuccess).toBe(true);
+    expect(result.value.user.updatedAt).toEqual(updatedAt);
   });
 });
 
