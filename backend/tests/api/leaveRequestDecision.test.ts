@@ -22,13 +22,13 @@ const staffAuth = {
   Authorization: `Bearer ${signToken({ userId: STAFF_ID, email: STAFF_EMAIL, role: "STAFF", permissions: [] })}`,
 };
 
-async function createApp(status: LeaveStatus = "PENDING") {
+async function createApp(status: LeaveStatus = "PENDING", authorId = STUDENT_ID) {
   const repo = new MockBoardingRepository();
   const auditRepo = new MockAuditRepository();
   await repo.createLeaveRequest(
     new WeekendLeaveRequest(
       LEAVE_ID,
-      STUDENT_ID,
+      authorId,
       "2026-10-30T17:00:00Z",
       "2026-11-01T21:00:00Z",
       "PARENTS",
@@ -101,6 +101,21 @@ describe("PATCH /boarding/admin/leave-requests/:id/status (BE-79)", () => {
     const res = await decide(LEAVE_ID, next);
 
     expect(res.status).toBe(400);
+    expect(await storedStatus()).toBe(current);
+    expect(await audit()).toHaveLength(0);
+  });
+
+  it.each([
+    ["PENDING", "APPROVED"],
+    ["PENDING", "REJECTED"],
+    ["REJECTED", "APPROVED"],
+  ] as const)("собственная заявка сотрудника %s → %s: 403, статус и аудит не меняются (BE-182)", async (current, next) => {
+    const { decide, storedStatus, audit } = await createApp(current, STAFF_ID);
+
+    const res = await decide(LEAVE_ID, next);
+
+    expect(res.status).toBe(403);
+    expect(res.body.status).toBe("error");
     expect(await storedStatus()).toBe(current);
     expect(await audit()).toHaveLength(0);
   });

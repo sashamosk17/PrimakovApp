@@ -4,6 +4,7 @@ import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 
 export const LEAVE_REQUEST_NOT_FOUND = "Leave request not found";
+export const LEAVE_REQUEST_OWN = "You cannot decide your own leave request";
 export const LEAVE_REQUEST_ALREADY_DECIDED = "Leave request has already been approved or rejected";
 
 export interface UpdateLeaveRequestStatusDTO {
@@ -20,7 +21,7 @@ export class UpdateLeaveRequestStatusUseCase {
     private readonly auditRepository?: IAuditRepository
   ) {}
 
-  /** Решение по заявке окончательное: меняется только PENDING, исполнитель пишется в аудит. */
+  /** Решение по заявке окончательное: меняется только PENDING и не самим автором, исполнитель пишется в аудит. */
   async execute(dto: UpdateLeaveRequestStatusDTO): Promise<Result<void>> {
     if (!dto.requestId) {
       return Result.fail("Request ID is required");
@@ -31,9 +32,16 @@ export class UpdateLeaveRequestStatusUseCase {
     }
 
     try {
-      const outcome = await this.boardingRepository.updateLeaveRequestStatus(dto.requestId, dto.status);
+      const outcome = await this.boardingRepository.updateLeaveRequestStatus(
+        dto.requestId,
+        dto.status,
+        dto.actorId
+      );
       if (outcome === "NOT_FOUND") {
         return Result.fail(LEAVE_REQUEST_NOT_FOUND);
+      }
+      if (outcome === "OWN_REQUEST") {
+        return Result.fail(LEAVE_REQUEST_OWN);
       }
       if (outcome === "ALREADY_DECIDED") {
         return Result.fail(LEAVE_REQUEST_ALREADY_DECIDED);

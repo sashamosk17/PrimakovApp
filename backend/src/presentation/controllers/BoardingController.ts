@@ -11,8 +11,14 @@ import { GetLeaveRequestsUseCase } from "../../application/boarding/GetLeaveRequ
 import {
   UpdateLeaveRequestStatusUseCase,
   LEAVE_REQUEST_NOT_FOUND,
+  LEAVE_REQUEST_OWN,
 } from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
 import { respondWithError } from "./respondWithError";
+
+const LEAVE_DECISION_ERROR_STATUS: Record<string, number> = {
+  [LEAVE_REQUEST_NOT_FOUND]: 404,
+  [LEAVE_REQUEST_OWN]: 403,
+};
 
 export class BoardingController {
   constructor(
@@ -147,7 +153,7 @@ export class BoardingController {
     });
 
     if (result.isFailure) {
-      return respondWithError(res, next, result.error, result.error === LEAVE_REQUEST_NOT_FOUND ? 404 : 400);
+      return respondWithError(res, next, result.error, LEAVE_DECISION_ERROR_STATUS[result.error ?? ""] ?? 400);
     }
 
     return res.json({

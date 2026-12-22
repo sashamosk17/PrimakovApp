@@ -126,15 +126,23 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     return res.rows.map(this.mapRowToLeave);
   }
 
-  async updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome> {
+  async updateLeaveRequestStatus(
+    requestId: string,
+    status: LeaveDecision,
+    actorId: string
+  ): Promise<LeaveDecisionOutcome> {
     const updated = await this.pool.query(
-      `UPDATE weekend_leave_requests SET status = $1 WHERE id = $2 AND status = 'PENDING'`,
-      [status, requestId]
+      `UPDATE weekend_leave_requests SET status = $1 WHERE id = $2 AND status = 'PENDING' AND student_id <> $3`,
+      [status, requestId, actorId]
     );
     if (updated.rowCount) return "UPDATED";
 
-    const existing = await this.pool.query(`SELECT 1 FROM weekend_leave_requests WHERE id = $1`, [requestId]);
-    return existing.rowCount ? "ALREADY_DECIDED" : "NOT_FOUND";
+    const existing = await this.pool.query<{ is_own: boolean }>(
+      `SELECT student_id = $2 AS is_own FROM weekend_leave_requests WHERE id = $1`,
+      [requestId, actorId]
+    );
+    if (!existing.rowCount) return "NOT_FOUND";
+    return existing.rows[0].is_own ? "OWN_REQUEST" : "ALREADY_DECIDED";
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {

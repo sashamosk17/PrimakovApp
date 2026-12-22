@@ -94,6 +94,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
   let db: PgTestDatabase;
   let repo: PostgresBoardingRepository;
   let studentId: string;
+  let staffId: string;
 
   beforeAll(async () => {
     db = await createTestDatabase("boarding_repo");
@@ -103,6 +104,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
   beforeEach(async () => {
     await db.truncateAll();
     studentId = await insertUser(db.pool);
+    staffId = randomUUID();
   });
 
   afterAll(async () => {
@@ -395,7 +397,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertLeave(db.pool, target);
       await insertLeave(db.pool, untouched);
 
-      await expect(repo.updateLeaveRequestStatus(target.id, "APPROVED")).resolves.toBe("UPDATED");
+      await expect(repo.updateLeaveRequestStatus(target.id, "APPROVED", staffId)).resolves.toBe("UPDATED");
 
       const saved = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.map(({ id, status }) => ({ id, status }))).toEqual([
@@ -408,7 +410,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const leave = makeLeave(studentId);
       await insertLeave(db.pool, leave);
 
-      await repo.updateLeaveRequestStatus(leave.id, "REJECTED");
+      await repo.updateLeaveRequestStatus(leave.id, "REJECTED", staffId);
 
       const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.status).toBe("REJECTED");
@@ -419,14 +421,24 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertLeave(db.pool, leave);
 
       const next = status === "APPROVED" ? "REJECTED" : "APPROVED";
-      await expect(repo.updateLeaveRequestStatus(leave.id, next)).resolves.toBe("ALREADY_DECIDED");
+      await expect(repo.updateLeaveRequestStatus(leave.id, next, staffId)).resolves.toBe("ALREADY_DECIDED");
+
+      const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
+      expect(saved.status).toBe(status);
+    });
+
+    it.each(["PENDING", "REJECTED"] as const)("автор не решает собственную заявку %s (BE-182)", async (status) => {
+      const leave = makeLeave(studentId, { status });
+      await insertLeave(db.pool, leave);
+
+      await expect(repo.updateLeaveRequestStatus(leave.id, "APPROVED", studentId)).resolves.toBe("OWN_REQUEST");
 
       const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.status).toBe(status);
     });
 
     it("несуществующая заявка — NOT_FOUND (BE-79)", async () => {
-      await expect(repo.updateLeaveRequestStatus(randomUUID(), "APPROVED")).resolves.toBe("NOT_FOUND");
+      await expect(repo.updateLeaveRequestStatus(randomUUID(), "APPROVED", staffId)).resolves.toBe("NOT_FOUND");
     });
 
     it("из двух одновременных решений проходит одно (BE-79)", async () => {
@@ -434,8 +446,8 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertLeave(db.pool, leave);
 
       const outcomes = await Promise.all([
-        repo.updateLeaveRequestStatus(leave.id, "APPROVED"),
-        repo.updateLeaveRequestStatus(leave.id, "REJECTED"),
+        repo.updateLeaveRequestStatus(leave.id, "APPROVED", staffId),
+        repo.updateLeaveRequestStatus(leave.id, "REJECTED", staffId),
       ]);
 
       expect([...outcomes].sort()).toEqual(["ALREADY_DECIDED", "UPDATED"]);

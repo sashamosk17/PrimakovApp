@@ -55,9 +55,14 @@ export class MockBoardingRepository implements IBoardingRepository {
       .slice(0, limit);
   }
 
-  async updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome> {
+  async updateLeaveRequestStatus(
+    requestId: string,
+    status: LeaveDecision,
+    actorId: string
+  ): Promise<LeaveDecisionOutcome> {
     const req = this.leaveRequests.find((r) => r.id === requestId);
     if (!req) return "NOT_FOUND";
+    if (req.studentId === actorId) return "OWN_REQUEST";
     if (req.status !== "PENDING") return "ALREADY_DECIDED";
     req.status = status;
     return "UPDATED";
