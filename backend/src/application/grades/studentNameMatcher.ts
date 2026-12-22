@@ -16,8 +16,18 @@ export type StudentMatch =
   | { kind: "ambiguous" }
   | { kind: "not_found" };
 
+/** Пробелы (и неразрывные), дефисы, тире и знак минус — разделители в записи класса. */
+const ONLY_SEPARATORS = /^[\s\p{Pd}\u2212]*$/u;
+/** Только между номером и литерой: «10-А» — это «10А», а «1-1А» не должно стать «11А». */
+const NUMBER_LETTER_SEPARATOR = /(\d)[\s\p{Pd}\u2212]+(?=\p{L})/gu;
+
 export function normalizeGroup(group?: string | null): string {
-  return (group || "").trim().toUpperCase().replace(/[A-Z]/g, (ch) => LATIN_TO_CYRILLIC[ch] || ch);
+  const raw = (group || "").trim();
+  if (ONLY_SEPARATORS.test(raw)) return "";
+  return raw
+    .toUpperCase()
+    .replace(/[A-Z]/g, (ch) => LATIN_TO_CYRILLIC[ch] || ch)
+    .replace(NUMBER_LETTER_SEPARATOR, "$1");
 }
 
 function normalizeName(name: string): string {

@@ -268,3 +268,31 @@ describe.each(PATHS)("POST %s — сопоставление ученика (BE-
     expect(await gradesOf("std-2")).toBe(0);
   });
 });
+
+describe.each(PATHS)("POST %s — написание класса (BE-186)", (path) => {
+  const importWith = async (group: string, classFilter?: string) => {
+    const ctx = await createApp();
+    const res = await request(ctx.app)
+      .post(path)
+      .set("Authorization", `Bearer ${ctx.token}`)
+      .send({ csvData: `${group}, Орлов Андрей, Алгебра, 5(1), 1 триместр`, classFilter });
+    expect(res.status).toBe(200);
+    return res.body.data;
+  };
+
+  it.each(["10-А", "10 а", "10\u2014A"])("находит ученика 10А по классу «%s»", async (group) => {
+    expect((await importWith(group)).importedGradesCount).toBe(1);
+  });
+
+  it.each([
+    ["10А", "10-А"],
+    ["10-А", "10 а"],
+    ["10\u00a0А", "10\u2013A"],
+  ])("classFilter не отбрасывает строку того же класса: «%s» и «%s»", async (group, classFilter) => {
+    expect((await importWith(group, classFilter)).importedGradesCount).toBe(1);
+  });
+
+  it("classFilter из одних разделителей не снимает фильтр", async () => {
+    expect((await importWith("10А", " - ")).importedGradesCount).toBe(0);
+  });
+});

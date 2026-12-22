@@ -80,6 +80,8 @@ export class AdminImportMeshGradesUseCase {
         return Result.fail("CSV contains no lines");
       }
 
+      // Фильтр из одних разделителей не равен отсутствующему: иначе импортировались бы все классы.
+      const groupFilter = normalizeGroup(classFilter);
       const matchedStudentIds = new Set<string>();
       const unmatchedStudentsSet = new Set<string>();
       const errors: string[] = [];
@@ -117,7 +119,7 @@ export class AdminImportMeshGradesUseCase {
         const rawGrades = columns[3].trim();
         const rawPeriod = (columns[4] ? columns[4].trim() : "") || defaultPeriod;
 
-        if (classFilter && normalizeGroup(rawClass) !== normalizeGroup(classFilter)) {
+        if (classFilter && normalizeGroup(rawClass) !== groupFilter) {
           continue;
         }
 
