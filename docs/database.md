@@ -160,6 +160,8 @@
 
 Строки добавляет только отметка просмотра (`markAsViewed`); правка сторис просмотры не меняет (BE-160).
 
+Правка и мягкое удаление сторис выполняются только при `deleted_at IS NULL` (BE-161, BE-179).
+
 *Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`, `idx_stories_author_fk ON stories(author_id)` (`039`).
 
 ---

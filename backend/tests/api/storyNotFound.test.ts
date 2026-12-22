@@ -89,6 +89,19 @@ describe("Сторис: побочные эффекты отказа", () => {
     expect((await actions[2].send(app, LIVE)).status).toBe(404);
   });
 
+  it("сторис удалили между чтением и правкой → 404, она не воскресает (BE-179)", async () => {
+    const { app, repo } = await setup();
+    const story = (await repo.getById(LIVE)).value;
+    await repo.delete(LIVE);
+    jest.spyOn(repo, "getById").mockResolvedValueOnce(Result.ok(story));
+
+    const res = await actions[1].send(app, LIVE);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe("Story not found");
+    expect((await repo.getById(LIVE)).value).toBeNull();
+  });
+
   it("STUDENT получает 403, а не 400 или 404: права проверяются раньше id", async () => {
     const { app } = await setup();
     expect((await request(app).delete("/api/stories/abc").set(bearer("STUDENT"))).status).toBe(403);

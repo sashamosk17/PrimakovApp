@@ -1,9 +1,11 @@
 import { Story } from "../../../domain/entities/Story";
-import { IStoryRepository } from "../../../domain/repositories/IStoryRepository";
+import { IStoryRepository, STORY_NOT_FOUND } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
 
 export class MockStoryRepository implements IStoryRepository {
   private stories: Story[] = [];
+  /** Мягко удалённые: save не создаёт их заново, как и в Postgres (BE-179). */
+  private readonly deletedIds = new Set<string>();
 
   constructor() {
     this.initializeTestData();
@@ -102,6 +104,7 @@ export class MockStoryRepository implements IStoryRepository {
   }
 
   async save(story: Story): Promise<Result<void>> {
+    if (this.deletedIds.has(story.id)) return Result.fail(STORY_NOT_FOUND);
     const index = this.stories.findIndex((s) => s.id === story.id);
     if (index >= 0) {
       this.stories[index] = { ...story, viewedBy: this.stories[index].viewedBy };
@@ -112,9 +115,10 @@ export class MockStoryRepository implements IStoryRepository {
   }
 
   async delete(id: string): Promise<Result<boolean>> {
-    const before = this.stories.length;
+    if (!this.stories.some((s) => s.id === id)) return Result.ok(false);
     this.stories = this.stories.filter((s) => s.id !== id);
-    return Result.ok(this.stories.length < before);
+    this.deletedIds.add(id);
+    return Result.ok(true);
   }
 
   async markAsViewed(storyId: string, userId: string): Promise<Result<void>> {

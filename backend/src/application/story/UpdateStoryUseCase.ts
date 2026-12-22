@@ -2,7 +2,7 @@ import { Story } from "../../domain/entities/Story";
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
 import { canManageStory, isAvailable, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
-import { storageFailure } from "../../shared/storageFailure";
+import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
 
 export interface UpdateStoryDTO {
   id: string;
@@ -74,7 +74,8 @@ export class UpdateStoryUseCase {
 
     const saveResult = await this.storyRepository.save(story);
     if (saveResult.isFailure) {
-      return storageFailure("Failed to update story", saveResult.error);
+      // STORY_NOT_FOUND — сторис удалил параллельный запрос
+      return repositoryFailure("Failed to update story", saveResult.error, [STORY_NOT_FOUND]);
     }
 
     return Result.ok(story);

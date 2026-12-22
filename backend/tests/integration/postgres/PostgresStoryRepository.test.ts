@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import { Pool } from "pg";
 import { PostgresStoryRepository } from "../../../src/infrastructure/database/postgres/PostgresStoryRepository";
 import { Story } from "../../../src/domain/entities/Story";
+import { STORY_NOT_FOUND } from "../../../src/domain/repositories/IStoryRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 async function insertUser(pool: Pool): Promise<string> {
@@ -131,6 +132,59 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await repo.delete(randomUUID())).value).toBe(false);
     expect(await deletedAt()).toEqual(first);
   });
+
+  /** Строка сторис целиком и её просмотры. */
+  const rawState = async (id: string) => ({
+    story: (await db.pool.query("SELECT * FROM stories WHERE id = $1", [id])).rows,
+    views: (await db.pool.query("SELECT * FROM story_views WHERE story_id = $1 ORDER BY user_id", [id])).rows,
+  });
+
+  it("save удалённой сторис → STORY_NOT_FOUND, строка и просмотры не меняются (BE-179)", async () => {
+    const [viewer, late] = [await insertUser(db.pool), await insertUser(db.pool)];
+    const story = await save(makeStory({ viewedBy: [viewer] }));
+    await repo.delete(story.id);
+    const before = await rawState(story.id);
+
+    const result = await repo.save({ ...story, title: "Правка", expiresAt: PAST, viewedBy: [viewer, late] });
+
+    expect(result.error).toBe(STORY_NOT_FOUND);
+    expect(await rawState(story.id)).toEqual(before);
+    expect(db.pool.idleCount).toBe(db.pool.totalCount);
+  });
+
+  it.each([
+    ["save", async (story: Story) => (await repo.save({ ...story, title: "Правка" })).error, STORY_NOT_FOUND],
+    ["delete", async (story: Story) => (await repo.delete(story.id)).value, false],
+  ] as const)("%s ждёт параллельное удаление и не перезаписывает его (BE-179)", async (_name, act, expected) => {
+    const story = await save(makeStory());
+    const rival = await db.pool.connect();
+    try {
+      await rival.query("BEGIN");
+      await rival.query("UPDATE stories SET deleted_at = '2026-10-02T09:00:00Z' WHERE id = $1", [story.id]);
+      const pending = act(story);
+      await waitForLock();
+      await rival.query("COMMIT");
+
+      expect(await pending).toBe(expected);
+    } finally {
+      rival.release();
+    }
+    const [row] = (await rawState(story.id)).story;
+    expect(row.title).toBe(story.title);
+    expect(row.deleted_at).toEqual(new Date("2026-10-02T09:00:00Z"));
+  });
+
+  /** Ждёт, пока другой запрос этой БД упрётся в блокировку строки. */
+  async function waitForLock(): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const { rows } = await db.pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+      );
+      if (rows.length > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error("Запрос не дождался блокировки");
+  }
 
   it("save откатывается целиком при неизвестном зрителе и возвращает соединение", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);

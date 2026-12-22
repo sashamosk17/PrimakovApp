@@ -8,7 +8,7 @@
 
 import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Story } from "../../../domain/entities/Story";
-import { IStoryRepository } from "../../../domain/repositories/IStoryRepository";
+import { IStoryRepository, STORY_NOT_FOUND } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
 import { isUuid } from "./isUuid";
 
@@ -93,10 +93,10 @@ export class PostgresStoryRepository implements IStoryRepository {
               expires_at = $7,
               link_url = $8,
               link_text = $9
-          WHERE id = $1
+          WHERE id = $1 AND deleted_at IS NULL
         `;
 
-        await client.query(updateQuery, [
+        const updated = await client.query(updateQuery, [
           story.id,
           story.title,
           story.description,
@@ -107,6 +107,12 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.linkUrl || null,
           story.linkText || null,
         ]);
+
+        // Удалена раньше или параллельным запросом: правка не должна её менять (BE-179)
+        if (updated.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return Result.fail(STORY_NOT_FOUND);
+        }
       } else {
         // Insert new story
         const insertQuery = `

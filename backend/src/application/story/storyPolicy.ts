@@ -1,7 +1,7 @@
 import { Story } from "../../domain/entities/Story";
 import { Role } from "../../shared/types";
 
-export const STORY_NOT_FOUND = "Story not found";
+export { STORY_NOT_FOUND } from "../../domain/repositories/IStoryRepository";
 export const STORY_FORBIDDEN = "You can only manage your own stories";
 
 /** Кто меняет сторис (из JWT). */

@@ -1491,7 +1491,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: проверка меню `550e8400-…0001` и числа его позиций после `seed:demo`; unit-тест `demoDates` с фиксированным временем; тесты BE-07b не меняют состояние для соседних.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-179 Сторис: редактирование сбрасывает просмотры; `save`/`delete` без `deleted_at IS NULL` [ ]
+## BE-179 Сторис: редактирование сбрасывает просмотры; `save`/`delete` без `deleted_at IS NULL` [x]
+- 2026-12-22 · тесты 2539/2539 с Postgres (общий прогон BE-172, 173, 174, 178, 179), tsc и ESLint чистые · `save` обновляет только при `deleted_at IS NULL`, иначе ROLLBACK и 404, даже если сторис удалили во время правки. Фильтр в `delete` уже был (BE-161), добавлен тест гонки.
 - 2026-12-22 · частично сделано в BE-160: правка не трогает просмотры. Осталось `deleted_at IS NULL` в UPDATE и мягком удалении.
 - Зачем: MEDIUM (ревью BE-135). `PostgresStoryRepository.save` при обновлении делает `DELETE FROM story_views` — любая правка обнуляет просмотры. UPDATE и мягкое удаление не фильтруют `deleted_at IS NULL`: защита держится только на предварительном `getById`, повторный DELETE в гонке перезаписывает `deleted_at`.
 - Где: `backend/src/infrastructure/database/postgres/PostgresStoryRepository.ts` (`save`, `delete`)
@@ -1805,6 +1806,18 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: метода нет, тесты зелёные; блок интерфейса в `api_and_interfaces.md` сверен с кодом.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-169
 
+## BE-216 Сторис: просмотр удалённой записывается в гонке [ ]
+- Зачем: LOW (найдено при BE-179). `markAsViewed` на Postgres не проверяет `deleted_at`: при удалении между чтением и записью просмотр сохранится. Заодно поправить комментарий «без UNIQUE в схеме» в `seedDemo.ts`: после миграции `045` он неверен.
+- Где: `PostgresStoryRepository.markAsViewed`, `infrastructure/database/demo/seedDemo.ts`
+- Готово, когда: просмотр удалённой сторис не пишется; тест на Postgres.
+- Размер: trivial; Риск-флаги: SQL; Зависит от: —
+
+## BE-217 Столовая: добавление блюда в неизвестное меню даёт 400 [ ]
+- Зачем: LOW (ревью BE-173). `POST /admin/canteen/items` с неизвестным `menuId` отвечает 400, а `PUT` — 404.
+- Где: `AdminController.ts` (добавление блюда)
+- Готово, когда: 404 `Menu not found`; API-тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
 ## Перед выкладкой
 
 ### Обязательно (без этого не выкладывать)
@@ -1863,3 +1876,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-170: правило действует только на новые назначения. Проверить старые: `SELECT l.id, u.role, u.is_active FROM lessons l JOIN users u ON u.id = l.teacher_id WHERE u.role <> 'TEACHER' OR NOT u.is_active;`
 - BE-167…170: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-211…BE-213.
 - BE-171: миграция `045` при старте необратимо сливает дубли. До выкладки — бэкап и подсчёт: `SELECT group_id, date, count(*) FROM schedules GROUP BY 1, 2 HAVING count(*) > 1;` и `SELECT date, meal_type, count(*), count(*) FILTER (WHERE is_active) FROM canteen_menu GROUP BY 1, 2 HAVING count(*) > 1;`. После — просмотреть `lessons_archive` и `canteen_menu_archive`. Разовые сиды в корне `backend/` под новые индексы не проверялись (BE-44).
+- BE-172…174, 179: ревью `code-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-216, BE-217.
