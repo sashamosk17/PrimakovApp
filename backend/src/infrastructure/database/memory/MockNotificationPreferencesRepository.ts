@@ -1,5 +1,5 @@
 import { INotificationRepository } from "../../../domain/repositories/INotificationRepository";
-import { NotificationPreferences } from "../../../domain/entities/NotificationPreferences";
+import { NotificationPreferences, NotificationPreferencesChanges } from "../../../domain/entities/NotificationPreferences";
 import { Result } from "../../../shared/Result";
 
 export class MockNotificationPreferencesRepository implements INotificationRepository {
@@ -14,9 +14,9 @@ export class MockNotificationPreferencesRepository implements INotificationRepos
     return Result.ok(userPref);
   }
 
-  async save(preferences: NotificationPreferences): Promise<Result<void>> {
-    this.prefs.set(preferences.userId, preferences);
-    return Result.ok();
+  async update(userId: string, changes: NotificationPreferencesChanges): Promise<Result<NotificationPreferences>> {
+    const { value: current } = await this.findByUserId(userId);
+    current.update(changes);
+    return Result.ok(current);
   }
 }
-

@@ -1,3 +1,10 @@
+export interface NotificationPreferencesChanges {
+  pushEnabled?: boolean;
+  deadlineNotifications?: boolean;
+  scheduleNotifications?: boolean;
+  announcementNotifications?: boolean;
+}
+
 export class NotificationPreferences {
   constructor(
     public readonly userId: string,
@@ -8,12 +15,7 @@ export class NotificationPreferences {
     public updatedAt: Date = new Date()
   ) {}
 
-  public update(props: {
-    pushEnabled?: boolean;
-    deadlineNotifications?: boolean;
-    scheduleNotifications?: boolean;
-    announcementNotifications?: boolean;
-  }): void {
+  public update(props: NotificationPreferencesChanges): void {
     if (props.pushEnabled !== undefined) this.pushEnabled = props.pushEnabled;
     if (props.deadlineNotifications !== undefined) this.deadlineNotifications = props.deadlineNotifications;
     if (props.scheduleNotifications !== undefined) this.scheduleNotifications = props.scheduleNotifications;

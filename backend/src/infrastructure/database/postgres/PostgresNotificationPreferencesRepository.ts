@@ -1,7 +1,21 @@
-import { Pool } from "pg";
-import { NotificationPreferences } from "../../../domain/entities/NotificationPreferences";
+import { Pool, QueryResultRow } from "pg";
+import { NotificationPreferences, NotificationPreferencesChanges } from "../../../domain/entities/NotificationPreferences";
 import { INotificationRepository } from "../../../domain/repositories/INotificationRepository";
 import { Result } from "../../../shared/Result";
+
+const COLUMNS =
+  "push_enabled, deadline_notifications, schedule_notifications, announcement_notifications, updated_at";
+
+function toEntity(userId: string, row: QueryResultRow): NotificationPreferences {
+  return new NotificationPreferences(
+    userId,
+    row.push_enabled,
+    row.deadline_notifications,
+    row.schedule_notifications,
+    row.announcement_notifications,
+    row.updated_at
+  );
+}
 
 export class PostgresNotificationPreferencesRepository implements INotificationRepository {
   constructor(private readonly pool: Pool) {}
@@ -10,52 +24,51 @@ export class PostgresNotificationPreferencesRepository implements INotificationR
   async findByUserId(userId: string): Promise<Result<NotificationPreferences>> {
     try {
       const { rows } = await this.pool.query(
-        `SELECT push_enabled, deadline_notifications, schedule_notifications, announcement_notifications, updated_at
+        `SELECT ${COLUMNS}
          FROM notification_preferences
          WHERE user_id = $1`,
         [userId]
       );
       const row = rows[0];
-      if (!row) return Result.ok(new NotificationPreferences(userId));
-
-      return Result.ok(
-        new NotificationPreferences(
-          userId,
-          row.push_enabled,
-          row.deadline_notifications,
-          row.schedule_notifications,
-          row.announcement_notifications,
-          row.updated_at
-        )
-      );
+      return Result.ok(row ? toEntity(userId, row) : new NotificationPreferences(userId));
     } catch (error) {
       console.error("Error getting notification preferences:", error);
       return Result.fail("Failed to get notification preferences");
     }
   }
 
-  async save(preferences: NotificationPreferences): Promise<Result<void>> {
+  /**
+   * Один запрос без предварительного чтения: параллельные изменения разных полей не теряются.
+   * $2–$5 — значения новой строки, $7–$10 — переданные поля (NULL — поле не передано, колонка не меняется).
+   */
+  async update(userId: string, changes: NotificationPreferencesChanges): Promise<Result<NotificationPreferences>> {
+    const initial = new NotificationPreferences(userId);
+    initial.update(changes);
     try {
-      await this.pool.query(
-        `INSERT INTO notification_preferences
-           (user_id, push_enabled, deadline_notifications, schedule_notifications, announcement_notifications, updated_at)
+      const { rows } = await this.pool.query(
+        `INSERT INTO notification_preferences AS p (user_id, ${COLUMNS})
          VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (user_id) DO UPDATE
-           SET push_enabled = EXCLUDED.push_enabled,
-               deadline_notifications = EXCLUDED.deadline_notifications,
-               schedule_notifications = EXCLUDED.schedule_notifications,
-               announcement_notifications = EXCLUDED.announcement_notifications,
-               updated_at = EXCLUDED.updated_at`,
+           SET push_enabled = COALESCE($7::boolean, p.push_enabled),
+               deadline_notifications = COALESCE($8::boolean, p.deadline_notifications),
+               schedule_notifications = COALESCE($9::boolean, p.schedule_notifications),
+               announcement_notifications = COALESCE($10::boolean, p.announcement_notifications),
+               updated_at = EXCLUDED.updated_at
+         RETURNING ${COLUMNS}`,
         [
-          preferences.userId,
-          preferences.pushEnabled,
-          preferences.deadlineNotifications,
-          preferences.scheduleNotifications,
-          preferences.announcementNotifications,
-          preferences.updatedAt,
+          userId,
+          initial.pushEnabled,
+          initial.deadlineNotifications,
+          initial.scheduleNotifications,
+          initial.announcementNotifications,
+          initial.updatedAt,
+          changes.pushEnabled ?? null,
+          changes.deadlineNotifications ?? null,
+          changes.scheduleNotifications ?? null,
+          changes.announcementNotifications ?? null,
         ]
       );
-      return Result.ok();
+      return Result.ok(toEntity(userId, rows[0]));
     } catch (error) {
       console.error("Error saving notification preferences:", error);
       return Result.fail("Failed to save notification preferences");

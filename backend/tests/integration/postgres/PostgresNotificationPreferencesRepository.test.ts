@@ -13,7 +13,6 @@ import {
 } from "../../../src/infrastructure/database/postgres";
 import { ProcessDeadlineNotificationsUseCase } from "../../../src/application/deadline/ProcessDeadlineNotificationsUseCase";
 import { MockPushNotificationService } from "../../../src/infrastructure/external-services/MockPushNotificationService";
-import { NotificationPreferences } from "../../../src/domain/entities/NotificationPreferences";
 import { Deadline } from "../../../src/domain/entities/Deadline";
 import { DeadlineStatus } from "../../../src/domain/value-objects/DeadlineStatus";
 import { userRoutes } from "../../../src/presentation/routes/userRoutes";
@@ -35,6 +34,14 @@ describeWithDb("PostgresNotificationPreferencesRepository (Postgres)", () => {
       [id, `${id}@primakov.school`],
     );
     return id;
+  };
+
+  const putSettings = (settings: object) => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api/users", userRoutes(new PostgresUserRepository(db.pool), { notificationRepository: repo }));
+    const token = signToken({ userId, email: "me@primakov.school", role: "STUDENT", permissions: [] });
+    return request(app).put("/api/users/me/notifications").set("Authorization", `Bearer ${token}`).send(settings);
   };
 
   beforeAll(async () => {
@@ -64,18 +71,32 @@ describeWithDb("PostgresNotificationPreferencesRepository (Postgres)", () => {
 
   it("сохраняет и обновляет каждое поле, чужие настройки не трогает", async () => {
     const other = await insertUser();
-    const first = new NotificationPreferences(userId, false, true, false, true, NOW);
-    const second = new NotificationPreferences(userId, true, false, true, false, new Date("2026-10-02T10:00:00.000Z"));
+    const first = { pushEnabled: false, deadlineNotifications: true, scheduleNotifications: false, announcementNotifications: true };
+    const second = { pushEnabled: true, deadlineNotifications: false, scheduleNotifications: true, announcementNotifications: false };
 
-    expect((await repo.save(first)).isSuccess).toBe(true);
-    expect((await repo.findByUserId(userId)).value).toEqual(first);
-    expect((await repo.save(second)).isSuccess).toBe(true);
-    expect((await repo.findByUserId(userId)).value).toEqual(second);
+    for (const settings of [first, second]) {
+      const saved = await repo.update(userId, settings);
+
+      expect(saved.value).toMatchObject({ userId, ...settings });
+      expect((await repo.findByUserId(userId)).value).toEqual(saved.value);
+    }
     expect((await repo.findByUserId(other)).value.pushEnabled).toBe(true);
   });
 
+  it.each(["pushEnabled", "deadlineNotifications", "scheduleNotifications", "announcementNotifications"] as const)(
+    "меняет только %s: в новой строке остальное по умолчанию, в существующей — прежнее",
+    async (field) => {
+      const on = { pushEnabled: true, deadlineNotifications: true, scheduleNotifications: true, announcementNotifications: true };
+      const off = { pushEnabled: false, deadlineNotifications: false, scheduleNotifications: false, announcementNotifications: false };
+
+      expect((await repo.update(userId, { [field]: false })).value).toMatchObject({ ...on, [field]: false });
+      await repo.update(userId, off);
+      expect((await repo.update(userId, { [field]: true })).value).toMatchObject({ ...off, [field]: true });
+    },
+  );
+
   it("настройки стираются вместе с пользователем", async () => {
-    await repo.save(new NotificationPreferences(userId, false));
+    await repo.update(userId, { pushEnabled: false });
 
     await db.pool.query("DELETE FROM users WHERE id = $1", [userId]);
 
@@ -85,11 +106,36 @@ describeWithDb("PostgresNotificationPreferencesRepository (Postgres)", () => {
   it("ошибки БД возвращаются как fail", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
-    expect((await repo.save(new NotificationPreferences(randomUUID()))).isFailure).toBe(true); // нет такого пользователя
+    expect((await repo.update(randomUUID(), {})).isFailure).toBe(true); // нет такого пользователя
     jest.spyOn(db.pool, "query").mockImplementation(() => {
       throw new Error("db down");
     });
     expect((await repo.findByUserId(userId)).isFailure).toBe(true);
+  });
+
+  it("одновременные PUT с разными полями: оба изменения сохранены (BE-210)", async () => {
+    // Если запись снова начнёт опираться на чтение, оба запроса прочитают одно состояние.
+    const read = repo.findByUserId.bind(repo);
+    let release: () => void = () => undefined;
+    const bothRead = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    const spy = jest.spyOn(repo, "findByUserId").mockImplementation(async (id) => {
+      const result = await read(id);
+      if (++reads === 2) release();
+      await bothRead;
+      return result;
+    });
+
+    const responses = await Promise.all([putSettings({ pushEnabled: false }), putSettings({ scheduleNotifications: false })]);
+    spy.mockRestore();
+
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+    expect((await repo.findByUserId(userId)).value).toMatchObject({
+      pushEnabled: false,
+      deadlineNotifications: true,
+      scheduleNotifications: false,
+      announcementNotifications: true,
+    });
   });
 
   it.each([
@@ -100,12 +146,8 @@ describeWithDb("PostgresNotificationPreferencesRepository (Postgres)", () => {
     const deadlines = new PostgresDeadlineRepository(db.pool);
     const due = new Date(NOW.getTime() + 60 * 60 * 1000);
     await deadlines.save(new Deadline(randomUUID(), "Эссе", "", due, userId, DeadlineStatus.PENDING, NOW));
-    const app = express();
-    app.use(express.json());
-    app.use("/api/users", userRoutes(new PostgresUserRepository(db.pool), { notificationRepository: repo }));
-    const token = signToken({ userId, email: "me@primakov.school", role: "STUDENT", permissions: [] });
 
-    const res = await request(app).put("/api/users/me/notifications").set("Authorization", `Bearer ${token}`).send(settings);
+    const res = await putSettings(settings);
     const push = new MockPushNotificationService();
     const worker = new ProcessDeadlineNotificationsUseCase(
       deadlines,

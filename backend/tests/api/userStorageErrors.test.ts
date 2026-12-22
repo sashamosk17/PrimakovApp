@@ -52,7 +52,7 @@ describe("Сбой хранилища на /api/users (BE-140)", () => {
     ["get", "/me/sessions", "findByUserId", undefined, (c) => jest.spyOn(c.sessions, "findByUserId").mockResolvedValue(failed())],
     ["delete", "/me/sessions/s-1", "findById", undefined, (c) => jest.spyOn(c.sessions, "findById").mockResolvedValue(failed())],
     ["get", "/me/notifications", "findByUserId", undefined, (c) => jest.spyOn(c.notifications, "findByUserId").mockResolvedValue(failed())],
-    ["put", "/me/notifications", "save", { pushEnabled: false }, (c) => jest.spyOn(c.notifications, "save").mockResolvedValue(failed())],
+    ["put", "/me/notifications", "update", { pushEnabled: false }, (c) => jest.spyOn(c.notifications, "update").mockResolvedValue(failed())],
   ];
 
   it.each(cases)("%s %s: сбой %s → 500 без текста", async (method, path, _name, body, breakStorage) => {

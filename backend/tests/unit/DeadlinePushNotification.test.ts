@@ -5,7 +5,6 @@ import { MockDeadlineNotificationLogRepository } from "../../src/infrastructure/
 import { MockPushNotificationService } from "../../src/infrastructure/external-services/MockPushNotificationService";
 import { Deadline } from "../../src/domain/entities/Deadline";
 import { DeadlineStatus } from "../../src/domain/value-objects/DeadlineStatus";
-import { NotificationPreferences } from "../../src/domain/entities/NotificationPreferences";
 import { randomUUID } from "crypto";
 import { Result } from "../../src/shared/Result";
 
@@ -202,8 +201,7 @@ describe("ProcessDeadlineNotificationsUseCase (Push Alerts for 24h and 2h)", () 
     await deadlineRepo.save(deadline);
 
     // User preferences disable deadline notifications
-    const prefs = new NotificationPreferences(userId, true, false); // pushEnabled=true, deadlineNotifications=false
-    await notificationRepo.save(prefs);
+    await notificationRepo.update(userId, { deadlineNotifications: false });
 
     const result = await useCase.execute({ referenceTime: now });
 
