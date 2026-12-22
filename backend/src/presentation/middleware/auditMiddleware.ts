@@ -154,6 +154,30 @@ function resolveActionName(method: string, path: string): string {
   return `${prefix}_${entity}`;
 }
 
+/**
+ * Вызывает `callback` один раз, когда обработчик завершил ответ (BE-199). Одного `finish` мало: при обрыве
+ * соединения он может не прийти. `close` не годится: приходит раньше, чем обработчик ставит статус.
+ */
+function onResponseEnded(res: Response, callback: () => void): void {
+  let called = false;
+  const once = () => {
+    if (called) return;
+    called = true;
+    callback();
+  };
+
+  // У подставного ответа в юнит-тестах нет end — там остаётся только finish
+  const end = res.end;
+  if (typeof end === "function") {
+    res.end = function (this: Response, ...args: unknown[]) {
+      const returned = Reflect.apply(end, this, args);
+      once();
+      return returned;
+    } as Response["end"];
+  }
+  res.on("finish", once);
+}
+
 /** `basePath` — для роутера одного модуля, в шаблонах которого нет имени сущности: `/stories` + `/:storyId`. */
 export const createAuditMiddleware = (auditRepository: IAuditRepository, basePath = "") => {
   const withBase = (path: string) => (basePath && path === "/" ? basePath : basePath + path);
@@ -170,8 +194,8 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
     // req.ip учитывает настройку trust proxy; сырой X-Forwarded-For подделывается клиентом
     const ipAddress = req.ip || req.socket?.remoteAddress || undefined;
 
-    res.on("finish", () => {
-      // Record in background after response finishes
+    onResponseEnded(res, () => {
+      // Record in background after the handler ends the response
       try {
         const userId = req.user?.userId || null;
         const userEmail = req.user?.email || undefined;

@@ -32,6 +32,7 @@
 | backend/tests/api/auditCreatedEntityId.test.ts | BE-181: `entityId` в аудите — id созданной сущности, а не `id` из тела. | — |
 | backend/tests/api/userRoleRace.test.ts | BE-180: роль цели сменилась во время блокировки, удаления или сброса пароля. | — |
 | backend/tests/integration/postgres/AdminUserRoleRace.test.ts | BE-180: та же гонка на Postgres. | — |
+| backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
 | backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн. | — |
 | backend/tests/integration/SeedDemo.test.ts | BE-07, BE-178: демо-сид на Postgres; у каждого теста своя копия БД, данные миграций не дублируются. | — |
