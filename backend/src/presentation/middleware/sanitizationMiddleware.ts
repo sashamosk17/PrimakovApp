@@ -24,6 +24,8 @@ function sanitizeObject(obj: unknown): unknown {
     const sanitized: Record<string, unknown> = {};
     const source = obj as Record<string, unknown>;
     for (const key in source) {
+      // Assigning "__proto__" would replace the prototype and hide its fields from Zod .strict()
+      if (key === '__proto__') continue;
       sanitized[key] = sanitizeObject(source[key]);
     }
     return sanitized;
