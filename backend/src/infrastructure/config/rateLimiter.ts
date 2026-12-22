@@ -1,7 +1,9 @@
 import { createHash } from 'crypto';
-import type { Request } from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import type { Request, RequestHandler } from 'express';
+import rateLimit, { ipKeyGenerator, type RateLimitExceededEventHandler } from 'express-rate-limit';
 import type { AuthPayload } from '../../shared/types';
+import { logger } from '../../shared/utils/logger';
+import { TrustedLoginStore } from './TrustedLoginStore';
 
 /**
  * Лимит неудачных попыток (BE-138): после успешного ответа (< 400) запрос вычитается из счётчика,
@@ -13,24 +15,42 @@ function failedAttemptsLimiter(options: {
   max: number;
   message: string;
   keyGenerator?: (req: Request) => string;
+  skip?: (req: Request) => boolean;
+  handler?: RateLimitExceededEventHandler;
 }) {
-  const { windowMinutes, max, message, keyGenerator } = options;
+  const { windowMinutes, max, message, keyGenerator, skip, handler } = options;
   return rateLimit({
     windowMs: windowMinutes * 60 * 1000,
     max,
     message: { status: 'error', error: { code: 'RATE_LIMIT_EXCEEDED', message } },
     ...(keyGenerator && { keyGenerator }),
+    ...(handler && { handler }),
     skipSuccessfulRequests: true,
     requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.statusCode >= 500,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: () => process.env.NODE_ENV === 'test',
+    skip: (req) => process.env.NODE_ENV === 'test' || (skip?.(req) ?? false),
   });
 }
 
 /** Email и IP могут быть любыми — хеш короткий и не держит адрес в памяти. */
 const hashKey = (...parts: string[]) => createHash('sha256').update(parts.join('|')).digest('hex');
 const loginEmail = (req: Request) => String(req.body.email).trim().toLowerCase();
+const accountKey = (req: Request) => hashKey(loginEmail(req));
+const accountIpKey = (req: Request) => hashKey(loginEmail(req), ipKeyGenerator(req.ip ?? ''));
+
+const ACCOUNT_MAX_FAILURES = 50;
+const TRUSTED_LOGIN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const TRUSTED_LOGIN_MAX_ENTRIES = 50_000;
+
+/** Одна строка на учётку за окно: только первый отказ. Вместо email — начало его хеша, IP не пишем. */
+const logAccountLimit: RateLimitExceededEventHandler = (req, res, _next, options) => {
+  const used = (req as Request & { rateLimit?: { used: number } }).rateLimit?.used;
+  if (used === ACCOUNT_MAX_FAILURES + 1) {
+    logger.warn(`[LOGIN_ACCOUNT_LIMIT] account=${accountKey(req).slice(0, 12)} failures=${ACCOUNT_MAX_FAILURES}`);
+  }
+  res.status(options.statusCode).send(options.message);
+};
 
 /**
  * Неудачные входы с одного IP — по любым учёткам. Порог больше размера класса: одновременные входы
@@ -47,8 +67,18 @@ export const createLoginIpLimiter = () =>
  * Неудачные входы в одну учётку: 10 с одного IP и 50 со всех вместе. Два порога — чтобы подбор с одного
  * адреса не закрывал вход владельцу. Ставить после validate(loginSchema): нужен email из тела.
  * Считаются и несуществующие email, чтобы 429 не выдавал, есть ли учётка.
+ * Общий порог не действует на адреса, с которых в эту учётку входили за последние 30 дней (BE-202): иначе подбор
+ * с пяти адресов закрывает вход владельцу. Порог 10 с одного IP и лимит по IP для них остаются.
  */
-export const createLoginAccountLimiters = () => {
+export const createLoginAccountLimiters = (): RequestHandler[] => {
+  const trusted = new TrustedLoginStore({ ttlMs: TRUSTED_LOGIN_TTL_MS, maxEntries: TRUSTED_LOGIN_MAX_ENTRIES });
+  const rememberSuccessfulLogin: RequestHandler = (req, res, next) => {
+    const key = accountIpKey(req);
+    res.on('finish', () => {
+      if (res.statusCode === 200) trusted.add(key);
+    });
+    next();
+  };
   const windowMinutes = 15;
   const message = 'Too many failed login attempts for this account. Please try again in 15 minutes.';
   return [
@@ -56,9 +86,17 @@ export const createLoginAccountLimiters = () => {
       windowMinutes,
       max: 10,
       message,
-      keyGenerator: (req) => hashKey(loginEmail(req), ipKeyGenerator(req.ip ?? '')),
+      keyGenerator: accountIpKey,
     }),
-    failedAttemptsLimiter({ windowMinutes, max: 50, message, keyGenerator: (req) => hashKey(loginEmail(req)) }),
+    failedAttemptsLimiter({
+      windowMinutes,
+      max: ACCOUNT_MAX_FAILURES,
+      message,
+      keyGenerator: accountKey,
+      skip: (req) => trusted.has(accountIpKey(req)),
+      handler: logAccountLimit,
+    }),
+    rememberSuccessfulLogin,
   ];
 };
 
