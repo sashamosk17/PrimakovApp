@@ -216,14 +216,16 @@ describe("Story management: TEACHER — только свои сторис (BE-1
     expect((await repo.getById("story-2")).value).toBeNull();
   });
 
-  it("автор созданной сторис — владелец токена, author из тела игнорируется (BE-98)", async () => {
+  it("автор созданной сторис — владелец токена, author в теле отклоняется (BE-98, BE-159)", async () => {
     const { app, repo } = createApp();
 
-    const created = await request(app)
-      .post("/api/stories")
-      .set("Authorization", `Bearer ${teacher1}`)
-      .send({ title: "T", description: "D", author: "forged-author" });
+    const send = (body: object) =>
+      request(app).post("/api/stories").set("Authorization", `Bearer ${teacher1}`).send(body);
 
+    const forged = await send({ title: "T", description: "D", author: "forged-author" });
+    const created = await send({ title: "T", description: "D" });
+
+    expect(forged.status).toBe(400);
     expect(created.status).toBe(201);
     expect(created.body.data.author).toBe("teacher-1");
     expect((await repo.getById(created.body.data.id)).value?.author).toBe("teacher-1");

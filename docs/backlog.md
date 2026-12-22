@@ -1340,7 +1340,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: при ошибке записи нет аудита, ошибка в логе; unit-тест.
 - Размер: trivial; Риск-флаги: background job; Зависит от: —
 
-## BE-159 Сторис: Zod-схема тела и только `https` в ссылках [ ]
+## BE-159 Сторис: Zod-схема тела и только `https` в ссылках [x]
+- 2026-12-22 · тесты unit+api 2043/2044 (+33; сбой — BE-208), Postgres 348/348, tsc и ESLint чистые · `.strict()`-схемы создания и изменения: `title` ≤ 255, `description` ≤ 5000, `linkText` ≤ 255, срок 1–30 дней, `imageUrl`/`videoUrl`/`linkUrl` — только https; `author` в теле теперь 400, а не игнорируется. admin-web шлёт только поля схемы и сроки 1–30 (проверено по коду). Проверка ссылки во Flutter → FL-15. `storyValidation.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Дополнение (BE-143): слишком длинные `title`/ссылки и `expiresInDays` вроде `1e12` теперь дают 500 вместо прежнего 400 — схема должна отсекать их до БД.
 - Зачем: MEDIUM. Нестроковый `title` даёт 500, длинный — ошибку БД; `description` и `expiresInDays` без границ; `linkUrl`/`videoUrl` принимают `intent:`, `tel:`, `http:`, Flutter открывает их без проверки. `imageUrl` — BE-99.
 - Где: `domain/validation`, `storyRoutes.ts`, `flutter/lib/screens/main/story_viewer_screen.dart`
@@ -1737,6 +1738,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `RequestController.getAssignedRequests`, `AdminController`, `PostgresRequestRepository`
 - Готово, когда: открытые заявки всегда идут первыми, есть `limit` ≤ 100 и `offset`; Flutter и admin-web работают; тесты.
 - Размер: small; Риск-флаги: ПДн, контракт APK; Зависит от: BE-157
+
+## FL-15 Flutter: открывать из сторис только `https` [ ]
+- Зачем: LOW, клиентская часть BE-159. `_launchURL` открывает любую схему (`intent:`, `tel:`); сервер новые такие ссылки не принимает, но записанные раньше остаются.
+- Где: `flutter/lib/screens/main/story_viewer_screen.dart`
+- Готово, когда: ссылка не `https` не открывается, неразборчивый URL не роняет экран; тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: BE-159
 
 ## Перед выкладкой
 
