@@ -13,7 +13,7 @@ import { Role } from "../../shared/types";
 import { storageFailure } from "../../shared/storageFailure";
 
 export const REQUEST_NOT_FOUND = "Request not found";
-export const REQUEST_FORBIDDEN = "Only staff, an administrator or the assignee can change the request status";
+export const REQUEST_FORBIDDEN = "Only staff or an administrator can change the request status";
 export const REQUEST_TRANSITION_FORBIDDEN = "A completed or cancelled request cannot change its status";
 export const INVALID_ASSIGNEE = "Invalid assignee";
 
@@ -51,9 +51,8 @@ export class UpdateRequestStatusUseCase {
       return Result.fail(REQUEST_NOT_FOUND);
     }
 
-    const isHandler = REQUEST_HANDLERS.includes(command.actorRole);
-    const isAssignee = current.assigneeId !== undefined && current.assigneeId === command.actorId;
-    if (!isHandler && !isAssignee) {
+    // Назначение не даёт права: исполнителя могли перевести в STUDENT или TEACHER (BE-187)
+    if (!REQUEST_HANDLERS.includes(command.actorRole)) {
       return Result.fail(REQUEST_FORBIDDEN);
     }
 

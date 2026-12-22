@@ -86,8 +86,8 @@
 | --- | --- | --- |
 | `POST /api/requests` | все вошедшие | BE-77, BE-105, BE-141 |
 | `GET /api/requests` | все вошедшие | BE-141, BE-157 |
-| `GET /api/requests/assigned` | все вошедшие | BE-141 |
-| `PATCH /api/requests/:id/status` | STAFF, ADMIN, SA или назначенный исполнитель | BE-89, BE-130, BE-131, BE-145 |
+| `GET /api/requests/assigned` | STAFF, ADMIN, SA | BE-141, BE-187 |
+| `PATCH /api/requests/:id/status` | STAFF, ADMIN, SA | BE-89, BE-130, BE-131, BE-145, BE-187 |
 | `GET /api/requests/active` | STAFF, ADMIN, SA | BE-141 |
 | `GET /api/requests/type/:type` | STAFF, ADMIN, SA | BE-157, BE-175 |
 

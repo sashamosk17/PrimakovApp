@@ -22,8 +22,8 @@ export function requestRoutes(repository: IRequestRepository, auditRepository?: 
 
   router.post("/", validate(createRequestSchema), asyncHandler(controller.create));
   router.get("/", validateQuery(requestListQuerySchema), asyncHandler(controller.getUserRequests));
-  router.get("/assigned", asyncHandler(controller.getAssignedRequests));
-  // Права (STAFF, администратор или назначенный исполнитель) проверяет use case — нужен сам объект заявки
+  router.get("/assigned", managersOnly, asyncHandler(controller.getAssignedRequests));
+  // Права (STAFF или администратор) проверяет use case
   router.patch(
     "/:id/status",
     validateParams(requestIdParamsSchema),

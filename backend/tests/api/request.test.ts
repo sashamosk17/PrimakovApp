@@ -104,13 +104,21 @@ describe("GET /api/requests", () => {
 });
 
 describe("GET /api/requests/assigned", () => {
-  it("200 и только заявки, назначенные на пользователя", async () => {
+  it.each(["STAFF", "ADMIN", "SUPERADMIN"] as const)("200 и только заявки, назначенные на пользователя (%s)", async (role) => {
     const { app } = createApp();
-    const res = await request(app).get("/api/requests/assigned").set(auth("user-1"));
+    const res = await request(app).get("/api/requests/assigned").set(auth("user-1", role));
 
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBeGreaterThan(0);
     res.body.data.forEach((r: { creatorId: string; assigneeId: string; status: string; type: string }) => expect(r.assigneeId).toBe("user-1"));
+  });
+
+  it.each(["STUDENT", "TEACHER"] as const)("403 для роли %s, даже если заявки назначены на него (BE-187)", async (role) => {
+    const { app } = createApp();
+    const res = await request(app).get("/api/requests/assigned").set(auth("user-1", role));
+
+    expect(res.status).toBe(403);
+    expect(res.body.data).toBeUndefined();
   });
 });
 
@@ -210,16 +218,34 @@ describe("PATCH /api/requests/:id/status", () => {
     expect(after.priority).toBe(before.priority);
   });
 
-  it("назначенный исполнитель меняет статус своей заявки", async () => {
+  it.each(["STAFF", "ADMIN", "SUPERADMIN"] as const)("назначенный исполнитель (%s) меняет статус своей заявки", async (role) => {
     const { app, repo } = createApp();
     const res = await request(app)
       .patch(`/api/requests/${REQ_2}/status`)
-      .set(auth("user-1"))
+      .set(auth("user-1", role))
       .send({ status: "COMPLETED" });
 
     expect(res.status).toBe(200);
     expect((await repo.getById(REQ_2)).value?.status).toBe("COMPLETED");
   });
+
+  it.each(["STUDENT", "TEACHER"] as const)(
+    "403: назначенный исполнитель с ролью %s не меняет ни статус, ни заметки (BE-187)",
+    async (role) => {
+      const { app, repo } = createApp();
+      const before = { ...(await repo.getById(REQ_2)).value! };
+
+      const res = await request(app)
+        .patch(`/api/requests/${REQ_2}/status`)
+        .set(auth("user-1", role))
+        .send({ status: "COMPLETED", notes: "после перевода" });
+
+      expect(res.status).toBe(403);
+      const after = (await repo.getById(REQ_2)).value!;
+      expect(after.status).toBe(before.status);
+      expect(after.notes).toBe(before.notes);
+    }
+  );
 
   it.each([
     ["создатель, но не исполнитель", "user-1", REQ_1],

@@ -410,8 +410,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/requests` | Да | Создание заявки на обслуживание/ремонт/IT. Тело валидируется Zod (`createRequestSchema`: `type`, `title`, `description`, `priority`, `roomId`, `notes`); `id`, `status`, `assigneeId`, `creatorId` из тела игнорируются |
 | `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем, новые первыми; `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157) |
-| `GET` | `/api/requests/assigned` | Да | Заявки, назначенные на текущего исполнителя |
-| `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin или исполнитель) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных, `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
+| `GET` | `/api/requests/assigned` | Да (Staff/Admin/SuperAdmin) | Заявки, назначенные на текущего исполнителя; остальным ролям → `403` (BE-187) |
+| `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных, `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
 | `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
 | `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`), от срочных к низким; `limit` и `offset` — как у `GET /api/requests` |
 
@@ -638,7 +638,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Модуль | Эндпоинты | STUDENT | TEACHER | STAFF | ADMIN / SUPERADMIN | Задача |
 | --- | --- | --- | --- | --- | --- | --- |
 | Заявки | `GET /api/requests/active`, `GET /api/requests/type/:type` | 403 | 403 | 200 | 200 | BE-24b |
-| Заявки | `PATCH /api/requests/:id/status` (только `status`, `notes`) | только исполнитель | только исполнитель | 200 (любая заявка) | 200 | BE-24b |
+| Заявки | `GET /api/requests/assigned`, `PATCH /api/requests/:id/status` (только `status`, `notes`) | 403, даже исполнителю | 403, даже исполнителю | 200 (статус — любая заявка) | 200 | BE-24b, BE-187 |
 | Заявки (admin-web) | STAFF входит в панель и видит только «Заявки»: `GET /api/requests/active` + `PATCH /api/requests/:id/status`; `/api/admin/requests*` ему закрыт | вход закрыт | вход закрыт | только очередь | все разделы | BE-76 |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
