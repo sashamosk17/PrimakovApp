@@ -222,6 +222,7 @@
 | `postgres/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
 | `postgres/pgErrors.ts` | Разбор SQLSTATE: нарушение UNIQUE и внешнего ключа — ожидаемый отказ, а не сбой (BE-144). | `isUniqueViolation()`, `isForeignKeyViolation()` |
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |
+| `gradePeriodFilter.ts` | Разбор периода из запроса оценок: номер триместра, итоговые или подстрока; одни правила для SQL и мока (BE-195). | `parseGradePeriod()`, `trimesterPattern()`, `matchesGradePeriod()` |
 | `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. `addLesson`, `substituteTeacher`, `deleteLesson` меняют одну строку `lessons` в транзакции; добавление и замена берут `pg_advisory_xact_lock` по дате (BE-169). | `class PostgresScheduleRepository` |
 | `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). | `class PostgresDeadlineRepository` |
 | `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC, статусом модерации и удалением по id (BE-55). | `class PostgresRatingRepository` |
@@ -231,7 +232,7 @@
 | `postgres/PostgresRequestRepository.ts`| Реализация репозитория сервисных тикетов. | `class PostgresRequestRepository` |
 | `postgres/PostgresCanteenMenuRepository.ts`| Реализация репозитория столовой (джойн `canteen_menu` и `menu_items`); «меню на сегодня» — по московскому календарю (BE-109, тест `tests/unit/CanteenTodaysMenuMoscow.test.ts` для мока). | `class PostgresCanteenMenuRepository` |
 | `postgres/PostgresNotificationPreferencesRepository.ts` | Реализация `INotificationRepository`: настройки уведомлений пользователя, общие для профиля и воркера дедлайнов (BE-166). | `class PostgresNotificationPreferencesRepository` |
-| `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103). | `class PostgresGradeRepository` |
+| `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103; разбор — в `gradePeriodFilter.ts`). | `class PostgresGradeRepository` |
 | `postgres/PostgresHouseRepository.ts` | Реализация `IHouseRepository` (агрегация очков по домам, запись истории транзакций с проверкой ученика и повторной отправки в одной транзакции, BE-156). | `class PostgresHouseRepository` |
 | `postgres/PostgresBoardingRepository.ts`| Реализация `IBoardingRepository` (чек-ины переклички, заявления на выезд, ростер). | `class PostgresBoardingRepository` |
 | `migrations/migrationRunner.ts` | Автоматический загрузчик и исполнитель SQL-миграций из файлов 001-045. | `runMigrations()` |

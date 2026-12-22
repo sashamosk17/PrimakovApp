@@ -2,6 +2,7 @@ import { Pool, QueryResultRow } from "pg";
 import { Grade } from "../../../domain/entities/Grade";
 import { SubjectGradeSummary } from "../../../domain/entities/SubjectGradeSummary";
 import { IGradeRepository } from "../../../domain/repositories/IGradeRepository";
+import { parseGradePeriod, trimesterPattern } from "../gradePeriodFilter";
 
 export class PostgresGradeRepository implements IGradeRepository {
   constructor(private readonly pool: Pool) {}
@@ -14,18 +15,16 @@ export class PostgresGradeRepository implements IGradeRepository {
     `;
     const params: unknown[] = [studentId];
 
-    if (period) {
-      const trimester = trimesterNumber(period);
-      if (trimester) {
-        // Номер триместра — отдельное число: цифра внутри года («2026») не совпадает.
-        query += ` AND period ~ $2`;
-        params.push(`(^|[^0-9])${trimester}([^0-9]|$)`);
-      } else if (period.toLowerCase().includes("итог")) {
-        query += ` AND (period ILIKE '%Итог%' OR period ILIKE '%Год%')`;
-      } else {
-        query += ` AND period ILIKE '%' || $2 || '%'`;
-        params.push(escapeLikePattern(period));
-      }
+    const filter = parseGradePeriod(period);
+    if (filter?.kind === "trimester") {
+      // Номер триместра — отдельное число: цифра внутри года («2026») не совпадает.
+      query += ` AND period ~ $2`;
+      params.push(trimesterPattern(filter.number));
+    } else if (filter?.kind === "final") {
+      query += ` AND (period ILIKE '%Итог%' OR period ILIKE '%Год%')`;
+    } else if (filter?.kind === "text") {
+      query += ` AND period ILIKE '%' || $2 || '%'`;
+      params.push(escapeLikePattern(filter.text));
     }
     query += ` ORDER BY date DESC`;
 
@@ -103,11 +102,6 @@ export class PostgresGradeRepository implements IGradeRepository {
       row.topic || undefined
     );
   }
-}
-
-/** Номер триместра (1–3), записанный в фильтре отдельным числом: «2», «2 триместр»; не цифра года. */
-function trimesterNumber(period: string): string | undefined {
-  return /(?:^|\D)([123])(?:\D|$)/.exec(period)?.[1];
 }
 
 /** Экранирует спецсимволы LIKE (`\`, `%`, `_`), чтобы ввод искался буквально (escape по умолчанию — `\`). */

@@ -1,13 +1,14 @@
 import { Grade } from "../../../domain/entities/Grade";
 import { SubjectGradeSummary } from "../../../domain/entities/SubjectGradeSummary";
 import { IGradeRepository } from "../../../domain/repositories/IGradeRepository";
+import { matchesGradePeriod } from "../gradePeriodFilter";
 
 export class MockGradeRepository implements IGradeRepository {
   private grades: Grade[] = [];
 
   async findByStudentAndPeriod(studentId: string, period?: string): Promise<Grade[]> {
     return this.grades.filter(
-      (g) => g.studentId === studentId && (!period || g.period === period)
+      (g) => g.studentId === studentId && matchesGradePeriod(g.period, period)
     );
   }
 
