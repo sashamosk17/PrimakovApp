@@ -30,7 +30,7 @@ export function normalizeGroup(group?: string | null): string {
     .replace(NUMBER_LETTER_SEPARATOR, "$1");
 }
 
-function normalizeName(name: string): string {
+export function normalizeName(name: string): string {
   return name.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
 }
 

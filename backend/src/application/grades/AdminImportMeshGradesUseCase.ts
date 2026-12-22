@@ -11,7 +11,7 @@ import {
   MIN_GRADE_WEIGHT,
   MIN_STUDENT_NAME_LENGTH,
 } from "../../domain/validation/gradeSchemas";
-import { normalizeGroup, StudentNameMatcher } from "./studentNameMatcher";
+import { normalizeGroup, normalizeName, StudentNameMatcher } from "./studentNameMatcher";
 import { createGradeIdGenerator } from "./importedGradeId";
 import { storageFailure } from "../../shared/storageFailure";
 
@@ -84,7 +84,8 @@ export class AdminImportMeshGradesUseCase {
       // Фильтр из одних разделителей не равен отсутствующему: иначе импортировались бы все классы.
       const groupFilter = normalizeGroup(classFilter);
       const matchedStudentIds = new Set<string>();
-      const unmatchedStudentsSet = new Set<string>();
+      // Ключ — нормализованные класс и ФИО, значение — первое написание из файла (BE-221)
+      const unmatchedByKey = new Map<string, string>();
       const errors: string[] = [];
       const gradesToSave: Grade[] = [];
       const importedAt = this.now();
@@ -149,7 +150,8 @@ export class AdminImportMeshGradesUseCase {
           continue;
         }
         if (match.kind === "not_found") {
-          unmatchedStudentsSet.add(`${rawClass} - ${rawStudentName}`);
+          const key = `${normalizeGroup(rawClass)}|${normalizeName(rawStudentName)}`;
+          if (!unmatchedByKey.has(key)) unmatchedByKey.set(key, `${rawClass} - ${rawStudentName}`);
           continue;
         }
 
@@ -181,7 +183,7 @@ export class AdminImportMeshGradesUseCase {
         importedGradesCount: savedCount,
         skippedGradesCount: gradesToSave.length - savedCount,
         matchedStudentsCount: matchedStudentIds.size,
-        unmatchedStudents: Array.from(unmatchedStudentsSet),
+        unmatchedStudents: Array.from(unmatchedByKey.values()),
         errors,
       });
     } catch (err: unknown) {

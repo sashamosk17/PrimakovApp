@@ -134,7 +134,7 @@
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
 | `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и пакетного сохранения оценок с весами. | `class AdminImportMeshGradesUseCase` |
 | `application/grades/importedGradeId.ts` | Постоянный id импортированной оценки по её содержанию и учебному году: повторный импорт не создаёт дублей (BE-148). | `createGradeIdGenerator()`, `schoolYear()` |
-| `application/grades/studentNameMatcher.ts` | Поиск ученика для импорта МЭШ по классу и полному имени (с отчеством или без); тёзки в классе — неоднозначность; `10А` и `10-А` — один класс (BE-186). | `class StudentNameMatcher`, `normalizeGroup` |
+| `application/grades/studentNameMatcher.ts` | Поиск ученика для импорта МЭШ по классу и полному имени (с отчеством или без); тёзки в классе — неоднозначность; `10А` и `10-А` — один класс (BE-186). | `class StudentNameMatcher`, `normalizeGroup`, `normalizeName` |
 | `application/grades/GetStudentGradesUseCase.ts` | Сценарий выборки полной ведомости оценок и расчета средневзвешенного балла ученика. | `class GetStudentGradesUseCase` |
 | `application/house/AwardHousePointsUseCase.ts` | Сценарий начисления баллов Дому («Север», «Юг», «Восток», «Запад») по категориям; сбой БД — общий текст в `Result`, причина в серверном логе (BE-84). | `class AwardHousePointsUseCase` |
 | `application/house/GetHouseCupStandingsUseCase.ts` | Сценарий расчета турнирной таблицы Кубка Лиги Домов и получения последних транзакций. | `class GetHouseCupStandingsUseCase` |
