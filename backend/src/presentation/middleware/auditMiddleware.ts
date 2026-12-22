@@ -1,7 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types";
 import { ZodType } from "zod";
-import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { AuditLogEntry, IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import {
   canteenMenuItemSchema,
   copyWeekMenuSchema,
@@ -15,6 +15,7 @@ function resolveEntityFromPath(path: string): string {
   if (path.includes("/users")) return "USER";
   if (path.includes("/schedule") || path.includes("/lessons")) return "SCHEDULE";
   if (path.includes("/canteen")) return "CANTEEN";
+  if (path.includes("/subjects")) return "SUBJECT";
   if (path.includes("/requests")) return "REQUEST";
   if (path.includes("/ratings")) return "RATING";
   if (path.includes("/announcements")) return "ANNOUNCEMENT";
@@ -103,11 +104,22 @@ function resolveAuditedPath(pattern: string | undefined, rawPath: string) {
   return { path: segments.join("/"), params };
 }
 
-/** Непроверенный id из URL не заменяется id из тела: запись указывала бы на чужую сущность. */
-function resolveEntityId(params: Record<string, string>, body: unknown): string | undefined {
-  const id = params.id ?? params.storyId;
-  if (id === undefined) return resolveBodyId(body);
+/**
+ * Непроверенный id из URL не заменяется id из тела: запись указывала бы на чужую сущность.
+ * Для предметов id из тела не берётся вовсе (BE-174): id созданного сообщает контроллер.
+ */
+function resolveEntityId(entity: string, params: Record<string, string>, body: unknown): string | undefined {
+  const id = params.id ?? params.storyId ?? params.subjectId;
+  if (id === undefined) return entity === "SUBJECT" ? undefined : resolveBodyId(body);
   return id === INVALID_ID ? undefined : id;
+}
+
+const ASSIGN_SUBJECT_ROUTE = "POST /teachers/:teacherId/subjects";
+
+/** Назначение: предмет назван только в теле. После успеха он проверен схемой и существует (BE-174). */
+function resolveAssignedSubjectId(route: string, statusCode: number, body: unknown): string | undefined {
+  if (route !== ASSIGN_SUBJECT_ROUTE || statusCode >= 400) return undefined;
+  return (body as { subjectId: string }).subjectId;
 }
 
 /** Контроллер сообщает журналу id созданной записи: в запросе его ещё нет (BE-162). */
@@ -115,12 +127,33 @@ export function setAuditEntityId(res: Response, id: string): void {
   res.locals.auditEntityId = id;
 }
 
+/** Пакетное создание: кроме итоговой записи запроса журнал получит по записи на каждый id (BE-174). */
+export function setAuditCreatedIds(res: Response, ids: readonly string[]): void {
+  res.locals.auditCreatedIds = ids;
+}
+
+type NewAuditEntry = Omit<AuditLogEntry, "id" | "createdAt">;
+
+/** По одной: импорт до 200 учёток не должен занять весь пул соединений. Сбой записи не отменяет остальные. */
+async function recordAll(auditRepository: IAuditRepository, entries: NewAuditEntry[]): Promise<void> {
+  for (const entry of entries) {
+    try {
+      const result = await auditRepository.record(entry);
+      if (result.isFailure) console.error("[AuditMiddleware] Failed to write audit record:", result.error);
+    } catch (err) {
+      console.error("[AuditMiddleware] Failed to write audit record:", err);
+    }
+  }
+}
+
 const RESET_PASSWORD_PATH = /\/users\/[^/]+\/reset-password\/?$/;
+const TEACHER_SUBJECTS_PATH = /\/teachers\/[^/]+\/subjects(\/|$)/;
 
 function resolveActionName(method: string, path: string): string {
   // Сброс пароля даёт администратору временный пароль чужой учётки — отдельное действие в журнале
   if (method.toUpperCase() === "POST" && RESET_PASSWORD_PATH.test(path)) return "RESET_USER_PASSWORD";
-  const entity = resolveEntityFromPath(path);
+  // Снятие учителя с предмета не должно выглядеть в журнале как удаление предмета (BE-174)
+  const entity = TEACHER_SUBJECTS_PATH.test(path) ? "TEACHER_SUBJECT" : resolveEntityFromPath(path);
   const prefix = method.toUpperCase();
   if (prefix === "POST") return `CREATE_${entity}`;
   if (prefix === "PUT" || prefix === "PATCH") return `UPDATE_${entity}`;
@@ -155,12 +188,15 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
         const route = `${method} ${pattern}`;
         const entity = resolveEntityFromPath(pattern ?? rawPath);
         const action = resolveActionName(method, pattern ?? rawPath);
-        const createdId = res.locals?.auditEntityId as string | undefined;
-        const entityId = pattern === undefined ? undefined : (createdId ?? resolveEntityId(params, req.body));
+        const createdId =
+          (res.locals?.auditEntityId as string | undefined) ?? resolveAssignedSubjectId(route, res.statusCode, req.body);
+        const entityId = pattern === undefined ? undefined : (createdId ?? resolveEntityId(entity, params, req.body));
         const changes = pickValidFields(req.body, AUDITED_CHANGES[route]);
         const storedBody = pickValidFields(req.body, STORED_BODIES[route]);
 
-        auditRepository.record({
+        const createdIds = (res.locals?.auditCreatedIds as readonly string[] | undefined) ?? [];
+
+        const summary: NewAuditEntry = {
           userId,
           userEmail,
           action: res.statusCode >= 400 ? `FAILED_${action}` : action,
@@ -175,9 +211,9 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
             ...(storedBody && { body: storedBody }),
           },
           ipAddress,
-        }).catch((err) => {
-          console.error("[AuditMiddleware] Failed to write audit record:", err);
-        });
+        };
+        const perEntity = createdIds.map((id) => ({ ...summary, entityId: id }));
+        void recordAll(auditRepository, [summary, ...perEntity]);
       } catch (err) {
         console.error("[AuditMiddleware] Unexpected audit error:", err);
       }

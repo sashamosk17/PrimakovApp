@@ -31,7 +31,8 @@ describe("Аудит без тела запроса с ПДн (BE-64)", () => {
     ["импорт оценок", "POST", "/grades/import", "GRADE"],
     ["замена учителя", "PATCH", `/schedules/lessons/${ID}/substitute`, "SCHEDULE"],
     ["объявление", "POST", "/announcements", "ANNOUNCEMENT"],
-    ["прочее", "POST", "/subjects", "SYSTEM"],
+    ["предмет", "POST", "/subjects", "SUBJECT"],
+    ["прочее", "POST", "/unknown", "SYSTEM"],
     ["путь со словом canteen вне столовой", "PATCH", "/requests/canteen", "CANTEEN"],
   ])("%s: сохраняются только действие, сущность и id", async (_name, method, path, entity) => {
     const log = await recordOf({

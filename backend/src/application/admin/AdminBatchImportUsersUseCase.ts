@@ -16,13 +16,15 @@ export interface BatchImportResult {
   errors: Array<{ email: string; error: string }>;
   /** Временные пароли созданных учёток — показываются администратору один раз. */
   credentials: ImportedCredentials[];
+  /** id созданных учёток — только для журнала аудита, в HTTP-ответ не входят (BE-174). */
+  createdUserIds: string[];
 }
 
 /** bcrypt выполняется в пуле libuv (4 потока по умолчанию) — больше параллельных строк не ускорит. */
 const CONCURRENCY = 4;
 
 type RowOutcome =
-  | { ok: true; credentials: ImportedCredentials }
+  | { ok: true; userId: string; credentials: ImportedCredentials }
   | { ok: false; email: string; error: string };
 
 const emailOf = (row: unknown): string => {
@@ -65,8 +67,9 @@ export class AdminBatchImportUsersUseCase {
     }
 
     const credentials = outcomes.flatMap((o) => (o.ok ? [o.credentials] : []));
+    const createdUserIds = outcomes.flatMap((o) => (o.ok ? [o.userId] : []));
     const errors = outcomes.flatMap((o) => (o.ok ? [] : [{ email: o.email, error: o.error }]));
-    return Result.ok({ importedCount: credentials.length, failedCount: errors.length, errors, credentials });
+    return Result.ok({ importedCount: credentials.length, failedCount: errors.length, errors, credentials, createdUserIds });
   }
 
   private async createOne(u: CreateUserRow, actor: Actor): Promise<RowOutcome> {
@@ -75,6 +78,10 @@ export class AdminBatchImportUsersUseCase {
       return { ok: false, email: u.email, error: res.error || "Failed to create user" };
     }
     const { user, temporaryPassword, temporaryPasswordExpiresAt } = res.value;
-    return { ok: true, credentials: { email: user.email.value, temporaryPassword, temporaryPasswordExpiresAt } };
+    return {
+      ok: true,
+      userId: user.id,
+      credentials: { email: user.email.value, temporaryPassword, temporaryPasswordExpiresAt },
+    };
   }
 }

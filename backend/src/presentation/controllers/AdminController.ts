@@ -71,6 +71,7 @@ import { MockAuditRepository } from "../../infrastructure/database/memory/MockAu
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
 import { AdminUsersQuery, AuditLogsQuery } from "../../domain/validation/adminQuerySchemas";
+import { setAuditCreatedIds, setAuditEntityId } from "../middleware/auditMiddleware";
 import { respondWithError } from "./respondWithError";
 
 export class AdminController {
@@ -360,10 +361,12 @@ export class AdminController {
       if (result.isFailure || !result.value) {
         return respondWithError(res, next, result.error);
       }
+      const { createdUserIds, ...data } = result.value;
+      setAuditCreatedIds(res, createdUserIds);
 
       return res.status(200).json({
         status: "success",
-        data: result.value,
+        data,
       });
     } catch (error) {
       next(error);
@@ -483,6 +486,7 @@ export class AdminController {
       if (result.isFailure) {
         return respondWithError(res, next, result.error, result.error === SUBJECT_EXISTS ? 409 : 400);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({
         status: "success",
         data: result.value.toJSON(),
