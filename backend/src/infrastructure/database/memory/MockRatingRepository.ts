@@ -43,11 +43,11 @@ export class MockRatingRepository implements IRatingRepository {
   }
 
   /** ON CONFLICT (user_id, teacher_id): повторная оценка меняет балл и текст, но не id, дату и статус. */
-  async save(rating: Rating): Promise<Result<void>> {
+  async save(rating: Rating): Promise<Result<Rating>> {
     const index = this.ratings.findIndex((r) => r.userId === rating.userId && r.teacherId === rating.teacherId);
     if (index < 0) {
       this.ratings.push(copyOf(rating));
-      return Result.ok();
+      return Result.ok(copyOf(rating));
     }
     const stored = this.ratings[index];
     this.ratings[index] = copyOf(stored, {
@@ -56,7 +56,7 @@ export class MockRatingRepository implements IRatingRepository {
       version: stored.version + 1,
       updatedAt: rating.updatedAt,
     });
-    return Result.ok();
+    return Result.ok(copyOf(this.ratings[index]));
   }
 
   async update(rating: Rating): Promise<Result<void>> {

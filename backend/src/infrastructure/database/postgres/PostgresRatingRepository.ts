@@ -81,7 +81,7 @@ export class PostgresRatingRepository implements IRatingRepository {
   }
 
   // Статус задаётся только при вставке: повторная оценка не снимает решение модератора.
-  async save(rating: Rating): Promise<Result<void>> {
+  async save(rating: Rating): Promise<Result<Rating>> {
     try {
       const query = `
         INSERT INTO ratings (id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at)
@@ -91,9 +91,10 @@ export class PostgresRatingRepository implements IRatingRepository {
               comment = EXCLUDED.comment,
               version = ratings.version + 1,
               updated_at = EXCLUDED.updated_at
+        RETURNING id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at
       `;
 
-      await this.pool.query(query, [
+      const result = await this.pool.query(query, [
         rating.id,
         rating.teacherId,
         rating.userId,
@@ -106,7 +107,7 @@ export class PostgresRatingRepository implements IRatingRepository {
         rating.updatedAt,
       ]);
 
-      return Result.ok();
+      return Result.ok(this.mapRowToRating(result.rows[0]));
     } catch (error) {
       console.error("Error saving rating:", error);
       return Result.fail("Failed to save rating");

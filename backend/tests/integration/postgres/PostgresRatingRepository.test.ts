@@ -87,10 +87,11 @@ describeWithDb("PostgresRatingRepository (Postgres)", () => {
       const first = makeRating({ value: 2 });
       await repo.save(first);
 
-      await repo.save(makeRating({ value: 5, comment: "Передумал", createdAt: at(3) }));
+      const result = await repo.save(makeRating({ value: 5, comment: "Передумал", createdAt: at(3) }));
 
       const [saved, ...others] = await stored();
       expect(others).toEqual([]);
+      expect(result.value).toEqual(saved); // ответ — сохранённая строка, а не переданный отзыв (BE-163)
       expect(saved).toMatchObject({
         id: first.id,
         value: 5,

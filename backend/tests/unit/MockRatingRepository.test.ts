@@ -62,10 +62,11 @@ describe("MockRatingRepository ведёт себя как Postgres (BE-117)", ()
     const repo = new MockRatingRepository([rating("r1", { status: "HIDDEN" })]);
     const later = new Date("2026-10-05T10:00:00Z");
 
-    await repo.save(rating("r2", { value: 1, comment: "Передумал", createdAt: later }));
+    const saved = await repo.save(rating("r2", { value: 1, comment: "Передумал", createdAt: later }));
 
     const all = (await repo.getAll()).value;
     expect(all).toHaveLength(1);
+    expect(saved.value).toEqual(all[0]);
     expect(all[0]).toMatchObject({
       id: "r1", value: 1, comment: "Передумал", version: 1, status: "HIDDEN", createdAt: CREATED, updatedAt: later,
     });

@@ -39,14 +39,15 @@ export class RatingController {
         return next(new Error(result.error));
       }
 
+      const saved = result.value;
       return res.status(201).json({
         status: "success",
         data: {
-          id: rating.id,
-          teacherId: rating.teacherId,
-          rate: rating.value,
-          comment: rating.comment,
-          createdAt: rating.createdAt.toISOString()
+          id: saved.id,
+          teacherId: saved.teacherId,
+          rate: saved.value,
+          comment: saved.comment,
+          createdAt: saved.createdAt.toISOString()
         }
       });
     } catch (error) {

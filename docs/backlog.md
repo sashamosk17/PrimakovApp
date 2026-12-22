@@ -1369,7 +1369,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: запись с `userId`, `entity=story`, id без текста; тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-163 Повторная оценка учителя возвращает несуществующий id [ ]
+## BE-163 Повторная оценка учителя возвращает несуществующий id [x]
+- 2026-12-22 · тесты unit+api 2071/2072 (+1; сбой — BE-208), Postgres 349/349, tsc и ESLint чистые · `IRatingRepository.save` возвращает сохранённый отзыв (`RETURNING`), `POST /ratings` отвечает по нему: повторная оценка отдаёт прежние `id` и `createdAt`; мок ведёт себя так же. Docs: `api_and_interfaces.md`.
 - Зачем: LOW. Upsert обновляет старую строку, а в ответе новый `randomUUID()` и свежий `createdAt`.
 - Где: `RatingController`, `PostgresRatingRepository.save`, моки
 - Готово, когда: `RETURNING id, created_at`; две оценки подряд — один id; тесты.

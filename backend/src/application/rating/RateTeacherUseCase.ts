@@ -13,7 +13,7 @@ export class RateTeacherUseCase {
     private readonly userRepository: Pick<IUserRepository, "findById">,
   ) {}
 
-  public async execute(rating: Rating): Promise<Result<void>> {
+  public async execute(rating: Rating): Promise<Result<Rating>> {
     const teacher = await this.userRepository.findById(rating.teacherId);
     if (teacher.isFailure) {
       return Result.fail(TEACHER_LOOKUP_FAILED);

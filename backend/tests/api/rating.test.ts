@@ -208,6 +208,24 @@ describe("POST /api/ratings", () => {
     expect(res.status).toBe(201);
   });
 
+  it("повторная оценка возвращает id и createdAt сохранённой, а не новые (BE-163)", async () => {
+    const app = createApp();
+    const send = (body: object) =>
+      request(app).post("/api/ratings").set("Authorization", `Bearer ${studentToken()}`).send({ teacherId: TEACHER_ID, ...body });
+
+    const first = await send({ rate: 2, comment: "Сначала" });
+    await new Promise((resolve) => setTimeout(resolve, 5)); // createdAt берётся из new Date()
+    const second = await send({ rate: 5, comment: "Передумал" });
+    const list = await request(app)
+      .get("/api/ratings")
+      .set("Authorization", authAs("admin-1", "ADMIN"))
+      .query({ teacherId: TEACHER_ID });
+
+    expect(second.status).toBe(201);
+    expect(second.body.data).toEqual({ ...first.body.data, rate: 5, comment: "Передумал" });
+    expect(list.body.data).toEqual([second.body.data]);
+  });
+
   it("новая оценка появляется в GET /api/ratings", async () => {
     const app = createApp();
     const teacherId = TEACHER_ID;
