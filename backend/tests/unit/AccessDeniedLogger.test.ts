@@ -147,6 +147,7 @@ describe("accessDeniedLogger (BE-95)", () => {
     let events: string[];
     let closed: Promise<unknown>[];
     let reached: () => void;
+    let answered: () => void;
 
     beforeEach(async () => {
       events = [];
@@ -163,6 +164,21 @@ describe("accessDeniedLogger (BE-95)", () => {
       app.get("/hang/:status", (req: Request, res: Response) => {
         res.status(Number(req.params.status));
         reached();
+      });
+      // Соединение оборвано раньше, чем обработчик решил, чем ответить (BE-227)
+      app.get("/late/:status", async (req: Request, res: Response) => {
+        reached();
+        await closed[0];
+        res.status(Number(req.params.status)).json({ status: "error" });
+        answered();
+      });
+      // 403 выставлен до обрыва, а ответ завершён после него
+      app.get("/late-end", async (_req: Request, res: Response) => {
+        res.status(403);
+        reached();
+        await closed[0];
+        res.end();
+        answered();
       });
       server = app.listen(0, "127.0.0.1");
       await once(server, "listening");
@@ -207,6 +223,23 @@ describe("accessDeniedLogger (BE-95)", () => {
 
       expect(events).toEqual(["close"]);
       expect(warn).toHaveBeenCalledTimes(count);
+    });
+
+    it.each([
+      ["/late/403", 1],
+      ["/late/200", 0],
+      ["/late-end", 1],
+    ])("обрыв раньше ответа %s: записей %i (BE-227)", async (path, count) => {
+      const handled = new Promise<void>((resolve) => (reached = resolve));
+      const done = new Promise<void>((resolve) => (answered = resolve));
+      const req = send(path);
+      req.on("error", () => undefined);
+      await handled;
+
+      req.destroy();
+      await done;
+
+      expect(entries()).toEqual(Array(count).fill({ userId: null, role: null, method: "GET", path }));
     });
   });
 });

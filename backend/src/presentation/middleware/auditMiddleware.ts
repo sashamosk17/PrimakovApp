@@ -10,6 +10,7 @@ import {
 } from "../../domain/validation/adminContentSchemas";
 import { updateUserSchema, updateUserStatusSchema } from "../../domain/validation/adminUserSchemas";
 import { adminUpdateRequestSchema } from "../../domain/validation/requestSchemas";
+import { onResponseEnded } from "./onResponseEnded";
 
 function resolveEntityFromPath(path: string): string {
   if (path.includes("/users")) return "USER";
@@ -175,30 +176,6 @@ function resolveActionName(method: string, path: string): string {
   if (prefix === "PUT" || prefix === "PATCH") return `UPDATE_${entity}`;
   if (prefix === "DELETE") return `DELETE_${entity}`;
   return `${prefix}_${entity}`;
-}
-
-/**
- * Вызывает `callback` один раз, когда обработчик завершил ответ (BE-199). Одного `finish` мало: при обрыве
- * соединения он может не прийти. `close` не годится: приходит раньше, чем обработчик ставит статус.
- */
-function onResponseEnded(res: Response, callback: () => void): void {
-  let called = false;
-  const once = () => {
-    if (called) return;
-    called = true;
-    callback();
-  };
-
-  // У подставного ответа в юнит-тестах нет end — там остаётся только finish
-  const end = res.end;
-  if (typeof end === "function") {
-    res.end = function (this: Response, ...args: unknown[]) {
-      const returned = Reflect.apply(end, this, args);
-      once();
-      return returned;
-    } as Response["end"];
-  }
-  res.on("finish", once);
 }
 
 const isReadOnly = (method: string) => method === "GET" || method === "HEAD" || method === "OPTIONS";
