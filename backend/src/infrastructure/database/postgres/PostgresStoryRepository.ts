@@ -152,14 +152,20 @@ export class PostgresStoryRepository implements IStoryRepository {
 
   async markAsViewed(storyId: string, userId: string): Promise<Result<void>> {
     try {
+      // FOR SHARE ждёт параллельное удаление: просмотр удалённой сторис не пишется (BE-216)
       const query = `
-        INSERT INTO story_views (story_id, user_id, viewed_at)
-        VALUES ($1, $2, NOW())
-        ON CONFLICT (story_id, user_id) DO NOTHING
+        WITH story AS (
+          SELECT id FROM stories WHERE id = $1 AND deleted_at IS NULL FOR SHARE
+        ), viewed AS (
+          INSERT INTO story_views (story_id, user_id, viewed_at)
+          SELECT id, $2::uuid, NOW() FROM story
+          ON CONFLICT (story_id, user_id) DO NOTHING
+        )
+        SELECT id FROM story
       `;
 
-      await this.pool.query(query, [storyId, userId]);
-      return Result.ok();
+      const result = await this.pool.query(query, [storyId, userId]);
+      return result.rows.length > 0 ? Result.ok() : Result.fail(STORY_NOT_FOUND);
     } catch (error) {
       console.error("Error marking story as viewed:", error);
       return Result.fail("Failed to mark story as viewed");

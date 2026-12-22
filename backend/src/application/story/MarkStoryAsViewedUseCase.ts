@@ -16,6 +16,8 @@ export class MarkStoryAsViewedUseCase {
     }
 
     const marked = await this.storyRepository.markAsViewed(storyId, userId);
+    // Удалили между чтением и записью: это 404, а не сбой хранилища (BE-216)
+    if (marked.error === STORY_NOT_FOUND) return marked;
     return marked.isFailure ? storageFailure("Failed to mark story as viewed", marked.error) : marked;
   }
 }

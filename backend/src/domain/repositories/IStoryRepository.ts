@@ -13,5 +13,6 @@ export interface IStoryRepository {
   save(story: Story): Promise<Result<void>>;
   /** Мягкое удаление; false — сторис нет или она уже удалена (BE-161). */
   delete(id: string): Promise<Result<boolean>>;
+  /** Повторный просмотр — успех без новой записи; сторис нет или она удалена — Result.fail(STORY_NOT_FOUND) (BE-216). */
   markAsViewed(storyId: string, userId: string): Promise<Result<void>>;
 }

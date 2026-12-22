@@ -110,6 +110,16 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await repo.getById(story.id)).value?.viewedBy).toEqual([authorId]);
   });
 
+  it("markAsViewed удалённой и неизвестной → STORY_NOT_FOUND, просмотр не пишется (BE-216)", async () => {
+    const story = await save(makeStory());
+    await repo.delete(story.id);
+
+    expect((await repo.markAsViewed(story.id, authorId)).error).toBe(STORY_NOT_FOUND);
+    expect((await repo.markAsViewed(randomUUID(), authorId)).error).toBe(STORY_NOT_FOUND);
+
+    expect((await rawState(story.id)).views).toEqual([]);
+  });
+
   it("delete скрывает сторис, не стирая строку", async () => {
     const story = await save(makeStory());
 
@@ -155,7 +165,8 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
   it.each([
     ["save", async (story: Story) => (await repo.save({ ...story, title: "Правка" })).error, STORY_NOT_FOUND],
     ["delete", async (story: Story) => (await repo.delete(story.id)).value, false],
-  ] as const)("%s ждёт параллельное удаление и не перезаписывает его (BE-179)", async (_name, act, expected) => {
+    ["markAsViewed", async (story: Story) => (await repo.markAsViewed(story.id, authorId)).error, STORY_NOT_FOUND],
+  ] as const)("%s ждёт параллельное удаление и не меняет удалённую сторис (BE-179, BE-216)", async (_name, act, expected) => {
     const story = await save(makeStory());
     const rival = await db.pool.connect();
     try {
@@ -169,7 +180,9 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     } finally {
       rival.release();
     }
-    const [row] = (await rawState(story.id)).story;
+    const state = await rawState(story.id);
+    expect(state.views).toEqual([]);
+    const [row] = state.story;
     expect(row.title).toBe(story.title);
     expect(row.deleted_at).toEqual(new Date("2026-10-02T09:00:00Z"));
   });
@@ -201,7 +214,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
 
     expect((await repo.getById("abc")).value).toBeNull(); // не-UUID — «не найдено», а не сбой (BE-143)
     expect((await repo.delete("abc")).isFailure).toBe(true);
-    expect((await repo.markAsViewed(randomUUID(), authorId)).isFailure).toBe(true);
+    expect((await repo.markAsViewed("abc", authorId)).isFailure).toBe(true);
 
     jest.spyOn(db.pool, "query").mockImplementation(() => {
       throw new Error("db down");

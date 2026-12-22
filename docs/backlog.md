@@ -1838,7 +1838,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: метода нет, тесты зелёные; блок интерфейса в `api_and_interfaces.md` сверен с кодом.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-169
 
-## BE-216 Сторис: просмотр удалённой записывается в гонке [ ]
+## BE-216 Сторис: просмотр удалённой записывается в гонке [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · запись просмотра проверяет `deleted_at` под `FOR SHARE`, удалённая в гонке → 404; мок ведёт себя так же; комментарий в `seedDemo.ts` исправлен. `PostgresStoryRepository.test.ts`, `MarkDeletedStoryAsViewed.test.ts`; docs: `database.md`, `api_and_interfaces.md`.
 - Зачем: LOW (найдено при BE-179). `markAsViewed` на Postgres не проверяет `deleted_at`: при удалении между чтением и записью просмотр сохранится. Заодно поправить комментарий «без UNIQUE в схеме» в `seedDemo.ts`: после миграции `045` он неверен.
 - Где: `PostgresStoryRepository.markAsViewed`, `infrastructure/database/demo/seedDemo.ts`
 - Готово, когда: просмотр удалённой сторис не пишется; тест на Postgres.

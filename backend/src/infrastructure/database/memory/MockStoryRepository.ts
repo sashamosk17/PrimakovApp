@@ -123,7 +123,8 @@ export class MockStoryRepository implements IStoryRepository {
 
   async markAsViewed(storyId: string, userId: string): Promise<Result<void>> {
     const story = this.stories.find((s) => s.id === storyId);
-    if (story && !story.viewedBy.includes(userId)) {
+    if (!story) return Result.fail(STORY_NOT_FOUND);
+    if (!story.viewedBy.includes(userId)) {
       story.viewedBy.push(userId);
     }
     return Result.ok();
