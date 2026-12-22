@@ -42,13 +42,36 @@ function createApp(repository = new MockUserRepository()) {
   return { app, login, changePassword };
 }
 
-/** Последовательно выполняет запрос `count` раз и возвращает статусы. */
+/**
+ * Запоминает настоящий результат bcrypt для пары «хеш + пароль»: одно сравнение идёт ~55 мс,
+ * а под нагрузкой полного прогона десятки одинаковых подряд приближали тест к таймауту (BE-242).
+ */
+function cacheBcryptResults(): jest.SpyInstance {
+  const realCompare = Password.prototype.compare;
+  const results = new Map<string, Promise<boolean>>();
+  return jest.spyOn(Password.prototype, "compare").mockImplementation(function (this: Password, plainText) {
+    const key = `${this.hash} ${plainText}`;
+    const result = results.get(key) ?? realCompare.call(this, plainText);
+    results.set(key, result);
+    return result;
+  });
+}
+
+/**
+ * Последовательно выполняет запрос `count` раз и возвращает статусы. Bcrypt кешируется только здесь:
+ * параллельным тестам нужна настоящая длительность сравнения, иначе гонка не воспроизводится.
+ */
 async function repeat(count: number, send: (i: number) => Promise<request.Response>): Promise<number[]> {
-  const statuses: number[] = [];
-  for (let i = 0; i < count; i += 1) {
-    statuses.push((await send(i)).status);
+  const bcryptCache = cacheBcryptResults();
+  try {
+    const statuses: number[] = [];
+    for (let i = 0; i < count; i += 1) {
+      statuses.push((await send(i)).status);
+    }
+    return statuses;
+  } finally {
+    bcryptCache.mockRestore();
   }
-  return statuses;
 }
 
 const all = (count: number, status: number) => Array(count).fill(status);
