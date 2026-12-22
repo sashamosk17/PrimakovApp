@@ -1,3 +1,4 @@
+import { EventEmitter } from "events";
 import fs from "fs";
 import path from "path";
 import { Pool } from "pg";
@@ -28,7 +29,8 @@ function createFakePool({ busyAttempts = 0, failOn }: FakeOptions = {}) {
   const release = jest.fn((_destroy?: boolean) => {
     calls.push("release");
   });
-  const pool = { connect: jest.fn(async () => ({ query, release })) } as unknown as Pool;
+  const client = Object.assign(new EventEmitter(), { query, release });
+  const pool = { connect: jest.fn(async () => client) } as unknown as Pool;
   return { pool, query, release, calls };
 }
 
@@ -106,5 +108,118 @@ describe("runMigrations advisory lock", () => {
     await run(pool);
 
     expect(release).toHaveBeenCalledWith(true);
+  });
+});
+
+interface DropOptions {
+  /** The lock connection breaks while the migration client runs a matching query. */
+  dropOn?: string;
+  /** The lock connection breaks while the runner waits for another process. */
+  dropWhileWaiting?: boolean;
+  /** The migration client fails on a matching query. */
+  failOn?: string;
+}
+
+const DROP_MESSAGE = "Connection terminated unexpectedly";
+
+// The lock and each migration get their own client; the last two migrations are pending
+function createDroppingPool({ dropOn, dropWhileWaiting, failOn }: DropOptions = {}) {
+  const files = fs.readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(".sql")).sort();
+  const applied = files.slice(0, -2).map((name) => ({ name }));
+  const migrationCalls: string[] = [];
+  let dropped = false;
+
+  const drop = () => {
+    if (dropped) return;
+    dropped = true;
+    // Node would kill the process here; the message must not look retryable to the runner
+    if (lockClient.listenerCount("error") === 0) throw new Error("unhandled 'error' event");
+    lockClient.emit("error", new Error(DROP_MESSAGE));
+  };
+
+  const lockQuery = jest.fn(async (sql: string) => {
+    if (sql.includes("pg_try_advisory_lock")) {
+      if (!dropWhileWaiting) return { rows: [{ acquired: true }] };
+      drop();
+      return { rows: [{ acquired: false }] };
+    }
+    if (sql.includes("SELECT name FROM migrations")) return { rows: applied };
+    return { rows: [] };
+  });
+  const lockClient = Object.assign(new EventEmitter(), { query: lockQuery, release: jest.fn() });
+
+  const migrationQuery = jest.fn(async (sql: string) => {
+    migrationCalls.push(sql);
+    if (dropOn && sql.startsWith(dropOn)) drop();
+    if (failOn && sql.startsWith(failOn)) throw new Error(`failed: ${failOn}`);
+    return { rows: [] };
+  });
+  const migrationClient = { query: migrationQuery, release: jest.fn() };
+
+  const connect = jest.fn().mockResolvedValueOnce(lockClient).mockResolvedValue(migrationClient);
+  const pool = { connect } as unknown as Pool;
+  return { pool, connect, lockClient, lockQuery, migrationCalls };
+}
+
+describe("runMigrations lock connection loss (BE-198)", () => {
+  beforeEach(() => {
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const expectBrokenClientDiscarded = (fake: ReturnType<typeof createDroppingPool>) => {
+    expect(fake.lockClient.release).toHaveBeenCalledWith(true);
+    expect(fake.lockQuery.mock.calls.some(([sql]) => sql.includes("pg_advisory_unlock"))).toBe(false);
+    expect(fake.lockClient.listenerCount("error")).toBe(0);
+  };
+
+  it("does not commit the current migration or start the next one", async () => {
+    const fake = createDroppingPool({ dropOn: "BEGIN" });
+
+    await expect(run(fake.pool)).rejects.toThrow(`Migration lock connection lost: ${DROP_MESSAGE}`);
+
+    expect(fake.migrationCalls).not.toContain("COMMIT");
+    expect(fake.migrationCalls).toContain("ROLLBACK");
+    expect(fake.connect).toHaveBeenCalledTimes(2);
+    expectBrokenClientDiscarded(fake);
+  });
+
+  it("stops between migrations", async () => {
+    const fake = createDroppingPool({ dropOn: "COMMIT" });
+
+    await expect(run(fake.pool)).rejects.toThrow("Migration lock connection lost");
+
+    expect(fake.migrationCalls.filter((sql) => sql === "BEGIN")).toHaveLength(1);
+    expectBrokenClientDiscarded(fake);
+  });
+
+  it("reports a drop that happens while waiting for another process", async () => {
+    const fake = createDroppingPool({ dropWhileWaiting: true });
+
+    await expect(run(fake.pool, { timeoutMs: 5_000, retryMs: 1 })).rejects.toThrow("Migration lock connection lost");
+
+    expect(fake.lockQuery).toHaveBeenCalledTimes(1);
+    expectBrokenClientDiscarded(fake);
+  });
+
+  it("keeps the migration error when the lock connection is lost too", async () => {
+    const fake = createDroppingPool({ dropOn: "INSERT INTO migrations", failOn: "INSERT INTO migrations" });
+
+    await expect(run(fake.pool)).rejects.toThrow("failed: INSERT INTO migrations");
+
+    expectBrokenClientDiscarded(fake);
+  });
+
+  it("removes its error listener after a successful run", async () => {
+    const fake = createDroppingPool();
+
+    await run(fake.pool);
+
+    expect(fake.lockClient.listenerCount("error")).toBe(0);
+    expect(fake.lockClient.release).toHaveBeenCalledWith(false);
   });
 });
