@@ -463,11 +463,10 @@ export class PostgresScheduleRepository implements IScheduleRepository {
    * Reconstructs TimeSlot and Room value objects
    */
   private mapRowToLesson(row: QueryResultRow): Lesson {
-    const timeSlotResult = TimeSlot.create(row.start_time, row.end_time);
-    if (timeSlotResult.isFailure) {
+    if (!row.start_time || !row.end_time) {
       throw new Error(`Invalid time slot in database: ${row.start_time} - ${row.end_time}`);
     }
-
+    const timeSlot = TimeSlot.restore(row.start_time, row.end_time);
     const roomBuilding = row.room_building || 'A';
     const roomFloor = row.floor ?? 1;
     const roomResult = Room.create(row.room_number || '0', roomBuilding, roomFloor);
@@ -479,7 +478,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       row.id,
       row.subject,
       row.teacher_id ?? '',
-      timeSlotResult.value,
+      timeSlot,
       roomResult.value,
       roomFloor,
       row.has_homework,

@@ -40,6 +40,10 @@ export class AddLessonToScheduleUseCase {
     if (timeSlotRes.isFailure || !timeSlotRes.value) {
       return Result.fail(timeSlotRes.error || "Invalid time slot");
     }
+    // Проверка здесь, а не в TimeSlot: старые строки с таким временем должны читаться (BE-212)
+    if (timeSlotRes.value.durationMinutes() <= 0) {
+      return Result.fail("Lesson end time must be after start time");
+    }
 
     const floor = input.floor ?? 1;
     const roomRes = Room.create(input.roomNumber, input.building || "A", floor);

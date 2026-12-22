@@ -184,8 +184,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
             "subject": "Алгебра и начала анализа",
             "room": "305",
             "floor": 3,
-            "startTime": "09:00:00",
-            "endTime": "09:45:00",
+            "startTime": "09:00",
+            "endTime": "09:45",
             "teacherName": "Соколова Е.М.",
             "hasHomework": true
           }
@@ -263,8 +263,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
         "subject": "Математический анализ",
         "teacherId": "d820f4b1-8b83-4929-a1b7-a3cfcf5c09e3",
         "teacherName": "Иванов Иван Иванович",
-        "startTime": "08:30:00",
-        "endTime": "09:15:00",
+        "startTime": "08:30",
+        "endTime": "09:15",
         "room": "304",
         "floor": 3,
         "hasHomework": true,
@@ -488,7 +488,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `404`, не-UUID → `400`, сбой БД → `500` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
 | `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`). Расписание на этот день уже есть — вернётся оно же с уроками, в том числе при параллельных запросах (BE-171) |
-| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). `scheduleId` и `teacherId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
+| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). `scheduleId` и `teacherId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189). `startTime` и `endTime` — `HH:MM` (`9:00` сохраняется как `09:00`), другой формат или конец не позже начала → `400` (BE-212). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
 | `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`, `scheduleId`). Id — UUID, иначе `400 VALIDATION_ERROR` (BE-189); `scheduleId` можно не передавать или прислать пустым — расписание найдётся по уроку. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
 | `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр; имя уже есть (без учёта регистра) → `409`. В аудите — сущность `SUBJECT`, `entityId` — id предмета; назначение и снятие учителя — `CREATE_TEACHER_SUBJECT`/`DELETE_TEACHER_SUBJECT` (BE-174) |
