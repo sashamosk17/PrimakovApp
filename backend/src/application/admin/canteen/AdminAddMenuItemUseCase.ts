@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import {
   ICanteenMenuRepository,
+  MENU_NOT_FOUND,
   MenuItem,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
@@ -38,7 +39,7 @@ export class AdminAddMenuItemUseCase {
         return storageFailure("Failed to load menu", menuRes.error);
       }
       if (!menuRes.value) {
-        return Result.fail("Menu not found");
+        return Result.fail(MENU_NOT_FOUND);
       }
 
       const newItem: MenuItem = {

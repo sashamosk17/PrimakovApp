@@ -1,6 +1,6 @@
-import { ICanteenMenuRepository } from "../../../domain/repositories/ICanteenMenuRepository";
+import { ICanteenMenuRepository, MENU_ITEM_NOT_FOUND } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
-import { storageFailure } from "../../../shared/storageFailure";
+import { repositoryFailure, storageFailure } from "../../../shared/storageFailure";
 
 export class AdminDeleteMenuItemUseCase {
   constructor(private readonly canteenRepository: ICanteenMenuRepository) {}
@@ -13,7 +13,7 @@ export class AdminDeleteMenuItemUseCase {
 
       const removeRes = await this.canteenRepository.removeMenuItem(itemId.trim());
       if (removeRes.isFailure) {
-        return storageFailure("Failed to remove menu item", removeRes.error);
+        return repositoryFailure("Failed to remove menu item", removeRes.error, [MENU_ITEM_NOT_FOUND]);
       }
 
       return Result.ok();

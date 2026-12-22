@@ -491,16 +491,16 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`). Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
 | `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр; имя уже есть (без учёта регистра) → `409` |
-| `DELETE`| `/api/admin/subjects/:id` | Да (Admin) | Удаление дисциплины из справочника |
+| `DELETE`| `/api/admin/subjects/:id` | Да (Admin) | Удаление дисциплины из справочника; неизвестный id и повторное удаление → `404` (BE-173) |
 | `GET` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Список закрепленных предметов конкретного преподавателя |
 | `POST` | `/api/admin/teachers/:teacherId/subjects` | Да (Admin) | Закрепление дисциплины за педагогом (аккредитация); нет учителя или предмета → `404`; не `TEACHER` или заблокирован → `400` |
-| `DELETE`| `/api/admin/teachers/:teacherId/subjects/:subjectId` | Да (Admin) | Снятие закрепления дисциплины с педагога |
+| `DELETE`| `/api/admin/teachers/:teacherId/subjects/:subjectId` | Да (Admin) | Снятие закрепления дисциплины с педагога; нет такого назначения → `404` (BE-173) |
 | `GET` | `/api/admin/teacher-assignments` | Да (Admin) | Полная сводная матрица закрепления преподавателей по предметам |
 | `GET` | `/api/admin/canteen/menu/:date` | Да (Admin, Staff) | Детальное меню столовой на дату со всеми приемами пищи и блюдами |
 | `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | Создание или активация меню столовой на день: `date` — существующая дата `YYYY-MM-DD`, `id` (необязательный) — UUID, иначе `400 VALIDATION_ERROR`. Меню на эту дату и приём пищи уже есть (даже скрытое) — вернётся оно же с блюдами и видимостью `isActive` (по умолчанию `true`). Перенос меню по `id` на занятые дату и приём пищи → `409` `Menu for this date and meal type already exists` (BE-171) |
 | `POST` | `/api/admin/canteen/items` | Да (Admin, Staff) | Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена) |
-| `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Обновление параметров блюда |
-| `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню |
+| `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Обновление параметров блюда; неизвестное блюдо или `menuId` → `404` (BE-173) |
+| `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню; неизвестный id и повторное удаление → `404` (BE-173) |
 | `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`). Обе даты — разные понедельники `YYYY-MM-DD`, иначе `400 VALIDATION_ERROR`. Приём пищи, уже заведённый на целевую дату (даже скрытый), не меняется и не дублируется. Ответ: `copiedMenusCount`, `copiedItemsCount`, `skippedMenusCount` (BE-94) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
 | `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |

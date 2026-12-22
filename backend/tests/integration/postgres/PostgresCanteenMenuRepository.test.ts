@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import { PostgresCanteenMenuRepository } from "../../../src/infrastructure/database/postgres/PostgresCanteenMenuRepository";
 import {
   CanteenMenu,
+  MENU_ITEM_NOT_FOUND,
   MENU_SLOT_TAKEN,
   MealType,
   MenuItem,
@@ -239,8 +240,36 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     const orphan = makeItem(randomUUID());
 
     expect((await repo.addMenuItem(orphan)).isFailure).toBe(true);
-    expect((await repo.updateMenuItem({ ...orphan, id: "abc" })).isFailure).toBe(true);
-    expect((await repo.removeMenuItem("abc")).isFailure).toBe(true);
     expect((await repo.deleteMenu("abc")).isFailure).toBe(true);
+
+    const query = jest.spyOn(db.pool, "query").mockRejectedValue(new Error("connection lost") as never);
+    const updated = await repo.updateMenuItem(orphan);
+    const removed = await repo.removeMenuItem(orphan.id);
+    query.mockRestore();
+    expect(updated.error).toBe("Failed to update menu item");
+    expect(removed.error).toBe("Failed to remove menu item");
+  });
+
+  it("updateMenuItem и removeMenuItem: нет блюда, уже удалено или не-UUID — MENU_ITEM_NOT_FOUND (BE-173)", async () => {
+    const id = randomUUID();
+    const item = makeItem(id);
+    await save(makeMenu({ id, items: [item] }));
+    await repo.removeMenuItem(item.id);
+
+    for (const itemId of [randomUUID(), item.id, "abc"]) {
+      expect((await repo.updateMenuItem({ ...item, id: itemId })).error).toBe(MENU_ITEM_NOT_FOUND);
+      expect((await repo.removeMenuItem(itemId)).error).toBe(MENU_ITEM_NOT_FOUND);
+    }
+  });
+
+  it("параллельное удаление блюда: успех только у одного запроса (BE-173)", async () => {
+    const id = randomUUID();
+    const item = makeItem(id);
+    await save(makeMenu({ id, items: [item] }));
+
+    const results = await Promise.all([repo.removeMenuItem(item.id), repo.removeMenuItem(item.id)]);
+
+    expect(results.filter((r) => r.isSuccess)).toHaveLength(1);
+    expect(results.find((r) => r.isFailure)?.error).toBe(MENU_ITEM_NOT_FOUND);
   });
 });

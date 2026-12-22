@@ -3,6 +3,7 @@ import {
   ISubjectRepository,
   SUBJECT_EXISTS,
   SUBJECT_NOT_FOUND,
+  TEACHER_ASSIGNMENT_NOT_FOUND,
   TeacherAssignment,
 } from "../../../domain/repositories/ISubjectRepository";
 import { Subject } from "../../../domain/entities/Subject";
@@ -101,9 +102,13 @@ export class MockSubjectRepository implements ISubjectRepository {
   }
 
   async removeTeacherSubject(teacherId: string, subjectId: string): Promise<Result<void>> {
-    this.assignments = this.assignments.filter(
+    const remaining = this.assignments.filter(
       (a) => !(a.teacherId === teacherId && a.subjectId === subjectId)
     );
+    if (remaining.length === this.assignments.length) {
+      return Result.fail(TEACHER_ASSIGNMENT_NOT_FOUND);
+    }
+    this.assignments = remaining;
     return Result.ok();
   }
 

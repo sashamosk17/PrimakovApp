@@ -1,6 +1,6 @@
-import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
+import { ISubjectRepository, TEACHER_ASSIGNMENT_NOT_FOUND } from "../../domain/repositories/ISubjectRepository";
 import { Result } from "../../shared/Result";
-import { storageFailure } from "../../shared/storageFailure";
+import { repositoryFailure } from "../../shared/storageFailure";
 
 export interface RemoveTeacherSubjectInput {
   teacherId: string;
@@ -15,7 +15,9 @@ export class RemoveTeacherSubjectUseCase {
       return Result.fail("Teacher ID and Subject ID are required");
     }
     const removed = await this.subjectRepo.removeTeacherSubject(input.teacherId, input.subjectId);
-    return removed.isFailure ? storageFailure("Failed to remove teacher subject", removed.error) : removed;
+    return removed.isFailure
+      ? repositoryFailure("Failed to remove teacher subject", removed.error, [TEACHER_ASSIGNMENT_NOT_FOUND])
+      : removed;
   }
 }
 

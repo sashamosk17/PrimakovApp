@@ -3,6 +3,8 @@ import {
   ASSIGNMENT_TARGET_NOT_FOUND,
   ISubjectRepository,
   SUBJECT_EXISTS,
+  SUBJECT_NOT_FOUND,
+  TEACHER_ASSIGNMENT_NOT_FOUND,
   TeacherAssignment,
 } from "../../../domain/repositories/ISubjectRepository";
 import { Subject } from "../../../domain/entities/Subject";
@@ -83,10 +85,11 @@ export class PostgresSubjectRepository implements ISubjectRepository {
   }
 
   async delete(id: string): Promise<Result<void>> {
+    if (!isUuid(id)) return Result.fail(SUBJECT_NOT_FOUND);
     try {
       const query = `DELETE FROM subjects WHERE id = $1`;
-      await this.pool.query(query, [id]);
-      return Result.ok();
+      const { rowCount } = await this.pool.query(query, [id]);
+      return rowCount ? Result.ok() : Result.fail(SUBJECT_NOT_FOUND);
     } catch (error) {
       console.error("Error deleting subject:", error);
       return Result.fail("Failed to delete subject");
@@ -138,15 +141,15 @@ export class PostgresSubjectRepository implements ISubjectRepository {
   async removeTeacherSubject(teacherId: string, subjectId: string): Promise<Result<void>> {
     try {
       if (!isUuid(teacherId) || !isUuid(subjectId)) {
-        return Result.ok();
+        return Result.fail(TEACHER_ASSIGNMENT_NOT_FOUND);
       }
 
       const query = `
         DELETE FROM teacher_subjects
         WHERE teacher_id = $1 AND subject_id = $2
       `;
-      await this.pool.query(query, [teacherId, subjectId]);
-      return Result.ok();
+      const { rowCount } = await this.pool.query(query, [teacherId, subjectId]);
+      return rowCount ? Result.ok() : Result.fail(TEACHER_ASSIGNMENT_NOT_FOUND);
     } catch (error) {
       console.error("Error removing teacher subject:", error);
       return Result.fail("Failed to remove teacher subject");

@@ -34,9 +34,16 @@ import {
   ASSIGNMENT_TARGET_NOT_FOUND,
   ISubjectRepository,
   SUBJECT_EXISTS,
+  SUBJECT_NOT_FOUND,
+  TEACHER_ASSIGNMENT_NOT_FOUND,
 } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
-import { ICanteenMenuRepository, MENU_SLOT_TAKEN } from "../../domain/repositories/ICanteenMenuRepository";
+import {
+  ICanteenMenuRepository,
+  MENU_ITEM_NOT_FOUND,
+  MENU_NOT_FOUND,
+  MENU_SLOT_TAKEN,
+} from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { MockSubjectRepository } from "../../infrastructure/database/memory/MockSubjectRepository";
@@ -490,7 +497,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteSubjectUseCase.execute(id);
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        return respondWithError(res, next, result.error, result.error === SUBJECT_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({
         status: "success",
@@ -539,7 +546,7 @@ export class AdminController {
       const { teacherId, subjectId } = req.params;
       const result = await this.removeTeacherSubjectUseCase.execute({ teacherId, subjectId });
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        return respondWithError(res, next, result.error, result.error === TEACHER_ASSIGNMENT_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({
         status: "success",
@@ -750,7 +757,8 @@ export class AdminController {
         id,
       });
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        const notFound = result.error === MENU_ITEM_NOT_FOUND || result.error === MENU_NOT_FOUND;
+        return respondWithError(res, next, result.error, notFound ? 404 : 400);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -763,7 +771,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.adminDeleteMenuItemUseCase.execute(id);
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        return respondWithError(res, next, result.error, result.error === MENU_ITEM_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({ status: "success", data: null });
     } catch (error) {

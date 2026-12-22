@@ -2,6 +2,7 @@ import {
   CanteenMenu,
   CanteenMenuDetails,
   ICanteenMenuRepository,
+  MENU_ITEM_NOT_FOUND,
   MENU_SLOT_TAKEN,
   MealType,
   MenuItem,
@@ -216,16 +217,16 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
       const idx = menu.items.findIndex((i) => i.id === item.id);
       if (idx >= 0) {
         menu.items[idx] = item;
-        break;
+        return Result.ok();
       }
     }
-    return Result.ok();
+    return Result.fail(MENU_ITEM_NOT_FOUND);
   }
 
   async removeMenuItem(itemId: string): Promise<Result<void>> {
-    for (const menu of this.menus) {
-      menu.items = menu.items.filter((i) => i.id !== itemId);
-    }
+    const menu = this.menus.find((m) => m.items.some((i) => i.id === itemId));
+    if (!menu) return Result.fail(MENU_ITEM_NOT_FOUND);
+    menu.items = menu.items.filter((i) => i.id !== itemId);
     return Result.ok();
   }
 }

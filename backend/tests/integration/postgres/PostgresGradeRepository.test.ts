@@ -9,7 +9,12 @@ import { PostgresSubjectRepository } from "../../../src/infrastructure/database/
 import { PostgresUserRepository } from "../../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { AdminImportMeshGradesUseCase } from "../../../src/application/grades/AdminImportMeshGradesUseCase";
 import { Grade } from "../../../src/domain/entities/Grade";
-import { ASSIGNMENT_TARGET_NOT_FOUND, SUBJECT_EXISTS } from "../../../src/domain/repositories/ISubjectRepository";
+import {
+  ASSIGNMENT_TARGET_NOT_FOUND,
+  SUBJECT_EXISTS,
+  SUBJECT_NOT_FOUND,
+  TEACHER_ASSIGNMENT_NOT_FOUND,
+} from "../../../src/domain/repositories/ISubjectRepository";
 import { Subject } from "../../../src/domain/entities/Subject";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
@@ -407,16 +412,34 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
         expect(assignments.value).toEqual([]);
       });
 
-      it("удаление несуществующего предмета не ошибка", async () => {
-        await expect(subjects.delete(randomUUID())).resolves.toMatchObject({ isSuccess: true });
+      it("удаление несуществующего предмета, повторное и по не-UUID id — SUBJECT_NOT_FOUND (BE-173)", async () => {
+        const subject = await createSubject("Алгебра");
+        await subjects.delete(subject.id);
+
+        for (const id of [randomUUID(), subject.id, "subj-math"]) {
+          expect((await subjects.delete(id)).error).toBe(SUBJECT_NOT_FOUND);
+        }
       });
 
-      it("не-UUID id возвращает ошибку, а не бросает", async () => {
+      it("параллельное удаление предмета: успех только у одного запроса (BE-173)", async () => {
+        const subject = await createSubject("Алгебра");
+
+        const results = await Promise.all([subjects.delete(subject.id), subjects.delete(subject.id)]);
+
+        expect(results.filter((r) => r.isSuccess)).toHaveLength(1);
+        expect(results.find((r) => r.isFailure)?.error).toBe(SUBJECT_NOT_FOUND);
+      });
+
+      it("сбой БД при удалении — не «не найдено» (BE-173)", async () => {
         silenceErrors();
+        const query = jest.spyOn(db.pool, "query").mockRejectedValue(new Error("connection lost") as never);
 
-        const result = await subjects.delete("subj-math");
+        const deleted = await subjects.delete(randomUUID());
+        const removed = await subjects.removeTeacherSubject(randomUUID(), randomUUID());
+        query.mockRestore();
 
-        expect(result.isFailure).toBe(true);
+        expect(deleted.error).toBe("Failed to delete subject");
+        expect(removed.error).toBe("Failed to remove teacher subject");
       });
     });
 
@@ -491,12 +514,19 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
         expect(remaining.value).toEqual([physics]);
       });
 
-      it("removeTeacherSubject с не-UUID id — без ошибки и без изменений", async () => {
+      it("removeTeacherSubject без такого назначения — TEACHER_ASSIGNMENT_NOT_FOUND, остальные целы (BE-173)", async () => {
         await subjects.assignTeacherSubject(teacherId, algebra.id);
+        await subjects.assignTeacherSubject(teacherId, physics.id);
+        await subjects.removeTeacherSubject(teacherId, physics.id);
 
-        const result = await subjects.removeTeacherSubject("teacher-1", algebra.id);
-
-        expect(result.isSuccess).toBe(true);
+        for (const [teacher, subject] of [
+          ["teacher-1", algebra.id],
+          [randomUUID(), algebra.id],
+          [teacherId, randomUUID()],
+          [teacherId, physics.id],
+        ]) {
+          expect((await subjects.removeTeacherSubject(teacher, subject)).error).toBe(TEACHER_ASSIGNMENT_NOT_FOUND);
+        }
         await expect(subjects.getTeacherSubjects(teacherId)).resolves.toMatchObject({
           value: [algebra],
         });

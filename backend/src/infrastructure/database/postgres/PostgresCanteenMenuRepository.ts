@@ -14,6 +14,7 @@ import {
   CanteenMenu,
   CanteenMenuDetails,
   ICanteenMenuRepository,
+  MENU_ITEM_NOT_FOUND,
   MENU_SLOT_TAKEN,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { isUuid } from "./isUuid";
@@ -214,6 +215,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   async updateMenuItem(item: MenuItem): Promise<Result<void>> {
+    if (!isUuid(item.id)) return Result.fail(MENU_ITEM_NOT_FOUND);
     try {
       const query = `
         UPDATE menu_items
@@ -234,7 +236,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
         WHERE id = $1
       `;
 
-      await this.pool.query(query, [
+      const { rowCount } = await this.pool.query(query, [
         item.id,
         item.name,
         item.description || null,
@@ -252,7 +254,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
         item.displayOrder,
       ]);
 
-      return Result.ok();
+      return rowCount ? Result.ok() : Result.fail(MENU_ITEM_NOT_FOUND);
     } catch (error) {
       console.error("Error updating menu item:", error);
       return Result.fail("Failed to update menu item");
@@ -260,9 +262,10 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   async removeMenuItem(itemId: string): Promise<Result<void>> {
+    if (!isUuid(itemId)) return Result.fail(MENU_ITEM_NOT_FOUND);
     try {
-      await this.pool.query("DELETE FROM menu_items WHERE id = $1", [itemId]);
-      return Result.ok();
+      const { rowCount } = await this.pool.query("DELETE FROM menu_items WHERE id = $1", [itemId]);
+      return rowCount ? Result.ok() : Result.fail(MENU_ITEM_NOT_FOUND);
     } catch (error) {
       console.error("Error removing menu item:", error);
       return Result.fail("Failed to remove menu item");

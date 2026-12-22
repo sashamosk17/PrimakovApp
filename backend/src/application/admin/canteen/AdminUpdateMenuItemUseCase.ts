@@ -1,9 +1,11 @@
 import {
   ICanteenMenuRepository,
+  MENU_ITEM_NOT_FOUND,
+  MENU_NOT_FOUND,
   MenuItem,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
-import { storageFailure } from "../../../shared/storageFailure";
+import { repositoryFailure, storageFailure } from "../../../shared/storageFailure";
 
 export interface UpdateMenuItemDTO {
   id: string;
@@ -38,12 +40,12 @@ export class AdminUpdateMenuItemUseCase {
         return storageFailure("Failed to load menu", menuRes.error);
       }
       if (!menuRes.value) {
-        return Result.fail("Menu not found");
+        return Result.fail(MENU_NOT_FOUND);
       }
 
       const existingItem = menuRes.value.items.find((i) => i.id === dto.id);
       if (!existingItem) {
-        return Result.fail("Menu item not found");
+        return Result.fail(MENU_ITEM_NOT_FOUND);
       }
 
       const updatedItem: MenuItem = {
@@ -66,7 +68,7 @@ export class AdminUpdateMenuItemUseCase {
 
       const updateRes = await this.canteenRepository.updateMenuItem(updatedItem);
       if (updateRes.isFailure) {
-        return storageFailure("Failed to update menu item", updateRes.error);
+        return repositoryFailure("Failed to update menu item", updateRes.error, [MENU_ITEM_NOT_FOUND]);
       }
 
       return Result.ok(updatedItem);
