@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import dotenv from "dotenv";
 import path from "path";
+import { describeError } from "../src/shared/describeError";
 
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
 
@@ -39,39 +40,31 @@ async function checkDatabase() {
     // Check users table
     console.log("\n3. Checking users table...");
     const usersResult = await pool.query(
-      "SELECT id, email, role FROM users ORDER BY id"
+      "SELECT role, count(*)::int AS total FROM users GROUP BY role ORDER BY role"
     );
 
     if (usersResult.rows.length === 0) {
       console.log("⚠ No users found in database");
     } else {
-      console.log(`✓ ${usersResult.rows.length} users found:`);
+      // Только количество: email учеников в вывод не попадает (BE-244)
+      console.log("✓ Users by role:");
       usersResult.rows.forEach(row => {
-        console.log(`  - ${row.email} (${row.role})`);
+        console.log(`  - ${row.role}: ${row.total}`);
       });
     }
 
-    // Test login credentials
-    console.log("\n4. Testing demo user password hash...");
-    const testUser = await pool.query(
-      "SELECT email, password_hash FROM users WHERE email = $1",
-      ["ivan.petrov@primakov.school"]
-    );
-
-    if (testUser.rows.length > 0) {
-      console.log(`✓ Found user: ${testUser.rows[0].email}`);
-      console.log(`  Password hash: ${testUser.rows[0].password_hash.substring(0, 20)}...`);
-    } else {
-      console.log("⚠ Demo user not found");
-    }
+    // Check demo user
+    console.log("\n4. Checking demo user...");
+    const demoUser = await pool.query("SELECT 1 FROM users WHERE email = $1", ["ivan.petrov@primakov.school"]);
+    console.log(demoUser.rows.length > 0 ? "✓ Demo user found" : "⚠ Demo user not found");
 
     console.log("\n✓ Database check complete");
-  } catch (error: any) {
-    console.error("Error:", error.message);
-    throw error;
   } finally {
     await pool.end();
   }
 }
 
-checkDatabase().catch(console.error);
+checkDatabase().catch((error: unknown) => {
+  console.error("Database check failed:", describeError(error));
+  process.exitCode = 1;
+});

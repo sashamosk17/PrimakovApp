@@ -34,6 +34,7 @@
 | backend/tests/api/auditCreatedEntityId.test.ts | BE-181: `entityId` в аудите — id созданной сущности, а не `id` из тела. BE-218: при удалении урока — id урока из URL. | — |
 | backend/tests/api/userRoleRace.test.ts | BE-180: роль цели сменилась во время блокировки, удаления или сброса пароля. | — |
 | backend/tests/integration/postgres/AdminUserRoleRace.test.ts | BE-180: та же гонка на Postgres. | — |
+| backend/tests/integration/postgres/ManualScriptsPrivacy.test.ts | BE-244: `check-db` и `force-migrate` не печатают email, хеш и `detail` ошибки pg. | — |
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
@@ -173,6 +174,8 @@
 | `application/admin/canteen/AdminUpdateMenuItemUseCase.ts` | Сценарий изменения параметров блюда столовой. | `class AdminUpdateMenuItemUseCase` |
 | `application/admin/canteen/AdminDeleteMenuItemUseCase.ts` | Сценарий удаления позиции блюда из меню. | `class AdminDeleteMenuItemUseCase` |
 | `application/admin/canteen/AdminCopyWeekMenuUseCase.ts` | Сценарий копирования недельного рациона питания; уже заведённые приёмы пищи пропускаются (BE-94). | `class AdminCopyWeekMenuUseCase` |
+| `scripts/check-db.ts`, `scripts/check-db.js` | Ручная проверка БД: список миграций, число учёток по ролям, наличие демо-учётки; без email и хешей (BE-244). | Node.js script |
+| `scripts/force-migrate.ts`, `scripts/force-migrate.js` | Ручной запуск миграций; ошибка — через `describeError()`, код выхода 1 (BE-244). | Node.js script |
 | `scripts/copy-migrations.js` | Скрипт копирования всех SQL-файлов миграций в директорию `dist/` для продакшн сборки Docker. | Node.js script |
 
 ### 1.4. Слой представления (Presentation Layer: Routes, Controllers, Middleware)

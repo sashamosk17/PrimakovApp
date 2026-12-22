@@ -7,6 +7,7 @@ const pg_1 = require("pg");
 const dotenv_1 = __importDefault(require("dotenv"));
 const path_1 = __importDefault(require("path"));
 const migrationRunner_1 = require("../src/infrastructure/database/migrations/migrationRunner");
+const describeError_1 = require("../src/shared/describeError");
 dotenv_1.default.config({ path: path_1.default.join(__dirname, "..", ".env") });
 async function forceMigrate() {
     const pool = new pg_1.Pool({
@@ -27,12 +28,11 @@ async function forceMigrate() {
         await (0, migrationRunner_1.runMigrations)(pool);
         console.log("\n✓ Migration complete!");
     }
-    catch (error) {
-        console.error("Migration failed:", error.message);
-        throw error;
-    }
     finally {
         await pool.end();
     }
 }
-forceMigrate().catch(console.error);
+forceMigrate().catch((error) => {
+    console.error("Migration failed:", (0, describeError_1.describeError)(error));
+    process.exitCode = 1;
+});

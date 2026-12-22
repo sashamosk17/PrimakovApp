@@ -2054,7 +2054,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: запись аудита создаётся в одной транзакции с учёткой либо id учётки с неизвестным исходом попадает в журнал; тест на Postgres.
 - Размер: small; Риск-флаги: security; Зависит от: BE-238
 
-## BE-244 Ручные скрипты печатают ошибку pg целиком и ПДн [ ]
+## BE-244 Ручные скрипты печатают ошибку pg целиком и ПДн [x]
+- 2026-12-23 · тесты 3042/3042 с Postgres (+6), tsc и ESLint чистые · `check-db` показывает число учёток по ролям и наличие демо-учётки, без email и хеша; ошибки в `check-db.ts` и `force-migrate` — через `describeError`, при сбое код выхода 1 (раньше 0). Так же исправлены скомпилированные копии `.js`: `check-db.js` запускается без ts-node и печатает только код ошибки. `file_catalog.md`. Ревью — сам (trivial). Остальные скрипты → BE-247. Пропущены: BE-39 и BE-47 (зависимости), BE-49, BE-91 и BE-129 (клиенты).
 - Зачем: LOW, найдено при BE-239. `force-migrate.ts` и `check-db.ts` выводят `error.message` и всю ошибку через `.catch(console.error)` — вместе с `detail`; `check-db.ts` ещё печатает email всех учёток и начало хеша пароля. ESLint `scripts/` не проверяет.
 - Где: `backend/scripts/force-migrate.ts`, `backend/scripts/check-db.ts`
 - Готово, когда: ошибки идут через `describeError`; email и хеш не печатаются (или скрипты удалены вместе с BE-44).
@@ -2071,6 +2072,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/presentation/middleware/auditMiddleware.ts` (`recordEntry`)
 - Готово, когда: строка лога о сбое содержит `action` и `entityId` (без ПДн); тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: BE-243
+
+## BE-247 Остальные ручные скрипты печатают ошибку pg целиком [ ]
+- Зачем: LOW, найдено при BE-244. `force-unlock.ts`, `run-single-migration.ts`, `test-connection.ts` и `unlock-migrations.ts` передают в `console.error` всю ошибку вместе с `detail`; `add-user-id-column.js`, `create-new-tables.js` и `seed-schedules.js` печатают `error.message`.
+- Где: `backend/scripts/*.ts`, `backend/scripts/*.js`
+- Готово, когда: ошибки в `.ts` идут через `describeError`, в `.js` печатается только код (или скрипты удалены вместе с BE-44); тест.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-244
 
 ## Перед выкладкой
 
