@@ -54,12 +54,12 @@ export function moscowWallTime(dateKey: string, hhmm: string): Date {
   return new Date(wallAsUtc - moscowOffsetMs(new Date(wallAsUtc)));
 }
 
-const ISO_MOMENT = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)(Z|[+-]\d{2}:\d{2})?)?$/;
+const ISO_MOMENT = /^(\d{4}-\d{2}-\d{2})(?:T((?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d{1,9})?)?)(Z|[+-]\d{2}:\d{2})?)?$/;
 
 /**
  * Момент времени из ISO-строки клиента. Без смещения — московское время: мобильный клиент шлёт
- * локальное время без зоны (BE-150); дата без времени — полночь. Другой формат или несуществующая
- * дата — undefined.
+ * локальное время без зоны (BE-150); дата без времени — полночь. Другой формат, несуществующая
+ * дата или час больше 23 (`24:00` Date перенёс бы на следующий день, BE-207) — undefined.
  */
 export function parseSchoolMoment(value: string): Date | undefined {
   const match = ISO_MOMENT.exec(value);
