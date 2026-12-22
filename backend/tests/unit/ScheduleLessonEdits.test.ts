@@ -39,7 +39,7 @@ describe("Правки урока в расписании (BE-169)", () => {
   const lessons = async (id: string) => (await repo.findById(id))!.lessons;
 
   it("не читает все расписания и не перезаписывает расписание целиком", async () => {
-    const spies = [jest.spyOn(repo, "getAll"), jest.spyOn(repo, "update"), jest.spyOn(repo, "save")];
+    const spies = [jest.spyOn(repo, "getAll"), jest.spyOn(repo, "save")];
 
     expect((await add.execute(input("s-1", "12:00", "12:45"))).isSuccess).toBe(true);
     expect((await substitute.execute({ lessonId: "l-1", newTeacherId: "teacher-2" })).isSuccess).toBe(true);

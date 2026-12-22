@@ -23,7 +23,6 @@ export interface IScheduleRepository {
   createIfAbsent(schedule: Schedule): Promise<Result<Schedule>>;
   getAll(): Promise<Result<Schedule[]>>;
   save(schedule: Schedule): Promise<Result<void>>;
-  update(schedule: Schedule): Promise<Result<void>>;
   /*
    * Правки одного урока (BE-169): проверка и запись — в одной транзакции, правки одной даты идут по одной.
    * Отказ проверки возвращается как есть, сбой хранилища — Result.fail(STORAGE_FAILURE).

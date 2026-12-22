@@ -679,9 +679,14 @@ export interface IUserRepository {
 }
 
 export interface IScheduleRepository {
-  findByUserIdAndDate(userId: string, date: string): Promise<Schedule | null>;
-  findByGroupId(groupId: string): Promise<Schedule | null>;
-  findByGroupIdAndDate(groupId: string, date: string): Promise<Schedule | null>;
+  getScheduleByGroup(groupId: string): Promise<Result<Schedule | null>>;
+  getScheduleByDate(groupId: string, date: Date): Promise<Result<Schedule | null>>;
+  getScheduleByUserId(userId: string, date: Date): Promise<Result<Schedule | null>>;
+  getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>>;
+  findById(id: string): Promise<Schedule | undefined>; // сбой хранилища — исключение
+  createIfAbsent(schedule: Schedule): Promise<Result<Schedule>>; // атомарно (BE-171)
+  getAll(): Promise<Result<Schedule[]>>;
+  save(schedule: Schedule): Promise<Result<void>>;
   // Правки одного урока (BE-169): проверка и запись в одной транзакции, правки одной даты идут по одной
   addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>>;
   substituteTeacher(lessonId: string, scheduleId: string | undefined, substitute: LessonSubstitution): Promise<Result<Lesson>>;

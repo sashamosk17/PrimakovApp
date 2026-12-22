@@ -218,13 +218,13 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       expect((await repo.findById(schedule.id))!.date.toISOString()).toBe("2026-10-01T00:00:00.000Z");
     });
 
-    it("update сохраняет изменения так же, как save", async () => {
+    it("повторный save сохраняет изменённые поля урока", async () => {
       const schedule = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]);
       await saveOk(schedule);
       schedule.lessons[0].hasHomework = true;
       schedule.lessons[0].homeworkDescription = "Упр. 5";
 
-      const result = await repo.update(schedule);
+      const result = await repo.save(schedule);
 
       expect(result.isSuccess).toBe(true);
       expect((await repo.findById(schedule.id))!.lessons[0]).toMatchObject({ hasHomework: true, homeworkDescription: "Упр. 5" });

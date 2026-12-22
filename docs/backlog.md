@@ -1831,7 +1831,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: класс из профиля имеет приоритет; тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-167
 
-## BE-215 Удалить неиспользуемый `IScheduleRepository.update` [ ]
+## BE-215 Удалить неиспользуемый `IScheduleRepository.update` [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · метод удалён из интерфейса, Postgres-репозитория и мока; docs: блок `IScheduleRepository` в `api_and_interfaces.md` сверен с кодом.
 - Зачем: LOW, найдено при BE-169. Метод пересоздаёт все уроки, в `src` его больше никто не вызывает.
 - Где: `IScheduleRepository.ts`, `PostgresScheduleRepository.ts`, `MockScheduleRepository.ts`, тесты
 - Готово, когда: метода нет, тесты зелёные; блок интерфейса в `api_and_interfaces.md` сверен с кодом.

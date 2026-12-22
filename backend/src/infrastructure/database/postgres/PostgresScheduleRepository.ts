@@ -208,10 +208,6 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     }
   }
 
-  async update(schedule: Schedule): Promise<Result<void>> {
-    return this.save(schedule);
-  }
-
   async save(schedule: Schedule): Promise<Result<void>> {
     const client = await this.pool.connect();
 
