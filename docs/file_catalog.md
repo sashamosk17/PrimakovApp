@@ -37,6 +37,7 @@
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
 | backend/tests/api/loginTrustedAddress.test.ts, backend/tests/unit/TrustedLoginStore.test.ts | BE-202: подбор с чужих адресов не закрывает вход с доверенного. | — |
 | backend/tests/api/authStorageFailure.test.ts | BE-201: сбой БД при входе — 500 без текста, лимит попыток не расходуется. | — |
+| backend/tests/api/authAbortedLogin.test.ts | BE-229: обрыв соединения до ответа не отменяет неудачную попытку входа (лимиты учётки и IP). | — |
 | backend/tests/api/requestPartialUpdate.test.ts | BE-200: параллельные правки заявки не затирают друг друга. | — |
 | backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
 | backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн. | — |
