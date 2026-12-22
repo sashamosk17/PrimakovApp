@@ -1,4 +1,4 @@
-import { Pool, PoolClient } from "pg";
+import { Pool, PoolClient, QueryConfig } from "pg";
 import fs from "fs";
 import path from "path";
 import { errorMessage } from "../../../shared/errorMessage";
@@ -213,6 +213,14 @@ async function releaseMigrationLock(
 }
 
 const MIGRATION_STATEMENT_TIMEOUT_MS = 300_000;
+/** Longer than the server limit, so that the server cancels the query before the client stops waiting. */
+const MIGRATION_QUERY_TIMEOUT_MS = MIGRATION_STATEMENT_TIMEOUT_MS + 10_000;
+
+/** The pool's own `query_timeout` is meant for requests and is shorter than a migration may take. */
+async function runSlowQuery(client: PoolClient, text: string): Promise<void> {
+  const query: QueryConfig & { query_timeout: number } = { text, query_timeout: MIGRATION_QUERY_TIMEOUT_MS };
+  await client.query(query);
+}
 
 async function executeStatements(client: PoolClient, sql: string): Promise<void> {
   const statements = splitSqlStatements(sql);
@@ -221,7 +229,7 @@ async function executeStatements(client: PoolClient, sql: string): Promise<void>
   for (let i = 0; i < statements.length; i++) {
     console.log(`    → Statement ${i + 1}/${statements.length}...`);
     try {
-      await client.query(statements[i]);
+      await runSlowQuery(client, statements[i]);
     } catch (stmtError) {
       console.error(`    ❌ Failed on statement ${i + 1}/${statements.length}:`);
       console.error(`       Error: ${errorMessage(stmtError) || stmtError}`);
@@ -252,7 +260,7 @@ async function applyMigration(
   try {
     await client.query("BEGIN");
     await client.query(`SET LOCAL statement_timeout = ${MIGRATION_STATEMENT_TIMEOUT_MS}`);
-    await client.query("LOCK TABLE migrations IN SHARE ROW EXCLUSIVE MODE");
+    await runSlowQuery(client, "LOCK TABLE migrations IN SHARE ROW EXCLUSIVE MODE");
     const { rows } = await client.query("SELECT 1 FROM migrations WHERE name = $1", [file]);
     const pending = rows.length === 0;
 
@@ -261,7 +269,7 @@ async function applyMigration(
       await client.query("INSERT INTO migrations (name) VALUES ($1)", [file]);
       assertLockHeld(lockConnection);
     }
-    await client.query("COMMIT");
+    await runSlowQuery(client, "COMMIT");
     return pending;
   } catch (error) {
     // Queries on a broken connection fail with a generic error, the drop is the cause

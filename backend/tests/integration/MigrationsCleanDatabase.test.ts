@@ -7,7 +7,7 @@
  */
 import fs from "fs";
 import path from "path";
-import { Pool, PoolClient, QueryResult } from "pg";
+import { Pool, PoolClient, QueryConfig, QueryResult } from "pg";
 import {
   MIGRATION_LOCK_ID,
   MigrationLockOptions,
@@ -172,10 +172,13 @@ describeWithDb("Миграции на чистой БД", () => {
         const client = await connect();
         // первое соединение держит блокировку, второе выполняет миграцию
         if (++connections === 2) {
-          const query = client.query.bind(client) as (sql: string, params?: unknown[]) => Promise<QueryResult>;
+          const query = client.query.bind(client) as (
+            sql: string | QueryConfig,
+            params?: unknown[]
+          ) => Promise<QueryResult>;
           const { rows } = await query("SELECT pg_backend_pid() AS pid");
-          const queryWithDrop = async (sql: string, params?: unknown[]) => {
-            if (sql.startsWith("INSERT INTO migrations")) {
+          const queryWithDrop = async (sql: string | QueryConfig, params?: unknown[]) => {
+            if (typeof sql === "string" && sql.startsWith("INSERT INTO migrations")) {
               const ended = new Promise((resolve) => client.once("end", resolve));
               await pool.query("SELECT pg_terminate_backend($1)", [rows[0].pid]);
               await ended;
@@ -228,6 +231,34 @@ describeWithDb("Миграции на чистой БД", () => {
         expect(await countApplied()).toBe(1);
       } finally {
         other.release(true);
+      }
+    }, 30_000);
+
+    it("BE-236: оператор миграции может идти дольше таймаутов пула", async () => {
+      const url = new URL(adminUrl!);
+      url.pathname = `/${dbName}`;
+      const shortPool = new Pool({
+        connectionString: url.toString(),
+        max: 2,
+        statement_timeout: 2_000,
+        query_timeout: 2_000,
+      });
+      const readFile = fs.readFileSync.bind(fs) as (...args: unknown[]) => string;
+      const readFileSpy = jest
+        .spyOn(fs, "readFileSync")
+        .mockImplementation((...args: unknown[]) =>
+          String(args[0]).endsWith(file) ? "SELECT pg_sleep(3);" : readFile(...args)
+        );
+
+      try {
+        await migrate(shortPool);
+        expect(readFileSpy.mock.calls.some(([name]) => String(name).endsWith(file))).toBe(true);
+        expect(await countApplied()).toBe(1);
+        // остальным запросам пула предел не поднят
+        await expect(shortPool.query("SELECT pg_sleep(3)")).rejects.toThrow(/timeout/);
+      } finally {
+        readFileSpy.mockRestore();
+        await shortPool.end();
       }
     }, 30_000);
   });

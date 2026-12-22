@@ -1,10 +1,14 @@
 import { EventEmitter } from "events";
 import fs from "fs";
 import path from "path";
-import { Pool } from "pg";
+import { Pool, QueryConfig } from "pg";
 import type { MigrationLockOptions } from "../../src/infrastructure/database/migrations/migrationRunner";
 
 const MIGRATIONS_DIR = path.resolve(__dirname, "../../src/infrastructure/database/migrations");
+
+type FakeQuery = string | (QueryConfig & { query_timeout?: number });
+
+const textOf = (request: FakeQuery): string => (typeof request === "string" ? request : request.text);
 
 interface FakeOptions {
   /** How many attempts find the lock taken by another process. */
@@ -148,7 +152,8 @@ function createDroppingPool({ dropOn, dropWhileWaiting, failOn }: DropOptions = 
   });
   const lockClient = Object.assign(new EventEmitter(), { query: lockQuery, release: jest.fn() });
 
-  const migrationQuery = jest.fn(async (sql: string) => {
+  const migrationQuery = jest.fn(async (request: FakeQuery) => {
+    const sql = textOf(request);
     migrationCalls.push(sql);
     if (dropOn && sql.startsWith(dropOn)) drop();
     if (failOn && sql.startsWith(failOn)) throw new Error(`failed: ${failOn}`);
@@ -250,7 +255,8 @@ function createMigrationPool({ dropOn, appliedBeforeDrop = false, failOn = [] }:
   let dropped = false;
   const createClient = () => {
     const calls: string[] = [];
-    const query = jest.fn(async (sql: string) => {
+    const query = jest.fn(async (request: FakeQuery) => {
+      const sql = textOf(request);
       calls.push(sql);
       if (dropOn && !dropped && sql.startsWith(dropOn)) {
         dropped = true;
@@ -344,5 +350,23 @@ describe("runMigrations migration connection (BE-225)", () => {
     const timeouts = clients[0].calls.filter((sql) => sql.includes("statement_timeout"));
     expect(timeouts).toEqual([expect.stringMatching(/^SET LOCAL statement_timeout/)]);
     expect(clients[0].calls.indexOf(timeouts[0])).toBeGreaterThan(clients[0].calls.indexOf("BEGIN"));
+  });
+
+  it("lets the server cancel a slow query before the client gives up on it (BE-236)", async () => {
+    const { pool, clients } = createMigrationPool();
+
+    await run(pool);
+
+    const { calls, query } = clients[0];
+    const serverTimeout = Number(calls.find((sql) => sql.includes("statement_timeout"))?.match(/\d+/)?.[0]);
+    // The lock, the statements of the file and the commit
+    const slow = query.mock.calls
+      .map(([request]) => request)
+      .filter((request) => !/^(BEGIN|SET LOCAL|SELECT 1 FROM migrations|INSERT INTO migrations)/.test(textOf(request)));
+    expect(serverTimeout).toBe(300_000);
+    expect(slow.length).toBeGreaterThanOrEqual(3);
+    for (const request of slow) {
+      expect(typeof request === "string" ? 0 : request.query_timeout).toBeGreaterThan(serverTimeout);
+    }
   });
 });
