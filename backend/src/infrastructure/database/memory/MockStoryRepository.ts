@@ -104,7 +104,7 @@ export class MockStoryRepository implements IStoryRepository {
   async save(story: Story): Promise<Result<void>> {
     const index = this.stories.findIndex((s) => s.id === story.id);
     if (index >= 0) {
-      this.stories[index] = story;
+      this.stories[index] = { ...story, viewedBy: this.stories[index].viewedBy };
     } else {
       this.stories.push(story);
     }

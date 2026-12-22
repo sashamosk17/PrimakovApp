@@ -3,6 +3,7 @@ import { CreateStoryUseCase } from "../../src/application/story/CreateStoryUseCa
 import { UpdateStoryUseCase } from "../../src/application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../src/application/story/DeleteStoryUseCase";
 import { STORY_FORBIDDEN, STORY_NOT_FOUND } from "../../src/application/story/storyPolicy";
+import { Result } from "../../src/shared/Result";
 
 const admin = { userId: "admin-1", role: "ADMIN" as const };
 const teacher1 = { userId: "teacher-1", role: "TEACHER" as const };
@@ -86,6 +87,23 @@ describe("Story Management UseCases", () => {
 
       const saved = await storyRepo.getById("story-1");
       expect(saved.value?.title).toBe("Обновленный день открытых дверей");
+    });
+
+    it("keeps a view recorded while the story was being edited (BE-160)", async () => {
+      const save = storyRepo.save.bind(storyRepo);
+      jest.spyOn(storyRepo, "getById").mockImplementationOnce(async () => {
+        const story = (await storyRepo.getAll()).value.find((s) => s.id === "story-1")!;
+        return Result.ok({ ...story, viewedBy: [...story.viewedBy] });
+      });
+      jest.spyOn(storyRepo, "save").mockImplementationOnce(async (story) => {
+        await storyRepo.markAsViewed("story-1", "late-viewer");
+        return save(story);
+      });
+
+      await updateUseCase.execute({ id: "story-1", actor: admin, title: "Правка" });
+
+      const saved = (await storyRepo.getById("story-1")).value;
+      expect(saved).toMatchObject({ title: "Правка", viewedBy: ["user-1", "user-2", "late-viewer"] });
     });
 
     it("should fail when story is not found", async () => {

@@ -107,9 +107,6 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.linkUrl || null,
           story.linkText || null,
         ]);
-
-        // Delete existing views
-        await client.query("DELETE FROM story_views WHERE story_id = $1", [story.id]);
       } else {
         // Insert new story
         const insertQuery = `
@@ -129,11 +126,11 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.linkUrl || null,
           story.linkText || null,
         ]);
-      }
 
-      // Insert story views
-      for (const userId of story.viewedBy) {
-        await this.saveStoryView(client, story.id, userId);
+        // Только для новой: у существующей viewedBy — снимок, просмотры пишет markAsViewed (BE-160)
+        for (const userId of story.viewedBy) {
+          await this.saveStoryView(client, story.id, userId);
+        }
       }
 
       await client.query("COMMIT");

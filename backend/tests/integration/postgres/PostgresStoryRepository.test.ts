@@ -84,16 +84,20 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await repo.getById(expired.id)).value?.id).toBe(expired.id);
   });
 
-  it("save существующей сторис обновляет поля и список просмотров", async () => {
+  it("save существующей сторис обновляет поля и не трогает просмотры, даже сделанные после чтения (BE-160)", async () => {
     const [first, second] = [await insertUser(db.pool), await insertUser(db.pool)];
     const story = await save(makeStory({ viewedBy: [first] }));
+    const views = () => db.pool.query("SELECT user_id, viewed_at FROM story_views ORDER BY user_id");
 
-    await save({ ...story, title: "Итоги", viewedBy: [second] });
+    const snapshot = (await repo.getById(story.id)).value!;
+    await repo.markAsViewed(story.id, second);
+    const before = (await views()).rows;
+    await save({ ...snapshot, title: "Итоги" });
 
-    expect((await repo.getById(story.id)).value).toMatchObject({
-      title: "Итоги",
-      viewedBy: [second],
-    });
+    const updated = (await repo.getById(story.id)).value;
+    expect(updated?.title).toBe("Итоги");
+    expect([...updated!.viewedBy].sort()).toEqual([first, second].sort());
+    expect((await views()).rows).toEqual(before);
   });
 
   it("markAsViewed добавляет просмотр один раз", async () => {
