@@ -158,7 +158,7 @@
 | `application/admin/AdminUpdateUserStatusUseCase.ts` | Сценарий активации/деактивации учетной записи пользователя. | `class AdminUpdateUserStatusUseCase` |
 | `application/admin/managedAccountWrite.ts` | Запись в чужую учётку со сверкой роли под блокировкой; при смене роли права проверяются заново (BE-180). | — |
 | `application/admin/AdminDeleteUserUseCase.ts` | Сценарий мягкого удаления пользователя (`softDelete`). | `class AdminDeleteUserUseCase` |
-| `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel; `createdUserIds` — для аудита, в ответ не входят (BE-174). | `class AdminBatchImportUsersUseCase` |
+| `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel; `onUserCreated` вызывается после создания каждой учётки — для аудита (BE-238). | `class AdminBatchImportUsersUseCase` |
 | `application/admin/CreateScheduleUseCase.ts` | Сценарий инициализации дня расписания для класса гимназии; повторный запрос возвращает существующее (BE-171). | `class CreateScheduleUseCase` |
 | `application/admin/GetSubjectsUseCase.ts` | Сценарий получения справочника всех учебных дисциплин. | `class GetSubjectsUseCase` |
 | `application/admin/CreateSubjectUseCase.ts` | Сценарий создания новой учебной дисциплины. | `class CreateSubjectUseCase` |

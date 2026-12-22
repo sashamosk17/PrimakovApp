@@ -16,15 +16,19 @@ export interface BatchImportResult {
   errors: Array<{ email: string; error: string }>;
   /** Временные пароли созданных учёток — показываются администратору один раз. */
   credentials: ImportedCredentials[];
-  /** id созданных учёток — только для журнала аудита, в HTTP-ответ не входят (BE-174). */
-  createdUserIds: string[];
 }
+
+/**
+ * Вызывается сразу после создания каждой учётки, чтобы её запись в журнале не ждала конца импорта (BE-238).
+ * Не должен бросать: учётка уже создана.
+ */
+export type OnUserCreated = (userId: string) => Promise<void>;
 
 /** bcrypt выполняется в пуле libuv (4 потока по умолчанию) — больше параллельных строк не ускорит. */
 const CONCURRENCY = 4;
 
 type RowOutcome =
-  | { ok: true; userId: string; credentials: ImportedCredentials }
+  | { ok: true; credentials: ImportedCredentials }
   | { ok: false; email: string; error: string };
 
 const emailOf = (row: unknown): string => {
@@ -39,7 +43,7 @@ export class AdminBatchImportUsersUseCase {
     this.createUserUseCase = new AdminCreateUserUseCase(userRepo);
   }
 
-  async execute(rows: unknown[], actor: Actor): Promise<Result<BatchImportResult>> {
+  async execute(rows: unknown[], actor: Actor, onUserCreated?: OnUserCreated): Promise<Result<BatchImportResult>> {
     const outcomes: RowOutcome[] = [];
     const valid: CreateUserRow[] = [];
     const seen = new Set<string>();
@@ -63,24 +67,28 @@ export class AdminBatchImportUsersUseCase {
 
     for (let i = 0; i < valid.length; i += CONCURRENCY) {
       const chunk = valid.slice(i, i + CONCURRENCY);
-      outcomes.push(...(await Promise.all(chunk.map((u) => this.createOne(u, actor)))));
+      const settled = await Promise.allSettled(chunk.map((u) => this.createOne(u, actor, onUserCreated)));
+      // Сначала ждём всю пачку: иначе соседние учётки создались бы уже после ответа об ошибке (BE-238)
+      for (const outcome of settled) {
+        if (outcome.status === "rejected") throw outcome.reason;
+        outcomes.push(outcome.value);
+      }
     }
 
     const credentials = outcomes.flatMap((o) => (o.ok ? [o.credentials] : []));
-    const createdUserIds = outcomes.flatMap((o) => (o.ok ? [o.userId] : []));
     const errors = outcomes.flatMap((o) => (o.ok ? [] : [{ email: o.email, error: o.error }]));
-    return Result.ok({ importedCount: credentials.length, failedCount: errors.length, errors, credentials, createdUserIds });
+    return Result.ok({ importedCount: credentials.length, failedCount: errors.length, errors, credentials });
   }
 
-  private async createOne(u: CreateUserRow, actor: Actor): Promise<RowOutcome> {
+  private async createOne(u: CreateUserRow, actor: Actor, onUserCreated?: OnUserCreated): Promise<RowOutcome> {
     const res = await this.createUserUseCase.execute({ ...u, actor });
     if (res.isFailure || !res.value) {
       return { ok: false, email: u.email, error: res.error || "Failed to create user" };
     }
     const { user, temporaryPassword, temporaryPasswordExpiresAt } = res.value;
+    await onUserCreated?.(user.id);
     return {
       ok: true,
-      userId: user.id,
       credentials: { email: user.email.value, temporaryPassword, temporaryPasswordExpiresAt },
     };
   }

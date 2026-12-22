@@ -122,22 +122,25 @@ export function setAuditEntityId(res: Response, id: string): void {
   res.locals.auditEntityId = id;
 }
 
-/** Пакетное создание: кроме итоговой записи запроса журнал получит по записи на каждый id (BE-174). */
-export function setAuditCreatedIds(res: Response, ids: readonly string[]): void {
-  res.locals.auditCreatedIds = ids;
+type RecordCreated = (id: string) => Promise<void>;
+
+/**
+ * Пакетное создание: кроме итоговой записи запроса журнал получает по записи на каждый id (BE-174).
+ * Пишется сразу, а не после ответа: импорт бывает дольше срока остановки сервера (BE-238). Не бросает.
+ */
+export async function recordAuditCreated(res: Response, id: string): Promise<void> {
+  await (res.locals.auditRecordCreated as RecordCreated | undefined)?.(id);
 }
 
 type NewAuditEntry = Omit<AuditLogEntry, "id" | "createdAt">;
 
-/** По одной: импорт до 200 учёток не должен занять весь пул соединений. Сбой записи не отменяет остальные. */
-async function recordAll(auditRepository: IAuditRepository, entries: NewAuditEntry[]): Promise<void> {
-  for (const entry of entries) {
-    try {
-      const result = await auditRepository.record(entry);
-      if (result.isFailure) console.error("[AuditMiddleware] Failed to write audit record:", result.error);
-    } catch (err) {
-      console.error("[AuditMiddleware] Failed to write audit record:", describeError(err));
-    }
+/** Сбой журнала не должен менять исход запроса, поэтому только логируется. */
+async function recordEntry(auditRepository: IAuditRepository, buildEntry: () => NewAuditEntry): Promise<void> {
+  try {
+    const result = await auditRepository.record(buildEntry());
+    if (result.isFailure) console.error("[AuditMiddleware] Failed to write audit record:", result.error);
+  } catch (err) {
+    console.error("[AuditMiddleware] Failed to write audit record:", describeError(err));
   }
 }
 
@@ -206,49 +209,43 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
     // req.ip учитывает настройку trust proxy; сырой X-Forwarded-For подделывается клиентом
     const ipAddress = req.ip || req.socket?.remoteAddress || undefined;
 
+    // Маршрут, пользователь и разобранное схемой тело известны только во время выполнения маршрута
+    const buildEntry = (): NewAuditEntry => {
+      const pattern = typeof req.route?.path === "string" ? withBase(req.route.path) : undefined;
+      const { path, params } = resolveAuditedPath(pattern, rawPath);
+      const route = `${method} ${pattern}`;
+      const action = resolveActionName(method, pattern ?? rawPath);
+      const createdId =
+        (res.locals?.auditEntityId as string | undefined) ?? resolveAssignedSubjectId(route, res.statusCode, req.body);
+      const changes = pickValidFields(req.body, AUDITED_CHANGES[route]);
+      const storedBody = pickValidFields(req.body, STORED_BODIES[route]);
+
+      return {
+        userId: req.user?.userId || null,
+        userEmail: req.user?.email || undefined,
+        action: res.statusCode >= 400 ? `FAILED_${action}` : action,
+        entity: resolveEntityFromPath(pattern ?? rawPath),
+        entityId: pattern === undefined ? undefined : (createdId ?? resolveEntityId(params)),
+        details: {
+          method,
+          path,
+          statusCode: res.statusCode,
+          params,
+          ...(changes && { changes }),
+          ...(storedBody && { body: storedBody }),
+        },
+        ipAddress,
+      };
+    };
+
+    const recordCreated: RecordCreated = (id) =>
+      recordEntry(auditRepository, () => ({ ...buildEntry(), entityId: id }));
+    // У подставного ответа в юнит-тестах нет locals
+    if (res.locals) res.locals.auditRecordCreated = recordCreated;
+
     const auditDone = trackPendingAudit();
-    onResponseEnded(res, () => {
-      // Record in background after the handler ends the response
-      try {
-        const userId = req.user?.userId || null;
-        const userEmail = req.user?.email || undefined;
-        // Маршрут и разобранное схемой тело известны только после выполнения маршрута
-        const pattern = typeof req.route?.path === "string" ? withBase(req.route.path) : undefined;
-        const { path, params } = resolveAuditedPath(pattern, rawPath);
-        const route = `${method} ${pattern}`;
-        const entity = resolveEntityFromPath(pattern ?? rawPath);
-        const action = resolveActionName(method, pattern ?? rawPath);
-        const createdId =
-          (res.locals?.auditEntityId as string | undefined) ?? resolveAssignedSubjectId(route, res.statusCode, req.body);
-        const entityId = pattern === undefined ? undefined : (createdId ?? resolveEntityId(params));
-        const changes = pickValidFields(req.body, AUDITED_CHANGES[route]);
-        const storedBody = pickValidFields(req.body, STORED_BODIES[route]);
-
-        const createdIds = (res.locals?.auditCreatedIds as readonly string[] | undefined) ?? [];
-
-        const summary: NewAuditEntry = {
-          userId,
-          userEmail,
-          action: res.statusCode >= 400 ? `FAILED_${action}` : action,
-          entity,
-          entityId,
-          details: {
-            method,
-            path,
-            statusCode: res.statusCode,
-            params,
-            ...(changes && { changes }),
-            ...(storedBody && { body: storedBody }),
-          },
-          ipAddress,
-        };
-        const perEntity = createdIds.map((id) => ({ ...summary, entityId: id }));
-        void recordAll(auditRepository, [summary, ...perEntity]).finally(auditDone);
-      } catch (err) {
-        auditDone();
-        console.error("[AuditMiddleware] Unexpected audit error:", describeError(err));
-      }
-    });
+    // Record in background after the handler ends the response
+    onResponseEnded(res, () => void recordEntry(auditRepository, buildEntry).finally(auditDone));
 
     return next();
   };

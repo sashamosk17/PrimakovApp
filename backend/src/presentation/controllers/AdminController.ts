@@ -71,7 +71,7 @@ import { MockAuditRepository } from "../../infrastructure/database/memory/MockAu
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
 import { AdminUsersQuery, AuditLogsQuery } from "../../domain/validation/adminQuerySchemas";
-import { setAuditCreatedIds, setAuditEntityId } from "../middleware/auditMiddleware";
+import { recordAuditCreated, setAuditEntityId } from "../middleware/auditMiddleware";
 import { respondWithError } from "./respondWithError";
 
 export class AdminController {
@@ -358,16 +358,18 @@ export class AdminController {
   importUsers = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       // Размер пакета проверен importUsersSchema; каждую строку проверяет use case (ошибки — в errors[])
-      const result = await this.batchImportUsersUseCase.execute(req.body.users as unknown[], actorOf(req));
+      const result = await this.batchImportUsersUseCase.execute(
+        req.body.users as unknown[],
+        actorOf(req),
+        (userId) => recordAuditCreated(res, userId)
+      );
       if (result.isFailure || !result.value) {
         return respondWithError(res, next, result.error);
       }
-      const { createdUserIds, ...data } = result.value;
-      setAuditCreatedIds(res, createdUserIds);
 
       return res.status(200).json({
         status: "success",
-        data,
+        data: result.value,
       });
     } catch (error) {
       next(error);

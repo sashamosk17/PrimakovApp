@@ -184,3 +184,60 @@ describe("Аудит импорта пользователей (BE-174)", () => 
     expect(consoleError).toHaveBeenCalledTimes(2);
   });
 });
+
+/** Размер параллельной пачки импорта — 4: пятая строка начинается после записи первых четырёх. */
+describe("Аудит импорта пишется по мере создания учёток (BE-238)", () => {
+  const FIRST_CHUNK = ["one", "two", "three", "four"].map((name) => rowOf(`${name}@primakov.school`));
+  const FIFTH_EMAIL = "five@primakov.school";
+  const ROWS = [...FIRST_CHUNK, rowOf(FIFTH_EMAIL)];
+
+  it("учётки, созданные до остановки посреди импорта, уже в журнале", async () => {
+    const { users, send, logs } = setup();
+    const save = users.save.bind(users);
+    let midImport: AuditLogEntry[] = [];
+    jest.spyOn(users, "save").mockImplementation(async (user) => {
+      if (user.email.value === FIFTH_EMAIL) midImport = await logs();
+      return save(user);
+    });
+
+    await send("post", "/users/import", { users: ROWS });
+
+    const ids = await Promise.all(FIRST_CHUNK.map(async (row) => (await users.findByEmail(row.email)).value!.id));
+    expect(midImport.map((log) => log.entityId).sort()).toEqual([...ids].sort());
+    expect(midImport.every((log) => log.action === "CREATE_USER" && log.userId === "admin-1")).toBe(true);
+    expect(await logs()).toHaveLength(ROWS.length + 1);
+  });
+
+  it("сбой посреди импорта не отменяет записи об уже созданных учётках", async () => {
+    const { users, send, logs } = setup();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const save = users.save.bind(users);
+    jest.spyOn(users, "save").mockImplementation(async (user) => {
+      if (user.email.value === FIFTH_EMAIL) throw new Error("db down");
+      return save(user);
+    });
+
+    const res = await send("post", "/users/import", { users: ROWS });
+
+    expect(res.status).toBe(500);
+    const entries = await logs();
+    expect(entries.filter((log) => log.action === "CREATE_USER" && log.entityId)).toHaveLength(FIRST_CHUNK.length);
+    expect(entries.filter((log) => log.action === "FAILED_CREATE_USER")).toHaveLength(1);
+  });
+  it("сбой одной строки пачки: соседние учётки созданы и записаны как успешные", async () => {
+    const { users, send, logs } = setup();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const findByEmail = users.findByEmail.bind(users);
+    // Сбой до bcrypt: остальные строки пачки в этот момент ещё в работе
+    jest.spyOn(users, "findByEmail").mockImplementation(async (email) => {
+      if (email === FIRST_CHUNK[0].email) throw new Error("db down");
+      return findByEmail(email);
+    });
+
+    const res = await send("post", "/users/import", { users: FIRST_CHUNK });
+
+    expect(res.status).toBe(500);
+    const perUser = (await logs()).filter((log) => log.entityId);
+    expect(perUser.map((log) => [log.action, log.details?.statusCode])).toEqual(Array(3).fill(["CREATE_USER", 200]));
+  });
+});
