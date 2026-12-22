@@ -53,12 +53,11 @@ describe("Аудит без тела запроса с ПДн (BE-64)", () => {
     expect(log.details).not.toHaveProperty("body");
   });
 
-  it("id из тела берётся, только если это UUID, а не произвольный текст", async () => {
-    const withUuid = await recordOf({ method: "POST", path: "/ratings", body: { id: ID } });
-    const withText = await recordOf({ method: "POST", path: "/ratings", body: { id: "Иванов Пётр" } });
+  it.each([200, 400])("id из тела запроса не становится entityId, даже если это UUID: ответ %i (BE-181)", async (statusCode) => {
+    const log = await recordOf({ method: "POST", path: "/users", body: { id: ID } }, statusCode);
 
-    expect(withUuid.entityId).toBe(ID);
-    expect(withText.entityId).toBeUndefined();
+    expect(log.entityId).toBeUndefined();
+    expect(JSON.stringify(log)).not.toContain(ID);
   });
 
   it("меню столовой не содержит ПДн: тело сохраняется, поля вне схемы отброшены", async () => {

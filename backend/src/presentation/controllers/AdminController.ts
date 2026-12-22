@@ -234,6 +234,7 @@ export class AdminController {
       if (result.isFailure || !result.value) {
         return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
+      setAuditEntityId(res, result.value.user.id);
       // Временный пароль отдаётся один раз — повторно его получить нельзя, только сбросить
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
@@ -616,6 +617,7 @@ export class AdminController {
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -664,6 +666,7 @@ export class AdminController {
         return respondWithError(res, next, result.error);
       }
       const l = result.value;
+      setAuditEntityId(res, l.id);
       return res.status(201).json({
         status: "success",
         data: {
@@ -732,8 +735,12 @@ export class AdminController {
         isActive,
       });
       if (result.isFailure) {
-        return respondWithError(res, next, result.error, result.error === MENU_SLOT_TAKEN ? 409 : 400);
+        const slotTaken = result.error === MENU_SLOT_TAKEN;
+        // Занятое место мешает только переносу существующего меню: id из тела найден в БД (BE-181)
+        if (slotTaken && id) setAuditEntityId(res, id);
+        return respondWithError(res, next, result.error, slotTaken ? 409 : 400);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -746,6 +753,7 @@ export class AdminController {
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -817,6 +825,7 @@ export class AdminController {
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);

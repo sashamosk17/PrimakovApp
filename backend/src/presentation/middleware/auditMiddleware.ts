@@ -29,12 +29,6 @@ function resolveEntityFromPath(path: string): string {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// id из тела не проверен схемой: без проверки формата в журнал попал бы произвольный текст
-function resolveBodyId(body: unknown): string | undefined {
-  const id = (body as { id?: unknown } | null | undefined)?.id;
-  return typeof id === "string" && UUID_PATTERN.test(id) ? id : undefined;
-}
-
 type FieldSchemas = Record<string, ZodType>;
 
 const { role, isActive } = updateUserSchema.shape;
@@ -105,12 +99,11 @@ function resolveAuditedPath(pattern: string | undefined, rawPath: string) {
 }
 
 /**
- * Непроверенный id из URL не заменяется id из тела: запись указывала бы на чужую сущность.
- * Для предметов id из тела не берётся вовсе (BE-174): id созданного сообщает контроллер.
+ * Только id из URL. id из тела не берётся: клиент указал бы на чужую сущность (BE-181).
+ * Если id в URL нет, его сообщает контроллер через `setAuditEntityId`.
  */
-function resolveEntityId(entity: string, params: Record<string, string>, body: unknown): string | undefined {
+function resolveEntityId(params: Record<string, string>): string | undefined {
   const id = params.id ?? params.storyId ?? params.subjectId;
-  if (id === undefined) return entity === "SUBJECT" ? undefined : resolveBodyId(body);
   return id === INVALID_ID ? undefined : id;
 }
 
@@ -122,7 +115,7 @@ function resolveAssignedSubjectId(route: string, statusCode: number, body: unkno
   return (body as { subjectId: string }).subjectId;
 }
 
-/** Контроллер сообщает журналу id созданной записи: в запросе его ещё нет (BE-162). */
+/** Контроллер сообщает журналу id созданной или найденной записи, которого нет в URL (BE-162, BE-181). */
 export function setAuditEntityId(res: Response, id: string): void {
   res.locals.auditEntityId = id;
 }
@@ -190,7 +183,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
         const action = resolveActionName(method, pattern ?? rawPath);
         const createdId =
           (res.locals?.auditEntityId as string | undefined) ?? resolveAssignedSubjectId(route, res.statusCode, req.body);
-        const entityId = pattern === undefined ? undefined : (createdId ?? resolveEntityId(entity, params, req.body));
+        const entityId = pattern === undefined ? undefined : (createdId ?? resolveEntityId(params));
         const changes = pickValidFields(req.body, AUDITED_CHANGES[route]);
         const storedBody = pickValidFields(req.body, STORED_BODIES[route]);
 

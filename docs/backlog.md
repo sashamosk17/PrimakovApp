@@ -1506,7 +1506,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: ошибка любого шага не оставляет частичных изменений; `canManageAccount` проверяется по роли, прочитанной под `FOR UPDATE`; тест на Postgres.
 - Размер: small; Риск-флаги: RBAC; Зависит от: —
 
-## BE-181 Аудит: `id` из тела запроса становится `entityId` [ ]
+## BE-181 Аудит: `id` из тела запроса становится `entityId` [x]
+- 2026-12-22 · тесты 2600/2600 с Postgres (общий прогон BE-180…183, 185), tsc и ESLint чистые · `entityId` — id из URL или созданной записи, при неудачном создании пусто; фолбэк на `id` из тела удалён. `POST /canteen/menu` при 409 пишет id найденного меню.
 - Дополнение (ревью BE-162): то же для `POST /stories` — `FAILED_CREATE_STORY` с чужим `entityId` может записать и TEACHER.
 - Зачем: ревью BE-77 (LOW). Если в URL нет `:id`, `entityId` берётся из сырого тела: администратор шлёт в `POST /admin/users` чужой UUID в `id`, учётка создаётся с другим id, а запись `CREATE_USER` указывает на чужой.
 - Где: `presentation/middleware/auditMiddleware.ts` (`resolveBodyId`)
@@ -1817,6 +1818,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Зачем: LOW (ревью BE-173). `POST /admin/canteen/items` с неизвестным `menuId` отвечает 400, а `PUT` — 404.
 - Где: `AdminController.ts` (добавление блюда)
 - Готово, когда: 404 `Menu not found`; API-тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-218 Аудит: удаление урока без `entityId` [ ]
+- Зачем: LOW (ревью BE-181). `DELETE /admin/schedules/:scheduleId/lessons/:lessonId` пишется с пустым `entityId`: id урока есть только в `details.params`, поиск по `entity_id` удаление не находит.
+- Где: `presentation/middleware/auditMiddleware.ts` (список параметров URL)
+- Готово, когда: `entityId` — `lessonId`; API-тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
 ## Перед выкладкой
