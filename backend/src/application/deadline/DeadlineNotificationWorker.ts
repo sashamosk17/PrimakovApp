@@ -1,4 +1,5 @@
 import { ProcessDeadlineNotificationsUseCase } from "./ProcessDeadlineNotificationsUseCase";
+import { describeError } from "../../shared/describeError";
 
 export class DeadlineNotificationWorker {
   private timer: NodeJS.Timeout | null = null;
@@ -49,7 +50,7 @@ export class DeadlineNotificationWorker {
         return { sentCount: 0, checkedCount: 0 };
       }
     } catch (err) {
-      console.error("[DeadlineNotificationWorker] Unexpected tick error:", err);
+      console.error("[DeadlineNotificationWorker] Unexpected tick error:", describeError(err));
       return { sentCount: 0, checkedCount: 0 };
     } finally {
       this.isTicking = false;

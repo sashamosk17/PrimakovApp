@@ -73,6 +73,7 @@ import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
 import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
 import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
 import { PurgeDeletedUsersUseCase } from "./application/user/PurgeDeletedUsersUseCase";
+import { describeError } from "./shared/describeError";
 
 async function startServer() {
   try {
@@ -276,7 +277,7 @@ async function startServer() {
     registerProcessErrorHandlers(process, { shutdown });
 
   } catch (error) {
-    console.error("Failed to start server:", error);
+    console.error("Failed to start server:", describeError(error));
     process.exit(1);
   }
 }

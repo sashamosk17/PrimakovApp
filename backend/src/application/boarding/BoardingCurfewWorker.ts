@@ -11,6 +11,7 @@ import {
   rosterCheckInCutoff,
 } from "./curfewClock";
 import { errorMessage } from "../../shared/errorMessage";
+import { describeError } from "../../shared/describeError";
 
 export { isWithinCurfewWindow };
 
@@ -63,7 +64,7 @@ export class BoardingCurfewWorker {
     if (this.timer) return;
     this.timer = setInterval(() => {
       this.tick().catch((err) => {
-        console.error("BoardingCurfewWorker tick error:", err);
+        console.error("BoardingCurfewWorker tick error:", describeError(err));
       });
     }, intervalMs);
     if (typeof this.timer?.unref === "function") {
@@ -167,7 +168,7 @@ export class BoardingCurfewWorker {
         unaccountedAbsences,
       });
     } catch (err) {
-      console.error("BoardingCurfewWorker error:", err);
+      console.error("BoardingCurfewWorker error:", describeError(err));
       return Result.fail(errorMessage(err) || "Failed to execute curfew check");
     }
   }

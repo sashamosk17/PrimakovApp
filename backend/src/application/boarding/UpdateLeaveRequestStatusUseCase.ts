@@ -2,6 +2,7 @@ import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IBoardingRepository, LeaveDecision } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
+import { describeError } from "../../shared/describeError";
 
 export const LEAVE_REQUEST_NOT_FOUND = "Leave request not found";
 export const LEAVE_REQUEST_OWN = "You cannot decide your own leave request";
@@ -77,7 +78,7 @@ export class UpdateLeaveRequestStatusUseCase {
         console.error("Failed to write leave request audit record:", recorded.error);
       }
     } catch (error) {
-      console.error("Failed to write leave request audit record:", error);
+      console.error("Failed to write leave request audit record:", describeError(error));
     }
   }
 }

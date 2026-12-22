@@ -23,6 +23,7 @@ import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 import { isUuid } from "./isUuid";
 import { isUniqueViolation } from "./pgErrors";
+import { describeError } from "../../../shared/describeError";
 
 /**
  * DATE без зоны: pg отдаёт его как Date на локальную полночь, поэтому берём локальные компоненты.
@@ -80,7 +81,7 @@ export class PostgresUserRepository implements IUserRepository {
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
     } catch (error) {
-      console.error("Error finding user by id:", error);
+      console.error("Error finding user by id:", describeError(error));
       return Result.fail("Failed to find user");
     }
   }
@@ -105,7 +106,7 @@ export class PostgresUserRepository implements IUserRepository {
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
     } catch (error) {
-      console.error("Error finding user by email:", error);
+      console.error("Error finding user by email:", describeError(error));
       return Result.fail("Failed to find user");
     }
   }
@@ -127,7 +128,7 @@ export class PostgresUserRepository implements IUserRepository {
 
       return Result.ok(users);
     } catch (error) {
-      console.error("Error finding users by role:", error);
+      console.error("Error finding users by role:", describeError(error));
       return Result.fail("Failed to find users by role");
     }
   }
@@ -203,7 +204,7 @@ export class PostgresUserRepository implements IUserRepository {
       return Result.ok();
     } catch (error) {
       if (isUniqueViolation(error)) return Result.fail(USER_EMAIL_TAKEN);
-      console.error("Error saving user:", error);
+      console.error("Error saving user:", describeError(error));
       return Result.fail("Failed to save user");
     }
   }
@@ -320,7 +321,7 @@ export class PostgresUserRepository implements IUserRepository {
       // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
       await client?.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
       if (isUniqueViolation(error)) return Result.fail(USER_EMAIL_TAKEN);
-      console.error(`${failureMessage}:`, error);
+      console.error(`${failureMessage}:`, describeError(error));
       return Result.fail(failureMessage);
     } finally {
       client?.release(releaseError);
@@ -332,7 +333,7 @@ export class PostgresUserRepository implements IUserRepository {
       const result = await this.pool.query(`SELECT password_hash FROM users WHERE deleted_at IS NULL`);
       return Result.ok(result.rows.map((row: { password_hash: string }) => row.password_hash));
     } catch (error) {
-      console.error("Error reading password hashes:", error);
+      console.error("Error reading password hashes:", describeError(error));
       return Result.fail("Failed to read password hashes");
     }
   }
@@ -400,7 +401,7 @@ export class PostgresUserRepository implements IUserRepository {
         totalPages,
       });
     } catch (error) {
-      console.error("Error finding all users:", error);
+      console.error("Error finding all users:", describeError(error));
       return Result.fail("Failed to find users");
     }
   }
@@ -426,7 +427,7 @@ export class PostgresUserRepository implements IUserRepository {
       );
       return Result.ok(result.rowCount ?? 0);
     } catch (error) {
-      console.error("Error purging deleted users:", error);
+      console.error("Error purging deleted users:", describeError(error));
       return Result.fail("Failed to purge deleted users");
     }
   }
@@ -454,7 +455,7 @@ export class PostgresUserRepository implements IUserRepository {
       }
       return Result.ok(counts);
     } catch (error) {
-      console.error("Error counting users by role:", error);
+      console.error("Error counting users by role:", describeError(error));
       return Result.fail("Failed to count users by role");
     }
   }

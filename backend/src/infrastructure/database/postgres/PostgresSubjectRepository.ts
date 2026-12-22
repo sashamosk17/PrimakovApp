@@ -11,6 +11,7 @@ import { Subject } from "../../../domain/entities/Subject";
 import { Result } from "../../../shared/Result";
 import { isUuid } from "./isUuid";
 import { isForeignKeyViolation, isUniqueViolation } from "./pgErrors";
+import { describeError } from "../../../shared/describeError";
 
 const toSubject = (row: QueryResultRow): Subject =>
   new Subject(row.id, row.name, row.description, new Date(row.created_at), new Date(row.updated_at));
@@ -29,7 +30,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       const subjects = res.rows.map(toSubject);
       return Result.ok(subjects);
     } catch (error) {
-      console.error("Error finding all subjects:", error);
+      console.error("Error finding all subjects:", describeError(error));
       return Result.fail("Failed to fetch subjects");
     }
   }
@@ -79,7 +80,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       );
     } catch (error) {
       if (isUniqueViolation(error)) return Result.fail(SUBJECT_EXISTS);
-      console.error("Error creating subject:", error);
+      console.error("Error creating subject:", describeError(error));
       return Result.fail("Failed to create subject");
     }
   }
@@ -91,7 +92,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       const { rowCount } = await this.pool.query(query, [id]);
       return rowCount ? Result.ok() : Result.fail(SUBJECT_NOT_FOUND);
     } catch (error) {
-      console.error("Error deleting subject:", error);
+      console.error("Error deleting subject:", describeError(error));
       return Result.fail("Failed to delete subject");
     }
   }
@@ -113,7 +114,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       const subjects = res.rows.map(toSubject);
       return Result.ok(subjects);
     } catch (error) {
-      console.error("Error getting teacher subjects:", error);
+      console.error("Error getting teacher subjects:", describeError(error));
       return Result.fail("Failed to get teacher subjects");
     }
   }
@@ -133,7 +134,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       return Result.ok();
     } catch (error) {
       if (isForeignKeyViolation(error)) return Result.fail(ASSIGNMENT_TARGET_NOT_FOUND);
-      console.error("Error assigning teacher subject:", error);
+      console.error("Error assigning teacher subject:", describeError(error));
       return Result.fail("Failed to assign teacher subject");
     }
   }
@@ -151,7 +152,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       const { rowCount } = await this.pool.query(query, [teacherId, subjectId]);
       return rowCount ? Result.ok() : Result.fail(TEACHER_ASSIGNMENT_NOT_FOUND);
     } catch (error) {
-      console.error("Error removing teacher subject:", error);
+      console.error("Error removing teacher subject:", describeError(error));
       return Result.fail("Failed to remove teacher subject");
     }
   }
@@ -177,7 +178,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       }));
       return Result.ok(assignments);
     } catch (error) {
-      console.error("Error getting all assignments:", error);
+      console.error("Error getting all assignments:", describeError(error));
       return Result.fail("Failed to get teacher assignments");
     }
   }

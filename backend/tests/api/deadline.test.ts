@@ -173,7 +173,7 @@ describe("Сбой БД в GET и POST /api/deadlines (BE-115)", () => {
 
     expect(console.error).toHaveBeenCalledWith(
       "Unhandled error:",
-      expect.objectContaining({ message: "Failed to get deadlines" })
+      expect.stringContaining("Failed to get deadlines")
     );
   });
 

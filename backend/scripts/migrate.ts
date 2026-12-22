@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { createDatabasePool, closeDatabasePool } from "../src/infrastructure/config/database";
 import { runMigrations } from "../src/infrastructure/database/migrations/migrationRunner";
+import { describeError } from "../src/shared/describeError";
 
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -15,7 +16,7 @@ async function migrate() {
     await runMigrations(pool);
     console.log("\n✓ Migration process completed");
   } catch (error) {
-    console.error("\n✗ Migration failed:", error);
+    console.error("\n✗ Migration failed:", describeError(error));
     process.exit(1);
   } finally {
     await closeDatabasePool();

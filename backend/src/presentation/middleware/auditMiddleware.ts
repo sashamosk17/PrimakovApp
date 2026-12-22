@@ -11,6 +11,7 @@ import {
 import { updateUserSchema, updateUserStatusSchema } from "../../domain/validation/adminUserSchemas";
 import { adminUpdateRequestSchema } from "../../domain/validation/requestSchemas";
 import { onResponseEnded } from "./onResponseEnded";
+import { describeError } from "../../shared/describeError";
 
 function resolveEntityFromPath(path: string): string {
   if (path.includes("/users")) return "USER";
@@ -135,7 +136,7 @@ async function recordAll(auditRepository: IAuditRepository, entries: NewAuditEnt
       const result = await auditRepository.record(entry);
       if (result.isFailure) console.error("[AuditMiddleware] Failed to write audit record:", result.error);
     } catch (err) {
-      console.error("[AuditMiddleware] Failed to write audit record:", err);
+      console.error("[AuditMiddleware] Failed to write audit record:", describeError(err));
     }
   }
 }
@@ -245,7 +246,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
         void recordAll(auditRepository, [summary, ...perEntity]).finally(auditDone);
       } catch (err) {
         auditDone();
-        console.error("[AuditMiddleware] Unexpected audit error:", err);
+        console.error("[AuditMiddleware] Unexpected audit error:", describeError(err));
       }
     });
 

@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import { IDeadlineNotificationLogRepository } from "../../../domain/repositories/IDeadlineNotificationLogRepository";
 import { Result } from "../../../shared/Result";
+import { describeError } from "../../../shared/describeError";
 
 export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotificationLogRepository {
   constructor(private readonly pool: Pool) {}
@@ -16,7 +17,7 @@ export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotif
       const res = await this.pool.query(query, [deadlineId, type]);
       return Result.ok(res.rows.length > 0);
     } catch (error) {
-      console.error("Error checking deadline notification status:", error);
+      console.error("Error checking deadline notification status:", describeError(error));
       return Result.fail("Failed to check deadline notification status");
     }
   }
@@ -36,7 +37,7 @@ export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotif
       const res = await this.pool.query(query, [deadlineId, type, sentAt]);
       return Result.ok(res.rowCount === 1);
     } catch (error) {
-      console.error("Error logging deadline notification:", error);
+      console.error("Error logging deadline notification:", describeError(error));
       return Result.fail("Failed to log deadline notification");
     }
   }
@@ -49,7 +50,7 @@ export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotif
       );
       return Result.ok();
     } catch (error) {
-      console.error("Error removing deadline notification log:", error);
+      console.error("Error removing deadline notification log:", describeError(error));
       return Result.fail("Failed to remove deadline notification log");
     }
   }

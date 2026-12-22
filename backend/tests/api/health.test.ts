@@ -35,6 +35,6 @@ describe.each(["/health", "/api/health"])("GET %s (BE-168)", (path) => {
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ status: "degraded", database: "disconnected", timestamp: expect.any(String) });
     expect(res.text).not.toContain("primakov");
-    expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+    expect(log).toHaveBeenCalledWith(expect.any(String), expect.stringContaining(DB_ERROR));
   });
 });

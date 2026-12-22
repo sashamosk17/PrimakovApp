@@ -11,6 +11,7 @@ import { Story } from "../../../domain/entities/Story";
 import { IStoryRepository, STORY_NOT_FOUND } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
 import { isUuid } from "./isUuid";
+import { describeError } from "../../../shared/describeError";
 
 export class PostgresStoryRepository implements IStoryRepository {
   constructor(private readonly pool: Pool) {}
@@ -36,7 +37,7 @@ export class PostgresStoryRepository implements IStoryRepository {
 
       return Result.ok(stories);
     } catch (error) {
-      console.error("Error getting all stories:", error);
+      console.error("Error getting all stories:", describeError(error));
       return Result.fail("Failed to get stories");
     }
   }
@@ -66,7 +67,7 @@ export class PostgresStoryRepository implements IStoryRepository {
       const story = this.mapRowToStory(result.rows[0]);
       return Result.ok(story);
     } catch (error) {
-      console.error("Error getting story by id:", error);
+      console.error("Error getting story by id:", describeError(error));
       return Result.fail("Failed to get story");
     }
   }
@@ -143,7 +144,7 @@ export class PostgresStoryRepository implements IStoryRepository {
       return Result.ok();
     } catch (error) {
       await client.query("ROLLBACK");
-      console.error("Error saving story:", error);
+      console.error("Error saving story:", describeError(error));
       return Result.fail("Failed to save story");
     } finally {
       client.release();
@@ -167,7 +168,7 @@ export class PostgresStoryRepository implements IStoryRepository {
       const result = await this.pool.query(query, [storyId, userId]);
       return result.rows.length > 0 ? Result.ok() : Result.fail(STORY_NOT_FOUND);
     } catch (error) {
-      console.error("Error marking story as viewed:", error);
+      console.error("Error marking story as viewed:", describeError(error));
       return Result.fail("Failed to mark story as viewed");
     }
   }
@@ -180,7 +181,7 @@ export class PostgresStoryRepository implements IStoryRepository {
       );
       return Result.ok((result.rowCount ?? 0) > 0);
     } catch (error) {
-      console.error("Error deleting story:", error);
+      console.error("Error deleting story:", describeError(error));
       return Result.fail("Failed to delete story");
     }
   }

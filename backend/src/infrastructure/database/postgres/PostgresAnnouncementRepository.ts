@@ -9,6 +9,7 @@ import { Pool, QueryResultRow } from "pg";
 import { Announcement } from "../../../domain/entities/Announcement";
 import { IAnnouncementRepository } from "../../../domain/repositories/IAnnouncementRepository";
 import { Result } from "../../../shared/Result";
+import { describeError } from "../../../shared/describeError";
 
 export class PostgresAnnouncementRepository implements IAnnouncementRepository {
   constructor(private readonly pool: Pool) {}
@@ -27,7 +28,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
 
       return Result.ok(announcements);
     } catch (error) {
-      console.error("Error getting all announcements:", error);
+      console.error("Error getting all announcements:", describeError(error));
       return Result.fail("Failed to get announcements");
     }
   }
@@ -49,7 +50,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       const announcement = this.mapRowToAnnouncement(result.rows[0]);
       return Result.ok(announcement);
     } catch (error) {
-      console.error("Error getting announcement by id:", error);
+      console.error("Error getting announcement by id:", describeError(error));
       return Result.fail("Failed to get announcement");
     }
   }
@@ -68,7 +69,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
 
       return Result.ok(announcements);
     } catch (error) {
-      console.error("Error getting announcements by category:", error);
+      console.error("Error getting announcements by category:", describeError(error));
       return Result.fail("Failed to get announcements");
     }
   }
@@ -125,7 +126,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error saving announcement:", error);
+      console.error("Error saving announcement:", describeError(error));
       return Result.fail("Failed to save announcement");
     }
   }
@@ -139,7 +140,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       );
       return Result.ok();
     } catch (error) {
-      console.error("Error deleting announcement:", error);
+      console.error("Error deleting announcement:", describeError(error));
       return Result.fail("Failed to delete announcement");
     }
   }

@@ -8,6 +8,7 @@ import {
 import { Result } from "../../shared/Result";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
 import { storageFailure } from "../../shared/storageFailure";
+import { describeError } from "../../shared/describeError";
 
 export interface ProcessDeadlineNotificationsInput {
   referenceTime?: Date;
@@ -144,7 +145,7 @@ export class ProcessDeadlineNotificationsUseCase {
     const failure = await this.trySend(payload);
     if (failure === undefined) return true;
 
-    console.error(`Deadline notification not sent for deadline ${deadlineId} (${threshold}h):`, failure);
+    console.error(`Deadline notification not sent for deadline ${deadlineId} (${threshold}h):`, describeError(failure));
     const release = await this.logRepo.unmarkNotificationSent(deadlineId, threshold);
     if (release.isFailure) {
       console.error(`Deadline notification will not be retried for deadline ${deadlineId} (${threshold}h): ${release.error}`);

@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 import fs from "fs";
 import path from "path";
 import { errorMessage } from "../../../shared/errorMessage";
+import { describeError } from "../../../shared/describeError";
 
 class MigrationLockLostError extends Error {
   constructor(reason: Error) {
@@ -131,7 +132,7 @@ function watchConnection(client: PoolClient, label: string) {
   let failure: Error | null = null;
   const onError = (error: Error) => {
     failure ??= error;
-    console.error(`  ⚠ ${label} connection failed:`, error);
+    console.error(`  ⚠ ${label} connection failed:`, describeError(error));
   };
   client.on("error", onError);
 
@@ -142,7 +143,7 @@ function watchConnection(client: PoolClient, label: string) {
       try {
         client.release(destroy || failure !== null);
       } catch (releaseError) {
-        console.error(`  ⚠ ${label} client release failed:`, releaseError);
+        console.error(`  ⚠ ${label} client release failed:`, describeError(releaseError));
       }
       // Detached after release(), when the pool is listening again
       client.removeListener("error", onError);
@@ -204,7 +205,7 @@ async function releaseMigrationLock(
       console.log("  → Migration lock released");
     } catch (unlockError) {
       destroy = true;
-      console.error("  ⚠ Migration unlock failed, closing the connection:", unlockError);
+      console.error("  ⚠ Migration unlock failed, closing the connection:", describeError(unlockError));
     }
   }
 
@@ -270,7 +271,7 @@ async function applyMigration(
       await client.query("ROLLBACK");
     } catch (rollbackError) {
       destroy = true;
-      console.error("  ⚠ Rollback failed, closing the connection:", rollbackError);
+      console.error("  ⚠ Rollback failed, closing the connection:", describeError(rollbackError));
     }
     throw error;
   } finally {
@@ -383,7 +384,7 @@ export async function runMigrations(pool: Pool, lock: MigrationLockOptions = {})
       console.log(`✓ Successfully executed ${executedCount} migration(s)`);
     }
   } catch (error) {
-    console.error("Migration error:", error);
+    console.error("Migration error:", describeError(error));
     throw error;
   } finally {
     if (lockClient && lockConnection) {

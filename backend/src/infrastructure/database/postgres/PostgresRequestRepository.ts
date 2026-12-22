@@ -18,6 +18,7 @@ import {
   IRequestRepository,
 } from "../../../domain/repositories/IRequestRepository";
 import { isUuid } from "./isUuid";
+import { describeError } from "../../../shared/describeError";
 export { Request, RequestType, RequestStatus, RequestPriority, IRequestRepository };
 
 /** `priority` — VARCHAR: сортировка по самой строке ставит HIGH после LOW. */
@@ -54,7 +55,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(requests);
     } catch (error) {
-      console.error("Error getting all requests:", error);
+      console.error("Error getting all requests:", describeError(error));
       return Result.fail("Failed to get requests");
     }
   }
@@ -72,7 +73,7 @@ export class PostgresRequestRepository implements IRequestRepository {
       const result = await this.pool.query(query, [page.limit, page.offset]);
       return Result.ok(result.rows.map((row) => this.mapRowToRequest(row)));
     } catch (error) {
-      console.error("Error getting requests page:", error);
+      console.error("Error getting requests page:", describeError(error));
       return Result.fail("Failed to get requests");
     }
   }
@@ -96,7 +97,7 @@ export class PostgresRequestRepository implements IRequestRepository {
       const request = this.mapRowToRequest(result.rows[0]);
       return Result.ok(request);
     } catch (error) {
-      console.error("Error getting request by id:", error);
+      console.error("Error getting request by id:", describeError(error));
       return Result.fail("Failed to get request");
     }
   }
@@ -117,7 +118,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(requests);
     } catch (error) {
-      console.error("Error getting requests by creator:", error);
+      console.error("Error getting requests by creator:", describeError(error));
       return Result.fail("Failed to get requests");
     }
   }
@@ -138,7 +139,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(requests);
     } catch (error) {
-      console.error("Error getting requests by assignee:", error);
+      console.error("Error getting requests by assignee:", describeError(error));
       return Result.fail("Failed to get requests");
     }
   }
@@ -158,7 +159,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(requests);
     } catch (error) {
-      console.error("Error getting requests by status:", error);
+      console.error("Error getting requests by status:", describeError(error));
       return Result.fail("Failed to get requests");
     }
   }
@@ -179,7 +180,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(requests);
     } catch (error) {
-      console.error("Error getting requests by type:", error);
+      console.error("Error getting requests by type:", describeError(error));
       return Result.fail("Failed to get requests");
     }
   }
@@ -199,7 +200,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(requests);
     } catch (error) {
-      console.error("Error getting requests by room:", error);
+      console.error("Error getting requests by room:", describeError(error));
       return Result.fail("Failed to get requests");
     }
   }
@@ -219,7 +220,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(requests);
     } catch (error) {
-      console.error("Error getting active requests:", error);
+      console.error("Error getting active requests:", describeError(error));
       return Result.fail("Failed to get active requests");
     }
   }
@@ -253,7 +254,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error saving request:", error);
+      console.error("Error saving request:", describeError(error));
       return Result.fail("Failed to save request");
     }
   }
@@ -287,7 +288,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(this.mapRowToRequest(result.rows[0]));
     } catch (error) {
-      console.error("Error updating request:", error);
+      console.error("Error updating request:", describeError(error));
       return Result.fail("Failed to update request");
     }
   }
@@ -311,7 +312,7 @@ export class PostgresRequestRepository implements IRequestRepository {
 
       return Result.ok(result.rowCount !== 0);
     } catch (error) {
-      console.error("Error updating request SLA:", error);
+      console.error("Error updating request SLA:", describeError(error));
       return Result.fail("Failed to update request SLA");
     }
   }

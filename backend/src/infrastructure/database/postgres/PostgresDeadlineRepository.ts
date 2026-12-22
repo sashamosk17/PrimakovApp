@@ -9,6 +9,7 @@ import { Deadline } from "../../../domain/entities/Deadline";
 import { DEADLINE_NOT_FOUND, IDeadlineRepository } from "../../../domain/repositories/IDeadlineRepository";
 import { Result } from "../../../shared/Result";
 import { DeadlineStatus } from "../../../domain/value-objects/DeadlineStatus";
+import { describeError } from "../../../shared/describeError";
 
 export class PostgresDeadlineRepository implements IDeadlineRepository {
   constructor(private readonly pool: Pool) {}
@@ -28,7 +29,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
 
       return Result.ok(deadlines);
     } catch (error) {
-      console.error("Error getting deadlines by user:", error);
+      console.error("Error getting deadlines by user:", describeError(error));
       return Result.fail("Failed to get deadlines");
     }
   }
@@ -52,7 +53,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
 
       return Result.ok(deadlines);
     } catch (error) {
-      console.error("Error getting pending deadlines:", error);
+      console.error("Error getting pending deadlines:", describeError(error));
       return Result.fail("Failed to get pending deadlines");
     }
   }
@@ -94,7 +95,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error saving deadline:", error);
+      console.error("Error saving deadline:", describeError(error));
       return Result.fail("Failed to save deadline");
     }
   }
@@ -126,7 +127,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
 
       return result.rowCount ? Result.ok() : Result.fail(DEADLINE_NOT_FOUND);
     } catch (error) {
-      console.error("Error updating deadline:", error);
+      console.error("Error updating deadline:", describeError(error));
       return Result.fail("Failed to update deadline");
     }
   }

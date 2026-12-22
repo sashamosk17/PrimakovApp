@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { HousePointTransaction, HouseName, HouseCategory } from "../../domain/entities/HousePointTransaction";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { Result } from "../../shared/Result";
+import { describeError } from "../../shared/describeError";
 
 export const HOUSE_POINTS_AWARD_FAILED = "Failed to award house points";
 export const HOUSE_AWARD_INVALID_STUDENT = "Student not found in this house";
@@ -56,7 +57,7 @@ export class AwardHousePointsUseCase {
       return Result.ok<HousePointTransaction>(transaction);
     } catch (error) {
       // Текст ошибки БД — только в серверный лог, не в Result (BE-84)
-      console.error(`${HOUSE_POINTS_AWARD_FAILED}:`, error);
+      console.error(`${HOUSE_POINTS_AWARD_FAILED}:`, describeError(error));
       return Result.fail(HOUSE_POINTS_AWARD_FAILED);
     }
   }

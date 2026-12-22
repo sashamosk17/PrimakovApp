@@ -20,6 +20,7 @@ import {
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { isUuid } from "./isUuid";
 import { isForeignKeyViolation, isUniqueViolation } from "./pgErrors";
+import { describeError } from "../../../shared/describeError";
 export { MealType, MenuItem, CanteenMenu, ICanteenMenuRepository };
 
 /** DATE меню в домене — UTC-полночь календарного дня; pg отдаёт DATE как локальную полночь. */
@@ -46,7 +47,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       const items = await this.getMenuItems(menuRow.id);
       return Result.ok(this.mapRowToMenu(menuRow, items));
     } catch (error) {
-      console.error("Error getting menu by id:", error);
+      console.error("Error getting menu by id:", describeError(error));
       return Result.fail("Failed to get menu by id");
     }
   }
@@ -72,7 +73,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
 
       return Result.ok(menus);
     } catch (error) {
-      console.error("Error getting menu by date:", error);
+      console.error("Error getting menu by date:", describeError(error));
       return Result.fail("Failed to get menu");
     }
   }
@@ -99,7 +100,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
 
       return Result.ok(menu);
     } catch (error) {
-      console.error("Error getting menu by date and meal type:", error);
+      console.error("Error getting menu by date and meal type:", describeError(error));
       return Result.fail("Failed to get menu");
     }
   }
@@ -113,7 +114,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
     try {
       return (await this.insertIfFree(menu)) ? Result.ok() : Result.fail(MENU_SLOT_TAKEN);
     } catch (error) {
-      console.error("Error saving menu:", error);
+      console.error("Error saving menu:", describeError(error));
       return Result.fail("Failed to save menu");
     }
   }
@@ -131,7 +132,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       if (rows.length === 0) return Result.fail("Failed to create menu");
       return Result.ok(this.mapRowToMenu(rows[0], await this.getMenuItems(rows[0].id)));
     } catch (error) {
-      console.error("Error creating menu:", error);
+      console.error("Error creating menu:", describeError(error));
       return Result.fail("Failed to create menu");
     }
   }
@@ -153,7 +154,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       return Result.ok(this.mapRowToMenu(rows[0], await this.getMenuItems(id)));
     } catch (error) {
       if (isUniqueViolation(error)) return Result.fail(MENU_SLOT_TAKEN);
-      console.error("Error updating menu:", error);
+      console.error("Error updating menu:", describeError(error));
       return Result.fail("Failed to update menu");
     }
   }
@@ -200,7 +201,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       await this.pool.query("DELETE FROM canteen_menu WHERE id = $1", [id]);
       return Result.ok();
     } catch (error) {
-      console.error("Error deleting menu:", error);
+      console.error("Error deleting menu:", describeError(error));
       return Result.fail("Failed to delete menu");
     }
   }
@@ -211,7 +212,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       return Result.ok();
     } catch (error) {
       if (isForeignKeyViolation(error)) return Result.fail(MENU_NOT_FOUND);
-      console.error("Error adding menu item:", error);
+      console.error("Error adding menu item:", describeError(error));
       return Result.fail("Failed to add menu item");
     }
   }
@@ -258,7 +259,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
 
       return rowCount ? Result.ok() : Result.fail(MENU_ITEM_NOT_FOUND);
     } catch (error) {
-      console.error("Error updating menu item:", error);
+      console.error("Error updating menu item:", describeError(error));
       return Result.fail("Failed to update menu item");
     }
   }
@@ -269,7 +270,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       const { rowCount } = await this.pool.query("DELETE FROM menu_items WHERE id = $1", [itemId]);
       return rowCount ? Result.ok() : Result.fail(MENU_ITEM_NOT_FOUND);
     } catch (error) {
-      console.error("Error removing menu item:", error);
+      console.error("Error removing menu item:", describeError(error));
       return Result.fail("Failed to remove menu item");
     }
   }

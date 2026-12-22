@@ -1,3 +1,5 @@
+import { describeError } from "../../shared/describeError";
+
 /**
  * Штатная остановка сервера (BE-226): пул БД закрывается последним, когда закончены
  * идущие тики воркеров, HTTP-запросы и записи аудита. Иначе действие совершено, а в журнале его нет.
@@ -19,14 +21,14 @@ export interface GracefulShutdownDeps {
   countPendingAudits: () => number;
   closePool: () => Promise<void>;
   exit?: (exitCode: number) => void;
-  log?: (message: string, error?: unknown) => void;
+  log?: (message: string, detail?: string) => void;
   timeoutMs?: number;
 }
 
 /** Повторный вызов не начинает остановку заново, но ненулевой код выхода учитывается. */
 export function createGracefulShutdown(deps: GracefulShutdownDeps): (exitCode?: number) => Promise<void> {
   const exit = deps.exit ?? ((code: number) => process.exit(code));
-  const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error ?? ""));
+  const log = deps.log ?? ((message: string, detail = "") => console.error(message, detail));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let finalCode = 0;
   let running: Promise<void> | undefined;
@@ -36,7 +38,7 @@ export function createGracefulShutdown(deps: GracefulShutdownDeps): (exitCode?: 
     try {
       await action();
     } catch (error: unknown) {
-      log(`Shutdown: ${step} failed:`, error);
+      log(`Shutdown: ${step} failed:`, describeError(error));
     }
   };
 

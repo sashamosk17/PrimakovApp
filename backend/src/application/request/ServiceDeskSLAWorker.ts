@@ -2,6 +2,7 @@ import { IRequestRepository, Request } from "../../domain/repositories/IRequestR
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { TicketAutoRouter } from "../../domain/services/TicketAutoRouter";
 import { Result } from "../../shared/Result";
+import { describeError } from "../../shared/describeError";
 
 export interface SlaWorkerTickResult {
   checked: number;
@@ -28,7 +29,7 @@ export class ServiceDeskSLAWorker {
           if (result.isFailure) console.error("ServiceDeskSLAWorker tick failed:", result.error);
         })
         .catch((err) => {
-          console.error("ServiceDeskSLAWorker tick error:", err);
+          console.error("ServiceDeskSLAWorker tick error:", describeError(err));
         });
     }, intervalMs);
     // Unref so the process doesn't hang in tests or shutdown

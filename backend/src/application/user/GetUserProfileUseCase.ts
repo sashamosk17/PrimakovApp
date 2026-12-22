@@ -8,6 +8,7 @@ import { storageFailure } from "../../shared/storageFailure";
 import { moscowDateKey } from "../../shared/utils/moscowTime";
 import { Lesson } from "../../domain/entities/Lesson";
 import { Schedule } from "../../domain/entities/Schedule";
+import { describeError } from "../../shared/describeError";
 
 export const USER_NOT_FOUND = "Пользователь не найден (User not found)";
 
@@ -113,7 +114,7 @@ export class GetUserProfileUseCase {
         }
       } catch (err) {
         // If schedule fetch fails, return empty lessons without crashing profile
-        console.warn("Could not load user schedule for profile:", err);
+        console.warn("Could not load user schedule for profile:", describeError(err));
       }
 
       const profile: UserProfileDTO = {

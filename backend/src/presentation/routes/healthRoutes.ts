@@ -1,4 +1,5 @@
 import { Request, Response, Router } from "express";
+import { describeError } from "../../shared/describeError";
 
 export interface HealthRoutesDeps {
   /** Проверка доступности БД: отклонённый промис — БД недоступна. */
@@ -22,7 +23,7 @@ export const healthRoutes = ({ checkDatabase, version }: HealthRoutesDeps): Rout
       });
     } catch (error) {
       // Текст pg содержит адрес и пользователя БД — только в серверный лог (BE-168)
-      console.error("Health check failed:", error);
+      console.error("Health check failed:", describeError(error));
       res.status(503).json({
         status: "degraded",
         database: "disconnected",

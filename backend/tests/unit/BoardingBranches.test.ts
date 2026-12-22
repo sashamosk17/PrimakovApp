@@ -51,9 +51,9 @@ const IN_CURFEW = new Date("2026-12-08T20:00:00Z");
 // 12:00 MSK
 const OUT_OF_CURFEW = new Date("2026-12-08T09:00:00Z");
 
-/** storageFailure пишет в лог текст ошибки, а не сам объект (BE-205). */
+/** В лог идёт текст ошибки, а не сам объект (BE-205, BE-231). */
 const loggedCause = (error: unknown): unknown =>
-  expect.stringContaining(error instanceof Error ? error.message : "Non-Error object thrown");
+  expect.stringContaining(error instanceof Error ? error.message : error === null ? "null" : "Non-Error object thrown");
 
 describe("BoardingCheckInUseCase branches", () => {
   afterEach(() => jest.useRealTimers());
@@ -176,7 +176,7 @@ describe("GetBoardingRosterUseCase branches", () => {
     const result = await new GetBoardingRosterUseCase(repo).execute();
 
     expect(result.error).toBe("Failed to retrieve boarding roster");
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
     consoleError.mockRestore();
   });
 });
@@ -305,7 +305,7 @@ describe("BoardingCurfewWorker branches", () => {
     const result = await worker.tick();
 
     expect(result.error).toBe(message);
-    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker error:", error);
+    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker error:", loggedCause(error));
   });
 
   it("skips a tick while the previous one is still running", async () => {
@@ -348,6 +348,6 @@ describe("BoardingCurfewWorker branches", () => {
     await jest.advanceTimersByTimeAsync(1000);
     await worker.stop();
 
-    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker tick error:", failure);
+    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker tick error:", loggedCause(failure));
   });
 });

@@ -22,6 +22,7 @@ import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
 import { formatDateColumn } from "./PostgresUserRepository";
 import { isUuid } from "./isUuid";
+import { describeError } from "../../../shared/describeError";
 
 /**
  * DATE расписания в домене — UTC-полночь календарного дня (как `new Date("YYYY-MM-DD")` в контроллере).
@@ -67,7 +68,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
 
       return Result.ok(await this.loadSchedule(scheduleResult.rows[0]));
     } catch (error) {
-      console.error("Error getting schedule by group:", error);
+      console.error("Error getting schedule by group:", describeError(error));
       return Result.fail("Failed to get schedule");
     }
   }
@@ -93,7 +94,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
 
       return Result.ok(await this.loadSchedule(scheduleResult.rows[0]));
     } catch (error) {
-      console.error("Error getting schedule by date:", error);
+      console.error("Error getting schedule by date:", describeError(error));
       return Result.fail("Failed to get schedule");
     }
   }
@@ -108,7 +109,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       );
       groupName = rows[0]?.group_name ?? null;
     } catch (error) {
-      console.error("Error resolving user group for schedule:", error);
+      console.error("Error resolving user group for schedule:", describeError(error));
       return Result.fail("Failed to get schedule");
     }
     if (!groupName) {
@@ -133,7 +134,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       );
       return Result.ok(rows.map((row) => this.mapRowToLesson(row)));
     } catch (error) {
-      console.error("Error getting lessons by teacher:", error);
+      console.error("Error getting lessons by teacher:", describeError(error));
       return Result.fail("Failed to get lessons");
     }
   }
@@ -177,7 +178,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
-      console.error("Error creating schedule:", error);
+      console.error("Error creating schedule:", describeError(error));
       return Result.fail("Failed to create schedule");
     } finally {
       client.release();
@@ -203,7 +204,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       }
       return Result.ok(schedules);
     } catch (error) {
-      console.error("Error getting all schedules:", error);
+      console.error("Error getting all schedules:", describeError(error));
       return Result.fail("Failed to get schedules");
     }
   }
@@ -261,7 +262,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       return Result.ok();
     } catch (error) {
       await client.query("ROLLBACK");
-      console.error("Error saving schedule:", error);
+      console.error("Error saving schedule:", describeError(error));
       return Result.fail("Failed to save schedule");
     } finally {
       client.release();

@@ -2,6 +2,7 @@ import { Pool, QueryResultRow } from "pg";
 import { NotificationPreferences, NotificationPreferencesChanges } from "../../../domain/entities/NotificationPreferences";
 import { INotificationRepository } from "../../../domain/repositories/INotificationRepository";
 import { Result } from "../../../shared/Result";
+import { describeError } from "../../../shared/describeError";
 
 const COLUMNS =
   "push_enabled, deadline_notifications, schedule_notifications, announcement_notifications, updated_at";
@@ -32,7 +33,7 @@ export class PostgresNotificationPreferencesRepository implements INotificationR
       const row = rows[0];
       return Result.ok(row ? toEntity(userId, row) : new NotificationPreferences(userId));
     } catch (error) {
-      console.error("Error getting notification preferences:", error);
+      console.error("Error getting notification preferences:", describeError(error));
       return Result.fail("Failed to get notification preferences");
     }
   }
@@ -70,7 +71,7 @@ export class PostgresNotificationPreferencesRepository implements INotificationR
       );
       return Result.ok(toEntity(userId, rows[0]));
     } catch (error) {
-      console.error("Error saving notification preferences:", error);
+      console.error("Error saving notification preferences:", describeError(error));
       return Result.fail("Failed to save notification preferences");
     }
   }
