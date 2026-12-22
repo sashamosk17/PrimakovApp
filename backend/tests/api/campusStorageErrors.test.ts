@@ -80,7 +80,7 @@ describe("Сбой хранилища: пансион, Дома, заявки (B
 
     expect(res.status).toBe(500);
     expect(res.body).toEqual(INTERNAL_ERROR);
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), cause);
+    expect(consoleError.mock.calls.flat().map(String).join(" ")).toContain(DB_ERROR);
   });
 
   it.each(cases.filter(([, path]) => path.startsWith("/requests")))(

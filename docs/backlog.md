@@ -1725,7 +1725,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: после импорта исправленной ведомости оценки ученика по предмету и периоду совпадают с ней; тест на Postgres.
 - Размер: small; Риск-флаги: удаление данных; Зависит от: BE-148
 
-## BE-205 Полная ошибка Postgres в серверном логе раскрывает строку с ПДн [ ]
+## BE-205 Полная ошибка Postgres в серверном логе раскрывает строку с ПДн [x]
+- 2026-12-22 · тесты 2766/2766 (2372 без БД, 422 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-202…207) · в лог идут стек, `code`, `constraint` и `table` без `detail`; остальные места → BE-231.
 - Зачем: LOW, найдено при ревью BE-144…149. `storageFailure` пишет в лог ошибку pg целиком; её `detail` при нарушении CHECK/UNIQUE содержит строку таблицы (id ученика и оценку, email).
 - Где: `src/shared/storageFailure.ts`
 - Готово, когда: в лог идут `code`, `constraint`, `table` и текст без `detail`; тест.
@@ -1923,6 +1924,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `admin-web/src/App.tsx`, `RequestsView.tsx`
 - Готово, когда: отправляются только изменённые в форме поля; `npm run build` и lint чистые.
 - Размер: small; Риск-флаги: —; Зависит от: BE-200
+
+## BE-231 Лог: ошибка Postgres с ПДн вне `storageFailure` [ ]
+- Зачем: LOW, ревью BE-205. Репозитории (`PostgresUserRepository.ts` и другие), `GetLeaveRequestsUseCase`, `GetBoardingRosterUseCase`, `AwardHousePointsUseCase` и `errorHandlerMiddleware` пишут ошибку pg целиком: `detail` содержит строку таблицы с email и телефоном.
+- Где: `src/infrastructure/database/postgres/*`, `errorHandlerMiddleware.ts`, `shared/storageFailure.ts` (`describeCause`)
+- Готово, когда: все эти места пишут причину через общую функцию без `detail`; тест.
+- Размер: small; Риск-флаги: ПДн; Зависит от: BE-205
 
 ## Перед выкладкой
 

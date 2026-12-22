@@ -50,6 +50,10 @@ const IN_CURFEW = new Date("2026-12-08T20:00:00Z");
 // 12:00 MSK
 const OUT_OF_CURFEW = new Date("2026-12-08T09:00:00Z");
 
+/** storageFailure пишет в лог текст ошибки, а не сам объект (BE-205). */
+const loggedCause = (error: unknown): unknown =>
+  expect.stringContaining(error instanceof Error ? error.message : "Non-Error object thrown");
+
 describe("BoardingCheckInUseCase branches", () => {
   afterEach(() => jest.useRealTimers());
 
@@ -93,7 +97,7 @@ describe("BoardingCheckInUseCase branches", () => {
     const result = await new BoardingCheckInUseCase(repo).execute({ studentId: "s1" });
 
     expect(result.error).toBe(STORAGE_FAILURE);
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
     consoleError.mockRestore();
   });
 });
@@ -147,7 +151,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
     const result = await new CreateWeekendLeaveRequestUseCase(repo, leaveNow).execute(valid);
 
     expect(result.error).toBe(STORAGE_FAILURE);
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
     consoleError.mockRestore();
   });
 });
@@ -193,7 +197,7 @@ describe("GetStudentBoardingStatusUseCase branches", () => {
     const result = await new GetStudentBoardingStatusUseCase(repo).execute({ studentId: "s1" });
 
     expect(result.error).toBe(STORAGE_FAILURE);
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
     consoleError.mockRestore();
   });
 });
@@ -225,7 +229,7 @@ describe("UpdateLeaveRequestStatusUseCase branches", () => {
     });
 
     expect(result.error).toBe(STORAGE_FAILURE);
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
     consoleError.mockRestore();
   });
 });
