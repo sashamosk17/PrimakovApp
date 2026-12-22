@@ -160,10 +160,13 @@ export class PostgresStoryRepository implements IStoryRepository {
     }
   }
 
-  async delete(id: string): Promise<Result<void>> {
+  async delete(id: string): Promise<Result<boolean>> {
     try {
-      await this.pool.query("UPDATE stories SET deleted_at = NOW() WHERE id = $1", [id]);
-      return Result.ok();
+      const result = await this.pool.query(
+        "UPDATE stories SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
+        [id],
+      );
+      return Result.ok((result.rowCount ?? 0) > 0);
     } catch (error) {
       console.error("Error deleting story:", error);
       return Result.fail("Failed to delete story");

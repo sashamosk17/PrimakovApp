@@ -1,6 +1,7 @@
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
+import { isAvailable, STORY_NOT_FOUND } from "./storyPolicy";
 
 export class MarkStoryAsViewedUseCase {
   constructor(private readonly storyRepository: IStoryRepository) {}
@@ -10,8 +11,8 @@ export class MarkStoryAsViewedUseCase {
     if (storyResult.isFailure) {
       return storageFailure("Failed to load story", storyResult.error);
     }
-    if (!storyResult.value) {
-      return Result.fail("Story not found");
+    if (!isAvailable(storyResult.value)) {
+      return Result.fail(STORY_NOT_FOUND);
     }
 
     const marked = await this.storyRepository.markAsViewed(storyId, userId);

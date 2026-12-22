@@ -70,7 +70,7 @@ describe("Story Management UseCases", () => {
   describe("UpdateStoryUseCase", () => {
     it("should successfully update existing story fields", async () => {
       const result = await updateUseCase.execute({
-        id: "story-1",
+        id: "5a000000-0000-4000-8000-000000000001",
         actor: admin,
         title: "Обновленный день открытых дверей",
         description: "Новое расписание экскурсий по кампусу",
@@ -85,24 +85,24 @@ describe("Story Management UseCases", () => {
       expect(updated.linkUrl).toBe("https://primakov.school/openday");
       expect(updated.linkText).toBe("Подробнее о программе");
 
-      const saved = await storyRepo.getById("story-1");
+      const saved = await storyRepo.getById("5a000000-0000-4000-8000-000000000001");
       expect(saved.value?.title).toBe("Обновленный день открытых дверей");
     });
 
     it("keeps a view recorded while the story was being edited (BE-160)", async () => {
       const save = storyRepo.save.bind(storyRepo);
       jest.spyOn(storyRepo, "getById").mockImplementationOnce(async () => {
-        const story = (await storyRepo.getAll()).value.find((s) => s.id === "story-1")!;
+        const story = (await storyRepo.getAll()).value.find((s) => s.id === "5a000000-0000-4000-8000-000000000001")!;
         return Result.ok({ ...story, viewedBy: [...story.viewedBy] });
       });
       jest.spyOn(storyRepo, "save").mockImplementationOnce(async (story) => {
-        await storyRepo.markAsViewed("story-1", "late-viewer");
+        await storyRepo.markAsViewed("5a000000-0000-4000-8000-000000000001", "late-viewer");
         return save(story);
       });
 
-      await updateUseCase.execute({ id: "story-1", actor: admin, title: "Правка" });
+      await updateUseCase.execute({ id: "5a000000-0000-4000-8000-000000000001", actor: admin, title: "Правка" });
 
-      const saved = (await storyRepo.getById("story-1")).value;
+      const saved = (await storyRepo.getById("5a000000-0000-4000-8000-000000000001")).value;
       expect(saved).toMatchObject({ title: "Правка", viewedBy: ["user-1", "user-2", "late-viewer"] });
     });
 
@@ -120,43 +120,43 @@ describe("Story Management UseCases", () => {
 
   describe("DeleteStoryUseCase", () => {
     it("should delete a story by id", async () => {
-      const result = await deleteUseCase.execute("story-2", admin);
+      const result = await deleteUseCase.execute("5a000000-0000-4000-8000-000000000002", admin);
       expect(result.isSuccess).toBe(true);
 
-      const found = await storyRepo.getById("story-2");
+      const found = await storyRepo.getById("5a000000-0000-4000-8000-000000000002");
       expect(found.value).toBeNull();
     });
   });
 
   describe("Права учителя (BE-135)", () => {
     it("учитель не меняет чужую сторис, она остаётся прежней", async () => {
-      const result = await updateUseCase.execute({ id: "story-1", actor: teacher1, title: "Подмена" });
+      const result = await updateUseCase.execute({ id: "5a000000-0000-4000-8000-000000000001", actor: teacher1, title: "Подмена" });
 
       expect(result.isFailure).toBe(true);
       expect(result.error).toBe(STORY_FORBIDDEN);
-      expect((await storyRepo.getById("story-1")).value?.title).toBe("День открытых дверей");
+      expect((await storyRepo.getById("5a000000-0000-4000-8000-000000000001")).value?.title).toBe("День открытых дверей");
     });
 
     it("учитель не удаляет чужую сторис", async () => {
-      const result = await deleteUseCase.execute("story-1", teacher1);
+      const result = await deleteUseCase.execute("5a000000-0000-4000-8000-000000000001", teacher1);
 
       expect(result.error).toBe(STORY_FORBIDDEN);
-      expect((await storyRepo.getById("story-1")).value).not.toBeNull();
+      expect((await storyRepo.getById("5a000000-0000-4000-8000-000000000001")).value).not.toBeNull();
     });
 
     it("сторис без автора меняет только администрация", async () => {
-      const story = (await storyRepo.getById("story-2")).value!;
+      const story = (await storyRepo.getById("5a000000-0000-4000-8000-000000000002")).value!;
       await storyRepo.save({ ...story, author: "" });
 
-      expect((await updateUseCase.execute({ id: "story-2", actor: teacher1, title: "X" })).error).toBe(STORY_FORBIDDEN);
-      expect((await updateUseCase.execute({ id: "story-2", actor: admin, title: "X" })).isSuccess).toBe(true);
+      expect((await updateUseCase.execute({ id: "5a000000-0000-4000-8000-000000000002", actor: teacher1, title: "X" })).error).toBe(STORY_FORBIDDEN);
+      expect((await updateUseCase.execute({ id: "5a000000-0000-4000-8000-000000000002", actor: admin, title: "X" })).isSuccess).toBe(true);
     });
 
     it("ошибка валидации не оставляет сторис изменённой", async () => {
-      const result = await updateUseCase.execute({ id: "story-2", actor: teacher1, title: "Новое", description: "  " });
+      const result = await updateUseCase.execute({ id: "5a000000-0000-4000-8000-000000000002", actor: teacher1, title: "Новое", description: "  " });
 
       expect(result.isFailure).toBe(true);
-      expect((await storyRepo.getById("story-2")).value?.title).toBe("Научная конференция");
+      expect((await storyRepo.getById("5a000000-0000-4000-8000-000000000002")).value?.title).toBe("Научная конференция");
     });
 
     it("несуществующая сторис при удалении → not found", async () => {

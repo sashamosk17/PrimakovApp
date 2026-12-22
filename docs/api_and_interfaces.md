@@ -339,10 +339,12 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/stories` | Да | Получение активных историй гимназии (любая вошедшая роль; без токена — `401`, BE-34) |
-| `POST` | `/api/stories/:storyId/view` | Да | Отметка истории как просмотренной владельцем токена (`userId` из тела игнорируется) |
+| `POST` | `/api/stories/:storyId/view` | Да | Отметка истории как просмотренной владельцем токена (`userId` из тела игнорируется). Нет, удалена или истекла — `404`, просмотр не засчитывается (BE-161) |
 | `POST` | `/api/stories` | Да (Teacher/Admin/SuperAdmin) | Создание новой истории (тело — см. ниже, BE-159) |
-| `PUT` | `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Редактирование истории. TEACHER — только своей (автор = владелец токена), иначе `403`; Admin/SuperAdmin — любой; нет истории — `404` (BE-135) |
-| `DELETE`| `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Удаление истории (мягкое удаление `deleted_at`). Права и коды — как у `PUT` (`403` для чужой у TEACHER, `404` если нет) |
+| `PUT` | `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Редактирование истории. TEACHER — только своей (автор = владелец токена), иначе `403`; Admin/SuperAdmin — любой; неизвестная, удалённая или истёкшая — `404` (BE-135, BE-161) |
+| `DELETE`| `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Удаление истории (мягкое удаление `deleted_at`). Права и коды — как у `PUT` (`403` для чужой у TEACHER, `404` для неизвестной, удалённой и истёкшей; повторный `DELETE` — тоже `404`) |
+
+`:storyId` не UUID — `400 VALIDATION_ERROR` (`storyIdParamsSchema`, BE-161).
 
 Тело `POST` и `PUT` (`createStorySchema`, `updateStorySchema`, `.strict()`, BE-99, BE-159): `title` — 1–255 символов, `description` — 1–5000 (обязательны при создании, пробелы по краям обрезаются); `imageUrl`, `videoUrl`, `linkUrl` — только `https://` до 2048 символов; `linkText` — до 255; `expiresInDays` — целое 1–30 (по умолчанию 7). Пустая строка или `null` в ссылках и `linkText` — убрать значение; в `PUT` отсутствующее поле не меняется. Лишние поля (`author`, `viewedBy` и т.п.) и неверные значения → `400 VALIDATION_ERROR`. Тест — `backend/tests/api/storyValidation.test.ts`.
 

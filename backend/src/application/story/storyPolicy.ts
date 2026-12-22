@@ -10,6 +10,11 @@ export interface StoryActor {
   role: Role;
 }
 
+/** Истёкшая сторис нигде не показывается — для клиента её нет, как и удалённой (BE-161). */
+export function isAvailable(story: Story | null, now = new Date()): story is Story {
+  return story !== null && story.expiresAt.getTime() > now.getTime();
+}
+
 /** Администрация управляет любыми сторис, остальные — только своими (BE-135). */
 export function canManageStory(actor: StoryActor, story: Story): boolean {
   if (actor.role === "ADMIN" || actor.role === "SUPERADMIN") return true;

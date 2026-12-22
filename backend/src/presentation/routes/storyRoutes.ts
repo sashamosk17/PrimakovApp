@@ -11,8 +11,8 @@ import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
-import { validate } from "../middleware/validationMiddleware";
-import { createStorySchema, updateStorySchema } from "../../domain/validation/storySchemas";
+import { validate, validateParams } from "../middleware/validationMiddleware";
+import { createStorySchema, storyIdParamsSchema, updateStorySchema } from "../../domain/validation/storySchemas";
 import type { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 
 export const storyRoutes = (storyRepository: IStoryRepository) => {
@@ -31,17 +31,18 @@ export const storyRoutes = (storyRepository: IStoryRepository) => {
     deleteStoryUseCase
   );
 
+  const storyId = validateParams(storyIdParamsSchema);
   const storyManagers = requireRoles("ADMIN", "SUPERADMIN", "TEACHER");
 
   // Сторис не публичны (BE-34): все маршруты — только с токеном
   router.use(authMiddleware);
   router.get("/", controller.getStories);
-  router.post("/:storyId/view", controller.markAsViewed);
+  router.post("/:storyId/view", storyId, controller.markAsViewed);
 
   // Управление — администрация и учителя
   router.post("/", storyManagers, validate(createStorySchema), controller.createStory);
-  router.put("/:storyId", storyManagers, validate(updateStorySchema), controller.updateStory);
-  router.delete("/:storyId", storyManagers, controller.deleteStory);
+  router.put("/:storyId", storyManagers, storyId, validate(updateStorySchema), controller.updateStory);
+  router.delete("/:storyId", storyManagers, storyId, controller.deleteStory);
 
   return router;
 };

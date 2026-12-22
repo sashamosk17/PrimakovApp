@@ -20,7 +20,7 @@ function createApp() {
   app.use("/api/stories", storyRoutes(repo));
   app.use(errorHandlerMiddleware);
   const create = (body: object) => request(app).post("/api/stories").set(auth).send(body);
-  const update = (body: object) => request(app).put("/api/stories/story-1").set(auth).send(body);
+  const update = (body: object) => request(app).put("/api/stories/5a000000-0000-4000-8000-000000000001").set(auth).send(body);
   return { save, create, update };
 }
 

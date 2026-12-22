@@ -19,7 +19,7 @@ const actorOf = (req: Request): StoryActor => {
   return { userId, role };
 };
 
-const mutationStatus = (error: string | undefined): number => {
+const storyErrorStatus = (error: string | undefined): number => {
   if (error === STORY_FORBIDDEN) return 403;
   if (error === STORY_NOT_FOUND) return 404;
   return 400;
@@ -53,7 +53,7 @@ export class StoryController {
       const userId = (req as AuthenticatedRequest).user!.userId;
       const result = await this.markStoryAsViewedUseCase.execute(storyId, userId);
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        return respondWithError(res, next, result.error, storyErrorStatus(result.error));
       }
       return res.json({ status: "success", data: {} });
     } catch (error) {
@@ -101,7 +101,7 @@ export class StoryController {
       });
 
       if (result.isFailure) {
-        return respondWithError(res, next, result.error, mutationStatus(result.error));
+        return respondWithError(res, next, result.error, storyErrorStatus(result.error));
       }
       return res.json({ status: "success", data: result.value });
     } catch (error) {
@@ -114,7 +114,7 @@ export class StoryController {
       const { storyId } = req.params;
       const result = await this.deleteStoryUseCase.execute(storyId, actorOf(req));
       if (result.isFailure) {
-        return respondWithError(res, next, result.error, mutationStatus(result.error));
+        return respondWithError(res, next, result.error, storyErrorStatus(result.error));
       }
       return res.json({ status: "success", data: {} });
     } catch (error) {

@@ -1,7 +1,7 @@
 import { Story } from "../../domain/entities/Story";
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
-import { canManageStory, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
+import { canManageStory, isAvailable, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
 import { storageFailure } from "../../shared/storageFailure";
 
 export interface UpdateStoryDTO {
@@ -28,7 +28,7 @@ export class UpdateStoryUseCase {
     if (existingResult.isFailure) {
       return storageFailure("Failed to load story", existingResult.error);
     }
-    if (!existingResult.value) {
+    if (!isAvailable(existingResult.value)) {
       return Result.fail(STORY_NOT_FOUND);
     }
     if (!canManageStory(dto.actor, existingResult.value)) {

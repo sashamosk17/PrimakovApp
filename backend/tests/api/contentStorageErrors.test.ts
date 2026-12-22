@@ -35,7 +35,7 @@ async function createContext() {
   const rooms = new MockRoomRepository();
   const stories = new MockStoryRepository();
   await stories.save({
-    id: "story-x", title: "Т", description: "О", author: "user-1", viewedBy: [],
+    id: "5a000000-0000-4000-8000-00000000000f", title: "Т", description: "О", author: "user-1", viewedBy: [],
     createdAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000),
   });
   const app = express();
@@ -67,13 +67,13 @@ describe("Сбой хранилища: контент кампуса (BE-143)", 
     ["get", "/rooms/building/Main/floor/1", "getByFloor", "STUDENT", undefined, (c) => jest.spyOn(c.rooms, "getByFloor")],
     ["get", "/ratings?teacherId=teacher-1", "getByTeacher", "ADMIN", undefined, (c) => jest.spyOn(c.ratings, "getByTeacher")],
     ["get", "/stories", "getAll", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "getAll")],
-    ["post", "/stories/story-x/view", "getById", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "getById")],
-    ["post", "/stories/story-x/view", "markAsViewed", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "markAsViewed")],
+    ["post", "/stories/5a000000-0000-4000-8000-00000000000f/view", "getById", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "getById")],
+    ["post", "/stories/5a000000-0000-4000-8000-00000000000f/view", "markAsViewed", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "markAsViewed")],
     ["post", "/stories", "save", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "save")],
-    ["put", "/stories/story-x", "getById", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "getById")],
-    ["put", "/stories/story-x", "save", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "save")],
-    ["delete", "/stories/story-x", "getById", "ADMIN", undefined, (c) => jest.spyOn(c.stories, "getById")],
-    ["delete", "/stories/story-x", "delete", "ADMIN", undefined, (c) => jest.spyOn(c.stories, "delete")],
+    ["put", "/stories/5a000000-0000-4000-8000-00000000000f", "getById", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "getById")],
+    ["put", "/stories/5a000000-0000-4000-8000-00000000000f", "save", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "save")],
+    ["delete", "/stories/5a000000-0000-4000-8000-00000000000f", "getById", "ADMIN", undefined, (c) => jest.spyOn(c.stories, "getById")],
+    ["delete", "/stories/5a000000-0000-4000-8000-00000000000f", "delete", "ADMIN", undefined, (c) => jest.spyOn(c.stories, "delete")],
   ];
 
   describe.each(["исключение", "Result.fail"] as const)("%s репозитория → 500 без текста", (kind) => {

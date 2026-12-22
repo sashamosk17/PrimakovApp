@@ -120,6 +120,18 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect(rows[0].deleted_at).toBeInstanceOf(Date);
   });
 
+  it("delete повторно и неизвестной → false, deleted_at не меняется (BE-161)", async () => {
+    const story = await save(makeStory());
+    const deletedAt = async () => (await db.pool.query("SELECT deleted_at FROM stories")).rows[0].deleted_at;
+
+    expect((await repo.delete(story.id)).value).toBe(true);
+    const first = await deletedAt();
+
+    expect((await repo.delete(story.id)).value).toBe(false);
+    expect((await repo.delete(randomUUID())).value).toBe(false);
+    expect(await deletedAt()).toEqual(first);
+  });
+
   it("save откатывается целиком при неизвестном зрителе и возвращает соединение", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const story = makeStory({ viewedBy: [randomUUID()] });

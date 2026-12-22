@@ -19,7 +19,7 @@ function createApp() {
   app.use(errorHandlerMiddleware);
   const create = (imageUrl: unknown) =>
     request(app).post("/api/stories").set(bearer("ADMIN")).send({ title: "T", description: "D", imageUrl });
-  const update = (body: object) => request(app).put("/api/stories/story-1").set(bearer("ADMIN")).send(body);
+  const update = (body: object) => request(app).put("/api/stories/5a000000-0000-4000-8000-000000000001").set(bearer("ADMIN")).send(body);
   return { app, repo, create, update };
 }
 

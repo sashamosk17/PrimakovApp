@@ -26,5 +26,8 @@ export const createStorySchema = z
   })
   .strict();
 
+/** `:storyId` — UUID (z.guid: любой UUID, который примет Postgres). */
+export const storyIdParamsSchema = z.object({ storyId: z.guid("Invalid story id") });
+
 /** Тело `PUT /stories/:storyId`: отсутствующее поле не меняется. */
 export const updateStorySchema = createStorySchema.partial();
