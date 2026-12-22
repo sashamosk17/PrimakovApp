@@ -122,11 +122,24 @@ describe("Аудит создания: entityId — id созданной сущ
     expect(log.entityId).toBeUndefined();
   });
 
-  it("удаление урока не берёт id из тела", async () => {
+  it("удаление урока: entityId — id урока из URL, а не расписания и не из тела (BE-218)", async () => {
+    const { send } = setup();
+    const scheduleId = (await send("post", "/admin/schedules", { groupId: "10A", date: "2026-11-20" })).res.body.data.id;
+    const lesson = { scheduleId, subject: "Физика", teacherId: TEACHER_ID, startTime: "09:00", endTime: "09:45", roomNumber: "101" };
+    const lessonId = (await send("post", "/admin/schedules/lessons", lesson)).res.body.data.id;
+
+    const { res, log } = await send("delete", `/admin/schedules/${scheduleId}/lessons/${lessonId}`, { id: FOREIGN_ID });
+
+    expect(res.status).toBe(200);
+    expect(log).toMatchObject({ action: "DELETE_SCHEDULE", entityId: lessonId });
+  });
+
+  it("удаление урока с неверным id урока — entityId пуст", async () => {
     const { send } = setup();
 
-    const { log } = await send("delete", `/admin/schedules/${TEACHER_ID}/lessons/${TEACHER_ID}`, { id: FOREIGN_ID });
+    const { res, log } = await send("delete", `/admin/schedules/${TEACHER_ID}/lessons/abc`, { id: FOREIGN_ID });
 
+    expect(res.status).toBe(400);
     expect(log.entityId).toBeUndefined();
   });
 });

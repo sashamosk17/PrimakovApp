@@ -1852,7 +1852,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: 404 `Menu not found`; API-тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-218 Аудит: удаление урока без `entityId` [ ]
+## BE-218 Аудит: удаление урока без `entityId` [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · `entityId` при удалении урока — `lessonId` из URL, остальные маршруты не изменились. `auditCreatedEntityId.test.ts`; docs: `database.md`, `file_catalog.md`.
 - Зачем: LOW (ревью BE-181). `DELETE /admin/schedules/:scheduleId/lessons/:lessonId` пишется с пустым `entityId`: id урока есть только в `details.params`, поиск по `entity_id` удаление не находит.
 - Где: `presentation/middleware/auditMiddleware.ts` (список параметров URL)
 - Готово, когда: `entityId` — `lessonId`; API-тест.

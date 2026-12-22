@@ -29,7 +29,7 @@
 | backend/tests/api/adminImportTakenEmail.test.ts | BE-172: занятый email при импорте — понятная ошибка в `errors[]`. | — |
 | backend/tests/integration/postgres/AdminImportTakenEmail.test.ts | BE-172: то же на Postgres — регистр, удалённая учётка, параллельный импорт. | — |
 | backend/tests/api/adminUserContacts.test.ts | BE-185: формат телефона и telegram при правке учётки администратором. | — |
-| backend/tests/api/auditCreatedEntityId.test.ts | BE-181: `entityId` в аудите — id созданной сущности, а не `id` из тела. | — |
+| backend/tests/api/auditCreatedEntityId.test.ts | BE-181: `entityId` в аудите — id созданной сущности, а не `id` из тела. BE-218: при удалении урока — id урока из URL. | — |
 | backend/tests/api/userRoleRace.test.ts | BE-180: роль цели сменилась во время блокировки, удаления или сброса пароля. | — |
 | backend/tests/integration/postgres/AdminUserRoleRace.test.ts | BE-180: та же гонка на Postgres. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |

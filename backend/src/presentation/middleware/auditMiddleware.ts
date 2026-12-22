@@ -103,7 +103,7 @@ function resolveAuditedPath(pattern: string | undefined, rawPath: string) {
  * Если id в URL нет, его сообщает контроллер через `setAuditEntityId`.
  */
 function resolveEntityId(params: Record<string, string>): string | undefined {
-  const id = params.id ?? params.storyId ?? params.subjectId;
+  const id = params.id ?? params.storyId ?? params.subjectId ?? params.lessonId;
   return id === INVALID_ID ? undefined : id;
 }
 
