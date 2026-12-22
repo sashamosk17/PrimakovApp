@@ -122,14 +122,22 @@ export function setAuditEntityId(res: Response, id: string): void {
   res.locals.auditEntityId = id;
 }
 
-type RecordCreated = (id: string) => Promise<void>;
+type RecordForId = (id: string) => Promise<void>;
 
 /**
  * Пакетное создание: кроме итоговой записи запроса журнал получает по записи на каждый id (BE-174).
  * Пишется сразу, а не после ответа: импорт бывает дольше срока остановки сервера (BE-238). Не бросает.
  */
 export async function recordAuditCreated(res: Response, id: string): Promise<void> {
-  await (res.locals.auditRecordCreated as RecordCreated | undefined)?.(id);
+  await (res.locals.auditRecordCreated as RecordForId | undefined)?.(id);
+}
+
+/**
+ * Создание, исход которого неизвестен: запись могла остаться в БД, хотя хранилище вернуло ошибку (BE-243).
+ * Отдельное действие `UNCONFIRMED_*`: ни успехом, ни отказом это назвать нельзя. Не бросает.
+ */
+export async function recordAuditUnconfirmed(res: Response, id: string): Promise<void> {
+  await (res.locals.auditRecordUnconfirmed as RecordForId | undefined)?.(id);
 }
 
 type NewAuditEntry = Omit<AuditLogEntry, "id" | "createdAt">;
@@ -238,10 +246,20 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
       };
     };
 
-    const recordCreated: RecordCreated = (id) =>
+    const recordCreated: RecordForId = (id) =>
       recordEntry(auditRepository, () => ({ ...buildEntry(), entityId: id }));
+    const recordUnconfirmed: RecordForId = (id) =>
+      recordEntry(auditRepository, () => {
+        const entry = buildEntry();
+        // Ответ ещё не сформирован: его статус по умолчанию (200) выглядел бы успехом
+        const { statusCode: _statusCode, ...details } = entry.details ?? {};
+        return { ...entry, action: `UNCONFIRMED_${entry.action}`, entityId: id, details };
+      });
     // У подставного ответа в юнит-тестах нет locals
-    if (res.locals) res.locals.auditRecordCreated = recordCreated;
+    if (res.locals) {
+      res.locals.auditRecordCreated = recordCreated;
+      res.locals.auditRecordUnconfirmed = recordUnconfirmed;
+    }
 
     const auditDone = trackPendingAudit();
     // Record in background after the handler ends the response

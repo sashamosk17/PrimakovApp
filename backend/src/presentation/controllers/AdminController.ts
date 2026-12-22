@@ -71,7 +71,7 @@ import { MockAuditRepository } from "../../infrastructure/database/memory/MockAu
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
 import { AdminUsersQuery, AuditLogsQuery } from "../../domain/validation/adminQuerySchemas";
-import { recordAuditCreated, setAuditEntityId } from "../middleware/auditMiddleware";
+import { recordAuditCreated, recordAuditUnconfirmed, setAuditEntityId } from "../middleware/auditMiddleware";
 import { respondWithError } from "./respondWithError";
 
 export class AdminController {
@@ -230,7 +230,15 @@ export class AdminController {
     try {
       // Поля выбираются явно: пароль из тела не принимается — его генерирует сервер (ACC-01)
       const { email, firstName, lastName, role, isActive } = req.body;
-      const result = await this.createUserUseCase.execute({ email, firstName, lastName, role, isActive, actor: actorOf(req) });
+      const result = await this.createUserUseCase.execute({
+        email,
+        firstName,
+        lastName,
+        role,
+        isActive,
+        actor: actorOf(req),
+        onUnconfirmed: (userId) => recordAuditUnconfirmed(res, userId),
+      });
       if (result.isFailure || !result.value) {
         return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
@@ -361,7 +369,10 @@ export class AdminController {
       const result = await this.batchImportUsersUseCase.execute(
         req.body.users as unknown[],
         actorOf(req),
-        (userId) => recordAuditCreated(res, userId)
+        {
+          onUserCreated: (userId) => recordAuditCreated(res, userId),
+          onUnconfirmed: (userId) => recordAuditUnconfirmed(res, userId),
+        }
       );
       if (result.isFailure || !result.value) {
         return respondWithError(res, next, result.error);

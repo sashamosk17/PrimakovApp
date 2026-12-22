@@ -4,6 +4,7 @@
 import express from "express";
 import request from "supertest";
 import { AuditLogEntry } from "../../src/domain/repositories/IAuditRepository";
+import { USER_EMAIL_TAKEN } from "../../src/domain/repositories/IUserRepository";
 import { User } from "../../src/domain/entities/User";
 import { Email } from "../../src/domain/value-objects/Email";
 import { Password } from "../../src/domain/value-objects/Password";
@@ -239,5 +240,80 @@ describe("Аудит импорта пишется по мере создани�
     expect(res.status).toBe(500);
     const perUser = (await logs()).filter((log) => log.entityId);
     expect(perUser.map((log) => [log.action, log.details?.statusCode])).toEqual(Array(3).fill(["CREATE_USER", 200]));
+  });
+});
+
+describe("Неизвестный исход создания учётки (BE-243)", () => {
+  const EMAIL = "lost@primakov.school";
+
+  /** Учётка сохранена, но репозиторий вернул ошибку — как при обрыве соединения после фиксации. */
+  const loseConfirmation = (users: MockUserRepository) => {
+    const save = users.save.bind(users);
+    jest.spyOn(users, "save").mockImplementation(async (user) => {
+      await save(user);
+      return user.email.value === EMAIL ? Result.fail("Failed to save user") : Result.ok();
+    });
+    return jest.spyOn(console, "error").mockImplementation(() => undefined);
+  };
+
+  it("одиночное создание: id в журнале и в серверном логе, без ПДн", async () => {
+    const { users, send, logs } = setup();
+    const consoleError = loseConfirmation(users);
+
+    const res = await send("post", "/users", rowOf(EMAIL));
+
+    expect(res.status).toBe(500);
+    const id = (await users.findByEmail(EMAIL)).value!.id;
+    expect(JSON.stringify(res.body)).not.toContain(id);
+    const entries = await logs();
+    expect(entries.map((log) => [log.action, log.entityId]).sort()).toEqual([
+      ["FAILED_CREATE_USER", undefined],
+      ["UNCONFIRMED_CREATE_USER", id],
+    ]);
+    const unconfirmed = entries.find((log) => log.entityId === id)!;
+    expect(unconfirmed).toMatchObject({ entity: "USER", userId: "admin-1" });
+    // Ответа ещё нет: статус 200 в записи был бы неправдой
+    expect(unconfirmed.details).toEqual({ method: "POST", path: "/users", params: {}, changes: { role: "STUDENT" } });
+    expect(JSON.stringify(consoleError.mock.calls)).toContain(id);
+    expect(JSON.stringify([entries, consoleError.mock.calls])).not.toContain("lost@");
+  });
+
+  it("id попадает в серверный лог, не дожидаясь журнала", async () => {
+    const { users, auditRepo, send } = setup();
+    const consoleError = loseConfirmation(users);
+    let loggedBeforeAudit = "";
+    jest.spyOn(auditRepo, "record").mockImplementationOnce(async () => {
+      loggedBeforeAudit = JSON.stringify(consoleError.mock.calls);
+      return Result.fail("Failed to record audit log");
+    });
+
+    await send("post", "/users", rowOf(EMAIL));
+
+    expect(loggedBeforeAudit).toContain((await users.findByEmail(EMAIL)).value!.id);
+  });
+
+  it("импорт: неподтверждённая строка отличается от созданных", async () => {
+    const { users, send, logs } = setup();
+    loseConfirmation(users);
+
+    const res = await send("post", "/users/import", { users: [rowOf(EMAIL), rowOf("one@primakov.school")] });
+
+    expect(res.body.data).toMatchObject({ importedCount: 1, failedCount: 1 });
+    const lostId = (await users.findByEmail(EMAIL)).value!.id;
+    const createdId = (await users.findByEmail("one@primakov.school")).value!.id;
+    const perUser = (await logs()).filter((log) => log.entityId).map((log) => [log.action, log.entityId]);
+    expect(perUser.sort()).toEqual([
+      ["CREATE_USER", createdId],
+      ["UNCONFIRMED_CREATE_USER", lostId],
+    ]);
+  });
+
+  it("занятый email — отказ, а не неизвестный исход", async () => {
+    const { users, send, logs } = setup();
+    jest.spyOn(users, "save").mockResolvedValue(Result.fail(USER_EMAIL_TAKEN));
+
+    await send("post", "/users", rowOf(EMAIL));
+
+    expect((await logs()).map((log) => log.action)).toEqual(["FAILED_CREATE_USER"]);
   });
 });

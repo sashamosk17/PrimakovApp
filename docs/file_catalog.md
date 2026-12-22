@@ -34,6 +34,7 @@
 | backend/tests/api/auditCreatedEntityId.test.ts | BE-181: `entityId` в аудите — id созданной сущности, а не `id` из тела. BE-218: при удалении урока — id урока из URL. | — |
 | backend/tests/api/userRoleRace.test.ts | BE-180: роль цели сменилась во время блокировки, удаления или сброса пароля. | — |
 | backend/tests/integration/postgres/AdminUserRoleRace.test.ts | BE-180: та же гонка на Postgres. | — |
+| backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
 | backend/tests/api/loginTrustedAddress.test.ts, backend/tests/unit/TrustedLoginStore.test.ts | BE-202: подбор с чужих адресов не закрывает вход с доверенного. | — |
@@ -42,7 +43,7 @@
 | backend/tests/api/requestPartialUpdate.test.ts | BE-200: параллельные правки заявки не затирают друг друга. | — |
 | backend/tests/unit/RequestPrioritySla.test.ts | BE-230: смена приоритета пересчитывает срок SLA, воркер не возвращает старый. | — |
 | backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
-| backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн. | — |
+| backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн; BE-243: неизвестный исход создания. | — |
 | backend/tests/integration/SeedDemo.test.ts | BE-07, BE-178, BE-235: демо-сид на Postgres; у каждого теста своя копия БД, данные миграций не дублируются; базы создаются и удаляются только в хуках. | — |
 | backend/tests/unit/demoDates.test.ts | BE-178: границы суток по Москве, конец месяца и года. | — |
 | backend/tests/integration/postgres/ScheduleMenuUniqueness.test.ts | BE-171: слияние дублей миграцией 045, параллельное создание расписаний и меню. | — |
@@ -158,7 +159,7 @@
 | `application/admin/AdminUpdateUserStatusUseCase.ts` | Сценарий активации/деактивации учетной записи пользователя. | `class AdminUpdateUserStatusUseCase` |
 | `application/admin/managedAccountWrite.ts` | Запись в чужую учётку со сверкой роли под блокировкой; при смене роли права проверяются заново (BE-180). | — |
 | `application/admin/AdminDeleteUserUseCase.ts` | Сценарий мягкого удаления пользователя (`softDelete`). | `class AdminDeleteUserUseCase` |
-| `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel; `onUserCreated` вызывается после создания каждой учётки — для аудита (BE-238). | `class AdminBatchImportUsersUseCase` |
+| `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel; `onUserCreated` вызывается после создания каждой учётки (BE-238), `onUnconfirmed` — если БД не подтвердила создание (BE-243); оба — для аудита. | `class AdminBatchImportUsersUseCase` |
 | `application/admin/CreateScheduleUseCase.ts` | Сценарий инициализации дня расписания для класса гимназии; повторный запрос возвращает существующее (BE-171). | `class CreateScheduleUseCase` |
 | `application/admin/GetSubjectsUseCase.ts` | Сценарий получения справочника всех учебных дисциплин. | `class GetSubjectsUseCase` |
 | `application/admin/CreateSubjectUseCase.ts` | Сценарий создания новой учебной дисциплины. | `class CreateSubjectUseCase` |

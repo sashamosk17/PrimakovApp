@@ -9,6 +9,12 @@ import { Role } from "../../shared/types";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole } from "./userManagementPolicy";
 import { assignTemporaryPassword, TemporaryCredentials } from "./temporaryCredentials";
 
+/**
+ * Вызывается, если хранилище не подтвердило запись: соединение могло оборваться уже после фиксации,
+ * и учётка с этим id могла появиться (BE-243). Не должен бросать.
+ */
+export type OnCreationUnconfirmed = (userId: string) => Promise<void>;
+
 /** Пароль администратор не задаёт: сервер генерирует временный (ACC-01). */
 export interface CreateUserInput {
   email: string;
@@ -18,6 +24,7 @@ export interface CreateUserInput {
   isActive?: boolean;
   /** Кто создаёт учётку — определяет, какие роли можно выдать. */
   actor: Actor;
+  onUnconfirmed?: OnCreationUnconfirmed;
 }
 
 export interface CreatedUser extends TemporaryCredentials {
@@ -61,7 +68,15 @@ export class AdminCreateUserUseCase {
 
     const saveResult = await this.userRepo.save(user);
     if (saveResult.isFailure) {
-      return repositoryFailure("Failed to create user", saveResult.error, [USER_EMAIL_TAKEN]);
+      // id в серверном логе до журнала: тот пишется в ту же БД и может зависнуть или не записаться
+      const failure = repositoryFailure<CreatedUser>(
+        `Creation of user ${user.id} is not confirmed`,
+        saveResult.error,
+        [USER_EMAIL_TAKEN]
+      );
+      // Занятый email — точный отказ; после любой другой ошибки учётка могла остаться в БД
+      if (saveResult.error !== USER_EMAIL_TAKEN) await input.onUnconfirmed?.(user.id);
+      return failure;
     }
 
     return Result.ok({ user, ...credentials });
