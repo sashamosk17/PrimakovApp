@@ -7,7 +7,6 @@ import { calendarDate } from "./calendarDate";
  * Числа неотрицательны и помещаются в тип колонки (BE-92).
  */
 
-const ID_MAX = 100;
 const URL_MAX = 2048;
 const INTEGER_MAX = 2147483647;
 const DECIMAL_5_2_MAX = 999.99;
@@ -53,9 +52,10 @@ export const assignTeacherSubjectSchema = z.object({
 });
 
 export const substituteTeacherSchema = z.object({
-  newTeacherId: z.string().min(1).max(ID_MAX),
+  newTeacherId: z.guid(),
   comment: z.string().max(1000).optional(),
-  scheduleId: z.string().max(ID_MAX).optional(),
+  // пустая строка — «найти расписание по уроку» (админка может прислать её)
+  scheduleId: z.union([z.guid(), z.literal("")]).optional(),
 });
 
 export const createScheduleSchema = z.object({
@@ -64,9 +64,9 @@ export const createScheduleSchema = z.object({
 });
 
 export const addLessonSchema = z.object({
-  scheduleId: z.string().min(1).max(ID_MAX),
+  scheduleId: z.guid(),
   subject: z.string().min(1).max(255),
-  teacherId: z.string().min(1).max(ID_MAX),
+  teacherId: z.guid(),
   startTime: z.string().min(3).max(10),
   endTime: z.string().min(3).max(10),
   roomNumber: z.string().min(1).max(50),
@@ -85,7 +85,7 @@ export const createCanteenMenuSchema = z.object({
 
 /** Пункт меню: одна схема для создания и изменения (раньше были две одинаковые копии). */
 export const canteenMenuItemSchema = z.object({
-  menuId: z.string().min(1).max(ID_MAX),
+  menuId: z.guid(),
   name: z.string().min(1).max(255),
   description: z.string().max(2000).optional(),
   category: z.string().max(50).optional(),

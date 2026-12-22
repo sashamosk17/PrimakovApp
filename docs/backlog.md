@@ -1588,7 +1588,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: не-UUID → 400 `VALIDATION_ERROR` без запроса к БД; API-тест.
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
 
-## BE-189 Админка: дата меню в пути и id в телах запросов [ ]
+## BE-189 Админка: дата меню в пути и id в телах запросов [x]
+- 2026-12-22 · тесты 2655/2655 с Postgres (общий прогон BE-186, 187, 189…191), tsc и ESLint чистые · `newTeacherId`, `scheduleId`, `teacherId`, `menuId` — UUID, иначе 400 `VALIDATION_ERROR`. Пустой `scheduleId` в замене разрешён: его может прислать админка. Дата меню в пути уже была готова (BE-145).
 - После BE-145 готова и дата в `GET /admin/canteen/menu/:date`.
 - После BE-144 уже готово: `date` и `id` в `POST /admin/canteen/menu`, дата в `POST /admin/schedules`. Осталось: `GET /admin/canteen/menu/:date`, `menuId`, `scheduleId`, `teacherId`, `newTeacherId`.
 - Зачем: найдено в BE-90. `GET /admin/canteen/menu/:date` разбирает дату через `new Date` (`2026-02-30` → 2 марта, `1` проходит); `newTeacherId`, `scheduleId`, `teacherId` в схемах замены и урока — строки без проверки UUID, не-UUID доходит до Postgres.

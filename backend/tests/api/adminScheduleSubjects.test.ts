@@ -32,6 +32,8 @@ import { randomUUID } from "crypto";
 /** Вне недель, на которые мок расписания создаёт уроки: занятость учителей не зависит от дня запуска. */
 const LESSON_DAY = new Date("2020-10-01T00:00:00.000Z");
 
+const TEACHER_ID = "5f1f7c7e-4a57-4b5e-9a0e-0c1d2e3f4a5b";
+
 function makeToken(userId = "admin-1", role: Role = "ADMIN") {
   return signToken({
     userId,
@@ -195,11 +197,14 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
     });
 
     it("PATCH /api/admin/schedules/lessons/:id/substitute updates lesson teacher", async () => {
-      const { app, scheduleRepo } = createFullApp();
+      const { app, userRepo, scheduleRepo } = createFullApp();
+      await userRepo.save(
+        new User(TEACHER_ID, Email.create("uuid.teacher@primakov.school").value, Password.fromHash("x"), "Имя", "Фамилия", "TEACHER", new Date(), new Date(), true)
+      );
       const scheduleId = randomUUID();
       const lessonId = randomUUID();
       const origTeacher = randomUUID();
-      const newTeacher = "teacher-2";
+      const newTeacher = TEACHER_ID;
 
       const timeSlot = TimeSlot.create("08:30", "09:15").value;
       const room = Room.create("301", "A", 3).value;
@@ -222,7 +227,10 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
     });
 
     it("POST /api/admin/schedules/lessons adds a lesson to a schedule", async () => {
-      const { app, scheduleRepo } = createFullApp();
+      const { app, userRepo, scheduleRepo } = createFullApp();
+      await userRepo.save(
+        new User(TEACHER_ID, Email.create("uuid.teacher@primakov.school").value, Password.fromHash("x"), "Имя", "Фамилия", "TEACHER", new Date(), new Date(), true)
+      );
       const scheduleId = randomUUID();
       const schedule = new Schedule(scheduleId, "9-A", LESSON_DAY, [], new Date());
       await scheduleRepo.save(schedule);
@@ -233,7 +241,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
         .send({
           scheduleId,
           subject: "Биология",
-          teacherId: "teacher-2",
+          teacherId: TEACHER_ID,
           startTime: "12:00",
           endTime: "12:45",
           roomNumber: "205",

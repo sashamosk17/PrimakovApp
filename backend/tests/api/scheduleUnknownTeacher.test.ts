@@ -12,6 +12,9 @@ import { Schedule } from "../../src/domain/entities/Schedule";
 import { Lesson } from "../../src/domain/entities/Lesson";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { Room } from "../../src/domain/value-objects/Room";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
+import { Password } from "../../src/domain/value-objects/Password";
 import { Result } from "../../src/shared/Result";
 import { signToken } from "../../src/shared/utils/jwt";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
@@ -26,9 +29,14 @@ const DAY = new Date("2026-11-02T00:00:00.000Z");
 const SCHEDULE_ID = "3f1f7c7e-4a57-4b5e-9a0e-0c1d2e3f4a5b";
 const LESSON_ID = "4f1f7c7e-4a57-4b5e-9a0e-0c1d2e3f4a5b";
 
+const TEACHER_ID = "5f1f7c7e-4a57-4b5e-9a0e-0c1d2e3f4a5b";
+
 async function setup() {
   const userRepository = new MockUserRepository();
   const scheduleRepository = new MockScheduleRepository();
+  await userRepository.save(
+    new User(TEACHER_ID, Email.create("uuid.teacher@primakov.school").value, Password.fromHash("x"), "Имя", "Фамилия", "TEACHER", new Date(), new Date(), true)
+  );
   const lesson = new Lesson(
     LESSON_ID,
     "Математика",
@@ -97,17 +105,17 @@ describe("Расписание: учитель должен существова
 
   it("удалённый учитель считается несуществующим", async () => {
     const { userRepository, addLesson, substitute } = await setup();
-    await userRepository.delete("teacher-2");
+    await userRepository.delete(TEACHER_ID);
 
-    expect((await addLesson("teacher-2")).body.error?.message).toBe("Teacher not found");
-    expect((await substitute("teacher-2")).body.error?.message).toBe("Teacher not found");
+    expect((await addLesson(TEACHER_ID)).body.error?.message).toBe("Teacher not found");
+    expect((await substitute(TEACHER_ID)).body.error?.message).toBe("Teacher not found");
   });
 
   it("сбой чтения учителя — не «не найден» и без текста БД", async () => {
     const { userRepository, addLesson, substitute, lessons } = await setup();
     jest.spyOn(userRepository, "findById").mockResolvedValue(Result.fail("connection refused 10.0.0.5"));
 
-    for (const res of [await addLesson("teacher-2"), await substitute("teacher-2")]) {
+    for (const res of [await addLesson(TEACHER_ID), await substitute(TEACHER_ID)]) {
       expect(res.status).toBe(500);
       expect(res.body.error).toEqual({ code: "INTERNAL_ERROR", message: "Internal server error" });
     }
@@ -117,8 +125,8 @@ describe("Расписание: учитель должен существова
   it("существующий учитель: урок добавляется, замена проходит", async () => {
     const { addLesson, substitute, lessons } = await setup();
 
-    expect((await addLesson("teacher-2")).status).toBe(201);
-    expect((await substitute("teacher-2")).status).toBe(200);
-    expect((await lessons()).map((l) => l.teacherId)).toEqual(["teacher-2", "teacher-2"]);
+    expect((await addLesson(TEACHER_ID)).status).toBe(201);
+    expect((await substitute(TEACHER_ID)).status).toBe(200);
+    expect((await lessons()).map((l) => l.teacherId)).toEqual([TEACHER_ID, TEACHER_ID]);
   });
 });
