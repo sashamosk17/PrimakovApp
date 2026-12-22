@@ -16,6 +16,10 @@ import { Role } from "../../../shared/types";
 // bcrypt-хеш "password123" — посчитан заранее, чтобы мок не хешировал при каждом создании
 const SEED_PASSWORD_HASH = "$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWevjoa3tnC";
 
+/** Порядок списка как в Postgres: `created_at DESC, id`. */
+const byNewestThenId = (a: User, b: User): number =>
+  b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1);
+
 export class MockUserRepository implements IUserRepository {
   private users: User[] = [];
 
@@ -296,7 +300,7 @@ export class MockUserRepository implements IUserRepository {
     const limit = Math.max(1, filter?.limit || 20);
     const totalPages = Math.ceil(total / limit) || 1;
     const offset = (page - 1) * limit;
-    const users = filtered.slice(offset, offset + limit);
+    const users = [...filtered].sort(byNewestThenId).slice(offset, offset + limit);
 
     return Result.ok({
       users,

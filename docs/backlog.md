@@ -1637,7 +1637,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `__proto__` не переносится в тело; тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-194 `MockUserRepository.findAll` не сортирует, как Postgres [ ]
+## BE-194 `MockUserRepository.findAll` не сортирует, как Postgres [x]
+- 2026-12-22 · тесты 2687/2687 с Postgres (общий прогон BE-192…196), tsc и ESLint чистые · мок сортирует копию по `created_at DESC, id` до пагинации; чужие тесты править не пришлось.
 - Зачем: найдено в BE-101. Мок отдаёт пользователей в порядке вставки, Postgres — `created_at DESC, id`; API-тесты на моке не ловят ошибки порядка и пагинации.
 - Где: `backend/src/infrastructure/database/memory/MockUserRepository.ts` (`findAll`)
 - Готово, когда: мок сортирует как Postgres; API-тесты списка пользователей зелёные.
