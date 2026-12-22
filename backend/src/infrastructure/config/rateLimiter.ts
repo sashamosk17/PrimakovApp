@@ -5,7 +5,8 @@ import type { AuthPayload } from '../../shared/types';
 
 /**
  * Лимит неудачных попыток (BE-138): после успешного ответа (< 400) запрос вычитается из счётчика,
- * поэтому успешные входы школы за одним NAT лимит не исчерпывают. Каждый вызов создаёт свой счётчик. В окружении test выключен.
+ * поэтому успешные входы школы за одним NAT лимит не исчерпывают. Ответы 5xx тоже вычитаются (BE-201): сбой сервера —
+ * не попытка подбора. Каждый вызов создаёт свой счётчик. В окружении test выключен.
  */
 function failedAttemptsLimiter(options: {
   windowMinutes: number;
@@ -20,6 +21,7 @@ function failedAttemptsLimiter(options: {
     message: { status: 'error', error: { code: 'RATE_LIMIT_EXCEEDED', message } },
     ...(keyGenerator && { keyGenerator }),
     skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.statusCode >= 500,
     standardHeaders: true,
     legacyHeaders: false,
     skip: () => process.env.NODE_ENV === 'test',

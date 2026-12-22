@@ -1,5 +1,6 @@
 import { IUserRepository } from "../repositories/IUserRepository";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 import { User } from "../entities/User";
 import { Password } from "../value-objects/Password";
 import { signToken } from "../../shared/utils/jwt";
@@ -28,7 +29,11 @@ export class AuthService {
 
   public async login(email: string, password: string): Promise<Result<{ user: User; token: string }>> {
     const userResult = await this.userRepository.findByEmail(email);
-    if (userResult.isFailure || !userResult.value) {
+    // Сбой хранилища — не «неверный пароль»: 500, в лимитах попыток не считается (BE-201)
+    if (userResult.isFailure) {
+      return storageFailure("Failed to load user for login", userResult.error);
+    }
+    if (!userResult.value) {
       await DUMMY_PASSWORD.compare(password);
       return Result.fail(INVALID_CREDENTIALS);
     }
