@@ -7,6 +7,7 @@ import { canViewAnyScheduleOf } from "../schedule/scheduleAccessPolicy";
 import { storageFailure } from "../../shared/storageFailure";
 import { moscowDateKey } from "../../shared/utils/moscowTime";
 import { Lesson } from "../../domain/entities/Lesson";
+import { Schedule } from "../../domain/entities/Schedule";
 
 export const USER_NOT_FOUND = "Пользователь не найден (User not found)";
 
@@ -96,19 +97,8 @@ export class GetUserProfileUseCase {
           // Уроки чужого ученика не раскрываются: групповой поиск может вернуть персональное расписание (VIS-01)
           todayLessons = [];
         } else if (user.isStudent() && user.groupName) {
-          // Normalise group name (e.g. "10-А" -> "10A" or match directly)
-          const normGroup = user.groupName.replace("-", "").toUpperCase();
-          const scheduleResult = await this.scheduleRepository.getScheduleByDate(normGroup, targetDate);
-          
-          if (scheduleResult.isSuccess && scheduleResult.value) {
-            todayLessons = scheduleResult.value.lessons.map(toLessonProfile);
-          } else {
-            // Персональное расписание ученика — только ему, учителям и администрации (VIS-01)
-            const userSchedResult = await this.scheduleRepository.getScheduleByUserId(user.id, targetDate);
-            if (userSchedResult.isSuccess && userSchedResult.value) {
-              todayLessons = userSchedResult.value.lessons.map(toLessonProfile);
-            }
-          }
+          const schedule = await this.findStudentSchedule(user.id, user.groupName, targetDate);
+          todayLessons = (schedule?.lessons ?? []).map(toLessonProfile);
         } else if (user.isTeacher()) {
           const lessonsResult = await this.scheduleRepository.getLessonsByTeacher(user.id, targetDate);
           if (lessonsResult.isSuccess) {
@@ -146,5 +136,16 @@ export class GetUserProfileUseCase {
     } catch (error) {
       return storageFailure("Error in GetUserProfileUseCase", error);
     }
+  }
+
+  /** Класс ровно как в профиле («10-А»), затем без дефиса («10А»), затем поиск по id. Доступ проверяет вызывающий. */
+  private async findStudentSchedule(userId: string, groupName: string, date: Date): Promise<Schedule | null> {
+    const spellings = new Set([groupName, groupName.replace("-", "").toUpperCase()]);
+    for (const groupId of spellings) {
+      const found = await this.scheduleRepository.getScheduleByDate(groupId, date);
+      if (found.isSuccess && found.value) return found.value;
+    }
+    const byUser = await this.scheduleRepository.getScheduleByUserId(userId, date);
+    return byUser.isSuccess ? byUser.value : null;
   }
 }
