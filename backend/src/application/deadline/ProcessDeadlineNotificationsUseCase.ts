@@ -12,6 +12,8 @@ import { describeError } from "../../shared/describeError";
 
 export interface ProcessDeadlineNotificationsInput {
   referenceTime?: Date;
+  /** Проверяется перед каждым дедлайном: true — остальные оставить следующему запуску. */
+  shouldStop?: () => boolean;
 }
 
 export interface ProcessDeadlineNotificationsOutput {
@@ -45,6 +47,8 @@ export class ProcessDeadlineNotificationsUseCase {
       let sentCount = 0;
 
       for (const deadline of pendingDeadlines) {
+        if (input.shouldStop?.()) break;
+
         const diffMs = deadline.dueDate.getTime() - refTime.getTime();
         const hoursRemaining = diffMs / (1000 * 60 * 60);
 

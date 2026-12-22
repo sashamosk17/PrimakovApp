@@ -1,10 +1,16 @@
 import { ProcessDeadlineNotificationsUseCase } from "./ProcessDeadlineNotificationsUseCase";
 import { describeError } from "../../shared/describeError";
 
+interface TickResult {
+  sentCount: number;
+  checkedCount: number;
+}
+
 export class DeadlineNotificationWorker {
   private timer: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
-  private isTicking = false;
+  private currentTick: Promise<TickResult> | null = null;
+  private stopRequested = false;
 
   constructor(
     private readonly useCase: ProcessDeadlineNotificationsUseCase,
@@ -14,30 +20,43 @@ export class DeadlineNotificationWorker {
   public start(): void {
     if (this.timer) return;
     this.isRunning = true;
+    this.stopRequested = false;
     // Initial run
     void this.tick();
     this.timer = setInterval(() => void this.tick(), this.intervalMs);
     console.log(`[DeadlineNotificationWorker] Started with interval ${this.intervalMs}ms`);
   }
 
-  public stop(): void {
+  /** Ждёт идущий тик: иначе порог занят в журнале, а неудачная отправка его уже не освободит (BE-237). */
+  public async stop(): Promise<void> {
+    this.stopRequested = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
     this.isRunning = false;
+    // Ошибки тика обработаны внутри него, промис не отклоняется
+    await this.currentTick;
     console.log("[DeadlineNotificationWorker] Stopped");
   }
 
-  public async tick(referenceTime?: Date): Promise<{ sentCount: number; checkedCount: number }> {
+  public async tick(referenceTime?: Date): Promise<TickResult> {
     // Тик может длиться дольше интервала (медленная БД, push): второй параллельный запуск пропускаем
-    if (this.isTicking) {
+    if (this.currentTick) {
       return { sentCount: 0, checkedCount: 0 };
     }
 
-    this.isTicking = true;
+    this.currentTick = this.processDeadlines(referenceTime);
     try {
-      const res = await this.useCase.execute({ referenceTime });
+      return await this.currentTick;
+    } finally {
+      this.currentTick = null;
+    }
+  }
+
+  private async processDeadlines(referenceTime?: Date): Promise<TickResult> {
+    try {
+      const res = await this.useCase.execute({ referenceTime, shouldStop: () => this.stopRequested });
       if (res.isSuccess) {
         if (res.value.sentCount > 0) {
           console.log(
@@ -52,8 +71,6 @@ export class DeadlineNotificationWorker {
     } catch (err) {
       console.error("[DeadlineNotificationWorker] Unexpected tick error:", describeError(err));
       return { sentCount: 0, checkedCount: 0 };
-    } finally {
-      this.isTicking = false;
     }
   }
 
