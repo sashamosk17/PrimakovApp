@@ -41,6 +41,11 @@ export class WeekendLeaveRequest {
     return start <= now.getTime() && now.getTime() < end;
   }
 
+  /** Возвращение прошло (граница — как в isActiveAt). Неразбираемая дата прошедшей не считается. */
+  public hasEndedBy(now: Date): boolean {
+    return leavePeriod(this.departureDate, this.returnDate).end <= now.getTime();
+  }
+
   /** Мешает другой заявке того же ученика: не отклонена и пересекается по времени (встык — можно, BE-154). */
   public conflictsWith(other: WeekendLeaveRequest): boolean {
     if (this.status === "REJECTED" || other.status === "REJECTED") return false;

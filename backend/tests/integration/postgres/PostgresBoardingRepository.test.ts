@@ -373,6 +373,36 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       });
     });
 
+    describe("PENDING с прошедшим возвращением (BE-183)", () => {
+      const find = async (filter: LeaveRequestFilter) => (await repo.getLeaveRequests(filter)).map((l) => l.id);
+
+      // NOW — 15:00 по Москве 3 октября
+      it.each([
+        ["время возвращения прошло", "2026-10-03T14:59", false],
+        ["ровно время возвращения", "2026-10-03T15:00", false],
+        ["возвращение через минуту", "2026-10-03T15:01", true],
+        ["время со смещением прошло", "2026-10-03T11:59:00Z", false],
+        ["время со смещением не наступило", "2026-10-03T12:01:00Z", true],
+        ["вчерашняя дата без времени", "2026-10-02", false],
+        ["сегодняшняя дата без времени — до конца дня", "2026-10-03", true],
+        ["дату не разобрать — заявка остаётся видна", "воскресенье", true],
+      ])("%s", async (_name, returnDate, visible) => {
+        const leave = makeLeave(studentId, { departureDate: "2026-10-01T16:00", returnDate });
+        await insertLeave(db.pool, leave);
+
+        await expect(find({ pendingReturnAfter: NOW, limit: 100 })).resolves.toEqual(visible ? [leave.id] : []);
+        await expect(find({ limit: 100 })).resolves.toEqual([leave.id]);
+      });
+
+      it("не занимают лимит и не скрывают решённые заявки", async () => {
+        const approved = makeLeave(studentId, { status: "APPROVED", returnDate: "2026-10-03T14:00" });
+        await insertLeave(db.pool, approved);
+        for (let i = 0; i < 3; i++) await insertLeave(db.pool, makeLeave(studentId, { returnDate: "2026-10-03T14:00" }));
+
+        await expect(find({ pendingReturnAfter: NOW, limit: 2 })).resolves.toEqual([approved.id]);
+      });
+    });
+
     it("без заявок — пустой список", async () => {
       await expect(repo.getLeaveRequests({ limit: 100 })).resolves.toEqual([]);
       await expect(repo.getLeaveRequests({ studentId, limit: 100 })).resolves.toEqual([]);

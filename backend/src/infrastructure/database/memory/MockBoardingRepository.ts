@@ -43,12 +43,13 @@ export class MockBoardingRepository implements IBoardingRepository {
   }
 
   async getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]> {
-    const { studentId, status, decidedCreatedSince, limit } = filter;
+    const { studentId, status, decidedCreatedSince, pendingReturnAfter, limit } = filter;
     const isPending = (r: WeekendLeaveRequest) => r.status === "PENDING";
     return this.leaveRequests
       .filter((r) => !studentId || r.studentId === studentId)
       .filter((r) => !status || r.status === status)
       .filter((r) => !decidedCreatedSince || isPending(r) || r.createdAt >= decidedCreatedSince)
+      .filter((r) => !pendingReturnAfter || !isPending(r) || !r.hasEndedBy(pendingReturnAfter))
       .sort(
         (a, b) => Number(isPending(b)) - Number(isPending(a)) || b.createdAt.getTime() - a.createdAt.getTime()
       )

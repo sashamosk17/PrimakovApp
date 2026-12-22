@@ -27,6 +27,8 @@ export interface LeaveRequestFilter {
   status?: LeaveStatus;
   /** Решённые заявки, созданные раньше, не попадают в выборку; на PENDING не действует. */
   decidedCreatedSince?: Date;
+  /** PENDING, возвращение по которым к этому моменту прошло, не попадают в выборку; на решённые не действует. */
+  pendingReturnAfter?: Date;
   limit: number;
 }
 

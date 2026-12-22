@@ -112,18 +112,33 @@ export class PostgresBoardingRepository implements IBoardingRepository {
   }
 
   async getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]> {
-    const { studentId, status, decidedCreatedSince, limit } = filter;
+    const { studentId, status, decidedCreatedSince, pendingReturnAfter, limit } = filter;
+    const endedPendingIds = pendingReturnAfter ? await this.getEndedPendingIds(pendingReturnAfter) : [];
     const res = await this.pool.query(
       `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
        FROM weekend_leave_requests
        WHERE ($1::uuid IS NULL OR student_id = $1)
          AND ($2::text IS NULL OR status = $2)
          AND ($3::timestamptz IS NULL OR status = 'PENDING' OR created_at >= $3)
+         AND NOT (status = 'PENDING' AND id = ANY($5::uuid[]))
        ORDER BY (status = 'PENDING') DESC, created_at DESC, id
        LIMIT $4`,
-      [studentId ?? null, status ?? null, decidedCreatedSince ?? null, limit]
+      [studentId ?? null, status ?? null, decidedCreatedSince ?? null, limit, endedPendingIds]
     );
     return res.rows.map(this.mapRowToLeave);
+  }
+
+  /** Даты — строки в формате клиента, прошедшие отбирает домен; исключать их нужно до LIMIT, поэтому отдельный запрос. */
+  private async getEndedPendingIds(now: Date): Promise<string[]> {
+    const res = await this.pool.query(
+      `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
+       FROM weekend_leave_requests
+       WHERE status = 'PENDING'`
+    );
+    return res.rows
+      .map(this.mapRowToLeave)
+      .filter((leave) => leave.hasEndedBy(now))
+      .map((leave) => leave.id);
   }
 
   async updateLeaveRequestStatus(

@@ -11,6 +11,7 @@ import { GetLeaveRequestsUseCase } from "../../src/application/boarding/GetLeave
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
 import { Role } from "../../src/shared/types";
+import { freezeTime } from "../helpers/freezeTime";
 
 const PATH = "/api/boarding/admin/leave-requests";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -24,8 +25,8 @@ const auth = (role: Role) => ({
   })}`,
 });
 
-const leave = (id: string, status: LeaveStatus, createdAt: Date) =>
-  new WeekendLeaveRequest(id, `student-${id}`, "2026-10-02T16:00", "2026-10-04T19:00", "PARENTS", status, true, createdAt);
+const leave = (id: string, status: LeaveStatus, createdAt: Date, returnDate = "2026-10-04T19:00") =>
+  new WeekendLeaveRequest(id, `student-${id}`, "2026-10-02T16:00", returnDate, "PARENTS", status, true, createdAt);
 
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
 
@@ -39,7 +40,9 @@ describe("GET /boarding/admin/leave-requests: фильтр и лимит (BE-81)
     return res.body.data.map((item: { id: string }) => item.id);
   };
 
+  // Внутри выезда, который leave() задаёт по умолчанию: возвращение ещё не прошло (BE-183)
   beforeEach(async () => {
+    freezeTime("2026-10-03T12:00:00.000Z");
     repo = new MockBoardingRepository();
     app = express();
     app.use("/api/boarding", boardingRoutes(repo));
@@ -53,6 +56,15 @@ describe("GET /boarding/admin/leave-requests: фильтр и лимит (BE-81)
     ]) {
       await repo.createLeaveRequest(item);
     }
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it("PENDING с прошедшим возвращением нет в списке по умолчанию, но есть по status=PENDING (BE-183)", async () => {
+    await repo.createLeaveRequest(leave("expired", "PENDING", daysAgo(3), "2026-10-03T15:00"));
+
+    expect(await getIds()).toEqual(["pending-recent", "pending-old", "approved-recent", "rejected-recent"]);
+    expect(await getIds({ status: "PENDING" })).toEqual(["expired", "pending-recent", "pending-old"]);
   });
 
   it("по умолчанию — все PENDING (первыми) и решённые за последние 30 дней", async () => {

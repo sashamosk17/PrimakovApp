@@ -508,7 +508,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Мягкое удаление объявления (`deleted_at`): исчезает из всех чтений; повтор и несуществующий id → `200` (BE-110) |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Полная ведомость вечерней переклички пансиона (статус — по отметкам после 07:00 МСК, иначе `ABSENT`) |
-| `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Заявления на выезд: все `PENDING` и решённые за 30 дней, до 100 (параметры — см. 2.14) |
+| `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за 30 дней, до 100 (параметры — см. 2.14) |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Teacher/Admin) | Согласование/отклонение заявления на выезд (только `PENDING`, один раз — см. 2.14) |
 
 #### Пример ответа `/api/admin/dashboard`:
@@ -607,7 +607,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/boarding/my-status` | Да (любая роль, только свои данные) | Текущий статус присутствия гимназиста, последняя отметка и активный пропуск на выезд |
 | `POST` | `/api/boarding/leave-request` | Да (Student) | Подача заявления на выезд на выходные (даты, транспорт, подтверждение родителей) |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (учитываются отметки после последнего подъёма, 07:00 МСК) |
-| `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Teacher/Admin) | Заявления на выезд: все `PENDING` и решённые за период (`?status=&days=&limit=`, BE-81) |
+| `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Teacher/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за период (`?status=&days=&limit=`, BE-81, BE-183) |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Teacher/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
 
 Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). `POST /check-in` и `/leave-request` доступны только STUDENT, остальным ролям — 403 (BE-78). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (BE-24a); отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
@@ -619,7 +619,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET /admin/leave-requests` (query) | `status` — `PENDING` / `APPROVED` / `REJECTED`, необязателен; `days` — целое 1…365, по умолчанию 30; `limit` — целое 1…100, по умолчанию 100. |
 | `PATCH /admin/leave-requests/:id/status` | `:id` — UUID (иначе 400); тело — только `status`: `APPROVED` или `REJECTED`. |
 
-`GET /admin/leave-requests` не отдаёт всю историю перемещений учеников (BE-81): `days` ограничивает решённые заявления по дате подачи (`createdAt`), `PENDING` отдаются независимо от давности. Порядок — сначала `PENDING`, затем решённые, внутри от новых к старым, поэтому `limit` срезает решённые первыми. Тест — `backend/tests/api/leaveRequestsFilter.test.ts`.
+`GET /admin/leave-requests` не отдаёт всю историю перемещений учеников (BE-81): `days` ограничивает решённые заявления по дате подачи (`createdAt`), `PENDING` отдаются независимо от даты подачи, но без `status` в запросе — только пока не прошла дата возвращения (дата без времени — до конца дня по Москве, BE-183); с `?status=PENDING` видны и просроченные. Порядок — сначала `PENDING`, затем решённые, внутри от новых к старым, поэтому `limit` срезает решённые первыми. Тест — `backend/tests/api/leaveRequestsFilter.test.ts`.
 
 Выезд раньше сегодняшнего дня по МСК → `400`. Пересечение по времени с другим заявлением ученика в статусе `PENDING` или `APPROVED`, в том числе при параллельной отправке, → `409`; отклонённые не учитываются, встык — можно (BE-154, `backend/tests/api/leaveRequestDates.test.ts`).
 
