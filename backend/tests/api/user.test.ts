@@ -303,8 +303,6 @@ describe("GET /api/users/me/stats", () => {
     expect(res.body.data).toHaveProperty("totalLessons");
     expect(res.body.data).toHaveProperty("completedDeadlines");
     expect(res.body.data).toHaveProperty("pendingDeadlines");
-    expect(typeof res.body.data.gpa).toBe("number");
-    expect(typeof res.body.data.attendanceRate).toBe("number");
   });
 });
 

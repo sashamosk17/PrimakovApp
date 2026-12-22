@@ -205,7 +205,7 @@ async function startServer() {
 
     // Routes - using PostgreSQL repositories
     app.use("/api/auth", authRoutes(userRepository));
-    app.use("/api/users", userRoutes(userRepository, undefined, undefined, scheduleRepository));
+    app.use("/api/users", userRoutes(userRepository, { scheduleRepository, gradeRepository, deadlineRepository }));
     app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
     app.use("/api/deadlines", deadlineRoutes(deadlineRepository, processDeadlineNotificationsUseCase));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));

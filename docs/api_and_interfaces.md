@@ -120,6 +120,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PUT` | `/api/users/me` | Да | Редактирование личных данных (имя, фамилия, ДР, телефон, telegram) |
 | `PUT` | `/api/users/me/password` | Да | Смена пароля текущего пользователя |
 | `GET` / `PUT` | `/api/users/me/notifications` | Да | Настройки уведомлений текущего пользователя |
+| `GET` | `/api/users/me/stats` | Да | Показатели текущего пользователя: `gpa` — среднее средних баллов по предметам за все периоды (до сотых), `completedDeadlines`, `pendingDeadlines`. Чего посчитать нечем — `null`: `gpa` без оценок, `attendanceRate` и `totalLessons` всегда (учёта нет). Сбой хранилища — `500` (BE-165) |
 
 #### `GET /api/users/directory`
 - **Query параметры**: `query` (поиск по имени/фамилии/email), `role` (`STUDENT`, `TEACHER`, `STAFF`, `ADMIN`, `SUPERADMIN`; другое значение → `400 VALIDATION_ERROR`, BE-125), `groupName` (`10-А`, `11-Б`), `page` (минимум 1), `limit` (приводится к диапазону 1..100, по умолчанию 50).

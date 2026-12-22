@@ -21,20 +21,30 @@ import type { IUserRepository } from "../../domain/repositories/IUserRepository"
 import type { ISessionRepository } from "../../domain/repositories/ISessionRepository";
 import type { INotificationRepository } from "../../domain/repositories/INotificationRepository";
 import type { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import type { IGradeRepository } from "../../domain/repositories/IGradeRepository";
+import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { MockSessionRepository } from "../../infrastructure/database/memory/MockSessionRepository";
 import { MockNotificationPreferencesRepository } from "../../infrastructure/database/memory/MockNotificationPreferencesRepository";
 import { MockScheduleRepository } from "../../infrastructure/database/memory/MockScheduleRepository";
+import { MockGradeRepository } from "../../infrastructure/database/memory/MockGradeRepository";
+import { MockDeadlineRepository } from "../../infrastructure/database/memory/MockDeadlineRepository";
 
-export const userRoutes = (
-  repository: IUserRepository,
-  sessionRepository?: ISessionRepository,
-  notificationRepository?: INotificationRepository,
-  scheduleRepository?: IScheduleRepository
-) => {
+/** Без репозитория маршруты работают на моке — так собираются тесты; `main.ts` передаёт настоящие. */
+export interface UserRoutesDependencies {
+  sessionRepository?: ISessionRepository;
+  notificationRepository?: INotificationRepository;
+  scheduleRepository?: IScheduleRepository;
+  gradeRepository?: IGradeRepository;
+  deadlineRepository?: IDeadlineRepository;
+}
+
+export const userRoutes = (repository: IUserRepository, deps: UserRoutesDependencies = {}) => {
   const router = Router();
-  const sessionRepo = sessionRepository || new MockSessionRepository();
-  const notifRepo = notificationRepository || new MockNotificationPreferencesRepository();
-  const schedRepo = scheduleRepository || new MockScheduleRepository();
+  const sessionRepo = deps.sessionRepository || new MockSessionRepository();
+  const notifRepo = deps.notificationRepository || new MockNotificationPreferencesRepository();
+  const schedRepo = deps.scheduleRepository || new MockScheduleRepository();
+  const gradeRepo = deps.gradeRepository || new MockGradeRepository();
+  const deadlineRepo = deps.deadlineRepository || new MockDeadlineRepository();
 
   const controller = new UserController(
     new GetTeachersUseCase(repository),
@@ -45,7 +55,7 @@ export const userRoutes = (
     new RevokeSessionUseCase(sessionRepo),
     new GetNotificationSettingsUseCase(notifRepo),
     new UpdateNotificationSettingsUseCase(notifRepo),
-    new GetUserStatsUseCase(),
+    new GetUserStatsUseCase(gradeRepo, deadlineRepo),
     new GetUserProfileUseCase(repository, schedRepo),
     new SearchUsersDirectoryUseCase(repository)
   );

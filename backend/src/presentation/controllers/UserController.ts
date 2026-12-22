@@ -20,11 +20,11 @@ export class UserController {
     private readonly getCurrentUserUseCase: GetCurrentUserUseCase,
     private readonly updateProfileUseCase: UpdateProfileUseCase,
     private readonly changePasswordUseCase: ChangePasswordUseCase,
-    private readonly getUserSessionsUseCase?: GetUserSessionsUseCase,
-    private readonly revokeSessionUseCase?: RevokeSessionUseCase,
-    private readonly getNotificationSettingsUseCase?: GetNotificationSettingsUseCase,
-    private readonly updateNotificationSettingsUseCase?: UpdateNotificationSettingsUseCase,
-    private readonly getUserStatsUseCase?: GetUserStatsUseCase,
+    private readonly getUserSessionsUseCase: GetUserSessionsUseCase | undefined,
+    private readonly revokeSessionUseCase: RevokeSessionUseCase | undefined,
+    private readonly getNotificationSettingsUseCase: GetNotificationSettingsUseCase | undefined,
+    private readonly updateNotificationSettingsUseCase: UpdateNotificationSettingsUseCase | undefined,
+    private readonly getUserStatsUseCase: GetUserStatsUseCase,
     private readonly getUserProfileUseCase?: GetUserProfileUseCase,
     private readonly searchUsersDirectoryUseCase?: SearchUsersDirectoryUseCase
   ) {}
@@ -238,19 +238,6 @@ export class UserController {
   // --- GET /api/users/me/stats ---
   public getStats = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      if (!this.getUserStatsUseCase) {
-        return res.json({
-          status: "success",
-          data: {
-            gpa: 4.85,
-            attendanceRate: 98.0,
-            totalLessons: 32,
-            completedDeadlines: 0,
-            pendingDeadlines: 0
-          }
-        });
-      }
-
       const userId = req.user!.userId;
       const result = await this.getUserStatsUseCase.execute(userId);
 

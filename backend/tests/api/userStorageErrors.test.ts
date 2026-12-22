@@ -26,7 +26,7 @@ function createContext() {
   const notifications = new MockNotificationPreferencesRepository();
   const app = express();
   app.use(express.json());
-  app.use("/api/users", userRoutes(users, sessions, notifications));
+  app.use("/api/users", userRoutes(users, { sessionRepository: sessions, notificationRepository: notifications }));
   app.use(errorHandlerMiddleware);
   return { app, users, sessions, notifications };
 }

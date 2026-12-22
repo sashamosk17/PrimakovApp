@@ -47,7 +47,7 @@ function createContext() {
   app.use("/api/requests", requestRoutes(requests));
   app.use("/api/rooms", roomRoutes(rooms));
   app.use("/api/schedule", scheduleRoutes(schedules, users));
-  app.use("/api/users", userRoutes(users, undefined, undefined, schedules));
+  app.use("/api/users", userRoutes(users, { scheduleRepository: schedules }));
   app.use(errorHandlerMiddleware);
   return { app, spies };
 }
