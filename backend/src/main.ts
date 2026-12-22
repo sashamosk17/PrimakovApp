@@ -42,7 +42,7 @@ import { getTrustProxySetting } from "./infrastructure/config/trustProxy";
 import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
-import { generalRateLimiter } from "./infrastructure/config/rateLimiter";
+import { createGeneralRateLimiter } from "./presentation/middleware/generalRateLimiter";
 import { createGracefulShutdown } from "./infrastructure/config/gracefulShutdown";
 import { registerProcessErrorHandlers } from "./infrastructure/config/processErrorHandlers";
 import {
@@ -163,8 +163,8 @@ async function startServer() {
     // CORS configuration
     app.use(cors(corsConfig));
 
-    // General rate limiting
-    app.use(generalRateLimiter);
+    // Общий лимит: по пользователю, без действительного токена — по IP (BE-240)
+    app.use(createGeneralRateLimiter());
 
     app.use(rejectMalformedUrl);
 
