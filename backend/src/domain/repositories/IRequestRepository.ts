@@ -47,11 +47,15 @@ export interface RequestPage {
 }
 
 export interface IRequestRepository {
+  /** Вся история без лимита — для сводных показателей, не для выдачи клиенту. */
   getAll?(): Promise<Result<Request[]>>;
+  /** Открытые от срочных к низким, при равном приоритете новые первыми; затем закрытые, новые первыми. */
+  getPage(page: RequestPage): Promise<Result<Request[]>>;
   getById(id: string): Promise<Result<Request | null>>;
   /** Новые первыми. */
   getByCreator(creatorId: string, page: RequestPage): Promise<Result<Request[]>>;
-  getByAssignee(assigneeId: string): Promise<Result<Request[]>>;
+  /** Открытые от срочных к низким, при равном приоритете старые первыми; затем закрытые, новые первыми. */
+  getByAssignee(assigneeId: string, page: RequestPage): Promise<Result<Request[]>>;
   getByStatus(status: RequestStatus): Promise<Result<Request[]>>;
   /** От срочных к низким, при равном приоритете новые первыми. */
   getByType(type: RequestType, page: RequestPage): Promise<Result<Request[]>>;

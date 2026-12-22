@@ -20,7 +20,7 @@ import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeac
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
 import { IRequestRepository, REQUEST_CONFLICT } from "../../domain/repositories/IRequestRepository";
 import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
-import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
+import { AdminUpdateRequestInput, RequestListQuery } from "../../domain/validation/requestSchemas";
 import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../domain/repositories/IRatingRepository";
 import {
   IUserRepository,
@@ -374,9 +374,9 @@ export class AdminController {
     }
   };
 
-  getRequests = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  getRequests = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const result = this.requestRepo.getAll ? await this.requestRepo.getAll() : await this.requestRepo.getActive();
+      const result = await this.requestRepo.getPage(req.query as unknown as RequestListQuery);
       if (result.isFailure) return next(new Error(result.error));
 
       return res.status(200).json({ status: "success", data: result.value });

@@ -102,7 +102,7 @@ export class RequestController {
     }
 
     const useCase = new GetAssignedRequestsUseCase(this.repository);
-    const result = await useCase.execute(assigneeId);
+    const result = await useCase.execute(assigneeId, req.query as unknown as RequestListQuery);
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);

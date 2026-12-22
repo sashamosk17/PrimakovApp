@@ -17,6 +17,17 @@ const newestFirst = (a: Request, b: Request): number => b.createdAt.getTime() - 
 const urgentFirst = (a: Request, b: Request): number =>
   PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || newestFirst(a, b);
 
+const isClosed = (r: Request): boolean => r.status === "COMPLETED" || r.status === "CANCELLED";
+
+/** Открытые по `openOrder`, затем закрытые от новых к старым — как ORDER BY в Postgres. */
+const openFirst =
+  (openOrder: (a: Request, b: Request) => number) =>
+  (a: Request, b: Request): number =>
+    Number(isClosed(a)) - Number(isClosed(b)) || (isClosed(a) ? newestFirst(a, b) : openOrder(a, b));
+
+const urgentThenOldest = (a: Request, b: Request): number =>
+  PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || newestFirst(b, a);
+
 export class MockRequestRepository implements IRequestRepository {
   private requests: Request[] = [];
 
@@ -73,6 +84,10 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok(this.requests);
   }
 
+  async getPage({ limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    return Result.ok([...this.requests].sort(openFirst(urgentFirst)).slice(offset, offset + limit));
+  }
+
   async getById(id: string): Promise<Result<Request | null>> {
     const req = this.requests.find((r) => r.id === id);
     return Result.ok(req || null);
@@ -83,8 +98,9 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok(own.slice(offset, offset + limit));
   }
 
-  async getByAssignee(assigneeId: string): Promise<Result<Request[]>> {
-    return Result.ok(this.requests.filter((r) => r.assigneeId === assigneeId));
+  async getByAssignee(assigneeId: string, { limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    const assigned = this.requests.filter((r) => r.assigneeId === assigneeId).sort(openFirst(urgentThenOldest));
+    return Result.ok(assigned.slice(offset, offset + limit));
   }
 
   async getByStatus(status: RequestStatus): Promise<Result<Request[]>> {

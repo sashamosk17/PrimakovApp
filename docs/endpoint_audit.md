@@ -86,7 +86,7 @@
 | --- | --- | --- |
 | `POST /api/requests` | все вошедшие | BE-77, BE-105, BE-141 |
 | `GET /api/requests` | все вошедшие | BE-141, BE-157 |
-| `GET /api/requests/assigned` | STAFF, ADMIN, SA | BE-141, BE-187 |
+| `GET /api/requests/assigned` | STAFF, ADMIN, SA | BE-141, BE-187, BE-209 |
 | `PATCH /api/requests/:id/status` | STAFF, ADMIN, SA | BE-89, BE-130, BE-131, BE-145, BE-187 |
 | `GET /api/requests/active` | STAFF, ADMIN, SA | BE-141 |
 | `GET /api/requests/type/:type` | STAFF, ADMIN, SA | BE-157, BE-175 |
@@ -145,7 +145,7 @@
 | `DELETE /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172, BE-180 |
 | `POST /api/admin/users/import` | ADMIN, SA | BE-174 |
 | `POST /api/admin/users/:id/reset-password` | ADMIN, SA | BE-90, BE-180 |
-| `GET /api/admin/requests` | ADMIN, SA | BE-89, BE-130, BE-144 |
+| `GET /api/admin/requests` | ADMIN, SA | BE-89, BE-130, BE-144, BE-209 |
 | `PATCH /api/admin/requests/:id` | ADMIN, SA | BE-89, BE-130, BE-144 |
 | `GET /api/admin/ratings` | ADMIN, SA | BE-57, BE-117, BE-144 |
 | `PATCH /api/admin/ratings/:id/status` | ADMIN, SA | BE-57, BE-117, BE-144 |

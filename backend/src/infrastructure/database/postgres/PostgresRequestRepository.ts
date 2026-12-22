@@ -24,6 +24,10 @@ export { Request, RequestType, RequestStatus, RequestPriority, IRequestRepositor
 const PRIORITY_RANK =
   "CASE priority WHEN 'URGENT' THEN 4 WHEN 'HIGH' THEN 3 WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 1 ELSE 0 END";
 
+const IS_CLOSED = "status IN ('COMPLETED', 'CANCELLED')";
+/** Закрытые — в конце и без учёта приоритета: иначе старые срочные вытеснят со страницы недавние. */
+const OPEN_FIRST = `(${IS_CLOSED}), CASE WHEN ${IS_CLOSED} THEN 0 ELSE ${PRIORITY_RANK} END DESC`;
+
 const UPDATE_COLUMNS: Record<keyof RequestChanges, string> = {
   status: "status",
   priority: "priority",
@@ -50,6 +54,24 @@ export class PostgresRequestRepository implements IRequestRepository {
       return Result.ok(requests);
     } catch (error) {
       console.error("Error getting all requests:", error);
+      return Result.fail("Failed to get requests");
+    }
+  }
+
+  async getPage(page: RequestPage): Promise<Result<Request[]>> {
+    try {
+      const query = `
+        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
+               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        FROM requests
+        ORDER BY ${OPEN_FIRST}, created_at DESC, id
+        LIMIT $1 OFFSET $2
+      `;
+
+      const result = await this.pool.query(query, [page.limit, page.offset]);
+      return Result.ok(result.rows.map((row) => this.mapRowToRequest(row)));
+    } catch (error) {
+      console.error("Error getting requests page:", error);
       return Result.fail("Failed to get requests");
     }
   }
@@ -99,17 +121,18 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
   }
 
-  async getByAssignee(assigneeId: string): Promise<Result<Request[]>> {
+  async getByAssignee(assigneeId: string, page: RequestPage): Promise<Result<Request[]>> {
     try {
       const query = `
         SELECT id, type, title, description, status, priority, creator_id, assignee_id,
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE assignee_id = $1
-        ORDER BY ${PRIORITY_RANK} DESC, created_at ASC
+        ORDER BY ${OPEN_FIRST}, CASE WHEN ${IS_CLOSED} THEN NULL ELSE created_at END, created_at DESC, id
+        LIMIT $2 OFFSET $3
       `;
 
-      const result = await this.pool.query(query, [assigneeId]);
+      const result = await this.pool.query(query, [assigneeId, page.limit, page.offset]);
       const requests = result.rows.map((row) => this.mapRowToRequest(row));
 
       return Result.ok(requests);

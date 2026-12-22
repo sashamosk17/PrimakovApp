@@ -31,7 +31,7 @@ import {
 } from "../../domain/validation/adminParamsSchemas";
 import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
 import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
-import { adminUpdateRequestSchema, requestIdParamsSchema } from "../../domain/validation/requestSchemas";
+import { adminUpdateRequestSchema, requestIdParamsSchema, requestListQuerySchema } from "../../domain/validation/requestSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
@@ -172,7 +172,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   );
 
   // Service Requests
-  router.get("/requests", controller.getRequests);
+  router.get("/requests", validateQuery(requestListQuerySchema), controller.getRequests);
   router.patch(
     "/requests/:id",
     validateParams(requestIdParamsSchema),

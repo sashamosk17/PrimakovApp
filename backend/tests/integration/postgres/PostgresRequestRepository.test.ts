@@ -328,7 +328,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       const assigneeId = await insertUser(db.pool);
       await seed(...prioritized({ assigneeId }), makeRequest(creatorId));
 
-      const result = await repo.getByAssignee(assigneeId);
+      const result = await repo.getByAssignee(assigneeId, ALL);
 
       expect(priorities(result.value)).toEqual(PRIORITIES_HIGHEST_FIRST);
     });
@@ -344,9 +344,27 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
 
       expect(ids((await repo.getActive()).value)).toEqual(oldestFirst);
       expect(ids((await repo.getByStatus("PENDING")).value)).toEqual(oldestFirst);
-      expect(ids((await repo.getByAssignee(assigneeId)).value)).toEqual(oldestFirst);
+      expect(ids((await repo.getByAssignee(assigneeId, ALL)).value)).toEqual(oldestFirst);
       expect(ids((await repo.getAll()).value)).toEqual(newestFirst);
       expect(ids((await repo.getByType("IT", ALL)).value)).toEqual(newestFirst);
+    });
+
+    it("getPage и getByAssignee — открытые раньше закрытых, закрытые от новых к старым, страницами (BE-209)", async () => {
+      const assigneeId = await insertUser(db.pool);
+      const [closedUrgent, closedLow, openOld, openNew, openHigh] = await seed(
+        makeRequest(creatorId, { assigneeId, status: "COMPLETED", priority: "URGENT", createdAt: at(5) }),
+        makeRequest(creatorId, { assigneeId, status: "CANCELLED", priority: "LOW", createdAt: at(6) }),
+        makeRequest(creatorId, { assigneeId, priority: "LOW", createdAt: at(1) }),
+        makeRequest(creatorId, { assigneeId, priority: "LOW", status: "IN_PROGRESS", createdAt: at(2) }),
+        makeRequest(creatorId, { assigneeId, priority: "HIGH", createdAt: at(3) }),
+      );
+      const registry = [openHigh.id, openNew.id, openOld.id, closedLow.id, closedUrgent.id];
+      const queue = [openHigh.id, openOld.id, openNew.id, closedLow.id, closedUrgent.id];
+
+      expect(ids((await repo.getPage(ALL)).value)).toEqual(registry);
+      expect(ids((await repo.getPage({ limit: 2, offset: 2 })).value)).toEqual(registry.slice(2, 4));
+      expect(ids((await repo.getByAssignee(assigneeId, ALL)).value)).toEqual(queue);
+      expect(ids((await repo.getByAssignee(assigneeId, { limit: 2, offset: 2 })).value)).toEqual(queue.slice(2, 4));
     });
   });
 
@@ -359,9 +377,10 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
 
     const results = await Promise.all([
       repo.getAll(),
+      repo.getPage(ALL),
       repo.getById(request.id),
       repo.getByCreator(creatorId, ALL),
-      repo.getByAssignee(creatorId),
+      repo.getByAssignee(creatorId, ALL),
       repo.getByStatus("PENDING"),
       repo.getByType("IT", ALL),
       repo.getByRoom("1"),
@@ -371,6 +390,6 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       repo.updateSla(request.id, at(1), true),
     ]);
 
-    expect(results.map((r) => r.isFailure)).toEqual(Array(11).fill(true));
+    expect(results.map((r) => r.isFailure)).toEqual(Array(12).fill(true));
   });
 });
