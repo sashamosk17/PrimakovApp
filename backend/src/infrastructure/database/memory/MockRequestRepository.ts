@@ -2,6 +2,8 @@ import {
   IRequestRepository,
   REQUEST_CONFLICT,
   Request,
+  RequestChanges,
+  RequestExpectation,
   RequestPage,
   RequestPriority,
   RequestStatus,
@@ -109,14 +111,24 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok();
   }
 
-  async update(request: Request, expectedStatus: RequestStatus): Promise<Result<void>> {
-    const index = this.requests.findIndex((r) => r.id === request.id && r.status === expectedStatus);
+  async update(id: string, changes: RequestChanges, expected: RequestExpectation): Promise<Result<Request>> {
+    const index = this.requests.findIndex(
+      (r) =>
+        r.id === id &&
+        r.status === expected.status &&
+        (expected.assigneeId === undefined || r.assigneeId === expected.assigneeId)
+    );
     if (index < 0) {
       return Result.fail(REQUEST_CONFLICT);
     }
-    const { slaDeadlineAt, slaBreached } = this.requests[index];
-    this.requests[index] = { ...this.requests[index], ...request, slaDeadlineAt, slaBreached, updatedAt: new Date() };
-    return Result.ok();
+    // Как в Postgres: undefined не пишется, пустая строка очищает
+    const written = Object.fromEntries(
+      Object.entries(changes)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => [key, value === "" ? null : value])
+    );
+    this.requests[index] = { ...this.requests[index], ...written, updatedAt: new Date() };
+    return Result.ok({ ...this.requests[index] });
   }
 
   async updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>> {

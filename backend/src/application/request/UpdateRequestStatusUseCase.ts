@@ -2,6 +2,8 @@ import { Result } from "../../shared/Result";
 import {
   REQUEST_CONFLICT,
   Request,
+  RequestChanges,
+  RequestExpectation,
   IRequestRepository,
   RequestPriority,
   RequestStatus,
@@ -40,7 +42,7 @@ export class UpdateRequestStatusUseCase {
     private userRepository?: IUserRepository
   ) {}
 
-  /** Меняет только переданные поля, если статус не успели изменить (иначе REQUEST_CONFLICT); смену статуса проверяет по правилам переходов и пишет в аудит. */
+  /** Пишет только поля, отличающиеся от прочитанных, если статус не успели изменить (иначе REQUEST_CONFLICT); смену статуса проверяет по правилам переходов и пишет в аудит. */
   async execute(command: UpdateRequestStatusCommand): Promise<Result<Request>> {
     const found = await this.requestRepository.getById(command.id);
     if (found.isFailure) {
@@ -69,17 +71,11 @@ export class UpdateRequestStatusUseCase {
       }
     }
 
-    const updated: Request = {
-      ...current,
-      status,
-      priority: command.priority ?? current.priority,
-      notes: command.notes === undefined ? current.notes : (command.notes as string | undefined),
-      assigneeId:
-        command.assigneeId === undefined ? current.assigneeId : (command.assigneeId as string | undefined),
-      completedAt: status === "COMPLETED" ? current.completedAt ?? new Date() : current.completedAt,
-      updatedAt: new Date(),
-    };
-    const saved = await this.requestRepository.update(updated, current.status);
+    const saved = await this.requestRepository.update(
+      command.id,
+      this.changedFields(command, current),
+      this.expectation(command, current)
+    );
     if (saved.isFailure) {
       if (saved.error === REQUEST_CONFLICT) return Result.fail(REQUEST_CONFLICT);
       return storageFailure(`Failed to update request ${command.id}`, saved.error);
@@ -87,7 +83,25 @@ export class UpdateRequestStatusUseCase {
     if (status !== current.status) {
       await this.recordStatusChange(command, current.status, status);
     }
-    return Result.ok(updated);
+    return Result.ok(saved.value);
+  }
+
+  /** Неизменённое не пишется: иначе по устаревшей копии откатилась бы чужая правка (BE-200). */
+  private changedFields(command: UpdateRequestStatusCommand, current: Request): RequestChanges {
+    const changed = <T>(next: T | undefined, previous: T): T | undefined => (next === previous ? undefined : next);
+    return {
+      status: changed(command.status, current.status),
+      priority: changed(command.priority, current.priority),
+      notes: changed(command.notes, current.notes),
+      assigneeId: changed(command.assigneeId, current.assigneeId),
+      completedAt: command.status === "COMPLETED" && !current.completedAt ? new Date() : undefined,
+    };
+  }
+
+  /** Сотрудник, бывший исполнителем на момент чтения, не пишет после переназначения (BE-200). */
+  private expectation(command: UpdateRequestStatusCommand, current: Request): RequestExpectation {
+    const writesAsAssignee = command.actorRole === "STAFF" && current.assigneeId === command.actorId;
+    return { status: current.status, assigneeId: writesAsAssignee ? command.actorId : undefined };
   }
 
   /** Исполнитель — существующий активный сотрудник, который вправе обрабатывать заявки. */

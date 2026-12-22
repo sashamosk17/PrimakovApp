@@ -9,6 +9,8 @@ import { Result } from "../../../shared/Result";
 import {
   REQUEST_CONFLICT,
   Request,
+  RequestChanges,
+  RequestExpectation,
   RequestType,
   RequestStatus,
   RequestPage,
@@ -21,6 +23,14 @@ export { Request, RequestType, RequestStatus, RequestPriority, IRequestRepositor
 /** `priority` — VARCHAR: сортировка по самой строке ставит HIGH после LOW. */
 const PRIORITY_RANK =
   "CASE priority WHEN 'URGENT' THEN 4 WHEN 'HIGH' THEN 3 WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 1 ELSE 0 END";
+
+const UPDATE_COLUMNS: Record<keyof RequestChanges, string> = {
+  status: "status",
+  priority: "priority",
+  assigneeId: "assignee_id",
+  notes: "notes",
+  completedAt: "completed_at",
+};
 
 export class PostgresRequestRepository implements IRequestRepository {
   constructor(private readonly pool: Pool) {}
@@ -224,38 +234,34 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
   }
 
-  async update(request: Request, expectedStatus: RequestStatus): Promise<Result<void>> {
+  async update(id: string, changes: RequestChanges, expected: RequestExpectation): Promise<Result<Request>> {
+    const params: unknown[] = [id, expected.status];
+    const conditions = ["id = $1", "status = $2"];
+    if (expected.assigneeId !== undefined) {
+      params.push(expected.assigneeId);
+      conditions.push(`assignee_id = $${params.length}`);
+    }
+    const assignments: string[] = [];
+    for (const key of Object.keys(UPDATE_COLUMNS) as Array<keyof RequestChanges>) {
+      const value = changes[key];
+      if (value === undefined) continue;
+      params.push(value === "" ? null : value);
+      assignments.push(`${UPDATE_COLUMNS[key]} = $${params.length}`);
+    }
+
     try {
       const query = `
         UPDATE requests
-        SET type = $2,
-            title = $3,
-            description = $4,
-            status = $5,
-            priority = $6,
-            assignee_id = $7,
-            room_id = $8,
-            completed_at = $9,
-            notes = $10,
-            updated_at = NOW()
-        WHERE id = $1 AND status = $11
+        SET ${[...assignments, "updated_at = NOW()"].join(", ")}
+        WHERE ${conditions.join(" AND ")}
+        RETURNING id, type, title, description, status, priority, creator_id, assignee_id,
+                  room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
       `;
 
-      const result = await this.pool.query(query, [
-        request.id,
-        request.type,
-        request.title,
-        request.description,
-        request.status,
-        request.priority,
-        request.assigneeId || null,
-        request.roomId || null,
-        request.completedAt || null,
-        request.notes || null,
-        expectedStatus,
-      ]);
+      const result = await this.pool.query(query, params);
+      if (result.rows.length === 0) return Result.fail(REQUEST_CONFLICT);
 
-      return result.rowCount === 0 ? Result.fail(REQUEST_CONFLICT) : Result.ok();
+      return Result.ok(this.mapRowToRequest(result.rows[0]));
     } catch (error) {
       console.error("Error updating request:", error);
       return Result.fail("Failed to update request");

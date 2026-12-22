@@ -25,6 +25,22 @@ export interface Request {
   slaBreached?: boolean;
 }
 
+/** Только изменяемые поля: не переданное (undefined) не пишется, null или "" очищает. */
+export interface RequestChanges {
+  status?: RequestStatus;
+  priority?: RequestPriority;
+  assigneeId?: string | null;
+  notes?: string | null;
+  completedAt?: Date;
+}
+
+/** Условия записи: какой заявка должна всё ещё быть в хранилище. */
+export interface RequestExpectation {
+  status: RequestStatus;
+  /** Задан, когда право на запись опирается на то, что пишущий — всё ещё исполнитель (BE-200). */
+  assigneeId?: string;
+}
+
 export interface RequestPage {
   limit: number;
   offset: number;
@@ -43,10 +59,10 @@ export interface IRequestRepository {
   getActive(): Promise<Result<Request[]>>;
   save(request: Request): Promise<Result<void>>;
   /**
-   * Записывает поля заявки, кроме SLA, только если её статус в хранилище всё ещё `expectedStatus`.
-   * Иначе — Result.fail(REQUEST_CONFLICT).
+   * Записывает только поля из `changes` (и updatedAt), если заявка в хранилище всё ещё отвечает `expected`.
+   * Возвращает заявку, какой она стала в хранилище; иначе — Result.fail(REQUEST_CONFLICT).
    */
-  update(request: Request, expectedStatus: RequestStatus): Promise<Result<void>>;
+  update(id: string, changes: RequestChanges, expected: RequestExpectation): Promise<Result<Request>>;
   /** Записывает только поля SLA. false — заявка уже закрыта или не существует, ничего не записано. */
   updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>>;
 }
