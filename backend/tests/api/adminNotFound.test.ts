@@ -104,6 +104,34 @@ describe("Админка: несуществующий id → 404 (BE-173)", () 
     expect(res.body).toEqual(notFound("Menu item not found"));
   });
 
+  it("POST блюда в неизвестное меню → 404 (BE-217)", async () => {
+    const { app } = await createContext();
+
+    const res = await request(app).post("/api/admin/canteen/items").set(auth).send({ menuId: randomUUID(), name: "Борщ" });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(notFound("Menu not found"));
+  });
+
+  it("POST блюда в меню, удалённое между чтением и записью → 404 (BE-217)", async () => {
+    const { app, canteen } = await createContext();
+    jest.spyOn(canteen, "findById").mockResolvedValue(await canteen.findById(MENU));
+    await canteen.deleteMenu(MENU);
+
+    const res = await request(app).post("/api/admin/canteen/items").set(auth).send({ menuId: MENU, name: "Борщ" });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(notFound("Menu not found"));
+  });
+
+  it("POST блюда с пустым названием остаётся 400", async () => {
+    const { app } = await createContext();
+
+    const res = await request(app).post("/api/admin/canteen/items").set(auth).send({ menuId: MENU, name: " " });
+
+    expect(res.status).toBe(400);
+  });
+
   it("PUT блюда с пустым названием остаётся 400", async () => {
     const { app } = await createContext();
 

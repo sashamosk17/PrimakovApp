@@ -15,10 +15,11 @@ import {
   CanteenMenuDetails,
   ICanteenMenuRepository,
   MENU_ITEM_NOT_FOUND,
+  MENU_NOT_FOUND,
   MENU_SLOT_TAKEN,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { isUuid } from "./isUuid";
-import { isUniqueViolation } from "./pgErrors";
+import { isForeignKeyViolation, isUniqueViolation } from "./pgErrors";
 export { MealType, MenuItem, CanteenMenu, ICanteenMenuRepository };
 
 /** DATE меню в домене — UTC-полночь календарного дня; pg отдаёт DATE как локальную полночь. */
@@ -209,6 +210,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       await this.saveMenuItem(this.pool, item, item.menuId);
       return Result.ok();
     } catch (error) {
+      if (isForeignKeyViolation(error)) return Result.fail(MENU_NOT_FOUND);
       console.error("Error adding menu item:", error);
       return Result.fail("Failed to add menu item");
     }

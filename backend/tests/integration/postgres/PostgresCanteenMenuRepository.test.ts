@@ -7,6 +7,7 @@ import { PostgresCanteenMenuRepository } from "../../../src/infrastructure/datab
 import {
   CanteenMenu,
   MENU_ITEM_NOT_FOUND,
+  MENU_NOT_FOUND,
   MENU_SLOT_TAKEN,
   MealType,
   MenuItem,
@@ -239,15 +240,23 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const orphan = makeItem(randomUUID());
 
-    expect((await repo.addMenuItem(orphan)).isFailure).toBe(true);
     expect((await repo.deleteMenu("abc")).isFailure).toBe(true);
 
     const query = jest.spyOn(db.pool, "query").mockRejectedValue(new Error("connection lost") as never);
+    const added = await repo.addMenuItem(orphan);
     const updated = await repo.updateMenuItem(orphan);
     const removed = await repo.removeMenuItem(orphan.id);
     query.mockRestore();
+    expect(added.error).toBe("Failed to add menu item");
     expect(updated.error).toBe("Failed to update menu item");
     expect(removed.error).toBe("Failed to remove menu item");
+  });
+
+  it("addMenuItem: меню уже удалено — MENU_NOT_FOUND (BE-217)", async () => {
+    const { id } = await save(makeMenu());
+    await repo.deleteMenu(id);
+
+    expect((await repo.addMenuItem(makeItem(id))).error).toBe(MENU_NOT_FOUND);
   });
 
   it("updateMenuItem и removeMenuItem: нет блюда, уже удалено или не-UUID — MENU_ITEM_NOT_FOUND (BE-173)", async () => {

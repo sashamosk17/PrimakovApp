@@ -755,7 +755,7 @@ export class AdminController {
     try {
       const result = await this.adminAddMenuItemUseCase.execute(req.body);
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        return respondWithError(res, next, result.error, result.error === MENU_NOT_FOUND ? 404 : 400);
       }
       setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });

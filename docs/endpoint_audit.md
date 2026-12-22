@@ -130,7 +130,7 @@
 | --- | --- | --- |
 | `GET /api/admin/canteen/menu/:date` | STAFF, ADMIN, SA | BE-175 |
 | `POST /api/admin/canteen/menu` | STAFF, ADMIN, SA | BE-171 |
-| `POST /api/admin/canteen/items` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
+| `POST /api/admin/canteen/items` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173, BE-217 |
 | `PUT /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `DELETE /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `POST /api/admin/canteen/copy-week` | STAFF, ADMIN, SA | BE-94 |

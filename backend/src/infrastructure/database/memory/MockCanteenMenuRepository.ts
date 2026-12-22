@@ -3,6 +3,7 @@ import {
   CanteenMenuDetails,
   ICanteenMenuRepository,
   MENU_ITEM_NOT_FOUND,
+  MENU_NOT_FOUND,
   MENU_SLOT_TAKEN,
   MealType,
   MenuItem,
@@ -206,9 +207,8 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
 
   async addMenuItem(item: MenuItem): Promise<Result<void>> {
     const menu = this.menus.find((m) => m.id === item.menuId);
-    if (menu) {
-      menu.items.push(item);
-    }
+    if (!menu) return Result.fail(MENU_NOT_FOUND);
+    menu.items.push(item);
     return Result.ok();
   }
 

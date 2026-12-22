@@ -63,6 +63,8 @@ export class AdminAddMenuItemUseCase {
       };
 
       const addRes = await this.canteenRepository.addMenuItem(newItem);
+      // Меню удалили между чтением и записью
+      if (addRes.error === MENU_NOT_FOUND) return Result.fail(MENU_NOT_FOUND);
       if (addRes.isFailure) {
         return storageFailure("Failed to add menu item", addRes.error);
       }
