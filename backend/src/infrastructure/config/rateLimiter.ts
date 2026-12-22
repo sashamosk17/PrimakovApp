@@ -39,6 +39,8 @@ const loginEmail = (req: Request) => String(req.body.email).trim().toLowerCase()
 const accountKey = (req: Request) => hashKey(loginEmail(req));
 const accountIpKey = (req: Request) => hashKey(loginEmail(req), ipKeyGenerator(req.ip ?? ''));
 
+const userIdKey = (req: Request) => (req as Request & { user: AuthPayload }).user.userId;
+
 const ACCOUNT_MAX_FAILURES = 50;
 const TRUSTED_LOGIN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const TRUSTED_LOGIN_MAX_ENTRIES = 50_000;
@@ -106,13 +108,17 @@ export const createPasswordChangeLimiter = () =>
     windowMinutes: 15,
     max: 10,
     message: 'Too many password change attempts. Please try again in 15 minutes.',
-    keyGenerator: (req) => (req as Request & { user: AuthPayload }).user.userId,
+    keyGenerator: userIdKey,
   });
 
-// Moderate rate limiting for write operations
+/**
+ * Частота записи — по пользователю, а не по IP: за школьным NAT один ученик не должен закрывать запись
+ * остальным (BE-232). Счётчик общий для всех роутов с этим лимитом. Ставить после authMiddleware.
+ */
 export const writeRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 30, // 30 requests per minute
+  keyGenerator: userIdKey,
   message: {
     status: 'error',
     error: {

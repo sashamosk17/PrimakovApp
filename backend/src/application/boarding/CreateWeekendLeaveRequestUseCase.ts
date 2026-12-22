@@ -15,12 +15,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_DEPARTURE_AHEAD_DAYS = 180;
 /** Летние каникулы помещаются целиком (BE-206). */
 const MAX_LEAVE_DURATION_DAYS = 100;
+/**
+ * Столько заявка ещё должна длиться с момента подачи (или выезда, если он позже): иначе она сразу истекает
+ * и не входит в лимит PENDING (BE-232).
+ */
+const MIN_LEAVE_DURATION_MINUTES = 60;
 
 export const LEAVE_DEPARTURE_IN_PAST = "Departure date must not be in the past";
 export const LEAVE_OVERLAPS = "Leave request overlaps an existing one";
 export const LEAVE_DEPARTURE_TOO_FAR = `Departure date must be within ${MAX_DEPARTURE_AHEAD_DAYS} days from now`;
-/** Закончившиеся заявки не входят в лимит PENDING: без этой проверки их можно подать сколько угодно (BE-206). */
 export const LEAVE_ALREADY_ENDED = "Return date must be in the future";
+export const LEAVE_TOO_SHORT = `Leave must last at least ${MIN_LEAVE_DURATION_MINUTES} minutes, counting from now if it has already started`;
 export const LEAVE_TOO_LONG = `Leave must not be longer than ${MAX_LEAVE_DURATION_DAYS} days`;
 export const LEAVE_PENDING_LIMIT = `Нельзя иметь больше ${MAX_ACTIVE_PENDING_LEAVES} нерассмотренных заявок на выезд. Дождитесь решения воспитателя`;
 
@@ -60,6 +65,9 @@ export class CreateWeekendLeaveRequestUseCase {
       }
       if (end <= now.getTime()) {
         return Result.fail(LEAVE_ALREADY_ENDED);
+      }
+      if (end - Math.max(start, now.getTime()) < MIN_LEAVE_DURATION_MINUTES * 60 * 1000) {
+        return Result.fail(LEAVE_TOO_SHORT);
       }
       if (start > now.getTime() + MAX_DEPARTURE_AHEAD_DAYS * DAY_MS) {
         return Result.fail(LEAVE_DEPARTURE_TOO_FAR);

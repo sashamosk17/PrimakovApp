@@ -1,4 +1,4 @@
-/** BE-206: заявки на выезд — горизонт, длительность, число нерассмотренных на ученика и частота. */
+/** BE-206, BE-232: заявки на выезд — горизонт, длительность, число нерассмотренных на ученика и частота. */
 import request from "supertest";
 import express from "express";
 import { boardingRoutes } from "../../src/presentation/routes/boardingRoutes";
@@ -62,6 +62,36 @@ describe("POST /api/boarding/leave-request: горизонт и длительн
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ status: "error", error: { message } });
+    expect(await saved()).toHaveLength(0);
+  });
+});
+
+describe("POST /api/boarding/leave-request: не короче часа (BE-232)", () => {
+  it.each([
+    ["ровно час в будущем", "2026-11-06T17:00:00", "2026-11-06T18:00:00"],
+    ["выезд уже начался, до возвращения ровно час", "2026-11-03T00:00:00", "2026-11-03T01:30:00"],
+    ["сегодняшний день датами", "2026-11-03", "2026-11-03"],
+  ])("200: %s", async (_name, departure, returns) => {
+    const { post } = setup();
+
+    expect((await post(departure, returns)).status).toBe(200);
+  });
+
+  it.each([
+    ["миллисекунда", "2026-11-06T17:00:00.000", "2026-11-06T17:00:00.001"],
+    ["на секунду меньше часа", "2026-11-06T17:00:00", "2026-11-06T17:59:59"],
+    ["выезд уже начался, до возвращения секунда", "2026-11-03T00:00:00", "2026-11-03T00:30:01"],
+    ["длиннее часа, но до возвращения меньше часа", "2026-11-03T00:00:00", "2026-11-03T01:29:59"],
+  ])("400: %s", async (_name, departure, returns) => {
+    const { post, saved } = setup();
+
+    const res = await post(departure, returns);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      status: "error",
+      error: { message: "Leave must last at least 60 minutes, counting from now if it has already started" },
+    });
     expect(await saved()).toHaveLength(0);
   });
 });
@@ -136,5 +166,14 @@ describe("POST /api/boarding/leave-request: частота (BE-206)", () => {
     expect(res.status).toBe(429);
     expect(res.body.error.code).toBe("RATE_LIMIT_EXCEEDED");
     expect(await saved()).toHaveLength(0);
+  });
+
+  it("лимит — на пользователя: сосед с того же IP не затронут, новый токен счётчик не сбрасывает (BE-232)", async () => {
+    const { post, postDay } = setup();
+    for (let i = 0; i < 30; i += 1) await post("не дата", "не дата", "spammer");
+    freezeTime("2026-11-02T21:30:05Z"); // другой iat — другой токен
+
+    expect((await postDay(5, "spammer")).status).toBe(429);
+    expect((await postDay(5, "neighbour")).status).toBe(200);
   });
 });
