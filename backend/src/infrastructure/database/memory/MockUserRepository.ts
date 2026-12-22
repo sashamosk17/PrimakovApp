@@ -196,8 +196,10 @@ export class MockUserRepository implements IUserRepository {
     if (existingIndex >= 0) {
       // Как в Postgres: удалённую учётку save не воскрешает и не меняет (BE-101).
       if (this.users[existingIndex].deletedAt) return Result.fail(USER_NOT_FOUND);
+      if (this.isEmailTaken(user.email, user.id)) return Result.fail(USER_EMAIL_TAKEN);
       this.users[existingIndex] = user;
     } else {
+      if (this.isEmailTaken(user.email, user.id)) return Result.fail(USER_EMAIL_TAKEN);
       this.users.push(user);
     }
     return Result.ok();
@@ -229,8 +231,7 @@ export class MockUserRepository implements IUserRepository {
     if (removesSuperadmin && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
 
     const email = changes.email === undefined ? undefined : Email.create(changes.email).value;
-    // Как UNIQUE в Postgres: удалённая, но не стёртая учётка тоже занимает email
-    if (email && this.users.some((u) => u.id !== id && u.email.value === email.value)) return Result.fail(USER_EMAIL_TAKEN);
+    if (email && this.isEmailTaken(email, id)) return Result.fail(USER_EMAIL_TAKEN);
     if (email) stored.email = email;
     if (changes.role !== undefined) stored.role = changes.role;
     if (changes.isActive !== undefined) stored.isActive = changes.isActive;
@@ -246,6 +247,11 @@ export class MockUserRepository implements IUserRepository {
     );
     if (changes.avatarUrl !== undefined) stored.avatarUrl = changes.avatarUrl || undefined;
     return Result.ok(stored);
+  }
+
+  /** Как UNIQUE в Postgres: удалённая, но не стёртая учётка тоже занимает email. */
+  private isEmailTaken(email: Email, ownerId: string): boolean {
+    return this.users.some((u) => u.id !== ownerId && u.email.value === email.value);
   }
 
   /** Как в Postgres (BE-136): последнего активного SUPERADMIN нельзя удалить, заблокировать или понизить. */
