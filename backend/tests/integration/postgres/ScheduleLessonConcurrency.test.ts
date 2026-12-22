@@ -158,7 +158,7 @@ describeWithDb("Параллельные правки уроков (Postgres, BE
       subject: "Урок 10",
       teacherId: teachers[3],
       hasHomework: true,
-      homeworkDescription: "§5 | [Замена: болезнь]",
+      homeworkDescription: "§5", substitutionComment: "болезнь",
     });
   });
 
@@ -201,7 +201,8 @@ describeWithDb("Параллельные правки уроков (Postgres, BE
 
     expect((await lessonsOf(scheduleId))[0]).toMatchObject({
       teacherId: teachers[1],
-      homeworkDescription: "новое | [Замена: болезнь]",
+      homeworkDescription: "новое",
+      substitutionComment: "болезнь",
     });
   });
 

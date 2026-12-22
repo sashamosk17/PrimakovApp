@@ -578,6 +578,7 @@ export class AdminController {
   };
 
   // --- Schedules & Substitutions (Feature 3) ---
+  // Маршруты только для ADMIN и SUPERADMIN, поэтому substitutionComment отдаётся без проверки роли (BE-213)
 
   getSchedules = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
@@ -600,6 +601,7 @@ export class AdminController {
           floor: l.floor,
           hasHomework: l.hasHomework,
           homeworkDescription: l.homeworkDescription,
+          substitutionComment: l.substitutionComment,
         })),
         createdAt: s.createdAt.toISOString(),
         updatedAt: s.updatedAt.toISOString(),
@@ -652,6 +654,7 @@ export class AdminController {
           endTime: l.timeSlot.endTime,
           room: l.room.number,
           homeworkDescription: l.homeworkDescription,
+          substitutionComment: l.substitutionComment,
         },
       });
     } catch (error) {
@@ -680,6 +683,7 @@ export class AdminController {
           floor: l.floor,
           hasHomework: l.hasHomework,
           homeworkDescription: l.homeworkDescription,
+          substitutionComment: l.substitutionComment,
         },
       });
     } catch (error) {

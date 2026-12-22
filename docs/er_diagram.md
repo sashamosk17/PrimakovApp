@@ -88,6 +88,7 @@ erDiagram
         integer floor "Этаж"
         boolean has_homework "Наличие ДЗ"
         text homework_description "Текст домашнего задания"
+        varchar substitution_comment "Комментарий к замене учителя"
         timestamptz created_at
         timestamptz updated_at
     }

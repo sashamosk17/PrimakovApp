@@ -2,14 +2,15 @@ import { Response, NextFunction } from "express";
 import { GetScheduleUseCase } from "../../application/schedule/GetScheduleUseCase";
 import { GetScheduleByDateUseCase } from "../../application/schedule/GetScheduleByDateUseCase";
 import { GetScheduleByUserIdUseCase } from "../../application/schedule/GetScheduleByUserIdUseCase";
-import { SCHEDULE_FORBIDDEN, ScheduleRequester } from "../../application/schedule/scheduleAccessPolicy";
+import { SCHEDULE_FORBIDDEN, ScheduleRequester, canViewSubstitutionComment } from "../../application/schedule/scheduleAccessPolicy";
 import { Result } from "../../shared/Result";
+import { Role } from "../../shared/types";
 import { AuthenticatedRequest } from "../types";
 import { Schedule } from "../../domain/entities/Schedule";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { respondWithError } from "./respondWithError";
 
-async function serializeSchedule(schedule: Schedule | null, userRepository: IUserRepository) {
+async function serializeSchedule(schedule: Schedule | null, userRepository: IUserRepository, viewerRole: Role) {
   if (!schedule) return null;
 
   // Получаем всех учителей для уроков
@@ -44,6 +45,7 @@ async function serializeSchedule(schedule: Schedule | null, userRepository: IUse
         floor: lesson.floor,
         hasHomework: lesson.hasHomework,
         homeworkDescription: lesson.homeworkDescription,
+        ...(canViewSubstitutionComment(viewerRole) && { substitutionComment: lesson.substitutionComment }),
       };
     }),
   };
@@ -58,27 +60,27 @@ export class ScheduleController {
   ) {}
 
   public getSchedule = (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
-    this.respond(res, next, this.getScheduleUseCase.execute(req.params.groupId));
+    this.respond(req, res, next, this.getScheduleUseCase.execute(req.params.groupId));
 
   public getScheduleByDate = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     // Дата проверена схемой параметров в scheduleRoutes
     const date = new Date(req.params.date);
-    return this.respond(res, next, this.getScheduleByDateUseCase.execute(req.params.groupId, date));
+    return this.respond(req, res, next, this.getScheduleByDateUseCase.execute(req.params.groupId, date));
   };
 
   public getScheduleByUserId = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     // Дата проверена схемой параметров в scheduleRoutes
     const date = new Date(req.params.date);
-    return this.respond(res, next, this.getScheduleByUserIdUseCase.execute(req.params.userId, date, requesterOf(req)));
+    return this.respond(req, res, next, this.getScheduleByUserIdUseCase.execute(req.params.userId, date, requesterOf(req)));
   };
 
-  private async respond(res: Response, next: NextFunction, pending: Promise<Result<Schedule | null>>) {
+  private async respond(req: AuthenticatedRequest, res: Response, next: NextFunction, pending: Promise<Result<Schedule | null>>) {
     try {
       const result = await pending;
       if (result.isFailure) {
         return respondWithError(res, next, result.error, result.error === SCHEDULE_FORBIDDEN ? 403 : 400);
       }
-      const serialized = await serializeSchedule(result.value, this.userRepository);
+      const serialized = await serializeSchedule(result.value, this.userRepository, requesterOf(req).role);
       return res.json({ status: "success", data: serialized });
     } catch (error) {
       return next(error);

@@ -122,7 +122,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     try {
       const { rows } = await this.pool.query(
         `SELECT l.id, l.subject, l.teacher_id, l.start_time, l.end_time,
-                l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description,
+                l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment,
                 NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
          FROM lessons l
          JOIN schedules s ON s.id = l.schedule_id
@@ -306,8 +306,8 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       const substituted = substitute(lesson, schedule, sameDay);
       if (substituted.isSuccess) {
         await client.query(
-          "UPDATE lessons SET teacher_id = $2, homework_description = $3, updated_at = NOW() WHERE id = $1",
-          [lesson.id, substituted.value.teacherId, substituted.value.homeworkDescription || null]
+          "UPDATE lessons SET teacher_id = $2, substitution_comment = $3, updated_at = NOW() WHERE id = $1",
+          [lesson.id, substituted.value.teacherId, substituted.value.substitutionComment || null]
         );
       }
       return substituted;
@@ -385,7 +385,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     );
     const lessons = await client.query(
       `SELECT l.id, l.schedule_id, l.subject, l.teacher_id, l.start_time, l.end_time,
-              l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description
+              l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment
        FROM lessons l
        JOIN schedules s ON s.id = l.schedule_id
        WHERE s.date = $1
@@ -421,7 +421,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   private async getLessonsByScheduleId(scheduleId: string): Promise<Lesson[]> {
     const query = `
       SELECT l.id, l.schedule_id, l.subject, l.teacher_id, l.start_time, l.end_time,
-             l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.created_at,
+             l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment, l.created_at,
              NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
       FROM lessons l
       LEFT JOIN users u ON l.teacher_id = u.id
@@ -439,8 +439,8 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   private async saveLesson(client: PoolClient, lesson: Lesson, scheduleId: string): Promise<void> {
     const query = `
       INSERT INTO lessons (id, schedule_id, subject, teacher_id, start_time, end_time,
-                          room_number, room_building, floor, has_homework, homework_description, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+                          room_number, room_building, floor, has_homework, homework_description, substitution_comment, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
     `;
 
     await client.query(query, [
@@ -455,6 +455,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       lesson.room.floor,
       lesson.hasHomework,
       lesson.homeworkDescription || null,
+      lesson.substitutionComment || null,
     ]);
   }
 
@@ -483,7 +484,8 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       roomFloor,
       row.has_homework,
       row.homework_description || undefined,
-      row.teacher_name || undefined
+      row.teacher_name || undefined,
+      row.substitution_comment || undefined
     );
   }
 }

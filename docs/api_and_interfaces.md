@@ -156,7 +156,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
   ```
 
 #### `GET /api/users/:id/profile`
-Уроки ученика на день ищутся по классу ровно как в профиле (`10-А`), затем без дефиса (`10А`), затем по id ученика (BE-214).
+Уроки ученика на день ищутся по классу ровно как в профиле (`10-А`), затем без дефиса (`10А`), затем по id ученика (BE-214). В `todayLessons` `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213).
 
 - **Успешный ответ (HTTP 200)**:
   ```json
@@ -250,6 +250,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/schedule/user/:userId/:date` | Да | Персональное расписание на дату: своё — любому; `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` — любого (STAFF — только чтение, BE-24e); `STUDENT` — расписание учителей, но не других учеников (`403`, в том числе для неизвестного id) |
 | `GET` | `/api/schedule/:groupId` | Да, `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` | Расписание по ключу группы. Ученикам закрыто (`403`): в схеме `schedules` нет строк «класса», поиск по классу вернул бы персональное расписание другого ученика. Расписание класса для учеников — после приведения схемы БД (задача E) |
 | `GET` | `/api/schedule/:groupId/:date` | Да, `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` | То же на конкретную дату (YYYY-MM-DD) |
+
+В уроках всех трёх маршрутов `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213).
 
 #### Пример ответа `GET /api/schedule/user/:userId/2026-05-12` (HTTP 200)
 ```json
@@ -491,7 +493,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
 | `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`). Расписание на этот день уже есть — вернётся оно же с уроками, в том числе при параллельных запросах (BE-171) |
 | `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). `scheduleId` и `teacherId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189). `startTime` и `endTime` — `HH:MM` (`9:00` сохраняется как `09:00`), другой формат или конец не позже начала → `400` (BE-212). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
-| `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`, `scheduleId`). Id — UUID, иначе `400 VALIDATION_ERROR` (BE-189); `scheduleId` можно не передавать или прислать пустым — расписание найдётся по уроку. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
+| `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`, `scheduleId`). `comment` сохраняется в `substitutionComment`, описание ДЗ не меняется; замена без комментария убирает прежний (BE-213). Id — UUID, иначе `400 VALIDATION_ERROR` (BE-189); `scheduleId` можно не передавать или прислать пустым — расписание найдётся по уроку. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
 | `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр; имя уже есть (без учёта регистра) → `409`. В аудите — сущность `SUBJECT`, `entityId` — id предмета; назначение и снятие учителя — `CREATE_TEACHER_SUBJECT`/`DELETE_TEACHER_SUBJECT` (BE-174) |
 | `DELETE`| `/api/admin/subjects/:id` | Да (Admin) | Удаление дисциплины из справочника; неизвестный id и повторное удаление → `404` (BE-173) |
@@ -704,7 +706,7 @@ export interface IRatingRepository {
 Расположение: [flutter/lib/models/api_models.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/models/api_models.dart)
 
 - `User`: Поля `id`, `email`, `firstName`, `lastName`, `role` (`UserRole`), `isActive`, `groupName`, `birthDate`, `phone`, `telegram`, `vkId`.
-- `Lesson`: Поля `id`, `subject`, `teacherId`, `teacherName`, `startTime`, `endTime`, `room`, `floor`, `hasHomework`, `homeworkDescription`.
+- `Lesson`: Поля `id`, `subject`, `teacherId`, `teacherName`, `startTime`, `endTime`, `room`, `floor`, `hasHomework`, `homeworkDescription`; `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213).
 - `Schedule`: Поля `id`, `groupId`, `date`, `List<Lesson> lessons`.
 - `Deadline`: Поля `id`, `title`, `description`, `dueDate`, `userId`, `status` (`DeadlineStatus`), `subject`, `createdAt`, `completedAt`.
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.

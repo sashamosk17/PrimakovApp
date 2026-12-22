@@ -31,7 +31,7 @@ export interface IScheduleRepository {
   /** Нет расписания — Result.fail(SCHEDULE_NOT_FOUND). */
   addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>>;
   /**
-   * Сохраняет учителя и описание ДЗ. Без `scheduleId` (или если такого нет) расписание ищется по уроку.
+   * Сохраняет учителя и комментарий к замене, остальные поля урока не меняет. Без `scheduleId` (или если такого нет) расписание ищется по уроку.
    * Не найдено — SCHEDULE_OR_LESSON_NOT_FOUND, урока нет в указанном расписании — LESSON_NOT_FOUND.
    */
   substituteTeacher(lessonId: string, scheduleId: string | undefined, substitute: LessonSubstitution): Promise<Result<Lesson>>;

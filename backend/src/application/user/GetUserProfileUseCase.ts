@@ -3,7 +3,7 @@ import { IScheduleRepository } from "../../domain/repositories/IScheduleReposito
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { Viewer, applyContactVisibility, isPrivilegedViewer } from "./contactVisibility";
-import { canViewAnyScheduleOf } from "../schedule/scheduleAccessPolicy";
+import { canViewAnyScheduleOf, canViewSubstitutionComment } from "../schedule/scheduleAccessPolicy";
 import { storageFailure } from "../../shared/storageFailure";
 import { moscowDateKey } from "../../shared/utils/moscowTime";
 import { Lesson } from "../../domain/entities/Lesson";
@@ -28,6 +28,8 @@ export interface LessonProfileDTO {
   floor: number;
   hasHomework: boolean;
   homeworkDescription?: string;
+  /** Только учителям и администрации (BE-213). */
+  substitutionComment?: string;
 }
 
 export interface UserProfileDTO {
@@ -49,7 +51,7 @@ export interface UserProfileDTO {
   todayLessons: LessonProfileDTO[];
 }
 
-function toLessonProfile(lesson: Lesson): LessonProfileDTO {
+function toLessonProfile(lesson: Lesson, viewer: Viewer): LessonProfileDTO {
   return {
     id: lesson.id,
     subject: lesson.subject,
@@ -61,6 +63,7 @@ function toLessonProfile(lesson: Lesson): LessonProfileDTO {
     floor: lesson.room.floor,
     hasHomework: lesson.hasHomework,
     homeworkDescription: lesson.homeworkDescription,
+    ...(canViewSubstitutionComment(viewer.role) && { substitutionComment: lesson.substitutionComment }),
   };
 }
 
@@ -98,12 +101,12 @@ export class GetUserProfileUseCase {
           todayLessons = [];
         } else if (user.isStudent() && user.groupName) {
           const schedule = await this.findStudentSchedule(user.id, user.groupName, targetDate);
-          todayLessons = (schedule?.lessons ?? []).map(toLessonProfile);
+          todayLessons = (schedule?.lessons ?? []).map((l) => toLessonProfile(l, input.viewer));
         } else if (user.isTeacher()) {
           const lessonsResult = await this.scheduleRepository.getLessonsByTeacher(user.id, targetDate);
           if (lessonsResult.isSuccess) {
             todayLessons = lessonsResult.value.map((l) => ({
-              ...toLessonProfile(l),
+              ...toLessonProfile(l, input.viewer),
               teacherName: l.teacherName || `${user.lastName} ${user.firstName}`,
             }));
           }

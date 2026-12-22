@@ -59,10 +59,6 @@ export class SubstituteTeacherUseCase {
       return Result.fail(collisionCheck.error || "Schedule collision detected");
     }
 
-    const updatedHomeworkDesc = input.comment
-      ? `${oldLesson.homeworkDescription ? oldLesson.homeworkDescription + " | " : ""}[Замена: ${input.comment}]`
-      : oldLesson.homeworkDescription;
-
     return Result.ok(
       new Lesson(
         oldLesson.id,
@@ -72,7 +68,10 @@ export class SubstituteTeacherUseCase {
         oldLesson.room,
         oldLesson.floor,
         oldLesson.hasHomework,
-        updatedHomeworkDesc
+        oldLesson.homeworkDescription,
+        undefined,
+        // Без комментария прежний убирается: он относился к прошлой замене (BE-213)
+        input.comment?.trim() || undefined
       )
     );
   }

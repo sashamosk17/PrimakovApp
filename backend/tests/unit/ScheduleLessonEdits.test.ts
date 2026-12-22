@@ -56,10 +56,10 @@ describe("Правки урока в расписании (BE-169)", () => {
     expect(results.find((r) => r.isFailure)!.error).toContain("[TEACHER_COLLISION]");
   });
 
-  it("замена находит расписание по уроку и дописывает комментарий к текущему ДЗ", async () => {
+  it("замена находит расписание по уроку, комментарий хранится отдельно от ДЗ", async () => {
     const result = await substitute.execute({ lessonId: "l-1", newTeacherId: "teacher-2", comment: "болезнь" });
 
-    expect(result.value).toMatchObject({ teacherId: "teacher-2", homeworkDescription: "§5 | [Замена: болезнь]" });
+    expect(result.value).toMatchObject({ teacherId: "teacher-2", homeworkDescription: "§5", substitutionComment: "болезнь" });
     expect((await lessons("s-1"))[0]).toMatchObject({ teacherId: "teacher-2", hasHomework: true });
   });
 

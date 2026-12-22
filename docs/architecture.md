@@ -331,6 +331,7 @@ erDiagram
         integer room_floor
         boolean has_homework
         text homework_description
+        varchar substitution_comment
         timestamptz created_at
     }
 
