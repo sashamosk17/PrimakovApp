@@ -150,6 +150,45 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     return result.rows.length === 0 ? undefined : this.loadSchedule(result.rows[0]);
   }
 
+  /** Гонку решает уникальный индекс (group_id, date): проигравший запрос читает строку победителя (BE-171). */
+  async createIfAbsent(schedule: Schedule): Promise<Result<Schedule>> {
+    const client = await this.pool.connect();
+    let created: boolean;
+    try {
+      await client.query("BEGIN");
+      const inserted = await client.query(
+        `INSERT INTO schedules (id, group_id, date, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (group_id, date) DO NOTHING`,
+        [
+          schedule.id,
+          schedule.groupId,
+          schedule.date.toISOString().split("T")[0],
+          schedule.createdAt,
+          schedule.updatedAt,
+        ]
+      );
+      created = inserted.rowCount === 1;
+      if (created) {
+        for (const lesson of schedule.lessons) {
+          await this.saveLesson(client, lesson, schedule.id);
+        }
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      console.error("Error creating schedule:", error);
+      return Result.fail("Failed to create schedule");
+    } finally {
+      client.release();
+    }
+    if (created) return Result.ok(schedule);
+
+    const existing = await this.getScheduleByDate(schedule.groupId, schedule.date);
+    if (existing.isFailure) return Result.fail(existing.error!);
+    return existing.value ? Result.ok(existing.value) : Result.fail("Failed to create schedule");
+  }
+
   async getAll(): Promise<Result<Schedule[]>> {
     try {
       const query = `

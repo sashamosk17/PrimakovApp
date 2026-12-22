@@ -25,6 +25,7 @@
 | backend/tests/integration/helpers/pg.ts | Харнесс тестов Postgres-репозиториев (BE-19): временная БД из `MIGRATION_TEST_DATABASE_URL` с миграциями, очистка таблиц между тестами (кроме `migrations`), удаление БД. Без переменной наборы пропускаются. Запуск: `npm run test:pg`; тесты репозиториев — в `tests/integration/postgres/` (BE-43): `PostgresUserRepository.test.ts` (BE-43a), `PostgresGradeRepository.test.ts` — оценки и предметы (BE-43b), `PostgresScheduleRepository.test.ts` — расписание и уроки (BE-43c), `PostgresBoardingRepository.test.ts` — чекины, заявки на выезд и реестр пансиона (BE-43d), `PostgresRequestRepository.test.ts` — сервисные заявки (BE-43e), `PostgresDeadlineRepository.test.ts` — дедлайны и журнал уведомлений (BE-43f), `PostgresHouseRepository.test.ts` и `PostgresRatingRepository.test.ts` — баллы Домов и отзывы (BE-43g), `PostgresCanteenMenuRepository.test.ts`, `PostgresRoomRepository.test.ts`, `PostgresStoryRepository.test.ts` — меню столовой, аудитории и сторис (BE-43h), `PostgresAuditRepository.test.ts` и `PostgresAnnouncementRepository.test.ts` — журнал аудита и объявления (BE-43i). Наличие индексов на внешних ключах на `users` (BE-70) проверяет `UserForeignKeyIndexes.test.ts` через `helpers/userForeignKeys.ts`. | `createTestDatabase()`, `describeWithDb`, `PgTestDatabase` |
 | backend/tests/helpers/freezeTime.ts | Фиксирует `Date`, не трогая таймеры: проверки, зависящие от «сегодня», в API-тестах (BE-150). | `freezeTime()` |
 | backend/tests/helpers/uuidIds.ts | UUID вместо коротких id моков для маршрутов, проверяющих id в пути (BE-145). | `withUuidIds()`, `USER_1`, `REQ_1` … |
+| backend/tests/integration/postgres/ScheduleMenuUniqueness.test.ts | BE-171: слияние дублей миграцией 045, параллельное создание расписаний и меню. | — |
 | backend/tests/integration/fixtures/legacy-init.sql | Бывший `backend/init.sql` (BE-46): старая схема прод-тома Postgres. Только для `MigrationsCleanDatabase.test.ts`, который накатывает миграции поверх неё; схему задают только миграции. Отсутствие `init.sql` и его монтирования в compose проверяет `tests/unit/SingleSchemaSource.test.ts`. | — |
 | [backend/src/infrastructure/config/database.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
 | [backend/src/infrastructure/config/cors.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing. | `corsConfig` |
@@ -136,7 +137,7 @@
 | `application/admin/AdminUpdateUserStatusUseCase.ts` | Сценарий активации/деактивации учетной записи пользователя. | `class AdminUpdateUserStatusUseCase` |
 | `application/admin/AdminDeleteUserUseCase.ts` | Сценарий мягкого удаления пользователя (`softDelete`). | `class AdminDeleteUserUseCase` |
 | `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel. | `class AdminBatchImportUsersUseCase` |
-| `application/admin/CreateScheduleUseCase.ts` | Сценарий инициализации дня расписания для класса гимназии. | `class CreateScheduleUseCase` |
+| `application/admin/CreateScheduleUseCase.ts` | Сценарий инициализации дня расписания для класса гимназии; повторный запрос возвращает существующее (BE-171). | `class CreateScheduleUseCase` |
 | `application/admin/GetSubjectsUseCase.ts` | Сценарий получения справочника всех учебных дисциплин. | `class GetSubjectsUseCase` |
 | `application/admin/CreateSubjectUseCase.ts` | Сценарий создания новой учебной дисциплины. | `class CreateSubjectUseCase` |
 | `application/admin/DeleteSubjectUseCase.ts` | Сценарий удаления дисциплины из общешкольного реестра. | `class DeleteSubjectUseCase` |
@@ -144,7 +145,7 @@
 | `application/admin/teacherExists.ts` | Общая проверка: предмет, урок и замену можно назначить только активному `TEACHER` (BE-127, BE-170). | `ensureActiveTeacher()` |
 | `application/admin/RemoveTeacherSubjectUseCase.ts` | Сценарий отзыва закрепления дисциплины у педагога. | `class RemoveTeacherSubjectUseCase` |
 | `application/admin/GetTeacherSubjectsUseCase.ts` | Сценарий выборки дисциплин конкретного преподавателя. | `class GetTeacherSubjectsUseCase` |
-| `application/admin/canteen/AdminCreateOrUpdateMenuUseCase.ts` | Сценарий создания или обновления меню столовой на день. | `class AdminCreateOrUpdateMenuUseCase` |
+| `application/admin/canteen/AdminCreateOrUpdateMenuUseCase.ts` | Сценарий создания или обновления меню столовой на день; блюда не трогает, занятые дата и приём пищи — `MENU_SLOT_TAKEN` (BE-171). | `class AdminCreateOrUpdateMenuUseCase` |
 | `application/admin/canteen/AdminAddMenuItemUseCase.ts` | Сценарий добавления блюда в меню с расчетом КБЖУ и аллергенов. | `class AdminAddMenuItemUseCase` |
 | `application/admin/canteen/AdminUpdateMenuItemUseCase.ts` | Сценарий изменения параметров блюда столовой. | `class AdminUpdateMenuItemUseCase` |
 | `application/admin/canteen/AdminDeleteMenuItemUseCase.ts` | Сценарий удаления позиции блюда из меню. | `class AdminDeleteMenuItemUseCase` |
@@ -222,7 +223,7 @@
 | `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103). | `class PostgresGradeRepository` |
 | `postgres/PostgresHouseRepository.ts` | Реализация `IHouseRepository` (агрегация очков по домам, запись истории транзакций с проверкой ученика и повторной отправки в одной транзакции, BE-156). | `class PostgresHouseRepository` |
 | `postgres/PostgresBoardingRepository.ts`| Реализация `IBoardingRepository` (чек-ины переклички, заявления на выезд, ростер). | `class PostgresBoardingRepository` |
-| `migrations/migrationRunner.ts` | Автоматический загрузчик и исполнитель SQL-миграций из файлов 001-040. | `runMigrations()` |
+| `migrations/migrationRunner.ts` | Автоматический загрузчик и исполнитель SQL-миграций из файлов 001-045. | `runMigrations()` |
 
 ---
 
@@ -380,7 +381,7 @@
 | `features.md` | Матрица функциональности: текущее состояние (100% Ready), backlog, матрицы MoSCoW и RICE, релизный Roadmap. |
 | `architecture.md` | Системный дизайн, C4-диаграммы, диаграммы последовательностей, правила зависимостей Clean Architecture, 13 Bounded Contexts. |
 | `frontend.md` | Полное описание архитектуры Flutter и Web Admin: экраны, Riverpod-провайдеры, React-представления, дизайн-код. |
-| `database.md` | Спецификация PostgreSQL: 19 таблиц, типы, индексы, мягкое удаление, OCC, реестр 27 миграций. |
+| `database.md` | Спецификация PostgreSQL: 19 таблиц, типы, индексы, мягкое удаление, OCC, реестр 49 миграций. |
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |

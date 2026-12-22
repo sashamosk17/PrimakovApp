@@ -19,6 +19,8 @@ export interface IScheduleRepository {
   getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>>;
   /** Сбой хранилища — исключение, а не undefined. */
   findById(id: string): Promise<Schedule | undefined>;
+  /** Создаёт расписание, а если у класса на этот день оно уже есть — возвращает существующее. Атомарно (BE-171). */
+  createIfAbsent(schedule: Schedule): Promise<Result<Schedule>>;
   getAll(): Promise<Result<Schedule[]>>;
   save(schedule: Schedule): Promise<Result<void>>;
   update(schedule: Schedule): Promise<Result<void>>;

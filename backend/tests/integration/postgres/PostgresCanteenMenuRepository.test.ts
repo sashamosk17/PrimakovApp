@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import { PostgresCanteenMenuRepository } from "../../../src/infrastructure/database/postgres/PostgresCanteenMenuRepository";
 import {
   CanteenMenu,
+  MENU_SLOT_TAKEN,
   MealType,
   MenuItem,
 } from "../../../src/domain/repositories/ICanteenMenuRepository";
@@ -111,7 +112,7 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
   it("повторное сохранение прочитанного меню не сдвигает дату", async () => {
     const { id } = await save(makeMenu());
 
-    expect((await repo.update(await load(id))).isSuccess).toBe(true);
+    expect((await repo.updateDetails(id, await load(id))).isSuccess).toBe(true);
 
     const { rows } = await db.pool.query("SELECT date::text AS date FROM canteen_menu");
     expect(rows).toEqual([{ date: "2026-10-05" }]);
@@ -128,7 +129,7 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
   });
 
   it("getByDate отдаёт активные меню дня по порядку приёмов пищи, блюда по displayOrder", async () => {
-    for (const mealType of ["SNACK", "DINNER", "BREAKFAST", "LUNCH"] as MealType[]) {
+    for (const mealType of ["SNACK", "BREAKFAST", "LUNCH"] as MealType[]) {
       const id = randomUUID();
       const items = [
         makeItem(id, { name: "второе", displayOrder: 2 }),
@@ -136,12 +137,12 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
       ];
       await save(makeMenu({ id, mealType, items }));
     }
-    await save(makeMenu({ isActive: false }));
+    await save(makeMenu({ mealType: "DINNER", isActive: false }));
     await save(makeMenu({ date: new Date("2026-10-06T00:00:00.000Z") }));
 
     const menus = (await repo.getByDate(DAY)).value;
 
-    expect(menus.map((m) => m.mealType)).toEqual(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]);
+    expect(menus.map((m) => m.mealType)).toEqual(["BREAKFAST", "LUNCH", "SNACK"]);
     expect(menus[0].items.map((i) => i.name)).toEqual(["первое", "второе"]);
   });
 
@@ -176,25 +177,30 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     expect((await repo.getTodaysMenu()).value.map((m) => m.id)).toEqual([id]);
   });
 
-  it("update заменяет поля и блюда", async () => {
+  it("updateDetails меняет поля, не трогая блюда; без isActive видимость прежняя", async () => {
     const id = randomUUID();
-    await save(makeMenu({ id, items: [makeItem(id)] }));
-    const next = makeMenu({
-      id,
-      mealType: "DINNER",
-      isActive: false,
-      items: [makeItem(id, { name: "Плов" })],
-    });
+    await save(makeMenu({ id, isActive: false, items: [makeItem(id)] }));
 
-    expect((await repo.update(next)).isSuccess).toBe(true);
+    const updated = (await repo.updateDetails(id, { date: DAY, mealType: "DINNER" })).value!;
 
-    const menu = await load(id);
-    expect(menu).toMatchObject({ mealType: "DINNER", isActive: false });
-    expect(menu.items.map((i) => i.name)).toEqual(["Плов"]);
-    expect(menu.updatedAt.getTime()).toBeGreaterThan(menu.createdAt.getTime());
+    expect(updated).toEqual(await load(id));
+    expect(updated).toMatchObject({ mealType: "DINNER", isActive: false });
+    expect(updated.items.map((i) => i.name)).toEqual(["Борщ"]);
+    expect(updated.updatedAt.getTime()).toBeGreaterThan(updated.createdAt.getTime());
   });
 
-  it("save и update откатываются целиком и возвращают соединение в пул", async () => {
+  it("updateDetails: null для неизвестного id и не-UUID, занятые дата и приём пищи — MENU_SLOT_TAKEN", async () => {
+    const { id } = await save(makeMenu());
+    await save(makeMenu({ mealType: "DINNER", isActive: false }));
+    const details = { date: DAY, mealType: "DINNER" as const };
+
+    expect((await repo.updateDetails(randomUUID(), details)).value).toBeNull();
+    expect((await repo.updateDetails("abc", details)).value).toBeNull();
+    expect((await repo.updateDetails(id, details)).error).toBe(MENU_SLOT_TAKEN);
+    expect((await repo.save(makeMenu())).error).toBe(MENU_SLOT_TAKEN);
+  });
+
+  it("save откатывается целиком и возвращает соединение в пул", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const id = randomUUID();
     const bad = (menuId: string): MenuItem[] => [makeItem(menuId, { name: "x".repeat(256) })];
@@ -202,9 +208,6 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     expect((await repo.save(makeMenu({ id, items: bad(id) }))).isFailure).toBe(true);
     expect((await repo.findById(id)).value).toBeNull();
 
-    await save(makeMenu({ id, items: [makeItem(id)] }));
-    expect((await repo.update(makeMenu({ id, items: bad(id) }))).isFailure).toBe(true);
-    expect((await load(id)).items.map((i) => i.name)).toEqual(["Борщ"]);
     expect(db.pool.idleCount).toBe(db.pool.totalCount);
   });
 

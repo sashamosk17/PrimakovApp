@@ -66,13 +66,13 @@ describe("POST /api/admin/canteen/copy-week: проверка дат (BE-94)", (
     ["нет цели", { fromWeekStart: FROM }],
   ])("%s → 400, меню не копируются", async (_name, body) => {
     const { repo, copy } = await createApp();
-    const save = jest.spyOn(repo, "save");
+    const create = jest.spyOn(repo, "createIfAbsent");
 
     const res = await copy(body);
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
-    expect(save).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 });
 
@@ -100,7 +100,7 @@ describe("POST /api/admin/canteen/copy-week: повтор и сбои (BE-94)", 
     expect(target.map((m) => [m.mealType, m.items[0].name])).toEqual([["LUNCH", "Солянка"], ["DINNER", "Плов"]]);
   });
 
-  it.each(["getByDate", "save"] as const)("сбой БД в %s → ошибка без внутреннего текста, а не успех", async (method) => {
+  it.each(["getByDate", "createIfAbsent"] as const)("сбой БД в %s → ошибка без внутреннего текста, а не успех", async (method) => {
     const { repo, copy } = await createApp();
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     jest.spyOn(repo, method).mockResolvedValue(Result.fail<never>("relation canteen_menu does not exist"));

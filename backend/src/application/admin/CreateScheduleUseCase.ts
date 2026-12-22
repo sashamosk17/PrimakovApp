@@ -9,6 +9,7 @@ export interface CreateScheduleInput {
   date: string;
 }
 
+/** Повторный запрос на тот же класс и день возвращает уже созданное расписание (BE-171). */
 export class CreateScheduleUseCase {
   constructor(private readonly scheduleRepo: IScheduleRepository) {}
 
@@ -18,14 +19,6 @@ export class CreateScheduleUseCase {
     }
 
     const targetDate = new Date(input.date);
-    const existing = await this.scheduleRepo.getScheduleByDate(input.groupId, targetDate);
-    if (existing.isFailure) {
-      return storageFailure("Failed to check existing schedule", existing.error);
-    }
-    if (existing.value) {
-      return Result.ok(existing.value);
-    }
-
     const schedule = new Schedule(
       randomUUID(),
       input.groupId,
@@ -35,12 +28,8 @@ export class CreateScheduleUseCase {
       new Date()
     );
 
-    const saveRes = await this.scheduleRepo.save(schedule);
-    if (saveRes.isFailure) {
-      return storageFailure("Failed to create schedule", saveRes.error);
-    }
-
-    return Result.ok(schedule);
+    const created = await this.scheduleRepo.createIfAbsent(schedule);
+    return created.isFailure ? storageFailure("Failed to create schedule", created.error) : created;
   }
 }
 

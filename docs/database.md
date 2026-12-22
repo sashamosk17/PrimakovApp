@@ -48,7 +48,7 @@
 
 ### 2.2. Таблица `schedules` (Заголовки расписаний)
 Связывает расписание на конкретную дату с индивидуальным учеником или учебной группой.
-Миграции: `002_CreateSchedulesTable.sql`.
+Миграции: `002_CreateSchedulesTable.sql`, `045_AddScheduleAndMenuUniqueness.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -59,7 +59,7 @@
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата создания записи |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата модификации |
 
-*Индексы*: `CREATE INDEX idx_schedules_user_date ON schedules(user_id, date);`
+*Индексы*: `CREATE UNIQUE INDEX uq_schedules_group_date ON schedules(group_id, date);` — одно расписание класса на день (BE-171). `idx_schedules_user_date (user_id, date)` есть только на томе из старого `init.sql`.
 
 ---
 
@@ -80,6 +80,9 @@
 | `has_homework`| `BOOLEAN` | Нет | `DEFAULT false` | Флаг наличия домашнего задания |
 | `homework_description` | `TEXT` | Да | `NULL` | Полная формулировка домашнего задания |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата фиксации урока |
+
+#### Таблица `lessons_archive`
+Уроки из дублей расписаний, которые при слиянии миграцией `045` пересеклись по времени с оставленными (или имели неразбираемое время). Приложение таблицу не читает. Столбцы: `id` (прежний id урока), `kept_schedule_id`, `group_id`, `date`, `lesson` (`JSONB`, строка `lessons`), `archived_at`.
 
 ---
 
@@ -230,7 +233,7 @@
 ---
 
 ### 2.10. Таблицы `canteen_menu` и `menu_items` (Столовая)
-Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`.
+Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`, `045_AddScheduleAndMenuUniqueness.sql`.
 
 #### Таблица `canteen_menu`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -240,7 +243,10 @@
 | `meal_type` | `VARCHAR(30)` | Нет | `CHECK in ('BREAKFAST', 'LUNCH', 'DINNER', 'SNACK')` | Прием пищи |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время добавления меню |
 
-*Индексы*: `CREATE UNIQUE INDEX idx_canteen_date_meal ON canteen_menu(date, meal_type);`
+*Индексы*: `CREATE UNIQUE INDEX uq_canteen_menu_date_meal ON canteen_menu(date, meal_type);` — одно меню на день и приём пищи, скрытые (`is_active = false`) тоже считаются (BE-171).
+
+#### Таблица `canteen_menu_archive`
+Скрытые меню, у которых на ту же дату и приём пищи было видимое: миграция `045` убрала их сюда, чтобы блюда не стали видны ученикам. Приложение таблицу не читает. Столбцы: `id` (прежний id меню), `kept_menu_id`, `date`, `meal_type`, `items` (`JSONB`, строки `menu_items`), `archived_at`.
 
 #### Таблица `menu_items`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -511,4 +517,5 @@
 | `042` | `042_DropUnusedRequestViews.sql` | BE-106: удаляются неиспользуемые view `active_requests` (сортировал `priority` по алфавиту: URGENT, MEDIUM, LOW, HIGH) и `service_requests` (`SELECT * FROM requests`). Без `CASCADE`, данные не затрагиваются. |
 | `043` | `043_DropLegacyAuthorIndexes.sql` | BE-128: на томе из старого `init.sql` удаляются частичные `idx_stories_author` и `idx_announcements_author`, дублирующие полные индексы из `039`. На чистой БД ничего не меняет. |
 | `044` | `044_CreateNotificationPreferences.sql` | BE-166: таблица `notification_preferences` — настройки уведомлений пользователя (раньше хранились в памяти процесса). |
+| `045` | `045_AddScheduleAndMenuUniqueness.sql` | BE-171: объединяет дубли расписаний (класс + день) и меню (день + приём пищи), перенося уроки (только на свободное время, остальные — в `lessons_archive`) и блюда; полностью одинаковые не задваиваются, скрытые меню рядом с видимым уходят в `canteen_menu_archive`. Уникальные индексы `uq_schedules_group_date` и `uq_canteen_menu_date_meal` заменяют `idx_schedules_group_date` и `idx_canteen_menu_date`. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

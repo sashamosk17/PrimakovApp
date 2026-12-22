@@ -36,7 +36,7 @@ import {
   SUBJECT_EXISTS,
 } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
-import { ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRepository";
+import { ICanteenMenuRepository, MENU_SLOT_TAKEN } from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { MockSubjectRepository } from "../../infrastructure/database/memory/MockSubjectRepository";
@@ -721,7 +721,7 @@ export class AdminController {
         isActive,
       });
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        return respondWithError(res, next, result.error, result.error === MENU_SLOT_TAKEN ? 409 : 400);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {

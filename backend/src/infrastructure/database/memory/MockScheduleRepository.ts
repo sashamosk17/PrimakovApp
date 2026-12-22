@@ -234,6 +234,18 @@ export class MockScheduleRepository implements IScheduleRepository {
     return this.schedules.find((s) => s.id === id);
   }
 
+  async createIfAbsent(schedule: Schedule): Promise<Result<Schedule>> {
+    const existing = this.findSameDay(schedule);
+    if (existing) return Result.ok(existing);
+    this.schedules.push(schedule);
+    return Result.ok(schedule);
+  }
+
+  private findSameDay(schedule: Schedule): Schedule | undefined {
+    const day = utcDateKey(schedule.date);
+    return this.schedules.find((s) => s.groupId === schedule.groupId && utcDateKey(s.date) === day);
+  }
+
   async getAll(): Promise<Result<Schedule[]>> {
     return Result.ok([...this.schedules]);
   }
@@ -249,6 +261,9 @@ export class MockScheduleRepository implements IScheduleRepository {
   }
 
   async save(schedule: Schedule): Promise<Result<void>> {
+    // Уникальный индекс (group_id, date), как в Postgres
+    const sameDay = this.findSameDay(schedule);
+    if (sameDay && sameDay.id !== schedule.id) return Result.fail("Failed to save schedule");
     const existingIndex = this.schedules.findIndex(
       (s) => s.id === schedule.id
     );

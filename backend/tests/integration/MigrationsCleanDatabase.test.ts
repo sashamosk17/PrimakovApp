@@ -75,6 +75,16 @@ async function expectRequestViewsDropped(pool: Pool): Promise<void> {
   expect(rows).toEqual([]);
 }
 
+/** BE-171: одно расписание на класс и день, одно меню на день и приём пищи. */
+async function expectScheduleAndMenuUnique(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT indexname FROM pg_indexes
+      WHERE indexname IN ('uq_schedules_group_date', 'uq_canteen_menu_date_meal') AND indexdef LIKE 'CREATE UNIQUE%'
+      ORDER BY indexname`
+  );
+  expect(rows.map((r) => r.indexname)).toEqual(["uq_canteen_menu_date_meal", "uq_schedules_group_date"]);
+}
+
 let clockShift = 0;
 
 async function migrate(pool: Pool, lock?: MigrationLockOptions): Promise<void> {
@@ -141,6 +151,10 @@ describeWithDb("Миграции на чистой БД", () => {
 
   it("BE-105: БД отклоняет неизвестные type, status и priority заявки", async () => {
     await expectRequestEnumsChecked(pool);
+  });
+
+  it("BE-171: уникальные индексы расписаний и меню созданы", async () => {
+    await expectScheduleAndMenuUnique(pool);
   });
 
   it("BE-106: view active_requests и service_requests удалены", async () => {
@@ -304,6 +318,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-105: CHECK на type, status и priority заявки есть и на прод-томе из init.sql", async () => {
     await expectRequestEnumsChecked(pool);
+  });
+
+  it("BE-171: уникальные индексы расписаний и меню созданы и на прод-томе из init.sql", async () => {
+    await expectScheduleAndMenuUnique(pool);
   });
 
   it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {

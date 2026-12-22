@@ -12,9 +12,12 @@ import {
   MealType,
   MenuItem,
   CanteenMenu,
+  CanteenMenuDetails,
   ICanteenMenuRepository,
+  MENU_SLOT_TAKEN,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { isUuid } from "./isUuid";
+import { isUniqueViolation } from "./pgErrors";
 export { MealType, MenuItem, CanteenMenu, ICanteenMenuRepository };
 
 /** DATE меню в домене — UTC-полночь календарного дня; pg отдаёт DATE как локальную полночь. */
@@ -105,78 +108,86 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   async save(menu: CanteenMenu): Promise<Result<void>> {
-    const client = await this.pool.connect();
-
     try {
-      await client.query("BEGIN");
-
-      const dateString = menu.date.toISOString().split("T")[0];
-
-      // Insert menu
-      const menuQuery = `
-        INSERT INTO canteen_menu (id, date, meal_type, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6)
-      `;
-
-      await client.query(menuQuery, [
-        menu.id,
-        dateString,
-        menu.mealType,
-        menu.isActive,
-        menu.createdAt,
-        menu.updatedAt,
-      ]);
-
-      // Insert menu items
-      for (const item of menu.items) {
-        await this.saveMenuItem(client, item, menu.id);
-      }
-
-      await client.query("COMMIT");
-      return Result.ok();
+      return (await this.insertIfFree(menu)) ? Result.ok() : Result.fail(MENU_SLOT_TAKEN);
     } catch (error) {
-      await client.query("ROLLBACK");
       console.error("Error saving menu:", error);
       return Result.fail("Failed to save menu");
-    } finally {
-      client.release();
     }
   }
 
-  async update(menu: CanteenMenu): Promise<Result<void>> {
-    const client = await this.pool.connect();
-
+  async createIfAbsent(menu: CanteenMenu): Promise<Result<CanteenMenu>> {
     try {
-      await client.query("BEGIN");
+      if (await this.insertIfFree(menu)) return Result.ok(menu);
 
-      const dateString = menu.date.toISOString().split("T")[0];
-
-      // Update menu
-      const menuQuery = `
-        UPDATE canteen_menu
-        SET date = $2,
-            meal_type = $3,
-            is_active = $4,
-            updated_at = NOW()
-        WHERE id = $1
-      `;
-
-      await client.query(menuQuery, [menu.id, dateString, menu.mealType, menu.isActive]);
-
-      // Delete existing items
-      await client.query("DELETE FROM menu_items WHERE menu_id = $1", [menu.id]);
-
-      // Insert updated items
-      for (const item of menu.items) {
-        await this.saveMenuItem(client, item, menu.id);
-      }
-
-      await client.query("COMMIT");
-      return Result.ok();
+      const { rows } = await this.pool.query(
+        `SELECT id, date, meal_type, is_active, created_at, updated_at
+         FROM canteen_menu
+         WHERE date = $1 AND meal_type = $2`,
+        [menu.date.toISOString().split("T")[0], menu.mealType]
+      );
+      if (rows.length === 0) return Result.fail("Failed to create menu");
+      return Result.ok(this.mapRowToMenu(rows[0], await this.getMenuItems(rows[0].id)));
     } catch (error) {
-      await client.query("ROLLBACK");
+      console.error("Error creating menu:", error);
+      return Result.fail("Failed to create menu");
+    }
+  }
+
+  async updateDetails(id: string, details: CanteenMenuDetails): Promise<Result<CanteenMenu | null>> {
+    if (!isUuid(id)) return Result.ok(null);
+    try {
+      const { rows } = await this.pool.query(
+        `UPDATE canteen_menu
+         SET date = $2,
+             meal_type = $3,
+             is_active = COALESCE($4::boolean, is_active),
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, date, meal_type, is_active, created_at, updated_at`,
+        [id, details.date.toISOString().split("T")[0], details.mealType, details.isActive ?? null]
+      );
+      if (rows.length === 0) return Result.ok(null);
+      return Result.ok(this.mapRowToMenu(rows[0], await this.getMenuItems(id)));
+    } catch (error) {
+      if (isUniqueViolation(error)) return Result.fail(MENU_SLOT_TAKEN);
       console.error("Error updating menu:", error);
       return Result.fail("Failed to update menu");
+    }
+  }
+
+  /**
+   * Вставляет меню с блюдами одной транзакцией; false — дата и приём пищи (или id) уже заняты.
+   * ON CONFLICT без цели: параллельные запросы с одним новым id нарушают и первичный ключ.
+   */
+  private async insertIfFree(menu: CanteenMenu): Promise<boolean> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const inserted = await client.query(
+        `INSERT INTO canteen_menu (id, date, meal_type, is_active, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT DO NOTHING`,
+        [
+          menu.id,
+          menu.date.toISOString().split("T")[0],
+          menu.mealType,
+          menu.isActive,
+          menu.createdAt,
+          menu.updatedAt,
+        ]
+      );
+      const created = inserted.rowCount === 1;
+      if (created) {
+        for (const item of menu.items) {
+          await this.saveMenuItem(client, item, menu.id);
+        }
+      }
+      await client.query("COMMIT");
+      return created;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
     } finally {
       client.release();
     }

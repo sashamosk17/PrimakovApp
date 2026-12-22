@@ -1425,8 +1425,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: только активный TEACHER, иначе 400; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-127
 
-## BE-171 Дубли расписаний и меню при повторной отправке [!]
-- 2026-12-22 · нужно разрешение: правка миграции `045` (хук `guard-migrations.js` блокирует её как закоммиченную). Код готов в локальной ветке `tmp/be-c` (`a64909b`), НЕ вливать до правки двух находок ревью: перенос уроков из дублей даёт накладки по времени (не помещающиеся — в `lessons_archive`); одинаковые уроки сравнивать без `room_floor`. Новой миграцией не исправить: 045 к тому времени удалит дубли.
+## BE-171 Дубли расписаний и меню при повторной отправке [x]
+- 2026-12-22 · тесты 2489/2489 с Postgres, tsc и ESLint чистые · миграция `045`: слияние дублей и `uq_schedules_group_date`, `uq_canteen_menu_date_meal`; уроки переносятся только на свободное время, остальные — в `lessons_archive`, скрытые меню рядом с видимым — в `canteen_menu_archive`. Создание через `createIfAbsent`: параллельные запросы дают одну строку; перенос меню на занятый слот — 409 `MENU_SLOT_TAKEN`; создание поверх скрытого меню включает его. Ревью `database-reviewer`: CRITICAL и HIGH нет, обе находки исправлены.
 - Зачем: MEDIUM. Нет `UNIQUE(group_id, date)` и `UNIQUE(date, meal_type)`: двойной клик создаёт две записи.
 - Где: `CreateScheduleUseCase`, `AdminCreateOrUpdateMenuUseCase`, миграция
 - Готово, когда: миграция объединяет дубли и ставит индексы; параллельные запросы дают одну строку; тест на Postgres.
@@ -1858,3 +1858,4 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-168: внешний мониторинг не должен читать поле `error` из `/health` — его больше нет.
 - BE-170: правило действует только на новые назначения. Проверить старые: `SELECT l.id, u.role, u.is_active FROM lessons l JOIN users u ON u.id = l.teacher_id WHERE u.role <> 'TEACHER' OR NOT u.is_active;`
 - BE-167…170: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-211…BE-213.
+- BE-171: миграция `045` при старте необратимо сливает дубли. До выкладки — бэкап и подсчёт: `SELECT group_id, date, count(*) FROM schedules GROUP BY 1, 2 HAVING count(*) > 1;` и `SELECT date, meal_type, count(*), count(*) FILTER (WHERE is_active) FROM canteen_menu GROUP BY 1, 2 HAVING count(*) > 1;`. После — просмотреть `lessons_archive` и `canteen_menu_archive`. Разовые сиды в корне `backend/` под новые индексы не проверялись (BE-44).

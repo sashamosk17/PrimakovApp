@@ -486,7 +486,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PATCH` | `/api/admin/ratings/:id/status` | Да (Admin) | `{ status }` — `APPROVED`/`HIDDEN`/`PENDING`; неизвестный отзыв → `404`, не-UUID → `400`, отзыв изменён одновременно → `409`, сбой БД → `500` |
 | `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `404`, не-UUID → `400`, сбой БД → `500` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
-| `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`) |
+| `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`). Расписание на этот день уже есть — вернётся оно же с уроками, в том числе при параллельных запросах (BE-171) |
 | `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
 | `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`). Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
@@ -497,11 +497,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE`| `/api/admin/teachers/:teacherId/subjects/:subjectId` | Да (Admin) | Снятие закрепления дисциплины с педагога |
 | `GET` | `/api/admin/teacher-assignments` | Да (Admin) | Полная сводная матрица закрепления преподавателей по предметам |
 | `GET` | `/api/admin/canteen/menu/:date` | Да (Admin, Staff) | Детальное меню столовой на дату со всеми приемами пищи и блюдами |
-| `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | Создание или активация меню столовой на день: `date` — существующая дата `YYYY-MM-DD`, `id` (необязательный) — UUID, иначе `400 VALIDATION_ERROR` |
+| `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | Создание или активация меню столовой на день: `date` — существующая дата `YYYY-MM-DD`, `id` (необязательный) — UUID, иначе `400 VALIDATION_ERROR`. Меню на эту дату и приём пищи уже есть (даже скрытое) — вернётся оно же с блюдами и видимостью `isActive` (по умолчанию `true`). Перенос меню по `id` на занятые дату и приём пищи → `409` `Menu for this date and meal type already exists` (BE-171) |
 | `POST` | `/api/admin/canteen/items` | Да (Admin, Staff) | Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена) |
 | `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Обновление параметров блюда |
 | `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню |
-| `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`). Обе даты — разные понедельники `YYYY-MM-DD`, иначе `400 VALIDATION_ERROR`. Приём пищи, уже заведённый на целевую дату, не меняется и не дублируется. Ответ: `copiedMenusCount`, `copiedItemsCount`, `skippedMenusCount` (BE-94) |
+| `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`). Обе даты — разные понедельники `YYYY-MM-DD`, иначе `400 VALIDATION_ERROR`. Приём пищи, уже заведённый на целевую дату (даже скрытый), не меняется и не дублируется. Ответ: `copiedMenusCount`, `copiedItemsCount`, `skippedMenusCount` (BE-94) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
 | `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |

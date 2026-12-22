@@ -46,7 +46,7 @@ function cloneMenu(source: CanteenMenu, date: Date): CanteenMenu {
 }
 
 /**
- * Копирует меню недели. Приём пищи, уже заведённый на целевую дату, пропускается (BE-94):
+ * Копирует меню недели. Приём пищи, уже заведённый на целевую дату (даже скрытый), пропускается (BE-94):
  * повтор не создаёт дубли, а после сбоя на середине докопирует остаток.
  */
 export class AdminCopyWeekMenuUseCase {
@@ -68,22 +68,20 @@ export class AdminCopyWeekMenuUseCase {
 
   private async copyDay(from: Date, to: Date): Promise<Result<CopyWeekResult>> {
     const source = await this.canteenRepository.getByDate(from);
-    const target = await this.canteenRepository.getByDate(to);
-    if (source.isFailure || target.isFailure) return storageFailure(COPY_FAILED, source.error ?? target.error);
+    if (source.isFailure) return storageFailure(COPY_FAILED, source.error);
 
-    const existing = new Set((target.value ?? []).map((menu) => menu.mealType));
-    const menus = source.value ?? [];
-    const toCopy = menus.filter((menu) => !existing.has(menu.mealType)).map((menu) => cloneMenu(menu, to));
-
-    for (const menu of toCopy) {
-      const saved = await this.canteenRepository.save(menu);
-      if (saved.isFailure) return storageFailure(COPY_FAILED, saved.error);
+    const day: CopyWeekResult = { copiedMenusCount: 0, copiedItemsCount: 0, skippedMenusCount: 0 };
+    for (const menu of source.value ?? []) {
+      const copy = cloneMenu(menu, to);
+      const created = await this.canteenRepository.createIfAbsent(copy);
+      if (created.isFailure) return storageFailure(COPY_FAILED, created.error);
+      if (created.value.id === copy.id) {
+        day.copiedMenusCount++;
+        day.copiedItemsCount += copy.items.length;
+      } else {
+        day.skippedMenusCount++;
+      }
     }
-
-    return Result.ok({
-      copiedMenusCount: toCopy.length,
-      copiedItemsCount: toCopy.reduce((count, menu) => count + menu.items.length, 0),
-      skippedMenusCount: menus.length - toCopy.length,
-    });
+    return Result.ok(day);
   }
 }

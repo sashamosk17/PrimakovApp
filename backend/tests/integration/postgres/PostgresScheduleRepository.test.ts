@@ -262,6 +262,41 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
     });
   });
 
+  describe("createIfAbsent (BE-171)", () => {
+    it("создаёт расписание с уроками, на занятый день возвращает существующее с его уроками", async () => {
+      const first = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]);
+      const second = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId, { subject: "Химия" })]);
+
+      expect((await repo.createIfAbsent(first)).value).toBe(first);
+      const existing = await repo.createIfAbsent(second);
+
+      expect(existing.value.id).toBe(first.id);
+      expect(existing.value.lessons.map((l) => l.subject)).toEqual(["Алгебра"]);
+      await expect(repo.findById(second.id)).resolves.toBeUndefined();
+    });
+
+    it("сбой на уроке — fail, расписание не создано, соединение возвращено", async () => {
+      silenceErrors();
+      const id = randomUUID();
+      const broken = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId, { id }), makeLesson(teacherId, { id })]);
+
+      expect((await repo.createIfAbsent(broken)).isFailure).toBe(true);
+
+      await expect(repo.findById(broken.id)).resolves.toBeUndefined();
+      expect(db.pool.totalCount).toBe(db.pool.idleCount);
+    });
+
+    it("save нового расписания на занятый день — fail, прежнее не меняется", async () => {
+      silenceErrors();
+      const first = makeSchedule("10А", "2026-10-01");
+      await saveOk(first);
+
+      expect((await repo.save(makeSchedule("10А", "2026-10-01"))).isFailure).toBe(true);
+
+      expect((await repo.getScheduleByDate("10А", first.date)).value!.id).toBe(first.id);
+    });
+  });
+
   describe("getScheduleByGroup", () => {
     it("возвращает расписание класса на самую позднюю дату с уроками", async () => {
       await saveOk(makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]));
@@ -275,17 +310,6 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       expect(result.value!.id).toBe(latest.id);
       expect(result.value!.date.toISOString()).toBe("2026-10-03T00:00:00.000Z");
       expect(result.value!.lessons.map((l) => l.subject)).toEqual(["Химия"]);
-    });
-
-    it("при двух расписаниях на одну дату берёт обновлённое позже", async () => {
-      const older = makeSchedule("10А", "2026-10-01");
-      const newer = makeSchedule("10А", "2026-10-01");
-      await saveOk(older);
-      await saveOk(newer);
-      await setUpdatedAt(older.id, "2026-10-01T10:00:00.000Z");
-      await setUpdatedAt(newer.id, "2026-09-30T10:00:00.000Z");
-
-      expect((await repo.getScheduleByGroup("10А")).value!.id).toBe(older.id);
     });
 
     it("класс без расписания — ok(null); имя класса сравнивается точно", async () => {
@@ -326,17 +350,6 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       expect(result.value!.id).toBe(target.id);
       expect(result.value!.date.toISOString()).toBe("2026-10-02T00:00:00.000Z");
       expect(result.value!.lessons).toHaveLength(1);
-    });
-
-    it("при двух расписаниях на день берёт обновлённое позже", async () => {
-      const older = makeSchedule("10А", "2026-10-02");
-      const newer = makeSchedule("10А", "2026-10-02");
-      await saveOk(older);
-      await saveOk(newer);
-      await setUpdatedAt(older.id, "2026-09-01T10:00:00.000Z");
-      await setUpdatedAt(newer.id, "2026-09-02T10:00:00.000Z");
-
-      expect((await repo.getScheduleByDate("10А", new Date("2026-10-02"))).value!.id).toBe(newer.id);
     });
 
     it("нет расписания на день — ok(null)", async () => {

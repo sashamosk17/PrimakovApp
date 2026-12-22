@@ -1,6 +1,8 @@
 import {
   CanteenMenu,
+  CanteenMenuDetails,
   ICanteenMenuRepository,
+  MENU_SLOT_TAKEN,
   MealType,
   MenuItem,
 } from "../../../domain/repositories/ICanteenMenuRepository";
@@ -160,16 +162,40 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   async save(menu: CanteenMenu): Promise<Result<void>> {
+    if (this.findBySlot(menu.date, menu.mealType)) return Result.fail(MENU_SLOT_TAKEN);
     this.menus.push(menu);
     return Result.ok();
   }
 
-  async update(menu: CanteenMenu): Promise<Result<void>> {
-    const index = this.menus.findIndex((m) => m.id === menu.id);
-    if (index >= 0) {
-      this.menus[index] = menu;
-    }
-    return Result.ok();
+  async createIfAbsent(menu: CanteenMenu): Promise<Result<CanteenMenu>> {
+    const existing = this.findBySlot(menu.date, menu.mealType);
+    if (existing) return Result.ok(existing);
+    this.menus.push(menu);
+    return Result.ok(menu);
+  }
+
+  async updateDetails(id: string, details: CanteenMenuDetails): Promise<Result<CanteenMenu | null>> {
+    const index = this.menus.findIndex((m) => m.id === id);
+    if (index < 0) return Result.ok(null);
+    const occupant = this.findBySlot(details.date, details.mealType);
+    if (occupant && occupant.id !== id) return Result.fail(MENU_SLOT_TAKEN);
+
+    const current = this.menus[index];
+    const updated: CanteenMenu = {
+      ...current,
+      date: details.date,
+      mealType: details.mealType,
+      isActive: details.isActive ?? current.isActive,
+      updatedAt: new Date(),
+    };
+    this.menus[index] = updated;
+    return Result.ok(updated);
+  }
+
+  /** Меню на дату и приём пищи, в том числе скрытое, — как уникальный индекс в Postgres. */
+  private findBySlot(date: Date, mealType: MealType): CanteenMenu | undefined {
+    const day = toDateString(date);
+    return this.menus.find((m) => toDateString(m.date) === day && m.mealType === mealType);
   }
 
   async deleteMenu(id: string): Promise<Result<void>> {
