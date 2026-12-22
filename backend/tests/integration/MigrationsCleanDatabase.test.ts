@@ -7,7 +7,7 @@
  */
 import fs from "fs";
 import path from "path";
-import { Pool } from "pg";
+import { Pool, PoolClient, QueryResult } from "pg";
 import {
   MIGRATION_LOCK_ID,
   MigrationLockOptions,
@@ -143,6 +143,93 @@ describeWithDb("Миграции на чистой БД", () => {
     } finally {
       other.release(true);
     }
+  });
+
+  describe("BE-225: соединение миграции", () => {
+    // 046 написана идемпотентно, её можно выполнить повторно
+    const file = "046_AddLessonSubstitutionComment.sql";
+    const countApplied = async () =>
+      (await pool.query("SELECT count(*)::int AS count FROM migrations WHERE name = $1", [file])).rows[0].count;
+    let runnerPool: Pool;
+
+    beforeEach(async () => {
+      const url = new URL(adminUrl!);
+      url.pathname = `/${dbName}`;
+      runnerPool = new Pool({ connectionString: url.toString(), max: 2 });
+      runnerPool.on("error", () => undefined);
+      await pool.query("DELETE FROM migrations WHERE name = $1", [file]);
+    });
+
+    afterEach(async () => {
+      await runnerPool.end();
+      await pool.query("INSERT INTO migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING", [file]);
+    });
+
+    it("обрыв соединения не роняет процесс, миграция повторяется, таймаут не остаётся в пуле", async () => {
+      const connect = runnerPool.connect.bind(runnerPool) as () => Promise<PoolClient>;
+      let connections = 0;
+      jest.spyOn(runnerPool, "connect").mockImplementation(async () => {
+        const client = await connect();
+        // первое соединение держит блокировку, второе выполняет миграцию
+        if (++connections === 2) {
+          const query = client.query.bind(client) as (sql: string, params?: unknown[]) => Promise<QueryResult>;
+          const { rows } = await query("SELECT pg_backend_pid() AS pid");
+          const queryWithDrop = async (sql: string, params?: unknown[]) => {
+            if (sql.startsWith("INSERT INTO migrations")) {
+              const ended = new Promise((resolve) => client.once("end", resolve));
+              await pool.query("SELECT pg_terminate_backend($1)", [rows[0].pid]);
+              await ended;
+            }
+            return query(sql, params);
+          };
+          client.query = queryWithDrop as unknown as PoolClient["query"];
+        }
+        return client;
+      });
+
+      await migrate(runnerPool);
+      jest.restoreAllMocks();
+
+      expect(connections).toBe(3);
+      expect(await countApplied()).toBe(1);
+      const clients = [await runnerPool.connect(), await runnerPool.connect()];
+      try {
+        for (const client of clients) {
+          expect((await client.query("SHOW statement_timeout")).rows[0].statement_timeout).toBe("0");
+        }
+      } finally {
+        clients.forEach((client) => client.release());
+      }
+    }, 30_000);
+
+    it("ждёт незавершённый COMMIT другого процесса и не выполняет миграцию второй раз", async () => {
+      // другой процесс потерял блокировку, но его транзакция ещё открыта
+      const other = await pool.connect();
+      try {
+        await other.query("BEGIN");
+        await other.query("INSERT INTO migrations (name) VALUES ($1)", [file]);
+
+        let finished = false;
+        const waiting = migrate(runnerPool).then(() => {
+          finished = true;
+        });
+        // раннер дошёл до LOCK TABLE и ждёт чужую транзакцию
+        const isRunnerWaiting = async () =>
+          (await pool.query("SELECT 1 FROM pg_locks WHERE relation = 'migrations'::regclass AND NOT granted")).rows
+            .length > 0;
+        for (let attempt = 0; attempt < 200 && !(await isRunnerWaiting()); attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        expect(await isRunnerWaiting()).toBe(true);
+        expect(finished).toBe(false);
+
+        await other.query("COMMIT");
+        await waiting;
+        expect(await countApplied()).toBe(1);
+      } finally {
+        other.release(true);
+      }
+    }, 30_000);
   });
 
   it("BE-23: роль STAFF принимается БД и читается репозиторием, неизвестная роль — нет", async () => {
