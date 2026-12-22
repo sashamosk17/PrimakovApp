@@ -216,7 +216,7 @@
 | `presentation/middleware/asyncHandler.ts` | Передаёт исключение async-обработчика в `errorHandlerMiddleware`: без него в Express 4 запрос зависает, а процесс получает `unhandledRejection` (BE-141). | `asyncHandler()` |
 | `presentation/middleware/validationMiddleware.ts` | Валидация тела (`validate`), параметров пути (`validateParams`) и query (`validateQuery`) против схемы Zod; ошибка — 400 `VALIDATION_ERROR`. `validate` кладёт в `req.body` результат разбора: `.trim()`/`.default()` применены, поля вне схемы отброшены; `validateQuery` так же заменяет `req.query`; `req.params` не меняется. | `validate`, `validateParams`, `validateQuery` |
 | `presentation/middleware/securityHeaders.ts` | Заголовки безопасности helmet и Content-Security-Policy для API и раздаваемой админки (BE-41). | `securityHeaders` |
-| `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций); ключ `__proto__` отбрасывается на любой вложенности (BE-193). | `sanitizeInput` |
+| `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций); ключ `__proto__` отбрасывается на любой вложенности (BE-193); тело глубже 20 уровней — 400 `BODY_TOO_DEEP` (BE-222). | `sanitizeInput`, `MAX_BODY_DEPTH` |
 | `presentation/middleware/malformedUrlMiddleware.ts` | NUL-байт и битая кодировка в адресе → 400 `INVALID_URL` (BE-145). | `rejectMalformedUrl` |
 | `presentation/middleware/apiNotFound.ts` | Неизвестный `/api/*` → 404 JSON `NOT_FOUND` (BE-168). | `apiNotFound` |
 | `presentation/middleware/errorHandlerMiddleware.ts` | Глобальный перехватчик исключений с форматированием в envelope. | `errorHandlerMiddleware` |

@@ -1,4 +1,8 @@
 import { Request, Response, NextFunction } from "express";
+import { DomainError } from "../../shared/errors/DomainError";
+
+/** Предел вложенности тела: самые глубокие Zod-схемы укладываются в 4 уровня */
+export const MAX_BODY_DEPTH = 20;
 
 /**
  * Basic sanitization middleware to prevent XSS
@@ -11,13 +15,18 @@ export const sanitizeInput = (req: Request, _res: Response, next: NextFunction) 
   next();
 };
 
-function sanitizeObject(obj: unknown): unknown {
+/** `depth` — сколько объектов и массивов уже открыто над `obj`. */
+function sanitizeObject(obj: unknown, depth = 0): unknown {
   if (typeof obj === 'string') {
     return sanitizeString(obj);
   }
 
+  if (obj && typeof obj === 'object' && depth >= MAX_BODY_DEPTH) {
+    throw new DomainError("Request body is nested too deeply", "BODY_TOO_DEEP");
+  }
+
   if (Array.isArray(obj)) {
-    return obj.map(sanitizeObject);
+    return obj.map((item) => sanitizeObject(item, depth + 1));
   }
 
   if (obj && typeof obj === 'object') {
@@ -26,7 +35,7 @@ function sanitizeObject(obj: unknown): unknown {
     for (const key in source) {
       // Assigning "__proto__" would replace the prototype and hide its fields from Zod .strict()
       if (key === '__proto__') continue;
-      sanitized[key] = sanitizeObject(source[key]);
+      sanitized[key] = sanitizeObject(source[key], depth + 1);
     }
     return sanitized;
   }
