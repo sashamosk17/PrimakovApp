@@ -11,6 +11,7 @@ import {
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { isStatusTransitionAllowed } from "../../domain/services/requestStatusPolicy";
+import { TicketAutoRouter } from "../../domain/services/TicketAutoRouter";
 import { Role } from "../../shared/types";
 import { storageFailure } from "../../shared/storageFailure";
 
@@ -96,7 +97,16 @@ export class UpdateRequestStatusUseCase {
       notes: changed(command.notes, current.notes),
       assigneeId: changed(command.assigneeId, current.assigneeId),
       completedAt: command.status === "COMPLETED" && !current.completedAt ? new Date() : undefined,
+      slaDeadlineAt: this.movedSlaDeadline(command, current),
     };
+  }
+
+  /** Срок считается от создания заявки; у закрытой остаётся прежним. Отметка о нарушении не снимается (BE-230). */
+  private movedSlaDeadline({ priority, status }: UpdateRequestStatusCommand, current: Request): Date | undefined {
+    const nextStatus = status ?? current.status;
+    const isClosed = nextStatus === "COMPLETED" || nextStatus === "CANCELLED";
+    if (!priority || priority === current.priority || isClosed) return undefined;
+    return TicketAutoRouter.calculateSlaDeadline(current.createdAt, priority);
   }
 
   /** Сотрудник, бывший исполнителем на момент чтения, не пишет после переназначения (BE-200). */

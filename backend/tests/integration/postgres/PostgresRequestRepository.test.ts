@@ -199,7 +199,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
 
     it("не трогает поля SLA, записанные воркером (BE-130)", async () => {
       const [request] = await seed(makeRequest(creatorId));
-      await repo.updateSla(request.id, at(3), true);
+      await repo.updateSla(request.id, at(3), true, request.priority);
 
       const result = await repo.update(request.id, { status: "IN_PROGRESS" }, { status: "PENDING" });
 
@@ -221,7 +221,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
     it("пишет только поля SLA активной заявки", async () => {
       const [request] = await seed(makeRequest(creatorId, { status: "IN_PROGRESS", notes: "в работе" }));
 
-      const result = await repo.updateSla(request.id, at(3), true);
+      const result = await repo.updateSla(request.id, at(3), true, request.priority);
 
       expect(result.value).toBe(true);
       const found = (await repo.getById(request.id)).value!;
@@ -236,9 +236,20 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       );
 
       for (const id of [completed.id, cancelled.id, randomUUID()]) {
-        expect((await repo.updateSla(id, at(3), true)).value).toBe(false);
+        expect((await repo.updateSla(id, at(3), true, completed.priority)).value).toBe(false);
       }
       expect((await repo.getById(completed.id)).value?.slaBreached).toBe(false);
+    });
+
+    it("не пишет срок, посчитанный по прежнему приоритету (BE-230)", async () => {
+      const [request] = await seed(makeRequest(creatorId, { priority: "URGENT", slaDeadlineAt: at(2) }));
+      const moved = await repo.update(request.id, { priority: "LOW", slaDeadlineAt: at(5) }, { status: "PENDING" });
+
+      const result = await repo.updateSla(request.id, at(2), true, "URGENT");
+
+      expect(moved.value).toMatchObject({ priority: "LOW", slaDeadlineAt: at(5) });
+      expect(result.value).toBe(false);
+      expect((await repo.getById(request.id)).value).toMatchObject({ slaDeadlineAt: at(5), slaBreached: false });
     });
   });
 
@@ -387,7 +398,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       repo.getActive(),
       repo.save(request),
       repo.update(request.id, { notes: "x" }, { status: "PENDING" }),
-      repo.updateSla(request.id, at(1), true),
+      repo.updateSla(request.id, at(1), true, request.priority),
     ]);
 
     expect(results.map((r) => r.isFailure)).toEqual(Array(12).fill(true));

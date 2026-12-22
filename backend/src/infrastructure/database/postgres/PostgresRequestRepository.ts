@@ -34,6 +34,7 @@ const UPDATE_COLUMNS: Record<keyof RequestChanges, string> = {
   assigneeId: "assignee_id",
   notes: "notes",
   completedAt: "completed_at",
+  slaDeadlineAt: "sla_deadline_at",
 };
 
 export class PostgresRequestRepository implements IRequestRepository {
@@ -291,17 +292,22 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
   }
 
-  async updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>> {
+  async updateSla(
+    id: string,
+    slaDeadlineAt: Date,
+    slaBreached: boolean,
+    expectedPriority: RequestPriority
+  ): Promise<Result<boolean>> {
     try {
       const query = `
         UPDATE requests
         SET sla_deadline_at = $2,
             sla_breached = $3,
             updated_at = NOW()
-        WHERE id = $1 AND status NOT IN ('COMPLETED', 'CANCELLED')
+        WHERE id = $1 AND status NOT IN ('COMPLETED', 'CANCELLED') AND priority = $4
       `;
 
-      const result = await this.pool.query(query, [id, slaDeadlineAt, slaBreached]);
+      const result = await this.pool.query(query, [id, slaDeadlineAt, slaBreached, expectedPriority]);
 
       return Result.ok(result.rowCount !== 0);
     } catch (error) {

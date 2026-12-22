@@ -171,7 +171,7 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
       });
 
       it("writes only SLA fields: a newer status, assignee and notes stay", async () => {
-        const changes = { status: "IN_PROGRESS", assigneeId: "staff-1", notes: "взял в работу", priority: "LOW" } as const;
+        const changes = { status: "IN_PROGRESS", assigneeId: "staff-1", notes: "взял в работу" } as const;
 
         const { after } = await tickWithStaleCopy(changes);
 

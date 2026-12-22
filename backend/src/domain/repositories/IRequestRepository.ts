@@ -32,6 +32,7 @@ export interface RequestChanges {
   assigneeId?: string | null;
   notes?: string | null;
   completedAt?: Date;
+  slaDeadlineAt?: Date;
 }
 
 /** Условия записи: какой заявка должна всё ещё быть в хранилище. */
@@ -67,7 +68,15 @@ export interface IRequestRepository {
    * Возвращает заявку, какой она стала в хранилище; иначе — Result.fail(REQUEST_CONFLICT).
    */
   update(id: string, changes: RequestChanges, expected: RequestExpectation): Promise<Result<Request>>;
-  /** Записывает только поля SLA. false — заявка уже закрыта или не существует, ничего не записано. */
-  updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>>;
+  /**
+   * Записывает только поля SLA. false — ничего не записано: заявка закрыта, не существует
+   * или её приоритет уже не `expectedPriority`, по которому посчитан срок (BE-230).
+   */
+  updateSla(
+    id: string,
+    slaDeadlineAt: Date,
+    slaBreached: boolean,
+    expectedPriority: RequestPriority
+  ): Promise<Result<boolean>>;
 }
 

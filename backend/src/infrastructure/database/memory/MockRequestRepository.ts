@@ -147,9 +147,15 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok({ ...this.requests[index] });
   }
 
-  async updateSla(id: string, slaDeadlineAt: Date, slaBreached: boolean): Promise<Result<boolean>> {
+  async updateSla(
+    id: string,
+    slaDeadlineAt: Date,
+    slaBreached: boolean,
+    expectedPriority: RequestPriority
+  ): Promise<Result<boolean>> {
     const index = this.requests.findIndex(
-      (r) => r.id === id && r.status !== "COMPLETED" && r.status !== "CANCELLED"
+      (r) =>
+        r.id === id && r.status !== "COMPLETED" && r.status !== "CANCELLED" && r.priority === expectedPriority
     );
     if (index < 0) {
       return Result.ok(false);

@@ -39,6 +39,7 @@
 | backend/tests/api/authStorageFailure.test.ts | BE-201: сбой БД при входе — 500 без текста, лимит попыток не расходуется. | — |
 | backend/tests/api/authAbortedLogin.test.ts | BE-229: обрыв соединения до ответа не отменяет неудачную попытку входа (лимиты учётки и IP). | — |
 | backend/tests/api/requestPartialUpdate.test.ts | BE-200: параллельные правки заявки не затирают друг друга. | — |
+| backend/tests/unit/RequestPrioritySla.test.ts | BE-230: смена приоритета пересчитывает срок SLA, воркер не возвращает старый. | — |
 | backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
 | backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн. | — |
 | backend/tests/integration/SeedDemo.test.ts | BE-07, BE-178: демо-сид на Postgres; у каждого теста своя копия БД, данные миграций не дублируются. | — |

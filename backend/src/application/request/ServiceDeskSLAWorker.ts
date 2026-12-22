@@ -88,8 +88,14 @@ export class ServiceDeskSLAWorker {
       const isNewlyBreached = isBreached && !req.slaBreached;
       if (req.slaDeadlineAt && !isNewlyBreached) continue;
 
-      // Только поля SLA: остальное могли изменить после чтения, заявку — закрыть (BE-130)
-      const saved = await this.requestRepo.updateSla(req.id, slaDeadline, isBreached || Boolean(req.slaBreached));
+      // Только поля SLA: остальное могли изменить после чтения, заявку — закрыть (BE-130).
+      // Если сменили приоритет, срок уже другой: его проверит следующий тик (BE-230)
+      const saved = await this.requestRepo.updateSla(
+        req.id,
+        slaDeadline,
+        isBreached || Boolean(req.slaBreached),
+        req.priority
+      );
       if (saved.isFailure) {
         console.error("Failed to update request SLA:", req.id, saved.error);
         continue;
