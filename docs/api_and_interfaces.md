@@ -89,6 +89,14 @@
 #### Публичные маршруты (BE-34)
 Без токена доступны только `GET /health`, `GET /api/health`, `GET /api/version`, `POST /api/auth/login` (и `POST /api/auth/register`, который всегда отвечает `403 REGISTRATION_DISABLED`). Все остальные маршруты `/api/*` требуют JWT: без токена или с невалидным токеном → `401` (объявления — BE-32, список учителей — BE-33, столовая, аудитории и сторис — BE-34).
 
+#### `GET /health`, `GET /api/health`
+Публичные, без токена, без обёртки `success/data`.
+- **HTTP 200**: `{ "status": "ok", "uptime", "database": "connected", "timestamp", "version" }`.
+- **HTTP 503** — БД недоступна: `{ "status": "degraded", "database": "disconnected", "timestamp" }`. Причина — только в серверном логе (BE-168).
+
+#### Неизвестный маршрут `/api/*` (BE-168)
+`404` `{ "status": "error", "error": { "code": "NOT_FOUND", "message": "API route not found" } }` — и без токена. Отозванную сессию раньше отклоняет `sessionGuard` (`401`); внутри модулей, где авторизация стоит на весь роутер, без токена ответ — `401`.
+
 #### `GET /api/version` (BE-40)
 Публичный, без токена, смонтирован до `sessionGuard`: клиент проверяет совместимость до входа.
 - **Ответ (HTTP 200)** — без обёртки `success/data`:

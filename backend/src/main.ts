@@ -24,8 +24,10 @@ import { adminRoutes } from "./presentation/routes/adminRoutes";
 import { gradeRoutes } from "./presentation/routes/gradeRoutes";
 import { houseRoutes } from "./presentation/routes/houseRoutes";
 import { boardingRoutes } from "./presentation/routes/boardingRoutes";
+import { healthRoutes } from "./presentation/routes/healthRoutes";
 import { versionRoutes } from "./presentation/routes/versionRoutes";
 import { getAppVersion, getMinAppVersion } from "./infrastructure/config/appVersion";
+import { apiNotFound } from "./presentation/middleware/apiNotFound";
 import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMiddleware";
 import { accessDeniedLogger } from "./presentation/middleware/accessDeniedLogger";
 import { jsonBodyParser } from "./presentation/middleware/jsonBodyParser";
@@ -68,7 +70,6 @@ import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
 import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
 import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
 import { PurgeDeletedUsersUseCase } from "./application/user/PurgeDeletedUsersUseCase";
-import { errorMessage } from "./shared/errorMessage";
 
 async function startServer() {
   try {
@@ -172,27 +173,7 @@ async function startServer() {
     });
 
     // Health check endpoint
-    const healthHandler = async (_req: express.Request, res: express.Response) => {
-      try {
-        await pool.query('SELECT 1');
-        res.status(200).json({
-          status: 'ok',
-          uptime: process.uptime(),
-          database: 'connected',
-          timestamp: new Date().toISOString(),
-          version: getAppVersion(),
-        });
-      } catch (err) {
-        res.status(503).json({
-          status: 'degraded',
-          database: 'disconnected',
-          error: errorMessage(err),
-          timestamp: new Date().toISOString(),
-        });
-      }
-    };
-    app.get('/health', healthHandler);
-    app.get('/api/health', healthHandler);
+    app.use(healthRoutes({ checkDatabase: () => pool.query("SELECT 1"), version: getAppVersion() }));
 
     // Версия сервера и минимальная версия приложения — публично, до проверки сессии (BE-40)
     app.use("/api/version", versionRoutes({ version: getAppVersion(), minAppVersion: getMinAppVersion() }));
@@ -237,6 +218,9 @@ async function startServer() {
         auditRepository,
       })
     );
+
+    // Неизвестный /api/* — 404 JSON; после всех роутов /api, до раздачи админки
+    app.use("/api", apiNotFound);
 
     // Serve static files from admin-web/dist if built
     const adminDistPath = path.join(__dirname, "..", "..", "admin-web", "dist");

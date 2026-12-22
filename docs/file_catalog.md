@@ -156,6 +156,7 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | `presentation/routes/authRoutes.ts` | Роуты аутентификации (`/api/auth/login`; `/register` всегда отвечает `403 REGISTRATION_DISABLED`). | `authRoutes()` |
+| `presentation/routes/healthRoutes.ts` | Публичные `GET /health` и `GET /api/health`; при сбое БД — 503 без текста ошибки (BE-168). | `healthRoutes()` |
 | `presentation/routes/versionRoutes.ts` | Публичный `GET /api/version` → `{ version, minAppVersion }` (BE-40). | `versionRoutes()` |
 | `presentation/routes/userRoutes.ts` | Роуты профиля и учителей (`/api/users/me`, `/teachers`). | `userRoutes()` |
 | `presentation/routes/scheduleRoutes.ts` | Роуты расписания (`/api/schedule/user/:userId/:date`, `/:groupId`). | `scheduleRoutes()` |
@@ -197,6 +198,7 @@
 | `presentation/middleware/securityHeaders.ts` | Заголовки безопасности helmet и Content-Security-Policy для API и раздаваемой админки (BE-41). | `securityHeaders` |
 | `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций). | `sanitizeInput` |
 | `presentation/middleware/malformedUrlMiddleware.ts` | NUL-байт и битая кодировка в адресе → 400 `INVALID_URL` (BE-145). | `rejectMalformedUrl` |
+| `presentation/middleware/apiNotFound.ts` | Неизвестный `/api/*` → 404 JSON `NOT_FOUND` (BE-168). | `apiNotFound` |
 | `presentation/middleware/errorHandlerMiddleware.ts` | Глобальный перехватчик исключений с форматированием в envelope. | `errorHandlerMiddleware` |
 
 ### 1.5. Слой инфраструктуры (Infrastructure Layer: PostgreSQL & Migrations)
