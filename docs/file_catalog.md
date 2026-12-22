@@ -52,7 +52,7 @@
 | `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
 | `domain/validation/passwordPolicy.ts` | Политика паролей ACC-01: 10–72 символа, заглавная, строчная, цифра. | `passwordPolicySchema` |
 | `domain/repositories/IUserRepository.ts` | Контракт интерфейса репозитория пользователей. | `interface IUserRepository` |
-| `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний; `getLessonsByTeacher` — уроки учителя за день (BE-167). | `interface IScheduleRepository` |
+| `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний; `getLessonsByTeacher` — уроки учителя за день (BE-167). Правки одного урока (BE-169) принимают доменную проверку, которая получает свежие расписания даты. | `interface IScheduleRepository`, `LessonCheck`, `LessonSubstitution` |
 | `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов. | `interface IDeadlineRepository` |
 | `domain/repositories/IRatingRepository.ts` | Контракт интерфейса репозитория оценок и отзывов. | `interface IRatingRepository` |
 | `domain/repositories/IStoryRepository.ts` | Контракт интерфейса репозитория историй гимназии. | `interface IStoryRepository` |
@@ -209,7 +209,7 @@
 | `postgres/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
 | `postgres/pgErrors.ts` | Разбор SQLSTATE: нарушение UNIQUE и внешнего ключа — ожидаемый отказ, а не сбой (BE-144). | `isUniqueViolation()`, `isForeignKeyViolation()` |
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |
-| `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. | `class PostgresScheduleRepository` |
+| `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. `addLesson`, `substituteTeacher`, `deleteLesson` меняют одну строку `lessons` в транзакции; добавление и замена берут `pg_advisory_xact_lock` по дате (BE-169). | `class PostgresScheduleRepository` |
 | `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). | `class PostgresDeadlineRepository` |
 | `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC, статусом модерации и удалением по id (BE-55). | `class PostgresRatingRepository` |
 | `postgres/PostgresStoryRepository.ts` | Реализация `IStoryRepository` с отсечением `deleted_at IS NULL`. | `class PostgresStoryRepository` |

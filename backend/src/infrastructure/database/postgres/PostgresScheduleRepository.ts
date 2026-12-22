@@ -8,8 +8,16 @@
 import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Schedule } from "../../../domain/entities/Schedule";
 import { Lesson } from "../../../domain/entities/Lesson";
-import { IScheduleRepository } from "../../../domain/repositories/IScheduleRepository";
+import {
+  IScheduleRepository,
+  LESSON_NOT_FOUND,
+  LessonCheck,
+  LessonSubstitution,
+  SCHEDULE_NOT_FOUND,
+  SCHEDULE_OR_LESSON_NOT_FOUND,
+} from "../../../domain/repositories/IScheduleRepository";
 import { Result } from "../../../shared/Result";
+import { storageFailure } from "../../../shared/storageFailure";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
 import { formatDateColumn } from "./PostgresUserRepository";
@@ -31,6 +39,12 @@ interface ScheduleRow {
   created_at: Date | string;
   updated_at: Date | string;
 }
+
+/** Первый ключ pg_advisory_xact_lock(int, int) для правок уроков; второй — номер дня. */
+const LESSON_EDIT_LOCK_KEY = 169;
+
+/** UUID из запроса может быть в верхнем регистре, Postgres отдаёт нижний. */
+const sameId = (stored: string, requested?: string) => stored === requested?.toLowerCase();
 
 export class PostgresScheduleRepository implements IScheduleRepository {
   constructor(private readonly pool: Pool) {}
@@ -217,6 +231,136 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     } finally {
       client.release();
     }
+  }
+
+  async addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>> {
+    return this.inTransaction("Failed to add lesson", async (client) => {
+      const day = await this.findScheduleDay(client, scheduleId);
+      const sameDay = day ? await this.lockDay(client, scheduleId, day) : [];
+      const schedule = sameDay.find((s) => sameId(s.id, scheduleId));
+      if (!schedule) return Result.fail(SCHEDULE_NOT_FOUND);
+
+      const checked = check(schedule, sameDay);
+      if (checked.isSuccess) await this.saveLesson(client, lesson, schedule.id);
+      return checked;
+    });
+  }
+
+  async substituteTeacher(
+    lessonId: string,
+    scheduleId: string | undefined,
+    substitute: LessonSubstitution
+  ): Promise<Result<Lesson>> {
+    return this.inTransaction("Failed to substitute teacher", async (client) => {
+      let targetId = scheduleId;
+      let day = targetId ? await this.findScheduleDay(client, targetId) : undefined;
+      if (!day) {
+        targetId = await this.findScheduleIdByLesson(client, lessonId);
+        day = targetId ? await this.findScheduleDay(client, targetId) : undefined;
+      }
+      const sameDay = targetId && day ? await this.lockDay(client, targetId, day) : [];
+      const schedule = sameDay.find((s) => sameId(s.id, targetId));
+      if (!schedule) return Result.fail(SCHEDULE_OR_LESSON_NOT_FOUND);
+      const lesson = schedule.lessons.find((l) => sameId(l.id, lessonId));
+      if (!lesson) return Result.fail(LESSON_NOT_FOUND);
+
+      const substituted = substitute(lesson, schedule, sameDay);
+      if (substituted.isSuccess) {
+        await client.query(
+          "UPDATE lessons SET teacher_id = $2, homework_description = $3, updated_at = NOW() WHERE id = $1",
+          [lesson.id, substituted.value.teacherId, substituted.value.homeworkDescription || null]
+        );
+      }
+      return substituted;
+    });
+  }
+
+  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>> {
+    return this.inTransaction("Failed to delete lesson", async (client) => {
+      if (!isUuid(scheduleId)) return Result.fail(SCHEDULE_NOT_FOUND);
+      // Удаление не создаёт пересечений: блокировки строки расписания достаточно
+      const touched = await client.query("UPDATE schedules SET updated_at = NOW() WHERE id = $1", [scheduleId]);
+      if (!touched.rowCount) return Result.fail(SCHEDULE_NOT_FOUND);
+      if (!isUuid(lessonId)) return Result.fail(LESSON_NOT_FOUND);
+      const deleted = await client.query("DELETE FROM lessons WHERE id = $1 AND schedule_id = $2", [lessonId, scheduleId]);
+      return deleted.rowCount ? Result.ok() : Result.fail(LESSON_NOT_FOUND);
+    });
+  }
+
+  /** Успех `work` — COMMIT, отказ — ROLLBACK, исключение — ROLLBACK и сбой хранилища. */
+  private async inTransaction<T>(
+    operation: string,
+    work: (client: PoolClient) => Promise<Result<T>>
+  ): Promise<Result<T>> {
+    let client: PoolClient | undefined;
+    let releaseError: Error | undefined;
+    // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
+    const rollback = async () => {
+      await client?.query("ROLLBACK").catch((error: Error) => { releaseError = error; });
+    };
+    try {
+      client = await this.pool.connect();
+      await client.query("BEGIN");
+      const result = await work(client);
+      if (result.isFailure) {
+        await rollback();
+      } else {
+        await client.query("COMMIT");
+      }
+      return result;
+    } catch (error) {
+      await rollback();
+      return storageFailure(operation, error);
+    } finally {
+      client?.release(releaseError);
+    }
+  }
+
+  private async findScheduleDay(client: PoolClient, scheduleId: string): Promise<string | undefined> {
+    if (!isUuid(scheduleId)) return undefined;
+    const { rows } = await client.query("SELECT to_char(date, 'YYYY-MM-DD') AS day FROM schedules WHERE id = $1", [scheduleId]);
+    return rows[0]?.day;
+  }
+
+  private async findScheduleIdByLesson(client: PoolClient, lessonId: string): Promise<string | undefined> {
+    if (!isUuid(lessonId)) return undefined;
+    const { rows } = await client.query("SELECT schedule_id FROM lessons WHERE id = $1", [lessonId]);
+    return rows[0]?.schedule_id;
+  }
+
+  /**
+   * Блокирует дату до конца транзакции и читает её расписания: пересечения бывают между классами,
+   * поэтому блокировки одного расписания мало. UPDATE дополнительно блокирует строку расписания
+   * от `save` и удаления. Расписание исчезло или сменило дату — пустой список.
+   */
+  private async lockDay(client: PoolClient, scheduleId: string, day: string): Promise<Schedule[]> {
+    await client.query("SELECT pg_advisory_xact_lock($1::int, $2::date - DATE '2000-01-01')", [LESSON_EDIT_LOCK_KEY, day]);
+    const touched = await client.query("UPDATE schedules SET updated_at = NOW() WHERE id = $1 AND date = $2", [scheduleId, day]);
+    if (!touched.rowCount) return [];
+
+    const schedules = await client.query<ScheduleRow>(
+      `SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
+       FROM schedules s
+       WHERE s.date = $1`,
+      [day]
+    );
+    const lessons = await client.query(
+      `SELECT l.id, l.schedule_id, l.subject, l.teacher_id, l.start_time, l.end_time,
+              l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description
+       FROM lessons l
+       JOIN schedules s ON s.id = l.schedule_id
+       WHERE s.date = $1
+       ORDER BY l.start_time`,
+      [day]
+    );
+    return schedules.rows.map((row) => new Schedule(
+      row.id,
+      row.group_name,
+      toUtcDay(row.date),
+      lessons.rows.filter((l) => l.schedule_id === row.id).map((l) => this.mapRowToLesson(l)),
+      new Date(row.created_at),
+      new Date(row.updated_at)
+    ));
   }
 
   /** Строка schedules (id, group_name, date, created_at, updated_at) + её уроки → Schedule. */

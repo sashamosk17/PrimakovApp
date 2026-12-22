@@ -25,6 +25,7 @@ import { Room } from "../../src/domain/value-objects/Room";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { USER_EMAIL_TAKEN } from "../../src/domain/repositories/IUserRepository";
 import { Result } from "../../src/shared/Result";
+import { STORAGE_FAILURE } from "../../src/shared/storageFailure";
 import { signToken } from "../../src/shared/utils/jwt";
 
 const INTERNAL_ERROR = { status: "error", error: { code: "INTERNAL_ERROR", message: "Internal server error" } };
@@ -125,13 +126,8 @@ const cases: Case[] = [
   ["get", "/schedules", "getAll", undefined, (c) => jest.spyOn(c.schedules, "getAll")],
   ["post", "/schedules", "getScheduleByDate", { groupId: "9-Я", date: DAY }, (c) => jest.spyOn(c.schedules, "getScheduleByDate")],
   ["post", "/schedules", "save", { groupId: "9-Я", date: DAY }, (c) => jest.spyOn(c.schedules, "save")],
-  ["post", "/schedules/lessons", "getAll", NEW_LESSON, (c) => jest.spyOn(c.schedules, "getAll")],
   ["post", "/schedules/lessons", "users.findById", NEW_LESSON, (c) => jest.spyOn(c.users, "findById")],
-  ["post", "/schedules/lessons", "update", NEW_LESSON, (c) => jest.spyOn(c.schedules, "update")],
-  ["patch", substitutePath, "getAll", SUBSTITUTE, (c) => jest.spyOn(c.schedules, "getAll")],
   ["patch", substitutePath, "users.findById", SUBSTITUTE, (c) => jest.spyOn(c.users, "findById")],
-  ["patch", substitutePath, "update", SUBSTITUTE, (c) => jest.spyOn(c.schedules, "update")],
-  ["delete", lessonPath, "update", undefined, (c) => jest.spyOn(c.schedules, "update")],
   ["get", `/canteen/menu/${DAY}`, "getByDate", undefined, (c) => jest.spyOn(c.canteen, "getByDate")],
   ["post", "/canteen/menu", "findById", { ...NEW_MENU, id: MENU }, (c) => jest.spyOn(c.canteen, "findById")],
   ["post", "/canteen/menu", "getByDateAndMealType", NEW_MENU, (c) => jest.spyOn(c.canteen, "getByDateAndMealType")],
@@ -150,13 +146,13 @@ const cases: Case[] = [
   ["delete", `/announcements/${NEWS}`, "delete", undefined, (c) => jest.spyOn(c.announcements, "delete")],
 ];
 
-/** Методы, которые возвращают значение, а не Result: сбой — только исключение. */
+/** Сбой — только исключение: методы без Result и правки урока (в Result у них уже STORAGE_FAILURE, тест ниже). */
 const throwingCases: Case[] = [
   ["get", "/dashboard", "getBoardingRoster", undefined, (c) => jest.spyOn(c.boarding, "getBoardingRoster")],
   ["get", "/boarding/roster", "getBoardingRoster", undefined, (c) => jest.spyOn(c.boarding, "getBoardingRoster")],
-  ["post", "/schedules/lessons", "findById", NEW_LESSON, (c) => jest.spyOn(c.schedules, "findById")],
-  ["patch", substitutePath, "findById", SUBSTITUTE, (c) => jest.spyOn(c.schedules, "findById")],
-  ["delete", lessonPath, "findById", undefined, (c) => jest.spyOn(c.schedules, "findById")],
+  ["post", "/schedules/lessons", "addLesson", NEW_LESSON, (c) => jest.spyOn(c.schedules, "addLesson")],
+  ["patch", substitutePath, "substituteTeacher", SUBSTITUTE, (c) => jest.spyOn(c.schedules, "substituteTeacher")],
+  ["delete", lessonPath, "deleteLesson", undefined, (c) => jest.spyOn(c.schedules, "deleteLesson")],
 ];
 
 describe("Сбой хранилища: админка (BE-144)", () => {
@@ -186,6 +182,20 @@ describe("Сбой хранилища: админка (BE-144)", () => {
 
   it.each(cases)("%s %s: Result.fail %s → 500 без текста", async (...testCase) => {
     await expectInternalError(testCase, (spy) => spy.mockResolvedValue(Result.fail(DB_ERROR)));
+  });
+
+  it.each([
+    ["post", "/schedules/lessons", "addLesson", NEW_LESSON],
+    ["patch", substitutePath, "substituteTeacher", SUBSTITUTE],
+    ["delete", lessonPath, "deleteLesson", undefined],
+  ] as const)("%s %s: STORAGE_FAILURE из %s → 500 без текста (BE-169)", async (method, path, repoMethod, body) => {
+    const { app, schedules } = await createContext();
+    jest.spyOn(schedules, repoMethod).mockResolvedValue(Result.fail<never>(STORAGE_FAILURE));
+
+    const res = await request(app)[method](`/api/admin${path}`).set(auth).send(body);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual(INTERNAL_ERROR);
   });
 
   it("импорт: сбой записи одной строки — в errors[] без текста БД, остальные учётки созданы", async () => {

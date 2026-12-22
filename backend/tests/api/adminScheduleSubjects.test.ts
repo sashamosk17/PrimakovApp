@@ -26,6 +26,9 @@ import { DeadlineStatus } from "../../src/domain/value-objects/DeadlineStatus";
 import { Result } from "../../src/shared/Result";
 import { randomUUID } from "crypto";
 
+/** Вне недель, на которые мок расписания создаёт уроки: занятость учителей не зависит от дня запуска. */
+const LESSON_DAY = new Date("2020-10-01T00:00:00.000Z");
+
 function makeToken(userId = "admin-1", role: Role = "ADMIN") {
   return signToken({
     userId,
@@ -195,7 +198,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
       const timeSlot = TimeSlot.create("08:30", "09:15").value;
       const room = Room.create("301", "A", 3).value;
       const lesson = new Lesson(lessonId, "Математика", origTeacher, timeSlot, room, 3);
-      const schedule = new Schedule(scheduleId, "10-A", new Date(), [lesson], new Date());
+      const schedule = new Schedule(scheduleId, "10-A", LESSON_DAY, [lesson], new Date());
       await scheduleRepo.save(schedule);
 
       const res = await request(app)
@@ -215,7 +218,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
     it("POST /api/admin/schedules/lessons adds a lesson to a schedule", async () => {
       const { app, scheduleRepo } = createFullApp();
       const scheduleId = randomUUID();
-      const schedule = new Schedule(scheduleId, "9-A", new Date(), [], new Date());
+      const schedule = new Schedule(scheduleId, "9-A", LESSON_DAY, [], new Date());
       await scheduleRepo.save(schedule);
 
       const res = await request(app)

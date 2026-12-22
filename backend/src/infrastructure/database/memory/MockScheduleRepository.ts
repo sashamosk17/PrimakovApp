@@ -1,4 +1,11 @@
-import { IScheduleRepository } from "../../../domain/repositories/IScheduleRepository";
+import {
+  IScheduleRepository,
+  LESSON_NOT_FOUND,
+  LessonCheck,
+  LessonSubstitution,
+  SCHEDULE_NOT_FOUND,
+  SCHEDULE_OR_LESSON_NOT_FOUND,
+} from "../../../domain/repositories/IScheduleRepository";
 import { Result } from "../../../shared/Result";
 import { moscowDateKey, utcDateKey } from "../../../shared/utils/moscowTime";
 import { Schedule } from "../../../domain/entities/Schedule";
@@ -251,5 +258,52 @@ export class MockScheduleRepository implements IScheduleRepository {
       this.schedules.push(schedule);
     }
     return Result.ok();
+  }
+
+  // В правках урока нет await — они неделимы, как транзакция в Postgres.
+  async addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>> {
+    const schedule = this.schedules.find((s) => s.id === scheduleId);
+    if (!schedule) return Result.fail(SCHEDULE_NOT_FOUND);
+
+    const checked = check(schedule, this.sameDay(schedule));
+    if (checked.isSuccess) this.replaceLessons(schedule, [...schedule.lessons, lesson]);
+    return checked;
+  }
+
+  async substituteTeacher(
+    lessonId: string,
+    scheduleId: string | undefined,
+    substitute: LessonSubstitution
+  ): Promise<Result<Lesson>> {
+    const schedule =
+      this.schedules.find((s) => s.id === scheduleId) ??
+      this.schedules.find((s) => s.lessons.some((l) => l.id === lessonId));
+    if (!schedule) return Result.fail(SCHEDULE_OR_LESSON_NOT_FOUND);
+    const lesson = schedule.lessons.find((l) => l.id === lessonId);
+    if (!lesson) return Result.fail(LESSON_NOT_FOUND);
+
+    const substituted = substitute(lesson, schedule, this.sameDay(schedule));
+    if (substituted.isSuccess) {
+      this.replaceLessons(schedule, schedule.lessons.map((l) => (l.id === lessonId ? substituted.value : l)));
+    }
+    return substituted;
+  }
+
+  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>> {
+    const schedule = this.schedules.find((s) => s.id === scheduleId);
+    if (!schedule) return Result.fail(SCHEDULE_NOT_FOUND);
+    if (!schedule.lessons.some((l) => l.id === lessonId)) return Result.fail(LESSON_NOT_FOUND);
+
+    this.replaceLessons(schedule, schedule.lessons.filter((l) => l.id !== lessonId));
+    return Result.ok();
+  }
+
+  private sameDay(schedule: Schedule): Schedule[] {
+    return this.schedules.filter((s) => utcDateKey(s.date) === utcDateKey(schedule.date));
+  }
+
+  private replaceLessons(schedule: Schedule, lessons: Lesson[]): void {
+    schedule.lessons = lessons;
+    schedule.updatedAt = new Date();
   }
 }
