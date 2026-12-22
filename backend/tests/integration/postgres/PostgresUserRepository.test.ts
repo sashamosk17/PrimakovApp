@@ -57,7 +57,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   async function saveAll(...users: User[]): Promise<void> {
     for (const user of users) {

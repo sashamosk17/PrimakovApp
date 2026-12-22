@@ -20,6 +20,9 @@ import { AuthService } from "../../src/domain/services/AuthService";
 const migrationsDir = path.join(__dirname, "../../src/infrastructure/database/migrations");
 const adminUrl = process.env.MIGRATION_TEST_DATABASE_URL;
 const describeWithDb = adminUrl ? describe : describe.skip;
+// При параллельном прогоне DROP DATABASE ждёт до ~10 с, поэтому базы создаются и удаляются
+// только в хуках со своим таймаутом, а не в теле теста (BE-235)
+const DB_HOOK_TIMEOUT_MS = 180_000;
 
 async function createDatabase(admin: Pool, dbName: string, template?: string): Promise<Pool> {
   await admin.query(`CREATE DATABASE ${dbName}${template ? ` TEMPLATE ${template}` : ""}`);
@@ -49,35 +52,42 @@ describeWithDb("seedDemo на чистой БД", () => {
     } finally {
       await template.end();
     }
-  }, 180_000);
+  }, DB_HOOK_TIMEOUT_MS);
 
   beforeEach(async () => {
     dbName = `${templateName}_${++copies}`;
     pool = await createDatabase(admin, dbName, templateName);
-  });
+  }, DB_HOOK_TIMEOUT_MS);
 
   afterEach(async () => {
     await pool?.end();
     await dropDatabase(dbName);
-  });
+  }, DB_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await dropDatabase(templateName);
     await admin.end();
-  });
+  }, DB_HOOK_TIMEOUT_MS);
 
-  it("без DEMO_MODE падает, а БД остаётся пустой", async () => {
+  describe("на пустой БД", () => {
     const emptyName = `${templateName}_empty`;
-    const empty = await createDatabase(admin, emptyName);
-    try {
+    let empty: Pool;
+
+    beforeAll(async () => {
+      empty = await createDatabase(admin, emptyName);
+    }, DB_HOOK_TIMEOUT_MS);
+
+    afterAll(async () => {
+      await empty?.end();
+      await dropDatabase(emptyName);
+    }, DB_HOOK_TIMEOUT_MS);
+
+    it("без DEMO_MODE падает, а БД остаётся пустой", async () => {
       await expect(seedDemo(empty, false)).rejects.toThrow(DEMO_MODE_REQUIRED);
 
       const { rows } = await empty.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public'");
       expect(rows[0].n).toBe(0);
-    } finally {
-      await empty.end();
-      await dropDatabase(emptyName);
-    }
+    });
   });
 
   it("два запуска подряд не дают дублей, демо-вход работает", async () => {

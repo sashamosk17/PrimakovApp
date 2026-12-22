@@ -51,7 +51,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     authorId = await insertUser(db.pool);
   });
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const save = async (story: Story): Promise<Story> => {
     expect((await repo.save(story)).isSuccess).toBe(true);

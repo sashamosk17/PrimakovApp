@@ -31,7 +31,7 @@ describeWithDb("Уникальность расписаний и меню (Postg
   }, 180_000);
   beforeEach(() => db.truncateAll());
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const count = async (table: "schedules" | "canteen_menu" | "menu_items" | "lessons" | "lessons_archive"): Promise<number> =>
     (await db.pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n;

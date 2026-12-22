@@ -30,7 +30,7 @@ describeWithDb("Импорт с занятым email (Postgres, BE-172)", () => 
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   it("другой регистр занятого email — понятная ошибка", async () => {
     await useCase.execute([rowOf(TAKEN)], ACTOR);

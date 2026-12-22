@@ -38,7 +38,7 @@ describeWithDb("lessons.teacher_id: внешний ключ (Postgres)", () => {
   }, 180_000);
   beforeEach(() => db.truncateAll());
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   async function insertTeacher(): Promise<string> {
     const id = randomUUID();

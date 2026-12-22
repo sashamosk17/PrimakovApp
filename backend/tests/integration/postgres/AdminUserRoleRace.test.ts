@@ -33,7 +33,7 @@ describeWithDb("BE-180: смена роли между чтением и зап�
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   async function createStudent(): Promise<User> {
     const user = new User(

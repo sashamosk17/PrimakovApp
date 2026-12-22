@@ -72,7 +72,7 @@ describeWithDb("PostgresRatingRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   describe("save", () => {
     it("сохраняет все поля отзыва", async () => {

@@ -9,7 +9,7 @@
  *   let db: PgTestDatabase;
  *   beforeAll(async () => { db = await createTestDatabase("my_repo"); }, 180_000);
  *   beforeEach(() => db.truncateAll());
- *   afterAll(() => db?.drop());
+ *   afterAll(() => db?.drop(), 180_000);
  */
 import { randomBytes } from "crypto";
 import { Pool } from "pg";

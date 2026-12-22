@@ -44,7 +44,7 @@ describeWithDb("PostgresAnnouncementRepository (Postgres)", () => {
     );
   });
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const save = async (announcement: Announcement): Promise<Announcement> => {
     expect((await repo.save(announcement)).isSuccess).toBe(true);

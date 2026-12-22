@@ -94,7 +94,7 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   /** Ошибки репозитория пишутся в console.error — в тестах на сбой глушим шум. */
   function silenceErrors(): jest.SpyInstance {

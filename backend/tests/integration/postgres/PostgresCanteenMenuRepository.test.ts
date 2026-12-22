@@ -57,7 +57,7 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const save = async (menu: CanteenMenu): Promise<CanteenMenu> => {
     expect((await repo.save(menu)).isSuccess).toBe(true);

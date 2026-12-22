@@ -54,7 +54,7 @@ describeWithDb("PostgresNotificationPreferencesRepository (Postgres)", () => {
     userId = await insertUser();
   });
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   it("без сохранённых настроек всё включено, чтение строку не создаёт", async () => {
     const prefs = (await repo.findByUserId(userId)).value;

@@ -40,7 +40,7 @@ describeWithDb("Параллельные правки уроков (Postgres, BE
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   async function insertTeacher(): Promise<string> {
     const id = randomUUID();

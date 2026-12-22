@@ -68,7 +68,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   async function seed(...deadlines: Deadline[]): Promise<Deadline[]> {
     for (const deadline of deadlines) {

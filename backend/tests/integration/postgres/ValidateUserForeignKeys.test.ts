@@ -22,7 +22,7 @@ describeWithDb("ключи на users из 034: проверены (Postgres)", 
   beforeAll(async () => {
     db = await createTestDatabase("validate_user_fk");
   }, 180_000);
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   async function constraints() {
     const { rows } = await db.pool.query(

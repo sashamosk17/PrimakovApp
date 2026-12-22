@@ -27,7 +27,7 @@ describeWithDb("Окончательное удаление пользовате
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   const insertUser = async (deletedAt: Date | null, role = "STUDENT"): Promise<string> => {
     const id = randomUUID();

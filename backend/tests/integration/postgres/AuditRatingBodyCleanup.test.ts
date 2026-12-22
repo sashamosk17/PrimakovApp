@@ -18,7 +18,7 @@ describeWithDb("Миграция 037: тело запроса в аудите о
     db = await createTestDatabase("audit_cleanup");
   }, 180_000);
   beforeEach(() => db.truncateAll());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const insert = (entity: string, details: object | null) =>
     db.pool.query("INSERT INTO audit_logs (action, entity, details) VALUES ('UPDATE', $1, $2)", [

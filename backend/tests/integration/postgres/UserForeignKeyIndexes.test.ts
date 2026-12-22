@@ -12,7 +12,7 @@ describeWithDb("Индексы на внешние ключи, ссылающи�
     db = await createTestDatabase("user_fk_indexes");
   }, 180_000);
 
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   it("у каждого внешнего ключа на users есть индекс по его столбцам", async () => {
     const foreignKeys = await listUserForeignKeys(db.pool);

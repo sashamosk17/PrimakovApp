@@ -31,7 +31,7 @@ describeWithDb("PostgresAuditRepository (Postgres)", () => {
     );
   });
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   /** Пишет запись и при необходимости переносит её на заданное время. */
   const record = async (fields: Partial<NewEntry> = {}, createdAt?: Date): Promise<AuditLogEntry> => {

@@ -64,7 +64,7 @@ describeWithDb("PostgresHouseRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   describe("addPoints", () => {
     it("сохраняет все поля начисления", async () => {

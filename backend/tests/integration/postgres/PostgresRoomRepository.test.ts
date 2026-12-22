@@ -33,7 +33,7 @@ describeWithDb("PostgresRoomRepository (Postgres)", () => {
 
   beforeEach(() => db.truncateAll());
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const save = async (room: Room): Promise<Room> => {
     expect((await repo.save(room)).isSuccess).toBe(true);

@@ -58,7 +58,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   async function seed(...requests: Request[]): Promise<Request[]> {
     for (const request of requests) {

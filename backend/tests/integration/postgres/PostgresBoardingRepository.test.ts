@@ -109,7 +109,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   /** Просроченные к NOW заявки, все созданы в один момент: порядок внутри — только по id. */
   async function insertEndedPending(count: number): Promise<void> {

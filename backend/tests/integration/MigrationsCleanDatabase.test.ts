@@ -112,7 +112,7 @@ describeWithDb("Миграции на чистой БД", () => {
     await pool?.end();
     await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
     await admin?.end();
-  });
+  }, 180_000);
 
   it("применяет все файлы миграций", async () => {
     const { rows } = await pool.query("SELECT name FROM migrations ORDER BY name");
@@ -390,7 +390,7 @@ describeWithDb("Миграции поверх БД из старого init.sql 
     await pool?.end();
     await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
     await admin?.end();
-  });
+  }, 180_000);
 
   it("применяет все миграции, включая 031 и 032", async () => {
     const { rows } = await pool.query(

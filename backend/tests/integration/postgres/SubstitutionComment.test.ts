@@ -29,7 +29,7 @@ describeWithDb("Комментарий к замене учителя (Postgres,
     await db.truncateAll();
     teacherId = await insertTeacher();
   });
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   async function insertTeacher(): Promise<string> {
     const id = randomUUID();
