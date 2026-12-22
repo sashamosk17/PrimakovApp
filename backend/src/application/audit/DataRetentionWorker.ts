@@ -1,5 +1,5 @@
 import { Result } from "../../shared/Result";
-import { describeError } from "../../shared/describeError";
+import { describeError, describeMessage } from "../../shared/describeError";
 
 export interface RetentionJob {
   name: string;
@@ -63,7 +63,7 @@ export class DataRetentionWorker {
       }
       return result.value;
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = describeMessage(err);
       console.error(`[DataRetentionWorker] ${job.name} failed: ${message}`);
       return message;
     }

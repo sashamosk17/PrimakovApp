@@ -2019,7 +2019,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: замерен импорт 200 учёток; если он дольше срока — аудит пишется по мере создания или срок остановки увеличен согласованно (`stop_grace_period`, `processErrorHandlers`).
 - Размер: small; Риск-флаги: security; Зависит от: BE-226
 
-## BE-239 Лог: значения из запроса и строк таблицы в тексте ошибки Postgres [ ]
+## BE-239 Лог: значения из запроса и строк таблицы в тексте ошибки Postgres [x]
+- 2026-12-22 · тесты 3020/3020 с Postgres (+15), tsc и ESLint чистые · `describeError.ts`: у ошибок pg класса `22` всё от первой кавычки до последней заменено на `"…"` в тексте и в стеке (кавычки внутри значения Postgres не экранирует); новый `describeMessage()` — его же используют раннер миграций и `DataRetentionWorker` (писал сырой `err.message`, в бэклоге не был назван). Значения без кавычек не скрываются (`date field value out of range: 2026-13-45` у `make_date`). Ревью — сам (trivial). Ручные скрипты → BE-244. docs: `file_catalog.md`. BE-39 и BE-47 пропущены: зависят от BE-01 и BE-44.
 - Зачем: LOW, ревью BE-231. Сам текст ошибки pg бывает со значением: `invalid input syntax for type uuid: "…"`, `invalid input value for enum`; при конвертации в миграции — значение из строки. Конкретный маршрут, где так утекают ПДн, не искали.
 - Где: `src/shared/describeError.ts`, `migrationRunner.ts` (`errorMessage(stmtError)`)
 - Готово, когда: для ошибок pg класса `22` значение в кавычках в логе скрыто, причина понятна; тест.
@@ -2048,6 +2049,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/infrastructure/database/postgres/PostgresUserRepository.ts` (`save`), `AdminCreateUserUseCase.ts`
 - Готово, когда: запись аудита создаётся в одной транзакции с учёткой либо id учётки с неизвестным исходом попадает в журнал; тест на Postgres.
 - Размер: small; Риск-флаги: security; Зависит от: BE-238
+
+## BE-244 Ручные скрипты печатают ошибку pg целиком и ПДн [ ]
+- Зачем: LOW, найдено при BE-239. `force-migrate.ts` и `check-db.ts` выводят `error.message` и всю ошибку через `.catch(console.error)` — вместе с `detail`; `check-db.ts` ещё печатает email всех учёток и начало хеша пароля. ESLint `scripts/` не проверяет.
+- Где: `backend/scripts/force-migrate.ts`, `backend/scripts/check-db.ts`
+- Готово, когда: ошибки идут через `describeError`; email и хеш не печатаются (или скрипты удалены вместе с BE-44).
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-239
 
 ## Перед выкладкой
 

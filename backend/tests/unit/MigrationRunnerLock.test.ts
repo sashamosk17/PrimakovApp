@@ -342,6 +342,34 @@ describe("runMigrations migration connection (BE-225)", () => {
     expect(clients[0].release).toHaveBeenCalledWith(true);
   });
 
+  it("does not log a row value quoted in the error of a failed statement (BE-239)", async () => {
+    const { pool, clients } = createMigrationPool();
+    const connect = pool.connect as unknown as jest.Mock;
+    const originalConnect = connect.getMockImplementation() as () => Promise<unknown>;
+    connect.mockImplementation(async () => {
+      const client = await originalConnect();
+      // The lock is taken first, so clients[0] is the migration connection
+      if (client === clients[0]) {
+        const query = clients[0].query.getMockImplementation() as (request: FakeQuery) => Promise<{ rows: object[] }>;
+        clients[0].query.mockImplementation(async (request) => {
+          const isStatement = typeof request !== "string" && !/^(LOCK TABLE|COMMIT)/.test(request.text);
+          if (!isStatement) return query(request);
+          throw Object.assign(new Error('invalid input syntax for type uuid: "a.orlov@primakov.school"'), {
+            code: "22P02",
+          });
+        });
+      }
+      return client;
+    });
+
+    await expect(run(pool)).rejects.toThrow("invalid input syntax");
+
+    const logged = (console.error as jest.Mock).mock.calls.flat().join("\n");
+    expect(logged).toContain('Error: invalid input syntax for type uuid: "…"');
+    expect(logged).toContain("Failed on statement");
+    expect(logged).not.toContain("a.orlov");
+  });
+
   it("sets the statement timeout for the transaction only", async () => {
     const { pool, clients } = createMigrationPool();
 

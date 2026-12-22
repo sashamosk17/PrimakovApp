@@ -2,7 +2,7 @@ import { Pool, PoolClient, QueryConfig } from "pg";
 import fs from "fs";
 import path from "path";
 import { errorMessage } from "../../../shared/errorMessage";
-import { describeError } from "../../../shared/describeError";
+import { describeError, describeMessage } from "../../../shared/describeError";
 
 class MigrationLockLostError extends Error {
   constructor(reason: Error) {
@@ -232,7 +232,7 @@ async function executeStatements(client: PoolClient, sql: string): Promise<void>
       await runSlowQuery(client, statements[i]);
     } catch (stmtError) {
       console.error(`    ❌ Failed on statement ${i + 1}/${statements.length}:`);
-      console.error(`       Error: ${errorMessage(stmtError) || stmtError}`);
+      console.error(`       Error: ${describeMessage(stmtError)}`);
       console.error(`       Snippet: ${statements[i].slice(0, 200).replace(/\s+/g, " ")}...`);
       throw stmtError;
     }

@@ -8,7 +8,8 @@ import { GetLeaveRequestsUseCase } from "../../src/application/boarding/GetLeave
 import { createGracefulShutdown } from "../../src/infrastructure/config/gracefulShutdown";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { createProcessErrorHandlers } from "../../src/infrastructure/config/processErrorHandlers";
-import { describeError } from "../../src/shared/describeError";
+import { DataRetentionWorker } from "../../src/application/audit/DataRetentionWorker";
+import { describeError, describeMessage } from "../../src/shared/describeError";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 
 const EMAIL = "a.orlov@primakov.school";
@@ -140,5 +141,65 @@ describe("describeError", () => {
     const error = new Error("loop") as Error & { cause?: unknown };
     error.cause = error;
     expect(describeError(error)).toContain("loop");
+  });
+});
+
+describe("значение в тексте ошибки Postgres класса 22 (BE-239)", () => {
+  const dataError = (message: string, code = "22P02") => Object.assign(new Error(message), { code });
+
+  it.each([
+    ["22P02", `invalid input syntax for type uuid: "${EMAIL}"`, 'invalid input syntax for type uuid: "…"'],
+    ["22P02", `invalid input value for enum user_role: "${EMAIL}"`, 'invalid input value for enum user_role: "…"'],
+    ["22003", `value "${EMAIL}" is out of range for type integer`, 'value "…" is out of range for type integer'],
+    // Postgres не экранирует кавычки и переносы внутри значения
+    ["22P02", `invalid input syntax for type uuid: "a"b\n    at ${EMAIL}"`, 'invalid input syntax for type uuid: "…"'],
+    ["22001", "value too long for type character varying(50)", "value too long for type character varying(50)"],
+  ])("%s: %s", (code, message, expected) => {
+    const error = dataError(message, code);
+
+    const text = describeError(error);
+
+    expect(describeMessage(error)).toBe(expected);
+    expect(text).toContain(`[code=${code}] Error: ${expected}\n`);
+    expect(text).not.toContain(EMAIL);
+    expect(text).toContain("describeError.test.ts"); // кадры стека остались
+  });
+
+  it("текст изменён после создания ошибки: стек со старым текстом не печатается", () => {
+    const error = dataError(`invalid input syntax for type uuid: "${EMAIL}"`);
+    expect(error.stack).toContain(EMAIL); // стек собирается при первом чтении
+    error.message = "query failed";
+
+    expect(describeError(error)).toBe("[code=22P02] query failed");
+  });
+
+  it("скрыто и во вложенной причине", () => {
+    const text = describeError(Object.assign(new Error("import failed"), { cause: dataError(`bad "${EMAIL}"`) }));
+
+    expect(text).toContain('bad "…"');
+    expect(text).not.toContain(EMAIL);
+  });
+
+  it("у остальных ошибок кавычки остаются: в них имя ограничения или таблицы", () => {
+    expect(describeMessage(pgError())).toContain('"users_email_key"');
+    expect(describeError(pgError())).toContain('"users_email_key"');
+  });
+
+  it("describeMessage: не Error", () => {
+    expect(describeMessage("db down")).toBe("db down");
+    expect(describeMessage(null)).toBe("null");
+    expect(describeMessage({ code: "22P02" })).toBe("Non-Error object thrown");
+  });
+
+  it("DataRetentionWorker: ни в логе, ни в отчёте", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const execute = () => Promise.reject(dataError(`invalid input syntax for type uuid: "${EMAIL}"`));
+
+    const report = await new DataRetentionWorker([{ name: "audit", execute }]).tick();
+
+    const logged = log.mock.calls.flat().join(" ");
+    log.mockRestore();
+    expect(logged).toContain('invalid input syntax for type uuid: "…"');
+    expect(logged + JSON.stringify(report)).not.toContain(EMAIL);
   });
 });
