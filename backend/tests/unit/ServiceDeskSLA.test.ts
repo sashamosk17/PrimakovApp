@@ -193,6 +193,35 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
       });
     });
 
+    describe("failed tick (BE-158)", () => {
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+      });
+
+      it("logs a tick that could not read the requests and keeps running", async () => {
+        const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        const getActive = jest.spyOn(requestRepo, "getActive").mockResolvedValue(Result.fail("db down"));
+
+        slaWorker.start(1000);
+        await jest.advanceTimersByTimeAsync(2000);
+
+        expect(getActive).toHaveBeenCalledTimes(2);
+        expect(log).toHaveBeenCalledTimes(2);
+        expect(log).toHaveBeenCalledWith("ServiceDeskSLAWorker tick failed:", "db down");
+      });
+
+      it("logs nothing when the tick succeeds", async () => {
+        const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+
+        slaWorker.start(1000);
+        await jest.advanceTimersByTimeAsync(1000);
+
+        expect(log).not.toHaveBeenCalled();
+      });
+    });
+
     it("ignores completed or cancelled tickets even if past deadline", async () => {
       const longAgo = new Date(Date.now() - 100 * 60 * 60 * 1000);
       const completedTicket: Request = {

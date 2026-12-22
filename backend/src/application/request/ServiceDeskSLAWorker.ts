@@ -21,9 +21,13 @@ export class ServiceDeskSLAWorker {
   public start(intervalMs = 60000): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      this.tick().catch((err) => {
-        console.error("ServiceDeskSLAWorker tick error:", err);
-      });
+      this.tick()
+        .then((result) => {
+          if (result.isFailure) console.error("ServiceDeskSLAWorker tick failed:", result.error);
+        })
+        .catch((err) => {
+          console.error("ServiceDeskSLAWorker tick error:", err);
+        });
     }, intervalMs);
     // Unref so the process doesn't hang in tests or shutdown
     if (typeof this.timer?.unref === "function") {
