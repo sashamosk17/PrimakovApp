@@ -13,7 +13,7 @@ const VALID_AWARD = {
 };
 
 function createApp() {
-  const houseRepo = new MockHouseRepository();
+  const houseRepo = new MockHouseRepository([{ id: "c4b18c64-42b7-4c07-b352-7f7229a4e99a", house: "NORTH" }]);
   const app = express();
   app.use(express.json());
   app.use("/api/houses", houseRoutes(houseRepo));

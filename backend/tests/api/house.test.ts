@@ -6,7 +6,7 @@ import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorH
 import { signToken } from "../../src/shared/utils/jwt";
 
 function createApp() {
-  const houseRepo = new MockHouseRepository();
+  const houseRepo = new MockHouseRepository([{ id: "5b0b6d5c-3a0e-4e0c-9a57-0c5a3c1f7a11", house: "EAST" }]);
   const app = express();
   app.use(express.json());
   app.use("/api/houses", houseRoutes(houseRepo));

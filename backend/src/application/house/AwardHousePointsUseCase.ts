@@ -4,6 +4,8 @@ import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { Result } from "../../shared/Result";
 
 export const HOUSE_POINTS_AWARD_FAILED = "Failed to award house points";
+export const HOUSE_AWARD_INVALID_STUDENT = "Student not found in this house";
+export const HOUSE_AWARD_DUPLICATE = "The same award has just been recorded";
 
 export interface AwardHousePointsRequest {
   house: HouseName;
@@ -43,7 +45,13 @@ export class AwardHousePointsUseCase {
         new Date()
       );
 
-      await this.houseRepository.addPoints(transaction);
+      const outcome = await this.houseRepository.addPoints(transaction);
+      if (outcome === "INVALID_STUDENT") {
+        return Result.fail(HOUSE_AWARD_INVALID_STUDENT);
+      }
+      if (outcome === "DUPLICATE") {
+        return Result.fail(HOUSE_AWARD_DUPLICATE);
+      }
 
       return Result.ok<HousePointTransaction>(transaction);
     } catch (error) {

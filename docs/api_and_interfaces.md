@@ -577,6 +577,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 Валидация (`awardHousePointsSchema`, `backend/src/domain/validation/houseSchemas.ts`, BE-27, `.strict()`): `house` — `NORTH`/`SOUTH`/`EAST`/`WEST`; `points` — целое 1–500; `category` — `ACADEMIC`/`OLYMPIAD`/`SPORTS`/`CHARITY`/`CULTURE`; `reason` — непустая (не из одних пробелов) строка до 500 символов; `studentId` — необязательный UUID или `null`. Лишние поля (`awardedBy`, `createdAt` и т.п.) → `400 VALIDATION_ERROR`. Роль проверяется до валидации через `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (STUDENT получает 403, BE-24d). Тесты — `backend/tests/api/houseValidation.test.ts`, `backend/tests/api/houseStaffAccess.test.ts`.
 
+Проверки при записи (BE-156): `studentId` — активный неудалённый STUDENT именно этого Дома, иначе `400 Student not found in this house`; такое же начисление того же человека (Дом, баллы, категория, причина, ученик) в пределах 60 секунд → `409 The same award has just been recorded`, вторая запись не создаётся, в том числе при параллельных запросах. Тест — `backend/tests/api/houseAwardChecks.test.ts`.
+
 Сбой БД при начислении → `500 INTERNAL_ERROR` без текста ошибки БД, причина — в серверном логе (BE-84). Тест — `backend/tests/api/houseAwardErrors.test.ts`.
 
 ---
