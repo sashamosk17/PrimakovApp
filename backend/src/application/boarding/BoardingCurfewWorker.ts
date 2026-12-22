@@ -41,7 +41,7 @@ const emptyReport = (): CurfewCheckReport => ({
 
 export class BoardingCurfewWorker {
   private timer: NodeJS.Timeout | null = null;
-  private isTicking = false;
+  private currentTick: Promise<Result<CurfewCheckReport>> | null = null;
   private readonly now: () => Date;
   private readonly curfewTime: string;
   private readonly wakeUpTime: string;
@@ -71,11 +71,13 @@ export class BoardingCurfewWorker {
     }
   }
 
-  public stop(): void {
+  /** Waits for the running tick: violations it has not recorded may be lost once the night is over (BE-226). */
+  public async stop(): Promise<void> {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    await this.currentTick;
   }
 
   /**
@@ -113,7 +115,7 @@ export class BoardingCurfewWorker {
   }
 
   public async tick(): Promise<Result<CurfewCheckReport>> {
-    if (this.isTicking) {
+    if (this.currentTick) {
       return Result.ok(emptyReport());
     }
 
@@ -122,7 +124,16 @@ export class BoardingCurfewWorker {
       return Result.ok(emptyReport());
     }
 
-    this.isTicking = true;
+    this.currentTick = this.checkRoster(checkedAt);
+    try {
+      return await this.currentTick;
+    } finally {
+      this.currentTick = null;
+    }
+  }
+
+  /** Never rejects: failures are logged and returned as a Result. */
+  private async checkRoster(checkedAt: Date): Promise<Result<CurfewCheckReport>> {
     try {
       const roster = await this.boardingRepo.getBoardingRoster(
         rosterCheckInCutoff(checkedAt, this.wakeUpTime),
@@ -158,8 +169,6 @@ export class BoardingCurfewWorker {
     } catch (err) {
       console.error("BoardingCurfewWorker error:", err);
       return Result.fail(errorMessage(err) || "Failed to execute curfew check");
-    } finally {
-      this.isTicking = false;
     }
   }
 }

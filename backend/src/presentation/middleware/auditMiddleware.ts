@@ -1,4 +1,4 @@
-import { Response, NextFunction } from "express";
+import { Response, NextFunction, RequestHandler } from "express";
 import { AuthenticatedRequest } from "../types";
 import { ZodType } from "zod";
 import { AuditLogEntry, IAuditRepository } from "../../domain/repositories/IAuditRepository";
@@ -139,6 +139,29 @@ async function recordAll(auditRepository: IAuditRepository, entries: NewAuditEnt
   }
 }
 
+/** Изменяющие запросы, которые могут ещё оставить запись: обработчик работает либо запись идёт в БД (BE-226). */
+const pendingAudits = new Set<Promise<void>>();
+
+/** Учитывает запрос до вызова возвращённой функции. */
+function trackPendingAudit(): () => void {
+  let settle!: () => void;
+  const pending = new Promise<void>((resolve) => (settle = resolve));
+  pendingAudits.add(pending);
+  return () => {
+    pendingAudits.delete(pending);
+    settle();
+  };
+}
+
+export function countPendingAudits(): number {
+  return pendingAudits.size;
+}
+
+/** Для остановки сервера. Предела времени нет: зависший обработчик ограничивает вызывающий код. */
+export async function waitForPendingAudits(): Promise<void> {
+  while (pendingAudits.size > 0) await Promise.all(pendingAudits);
+}
+
 const RESET_PASSWORD_PATH = /\/users\/[^/]+\/reset-password\/?$/;
 const TEACHER_SUBJECTS_PATH = /\/teachers\/[^/]+\/subjects(\/|$)/;
 
@@ -178,13 +201,24 @@ function onResponseEnded(res: Response, callback: () => void): void {
   res.on("finish", once);
 }
 
+const isReadOnly = (method: string) => method === "GET" || method === "HEAD" || method === "OPTIONS";
+
+/**
+ * Учитывает изменяющий запрос, пока обработчик не завершит ответ: заявки и выезды пишут аудит сами,
+ * а после обрыва соединения клиентом закрытие HTTP-сервера обработчик уже не ждёт (BE-226).
+ */
+export const trackPendingMutations: RequestHandler = (req, res, next) => {
+  if (!isReadOnly(req.method)) onResponseEnded(res, trackPendingAudit());
+  next();
+};
+
 /** `basePath` — для роутера одного модуля, в шаблонах которого нет имени сущности: `/stories` + `/:storyId`. */
 export const createAuditMiddleware = (auditRepository: IAuditRepository, basePath = "") => {
   const withBase = (path: string) => (basePath && path === "/" ? basePath : basePath + path);
 
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     // Only audit mutating actions
-    if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
+    if (isReadOnly(req.method)) {
       return next();
     }
 
@@ -194,6 +228,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
     // req.ip учитывает настройку trust proxy; сырой X-Forwarded-For подделывается клиентом
     const ipAddress = req.ip || req.socket?.remoteAddress || undefined;
 
+    const auditDone = trackPendingAudit();
     onResponseEnded(res, () => {
       // Record in background after the handler ends the response
       try {
@@ -230,8 +265,9 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository, basePat
           ipAddress,
         };
         const perEntity = createdIds.map((id) => ({ ...summary, entityId: id }));
-        void recordAll(auditRepository, [summary, ...perEntity]);
+        void recordAll(auditRepository, [summary, ...perEntity]).finally(auditDone);
       } catch (err) {
+        auditDone();
         console.error("[AuditMiddleware] Unexpected audit error:", err);
       }
     });

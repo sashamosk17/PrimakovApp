@@ -32,8 +32,8 @@ describe("LeaveRequestExpiryWorker (BE-219)", () => {
     errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
-  afterEach(() => {
-    worker.stop();
+  afterEach(async () => {
+    await worker.stop();
     errorSpy.mockRestore();
   });
 
@@ -128,11 +128,46 @@ describe("LeaveRequestExpiryWorker (BE-219)", () => {
       expect(tick).toHaveBeenCalledTimes(1);
       jest.advanceTimersByTime(2000);
       expect(tick).toHaveBeenCalledTimes(3);
-      worker.stop();
+      void worker.stop();
       jest.advanceTimersByTime(5000);
       expect(tick).toHaveBeenCalledTimes(3);
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("stop ждёт записи идущего тика и не начинает новую пачку (BE-226)", async () => {
+    for (let i = 0; i <= LEAVE_EXPIRY_BATCH; i++) await repo.createLeaveRequest(leave(`l${i}`, "2026-10-02"));
+    let resume: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (resume = resolve));
+    const save = audit.record.bind(audit);
+    const record = jest.spyOn(audit, "record").mockImplementation(async (entry) => {
+      await gate;
+      return save(entry);
+    });
+    const close = jest.spyOn(repo, "closeEndedPendingLeaves");
+    worker.start();
+
+    let stopped = false;
+    const stopping = Promise.resolve(worker.stop()).then(() => (stopped = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(stopped).toBe(false);
+
+    resume();
+    await stopping;
+
+    expect(record).toHaveBeenCalledTimes(LEAVE_EXPIRY_BATCH);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("после stop повторный start снова закрывает все пачки", async () => {
+    await worker.stop();
+    for (let i = 0; i <= LEAVE_EXPIRY_BATCH; i++) await repo.createLeaveRequest(leave(`l${i}`, "2026-10-02"));
+    const tick = jest.spyOn(worker, "tick");
+
+    worker.start();
+
+    const result = (await tick.mock.results[0].value) as Result<number>;
+    expect(result.value).toBe(LEAVE_EXPIRY_BATCH + 1);
   });
 });

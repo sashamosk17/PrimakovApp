@@ -331,8 +331,8 @@ describe("BoardingCurfewWorker branches", () => {
     worker.start(1000);
     worker.start(1000);
     await jest.advanceTimersByTimeAsync(1000);
-    worker.stop();
-    worker.stop();
+    await worker.stop();
+    await worker.stop();
     await jest.advanceTimersByTimeAsync(5000);
 
     expect(repo.getBoardingRoster).toHaveBeenCalledTimes(1);
@@ -346,7 +346,7 @@ describe("BoardingCurfewWorker branches", () => {
 
     worker.start(1000);
     await jest.advanceTimersByTimeAsync(1000);
-    worker.stop();
+    await worker.stop();
 
     expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker tick error:", failure);
   });

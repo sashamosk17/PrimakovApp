@@ -29,6 +29,7 @@ import { versionRoutes } from "./presentation/routes/versionRoutes";
 import { getAppVersion, getMinAppVersion } from "./infrastructure/config/appVersion";
 import { apiNotFound } from "./presentation/middleware/apiNotFound";
 import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMiddleware";
+import { countPendingAudits, trackPendingMutations, waitForPendingAudits } from "./presentation/middleware/auditMiddleware";
 import { accessDeniedLogger } from "./presentation/middleware/accessDeniedLogger";
 import { jsonBodyParser } from "./presentation/middleware/jsonBodyParser";
 import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
@@ -42,6 +43,7 @@ import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
 import { generalRateLimiter } from "./infrastructure/config/rateLimiter";
+import { createGracefulShutdown } from "./infrastructure/config/gracefulShutdown";
 import { registerProcessErrorHandlers } from "./infrastructure/config/processErrorHandlers";
 import {
   PostgresUserRepository,
@@ -185,6 +187,9 @@ async function startServer() {
     // Отказы доступа (403) — в серверный лог; до sessionGuard, чтобы видеть и его отказы (BE-95)
     app.use("/api", accessDeniedLogger);
 
+    // Остановка сервера ждёт начатые изменения и их записи в аудит (BE-226)
+    app.use("/api", trackPendingMutations);
+
     // Проверка сессии по актуальному состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01)
     app.use("/api", sessionGuard(userRepository));
 
@@ -248,22 +253,26 @@ async function startServer() {
     });
 
     // Graceful shutdown
-    const shutdown = (exitCode = 0): void => {
+    const shutdown = createGracefulShutdown({
+      workers: [
+        dataRetentionWorker,
+        leaveRequestExpiryWorker,
+        boardingCurfewWorker,
+        slaWorker,
+        deadlineNotificationWorker,
+      ],
+      server,
+      waitForPendingAudits,
+      countPendingAudits,
+      closePool: closeDatabasePool,
+    });
+    const onSignal = (): void => {
       console.log("\nShutting down gracefully...");
-      dataRetentionWorker.stop();
-      leaveRequestExpiryWorker.stop();
-      boardingCurfewWorker.stop();
-      slaWorker.stop();
-      deadlineNotificationWorker.stop();
-      server.close(() => {
-        closeDatabasePool()
-          .catch((error: unknown) => console.error("Failed to close database pool:", error))
-          .finally(() => process.exit(exitCode));
-      });
+      void shutdown();
     };
 
-    process.on("SIGTERM", () => shutdown(0));
-    process.on("SIGINT", () => shutdown(0));
+    process.on("SIGTERM", onSignal);
+    process.on("SIGINT", onSignal);
     registerProcessErrorHandlers(process, { shutdown });
 
   } catch (error) {

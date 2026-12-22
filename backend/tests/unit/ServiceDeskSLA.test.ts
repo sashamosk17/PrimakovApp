@@ -16,8 +16,8 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
     slaWorker = new ServiceDeskSLAWorker(requestRepo, auditRepo);
   });
 
-  afterEach(() => {
-    slaWorker.stop();
+  afterEach(async () => {
+    await slaWorker.stop();
   });
 
   describe("TicketAutoRouter Domain Service", () => {
@@ -191,6 +191,50 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
         expect(log).toHaveBeenCalledWith(expect.stringContaining("SLA"), overdue.id, "db down");
         log.mockRestore();
       });
+    });
+
+    it("stop() waits for the breach being recorded and leaves the rest to the next start (BE-226)", async () => {
+      const createdAt = new Date("2026-01-10T10:00:00.000Z");
+      const overdue = (id: string): Request => ({
+        id,
+        type: "IT",
+        title: "Не работает проектор",
+        description: "Кабинет 12",
+        status: "PENDING",
+        priority: "HIGH",
+        creatorId: "teacher-1",
+        createdAt,
+        updatedAt: createdAt,
+        slaBreached: false,
+      });
+      const requests = [overdue("req-stop-1"), overdue("req-stop-2")];
+      for (const item of requests) await requestRepo.save(item);
+      jest.spyOn(requestRepo, "getActive").mockResolvedValue(Result.ok(requests));
+      let resume: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (resume = resolve));
+      const save = auditRepo.record.bind(auditRepo);
+      const record = jest.spyOn(auditRepo, "record").mockImplementation(async (entry) => {
+        await gate;
+        return save(entry);
+      });
+      const tick = slaWorker.tick();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      let stopped = false;
+      const stopping = Promise.resolve(slaWorker.stop()).then(() => (stopped = true));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(stopped).toBe(false);
+
+      resume();
+      await Promise.all([stopping, tick]);
+
+      expect(record).toHaveBeenCalledTimes(1);
+      expect((await requestRepo.getById("req-stop-1")).value?.slaBreached).toBe(true);
+      expect((await requestRepo.getById("req-stop-2")).value?.slaBreached).toBe(false);
+
+      slaWorker.start();
+      await slaWorker.tick();
+      expect((await requestRepo.getById("req-stop-2")).value?.slaBreached).toBe(true);
     });
 
     describe("failed tick (BE-158)", () => {

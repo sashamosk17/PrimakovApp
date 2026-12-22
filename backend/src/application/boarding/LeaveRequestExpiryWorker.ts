@@ -11,7 +11,8 @@ const DEFAULT_INTERVAL_MS = 15 * 60 * 1000;
 /** Отклоняет заявки на выезд, которые никто не решил до даты возвращения (BE-219). */
 export class LeaveRequestExpiryWorker {
   private timer: NodeJS.Timeout | null = null;
-  private isTicking = false;
+  private currentTick: Promise<Result<number>> | null = null;
+  private stopRequested = false;
 
   constructor(
     private readonly boardingRepository: IBoardingRepository,
@@ -22,24 +23,37 @@ export class LeaveRequestExpiryWorker {
   /** Первый тик — сразу: после простоя сервера просроченные могли накопиться. */
   public start(intervalMs = DEFAULT_INTERVAL_MS): void {
     if (this.timer) return;
+    this.stopRequested = false;
     // tick не бросает: сбои он возвращает в Result и пишет в лог
     this.timer = setInterval(() => void this.tick(), intervalMs);
     this.timer.unref();
     void this.tick();
   }
 
-  public stop(): void {
+  /** Ждёт идущий тик: закрытая заявка без записи в аудите осталась бы без следа (BE-226). */
+  public async stop(): Promise<void> {
+    this.stopRequested = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    await this.currentTick;
   }
 
   /** Возвращает число закрытых заявок. */
   public async tick(): Promise<Result<number>> {
-    if (this.isTicking) return Result.ok(0);
+    if (this.currentTick) return Result.ok(0);
 
-    this.isTicking = true;
+    this.currentTick = this.closeExpired();
+    try {
+      return await this.currentTick;
+    } finally {
+      this.currentTick = null;
+    }
+  }
+
+  /** Не бросает. После stop() дописывает аудит текущей пачки и не берёт следующую. */
+  private async closeExpired(): Promise<Result<number>> {
     try {
       const now = this.now();
       let total = 0;
@@ -48,12 +62,10 @@ export class LeaveRequestExpiryWorker {
         closedIds = await this.boardingRepository.closeEndedPendingLeaves(now, LEAVE_EXPIRY_BATCH);
         for (const id of closedIds) await this.recordExpiry(id);
         total += closedIds.length;
-      } while (closedIds.length === LEAVE_EXPIRY_BATCH);
+      } while (closedIds.length === LEAVE_EXPIRY_BATCH && !this.stopRequested);
       return Result.ok(total);
     } catch (error) {
       return storageFailure("Failed to close expired leave requests", error);
-    } finally {
-      this.isTicking = false;
     }
   }
 
