@@ -105,8 +105,14 @@ function resolveAuditedPath(pattern: string | undefined, rawPath: string) {
 
 /** Непроверенный id из URL не заменяется id из тела: запись указывала бы на чужую сущность. */
 function resolveEntityId(params: Record<string, string>, body: unknown): string | undefined {
-  if (params.id === undefined) return resolveBodyId(body);
-  return params.id === INVALID_ID ? undefined : params.id;
+  const id = params.id ?? params.storyId;
+  if (id === undefined) return resolveBodyId(body);
+  return id === INVALID_ID ? undefined : id;
+}
+
+/** Контроллер сообщает журналу id созданной записи: в запросе его ещё нет (BE-162). */
+export function setAuditEntityId(res: Response, id: string): void {
+  res.locals.auditEntityId = id;
 }
 
 const RESET_PASSWORD_PATH = /\/users\/[^/]+\/reset-password\/?$/;
@@ -122,7 +128,10 @@ function resolveActionName(method: string, path: string): string {
   return `${prefix}_${entity}`;
 }
 
-export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
+/** `basePath` — для роутера одного модуля, в шаблонах которого нет имени сущности: `/stories` + `/:storyId`. */
+export const createAuditMiddleware = (auditRepository: IAuditRepository, basePath = "") => {
+  const withBase = (path: string) => (basePath && path === "/" ? basePath : basePath + path);
+
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     // Only audit mutating actions
     if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
@@ -131,7 +140,7 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
 
     // Capture request context
     const method = req.method;
-    const rawPath = req.path || req.originalUrl || "";
+    const rawPath = withBase(req.path || req.originalUrl || "");
     // req.ip учитывает настройку trust proxy; сырой X-Forwarded-For подделывается клиентом
     const ipAddress = req.ip || req.socket?.remoteAddress || undefined;
 
@@ -141,12 +150,13 @@ export const createAuditMiddleware = (auditRepository: IAuditRepository) => {
         const userId = req.user?.userId || null;
         const userEmail = req.user?.email || undefined;
         // Маршрут и разобранное схемой тело известны только после выполнения маршрута
-        const pattern = typeof req.route?.path === "string" ? req.route.path : undefined;
+        const pattern = typeof req.route?.path === "string" ? withBase(req.route.path) : undefined;
         const { path, params } = resolveAuditedPath(pattern, rawPath);
         const route = `${method} ${pattern}`;
         const entity = resolveEntityFromPath(pattern ?? rawPath);
         const action = resolveActionName(method, pattern ?? rawPath);
-        const entityId = pattern === undefined ? undefined : resolveEntityId(params, req.body);
+        const createdId = res.locals?.auditEntityId as string | undefined;
+        const entityId = pattern === undefined ? undefined : (createdId ?? resolveEntityId(params, req.body));
         const changes = pickValidFields(req.body, AUDITED_CHANGES[route]);
         const storedBody = pickValidFields(req.body, STORED_BODIES[route]);
 

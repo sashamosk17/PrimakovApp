@@ -1362,7 +1362,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: не-UUID → 400; неизвестная, удалённая, истёкшая → 404; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: —
 
-## BE-162 Сторис: изменения не попадают в аудит [ ]
+## BE-162 Сторис: изменения не попадают в аудит [x]
+- 2026-12-22 · тесты unit+api 2070/2071 (+7; сбой — BE-208), Postgres 349/349, tsc и ESLint чистые · `createAuditMiddleware` подключён к `POST`, `PUT` и `DELETE /stories` после проверки роли: `CREATE_STORY`/`UPDATE_STORY`/`DELETE_STORY` (при отказе — `FAILED_`), `entity=STORY`, id, без текста и ссылок; id новой сторис передаёт контроллер. Просмотры не пишутся. Отказ STUDENT по роли в аудит не попадает, как и в админке (он есть в логе 403, BE-95). `storyAudit.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`, `features.md`.
 - Зачем: MEDIUM. Создание, правка и удаление сторис не оставляют следа.
 - Где: `storyRoutes.ts`, `auditMiddleware.ts`, `main.ts`
 - Готово, когда: запись с `userId`, `entity=story`, id без текста; тест.

@@ -209,7 +209,7 @@ async function startServer() {
     app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
     app.use("/api/deadlines", deadlineRoutes(deadlineRepository, processDeadlineNotificationsUseCase));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
-    app.use("/api/stories", storyRoutes(storyRepository));
+    app.use("/api/stories", storyRoutes(storyRepository, auditRepository));
     app.use("/api/announcements", announcementRoutes(announcementRepository));
     app.use("/api/rooms", roomRoutes(roomRepository));
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));

@@ -2,7 +2,7 @@
  * Routes for story management endpoints
  */
 
-import { Router } from "express";
+import { RequestHandler, Router } from "express";
 import { StoryController } from "../controllers/StoryController";
 import { GetStoriesUseCase } from "../../application/story/GetStoriesUseCase";
 import { MarkStoryAsViewedUseCase } from "../../application/story/MarkStoryAsViewedUseCase";
@@ -11,11 +11,13 @@ import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { createAuditMiddleware } from "../middleware/auditMiddleware";
 import { validate, validateParams } from "../middleware/validationMiddleware";
 import { createStorySchema, storyIdParamsSchema, updateStorySchema } from "../../domain/validation/storySchemas";
 import type { IStoryRepository } from "../../domain/repositories/IStoryRepository";
+import type { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 
-export const storyRoutes = (storyRepository: IStoryRepository) => {
+export const storyRoutes = (storyRepository: IStoryRepository, auditRepository?: IAuditRepository) => {
   const router = Router();
   const getStoriesUseCase = new GetStoriesUseCase(storyRepository);
   const markStoryAsViewedUseCase = new MarkStoryAsViewedUseCase(storyRepository);
@@ -32,7 +34,9 @@ export const storyRoutes = (storyRepository: IStoryRepository) => {
   );
 
   const storyId = validateParams(storyIdParamsSchema);
-  const storyManagers = requireRoles("ADMIN", "SUPERADMIN", "TEACHER");
+  const audit: RequestHandler[] = auditRepository ? [createAuditMiddleware(auditRepository, "/stories")] : [];
+  // Просмотры в аудит не пишутся: только управление сторис (BE-162)
+  const storyManagers = [requireRoles("ADMIN", "SUPERADMIN", "TEACHER"), ...audit];
 
   // Сторис не публичны (BE-34): все маршруты — только с токеном
   router.use(authMiddleware);

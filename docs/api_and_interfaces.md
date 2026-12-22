@@ -346,6 +346,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 `:storyId` не UUID — `400 VALIDATION_ERROR` (`storyIdParamsSchema`, BE-161).
 
+`POST`, `PUT` и `DELETE` пишутся в журнал аудита (`CREATE_STORY`, `UPDATE_STORY`, `DELETE_STORY`; при отказе — с префиксом `FAILED_`): кто, id сторис и код ответа, без текста и ссылок. Просмотры не пишутся (BE-162).
+
 Тело `POST` и `PUT` (`createStorySchema`, `updateStorySchema`, `.strict()`, BE-99, BE-159): `title` — 1–255 символов, `description` — 1–5000 (обязательны при создании, пробелы по краям обрезаются); `imageUrl`, `videoUrl`, `linkUrl` — только `https://` до 2048 символов; `linkText` — до 255; `expiresInDays` — целое 1–30 (по умолчанию 7). Пустая строка или `null` в ссылках и `linkText` — убрать значение; в `PUT` отсутствующее поле не меняется. Лишние поля (`author`, `viewedBy` и т.п.) и неверные значения → `400 VALIDATION_ERROR`. Тест — `backend/tests/api/storyValidation.test.ts`.
 
 #### Пример элемента Stories (HTTP 200)

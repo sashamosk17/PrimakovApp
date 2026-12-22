@@ -161,7 +161,7 @@
 | `presentation/routes/scheduleRoutes.ts` | Роуты расписания (`/api/schedule/user/:userId/:date`, `/:groupId`). | `scheduleRoutes()` |
 | `presentation/routes/deadlineRoutes.ts` | Роуты дедлайнов (`/api/deadlines`, `/:id/complete`). | `deadlineRoutes()` |
 | `presentation/routes/ratingRoutes.ts` | Роуты рейтингов учителей (`/api/ratings`). | `ratingRoutes()` |
-| `presentation/routes/storyRoutes.ts` | Роуты историй гимназии (`/api/stories`, `/:id/view`). | `storyRoutes()` |
+| `presentation/routes/storyRoutes.ts` | Роуты историй гимназии (`/api/stories`, `/:id/view`); создание, правка и удаление пишутся в аудит (BE-162). | `storyRoutes()` |
 | `presentation/routes/announcementRoutes.ts`| Роуты объявлений (`/api/announcements`). | `announcementRoutes()` |
 | `presentation/routes/roomRoutes.ts` | Роуты справочника аудиторий (`/api/rooms`, `/:number`). | `roomRoutes()` |
 | `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`). | `requestRoutes()` |

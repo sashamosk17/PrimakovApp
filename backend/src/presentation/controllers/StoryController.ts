@@ -11,6 +11,7 @@ import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "../../application/story/storyPolicy";
+import { setAuditEntityId } from "../middleware/auditMiddleware";
 import { respondWithError } from "./respondWithError";
 
 /** Роуты создания и изменения — за authMiddleware: действующее лицо только из токена. */
@@ -78,6 +79,7 @@ export class StoryController {
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       return next(error);
