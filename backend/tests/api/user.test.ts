@@ -7,6 +7,8 @@ import { Schedule } from "../../src/domain/entities/Schedule";
 import { Lesson } from "../../src/domain/entities/Lesson";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { Room } from "../../src/domain/value-objects/Room";
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
+import { accessDeniedLogger } from "../../src/presentation/middleware/accessDeniedLogger";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
 import { TEACHER_1, USER_1, USER_2, withUuidIds } from "../helpers/uuidIds";
@@ -236,6 +238,50 @@ describe("DELETE /api/users/me/sessions/:sessionId", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
+  });
+});
+
+describe("DELETE /api/users/me/sessions/:sessionId: чужая сессия (BE-192)", () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  function createSessionApp() {
+    const sessions = new MockSessionRepository();
+    const app = express();
+    app.use(express.json());
+    app.use("/api", accessDeniedLogger);
+    app.use("/api/users", userRoutes(new MockUserRepository(), { sessionRepository: sessions }));
+    app.use(errorHandlerMiddleware);
+    return { app, sessions };
+  }
+
+  const revoke = (app: express.Express, userId: string, sessionId = "session-2") =>
+    request(app).delete(`/api/users/me/sessions/${sessionId}`).set("Authorization", `Bearer ${makeToken(userId)}`);
+
+  it("403, сессия остаётся активной, отказ записан в лог", async () => {
+    const { app, sessions } = createSessionApp();
+
+    const res = await revoke(app, USER_2);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("AUTHZ_ERROR");
+    expect((await sessions.findById("session-2")).value).not.toBeNull();
+    const entry = { userId: USER_2, role: "STUDENT", method: "DELETE", path: "/api/users/me/sessions/session-2" };
+    expect(warn.mock.calls).toEqual([[`[ACCESS_DENIED] ${JSON.stringify(entry)}`]]);
+  });
+
+  it("своя — 200, уже отозванная и несуществующая — 400 без записи в лог", async () => {
+    const { app } = createSessionApp();
+
+    const own = await revoke(app, "user-1");
+    const again = await revoke(app, "user-1");
+    const missing = await revoke(app, "user-1", "no-such");
+
+    expect([own.status, again.status, missing.status]).toEqual([200, 400, 400]);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

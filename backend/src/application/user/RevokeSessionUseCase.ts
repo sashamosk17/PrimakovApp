@@ -2,6 +2,8 @@ import { ISessionRepository } from "../../domain/repositories/ISessionRepository
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 
+export const SESSION_FORBIDDEN = "Forbidden: Cannot revoke another user's session";
+
 export class RevokeSessionUseCase {
   constructor(private readonly sessionRepository: ISessionRepository) {}
 
@@ -22,7 +24,7 @@ export class RevokeSessionUseCase {
 
     // Security check: ensure session belongs to user
     if (session.userId !== userId) {
-      return Result.fail("Forbidden: Cannot revoke another user's session");
+      return Result.fail(SESSION_FORBIDDEN);
     }
 
     const deleted = await this.sessionRepository.delete(sessionId);

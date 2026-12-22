@@ -5,13 +5,14 @@ import { GetCurrentUserUseCase } from "../../application/user/GetCurrentUserUseC
 import { UpdateProfileUseCase } from "../../application/user/UpdateProfileUseCase";
 import { ChangePasswordUseCase } from "../../application/user/ChangePasswordUseCase";
 import { GetUserSessionsUseCase } from "../../application/user/GetUserSessionsUseCase";
-import { RevokeSessionUseCase } from "../../application/user/RevokeSessionUseCase";
+import { RevokeSessionUseCase, SESSION_FORBIDDEN } from "../../application/user/RevokeSessionUseCase";
 import { GetNotificationSettingsUseCase } from "../../application/user/GetNotificationSettingsUseCase";
 import { UpdateNotificationSettingsUseCase } from "../../application/user/UpdateNotificationSettingsUseCase";
 import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase";
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { Role } from "../../shared/types";
+import { AuthorizationError } from "../../shared/errors/AuthorizationError";
 import { respondWithError } from "./respondWithError";
 
 export class UserController {
@@ -160,6 +161,9 @@ export class UserController {
 
       const result = await this.revokeSessionUseCase.execute(userId, sessionId);
 
+      if (result.error === SESSION_FORBIDDEN) {
+        return next(new AuthorizationError(SESSION_FORBIDDEN));
+      }
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
