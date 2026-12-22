@@ -8,6 +8,7 @@ import {
   MAX_GRADE_WEIGHT,
   MAX_GRADES_PER_IMPORT,
   MAX_GRADES_PER_ROW,
+  MIN_GRADE_WEIGHT,
   MIN_STUDENT_NAME_LENGTH,
 } from "../../domain/validation/gradeSchemas";
 import { normalizeGroup, StudentNameMatcher } from "./studentNameMatcher";
@@ -19,7 +20,7 @@ const MAX_ECHOED_LINE_LENGTH = 80;
 
 type ParsedGrades = { grades: { value: number; weight: number }[] } | { error: string };
 
-/** Оценки строки: "5(1) 4(1.5) 5(2)", "5 4 5" или "5(2), 4(1)". Вес — конечный, в (0; MAX_GRADE_WEIGHT]. */
+/** Оценки строки: "5(1) 4(1.5) 5(2)", "5 4 5" или "5(2), 4(1)". Вес — конечный, в [MIN_GRADE_WEIGHT; MAX_GRADE_WEIGHT]. */
 function parseGradeTokens(rawGrades: string): ParsedGrades {
   const matches = Array.from(rawGrades.matchAll(GRADE_TOKEN));
   if (matches.length > MAX_GRADES_PER_ROW) {
@@ -28,8 +29,8 @@ function parseGradeTokens(rawGrades: string): ParsedGrades {
   const grades = [];
   for (const m of matches) {
     const weight = m[2] ? parseFloat(m[2]) : 1.0;
-    if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_GRADE_WEIGHT) {
-      return { error: `вес «${m[2]}» вне диапазона (0; ${MAX_GRADE_WEIGHT}]` };
+    if (!Number.isFinite(weight) || weight < MIN_GRADE_WEIGHT || weight > MAX_GRADE_WEIGHT) {
+      return { error: `вес «${m[2]}» вне диапазона [${MIN_GRADE_WEIGHT}; ${MAX_GRADE_WEIGHT}]` };
     }
     grades.push({ value: parseInt(m[1], 10), weight });
   }

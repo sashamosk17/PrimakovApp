@@ -16,6 +16,8 @@ export const MAX_GRADE_SUBJECT_LENGTH = 255;
 
 /** `grades.weight NUMERIC(3,1) CHECK (weight > 0)`; веса МЭШ — 1, 1.5, 2. */
 export const MAX_GRADE_WEIGHT = 10;
+/** Меньший вес колонка округлит до 0 и нарушит CHECK — откатится весь импорт (BE-203). */
+export const MIN_GRADE_WEIGHT = 0.05;
 
 /** Оценок в одной строке CSV и во всём импорте: одна строка «5 5 5…» не должна давать десятки тысяч записей. */
 export const MAX_GRADES_PER_ROW = 50;
