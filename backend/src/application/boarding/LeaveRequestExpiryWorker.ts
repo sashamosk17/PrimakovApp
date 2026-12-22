@@ -1,0 +1,78 @@
+import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
+import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
+
+/** Сколько заявок закрывается одним запросом. */
+export const LEAVE_EXPIRY_BATCH = 100;
+
+const DEFAULT_INTERVAL_MS = 15 * 60 * 1000;
+
+/** Отклоняет заявки на выезд, которые никто не решил до даты возвращения (BE-219). */
+export class LeaveRequestExpiryWorker {
+  private timer: NodeJS.Timeout | null = null;
+  private isTicking = false;
+
+  constructor(
+    private readonly boardingRepository: IBoardingRepository,
+    private readonly auditRepository: IAuditRepository,
+    private readonly now: () => Date = () => new Date()
+  ) {}
+
+  /** Первый тик — сразу: после простоя сервера просроченные могли накопиться. */
+  public start(intervalMs = DEFAULT_INTERVAL_MS): void {
+    if (this.timer) return;
+    // tick не бросает: сбои он возвращает в Result и пишет в лог
+    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer.unref();
+    void this.tick();
+  }
+
+  public stop(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** Возвращает число закрытых заявок. */
+  public async tick(): Promise<Result<number>> {
+    if (this.isTicking) return Result.ok(0);
+
+    this.isTicking = true;
+    try {
+      const now = this.now();
+      let total = 0;
+      let closedIds: string[];
+      do {
+        closedIds = await this.boardingRepository.closeEndedPendingLeaves(now, LEAVE_EXPIRY_BATCH);
+        for (const id of closedIds) await this.recordExpiry(id);
+        total += closedIds.length;
+      } while (closedIds.length === LEAVE_EXPIRY_BATCH);
+      return Result.ok(total);
+    } catch (error) {
+      return storageFailure("Failed to close expired leave requests", error);
+    } finally {
+      this.isTicking = false;
+    }
+  }
+
+  /** Ученик и даты выезда в журнал не попадают. Сбой журнала не отменяет закрытие. */
+  private async recordExpiry(requestId: string): Promise<void> {
+    const operation = `Failed to write expiry audit record for leave request ${requestId}`;
+    try {
+      const recorded = await this.auditRepository.record({
+        userId: null,
+        userEmail: "leave-expiry@primakov.school",
+        userName: "Leave Request Expiry Worker",
+        action: "LEAVE_REQUEST_STATUS_CHANGED",
+        entity: "BOARDING",
+        entityId: requestId,
+        details: { from: "PENDING", to: "REJECTED", reason: "EXPIRED", source: "SYSTEM" },
+      });
+      if (recorded.isFailure) storageFailure(operation, recorded.error);
+    } catch (error) {
+      storageFailure(operation, error);
+    }
+  }
+}

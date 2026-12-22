@@ -111,6 +111,16 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     await db?.drop();
   });
 
+  /** Просроченные к NOW заявки, все созданы в один момент: порядок внутри — только по id. */
+  async function insertEndedPending(count: number): Promise<void> {
+    await db.pool.query(
+      `INSERT INTO weekend_leave_requests (student_id, departure_date, return_date, transport_type, status, created_at)
+       SELECT $1, '2026-10-01T16:00', '2026-10-02T19:00', 'PARENTS', 'PENDING', '2026-10-01T10:00:00.123456Z'
+       FROM generate_series(1, $2::int)`,
+      [studentId, count],
+    );
+  }
+
   describe("checkIn и getStudentStatus", () => {
     it("сохраняет чекин со всеми полями и читает его обратно", async () => {
       const checkIn = makeCheckIn(studentId, "2026-10-01T18:45:30.123Z", "LATE", "Опоздал с тренировки");
@@ -441,6 +451,39 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
 
         await expect(find({ pendingReturnAfter: NOW, limit: 2 })).resolves.toEqual([approved.id]);
       });
+
+      it("актуальные заявки находятся и за сотнями просроченных, каждый запрос с LIMIT (BE-219)", async () => {
+        const older = makeLeave(studentId, { createdAt: "2026-09-01T10:00:00.000Z" });
+        const oldest = makeLeave(studentId, { createdAt: "2026-08-01T10:00:00.000Z" });
+        const approved = makeLeave(studentId, { status: "APPROVED" });
+        for (const leave of [older, oldest, approved]) await insertLeave(db.pool, leave);
+        await insertEndedPending(450);
+        const query = jest.spyOn(db.pool, "query");
+
+        try {
+          await expect(find({ pendingReturnAfter: NOW, limit: 100 })).resolves.toEqual([older.id, oldest.id, approved.id]);
+          const calls = query.mock.calls as unknown as [string][];
+          expect(calls.every(([sql]) => /\bLIMIT\b/.test(sql))).toBe(true);
+        } finally {
+          query.mockRestore();
+        }
+      });
+
+      it("лимит общий для PENDING и решённых, фильтры статуса и ученика действуют (BE-219)", async () => {
+        const other = await insertUser(db.pool);
+        const pending = makeLeave(studentId);
+        const approved = makeLeave(studentId, { status: "APPROVED", createdAt: "2026-10-01T12:00:00.000Z" });
+        const rejected = makeLeave(studentId, { status: "REJECTED", createdAt: "2026-10-01T11:00:00.000Z" });
+        const foreign = makeLeave(other);
+        for (const leave of [pending, approved, rejected, foreign]) await insertLeave(db.pool, leave);
+        const base = { pendingReturnAfter: NOW, studentId };
+
+        await expect(find({ ...base, limit: 1 })).resolves.toEqual([pending.id]);
+        await expect(find({ ...base, limit: 2 })).resolves.toEqual([pending.id, approved.id]);
+        await expect(find({ ...base, limit: 100 })).resolves.toEqual([pending.id, approved.id, rejected.id]);
+        await expect(find({ ...base, status: "PENDING", limit: 100 })).resolves.toEqual([pending.id]);
+        await expect(find({ ...base, status: "REJECTED", limit: 100 })).resolves.toEqual([rejected.id]);
+      });
     });
 
     it("без заявок — пустой список", async () => {
@@ -467,7 +510,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertLeave(db.pool, target);
       await insertLeave(db.pool, untouched);
 
-      await expect(repo.updateLeaveRequestStatus(target.id, "APPROVED", staffId)).resolves.toBe("UPDATED");
+      await expect(repo.updateLeaveRequestStatus(target.id, "APPROVED", staffId, NOW)).resolves.toBe("UPDATED");
 
       const saved = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.map(({ id, status }) => ({ id, status }))).toEqual([
@@ -480,7 +523,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const leave = makeLeave(studentId);
       await insertLeave(db.pool, leave);
 
-      await repo.updateLeaveRequestStatus(leave.id, "REJECTED", staffId);
+      await repo.updateLeaveRequestStatus(leave.id, "REJECTED", staffId, NOW);
 
       const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.status).toBe("REJECTED");
@@ -491,7 +534,7 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertLeave(db.pool, leave);
 
       const next = status === "APPROVED" ? "REJECTED" : "APPROVED";
-      await expect(repo.updateLeaveRequestStatus(leave.id, next, staffId)).resolves.toBe("ALREADY_DECIDED");
+      await expect(repo.updateLeaveRequestStatus(leave.id, next, staffId, NOW)).resolves.toBe("ALREADY_DECIDED");
 
       const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.status).toBe(status);
@@ -501,14 +544,14 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const leave = makeLeave(studentId, { status });
       await insertLeave(db.pool, leave);
 
-      await expect(repo.updateLeaveRequestStatus(leave.id, "APPROVED", studentId)).resolves.toBe("OWN_REQUEST");
+      await expect(repo.updateLeaveRequestStatus(leave.id, "APPROVED", studentId, NOW)).resolves.toBe("OWN_REQUEST");
 
       const [saved] = await repo.getLeaveRequests({ studentId, limit: 100 });
       expect(saved.status).toBe(status);
     });
 
     it("несуществующая заявка — NOT_FOUND (BE-79)", async () => {
-      await expect(repo.updateLeaveRequestStatus(randomUUID(), "APPROVED", staffId)).resolves.toBe("NOT_FOUND");
+      await expect(repo.updateLeaveRequestStatus(randomUUID(), "APPROVED", staffId, NOW)).resolves.toBe("NOT_FOUND");
     });
 
     it("из двух одновременных решений проходит одно (BE-79)", async () => {
@@ -516,11 +559,85 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await insertLeave(db.pool, leave);
 
       const outcomes = await Promise.all([
-        repo.updateLeaveRequestStatus(leave.id, "APPROVED", staffId),
-        repo.updateLeaveRequestStatus(leave.id, "REJECTED", staffId),
+        repo.updateLeaveRequestStatus(leave.id, "APPROVED", staffId, NOW),
+        repo.updateLeaveRequestStatus(leave.id, "REJECTED", staffId, NOW),
       ]);
 
       expect([...outcomes].sort()).toEqual(["ALREADY_DECIDED", "UPDATED"]);
+    });
+  });
+
+  describe("просроченные PENDING (BE-219)", () => {
+    const statusOf = async (id: string) =>
+      (await db.pool.query<{ status: string }>("SELECT status FROM weekend_leave_requests WHERE id = $1", [id])).rows[0].status;
+
+    it("одобрить нельзя — EXPIRED, отклонить можно", async () => {
+      const leave = makeLeave(studentId);
+      await insertLeave(db.pool, leave);
+
+      await expect(repo.updateLeaveRequestStatus(leave.id, "APPROVED", staffId, AFTER_RETURN)).resolves.toBe("EXPIRED");
+      expect(await statusOf(leave.id)).toBe("PENDING");
+
+      await expect(repo.updateLeaveRequestStatus(leave.id, "REJECTED", staffId, AFTER_RETURN)).resolves.toBe("UPDATED");
+      expect(await statusOf(leave.id)).toBe("REJECTED");
+    });
+
+    it("своя и решённая просроченные отвечают как раньше", async () => {
+      const own = makeLeave(studentId);
+      const decided = makeLeave(studentId, { status: "REJECTED" });
+      await insertLeave(db.pool, own);
+      await insertLeave(db.pool, decided);
+
+      await expect(repo.updateLeaveRequestStatus(own.id, "APPROVED", studentId, AFTER_RETURN)).resolves.toBe("OWN_REQUEST");
+      await expect(repo.updateLeaveRequestStatus(decided.id, "APPROVED", staffId, AFTER_RETURN)).resolves.toBe("ALREADY_DECIDED");
+    });
+
+    it("закрываются только просроченные PENDING, повторный вызов ничего не находит", async () => {
+      const ended = makeLeave(studentId, { returnDate: "2026-10-03T15:00" });
+      const active = makeLeave(studentId, { returnDate: "2026-10-03T15:01" });
+      const unparseable = makeLeave(studentId, { returnDate: "воскресенье" });
+      const approved = makeLeave(studentId, { status: "APPROVED", returnDate: "2026-10-03T14:00" });
+      for (const leave of [ended, active, unparseable, approved]) await insertLeave(db.pool, leave);
+
+      await expect(repo.closeEndedPendingLeaves(NOW, 100)).resolves.toEqual([ended.id]);
+      await expect(repo.closeEndedPendingLeaves(NOW, 100)).resolves.toEqual([]);
+
+      expect(await statusOf(ended.id)).toBe("REJECTED");
+      expect(await statusOf(active.id)).toBe("PENDING");
+      expect(await statusOf(unparseable.id)).toBe("PENDING");
+      expect(await statusOf(approved.id)).toBe("APPROVED");
+    });
+
+    it("закрывает не больше лимита за вызов", async () => {
+      await insertEndedPending(5);
+
+      await expect(repo.closeEndedPendingLeaves(NOW, 3)).resolves.toHaveLength(3);
+      await expect(repo.closeEndedPendingLeaves(NOW, 3)).resolves.toHaveLength(2);
+    });
+
+    it("два экземпляра одновременно: каждая заявка закрыта ровно одним", async () => {
+      await insertEndedPending(20);
+
+      const closed = (await Promise.all([repo.closeEndedPendingLeaves(NOW, 100), repo.closeEndedPendingLeaves(NOW, 100)])).flat();
+
+      expect(closed).toHaveLength(20);
+      expect(new Set(closed).size).toBe(20);
+    });
+
+    it("решение сотрудника, принятое во время закрытия, не затирается", async () => {
+      const leave = makeLeave(studentId);
+      await insertLeave(db.pool, leave);
+      const client = await db.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("UPDATE weekend_leave_requests SET status = 'APPROVED' WHERE id = $1", [leave.id]);
+        // Чтение ещё видит PENDING, но строка заблокирована решением сотрудника
+        await expect(repo.closeEndedPendingLeaves(AFTER_RETURN, 100)).resolves.toEqual([]);
+        await client.query("COMMIT");
+      } finally {
+        client.release();
+      }
+      expect(await statusOf(leave.id)).toBe("APPROVED");
     });
   });
 

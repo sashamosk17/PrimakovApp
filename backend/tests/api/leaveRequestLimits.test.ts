@@ -99,7 +99,7 @@ describe("POST /api/boarding/leave-request: не больше 5 нерассмо
     const { repo, postDay } = setup();
     const first = await postDay(5);
     for (const day of [6, 7, 8, 9]) await postDay(day);
-    await repo.updateLeaveRequestStatus(first.body.data.id, decision, "staff-1");
+    await repo.updateLeaveRequestStatus(first.body.data.id, decision, "staff-1", new Date());
 
     expect((await postDay(10)).status).toBe(200);
     expect((await postDay(11)).status).toBe(409);

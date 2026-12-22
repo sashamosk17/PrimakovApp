@@ -93,11 +93,11 @@ describe("POST /api/boarding/leave-request: пересечения (BE-154)", ()
   it("одобренная заявка тоже мешает, отклонённая — нет", async () => {
     const { repo, post } = setup();
     const first = await post(...FIRST);
-    await repo.updateLeaveRequestStatus(first.body.data.id, "REJECTED", "staff-1");
+    await repo.updateLeaveRequestStatus(first.body.data.id, "REJECTED", "staff-1", new Date());
 
     const second = await post(...FIRST);
     expect(second.status).toBe(200);
-    await repo.updateLeaveRequestStatus(second.body.data.id, "APPROVED", "staff-1");
+    await repo.updateLeaveRequestStatus(second.body.data.id, "APPROVED", "staff-1", new Date());
 
     expect((await post(...FIRST)).status).toBe(409);
   });

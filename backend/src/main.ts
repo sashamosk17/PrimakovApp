@@ -66,6 +66,7 @@ import { ProcessDeadlineNotificationsUseCase } from "./application/deadline/Proc
 import { DeadlineNotificationWorker } from "./application/deadline/DeadlineNotificationWorker";
 import { ServiceDeskSLAWorker } from "./application/request/ServiceDeskSLAWorker";
 import { BoardingCurfewWorker } from "./application/boarding/BoardingCurfewWorker";
+import { LeaveRequestExpiryWorker } from "./application/boarding/LeaveRequestExpiryWorker";
 import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
 import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
 import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
@@ -127,6 +128,9 @@ async function startServer() {
 
     const boardingCurfewWorker = new BoardingCurfewWorker(boardingRepository, auditRepository);
     boardingCurfewWorker.start(300000); // Check every 5 minutes
+
+    const leaveRequestExpiryWorker = new LeaveRequestExpiryWorker(boardingRepository, auditRepository);
+    leaveRequestExpiryWorker.start(); // At startup, then every 15 minutes
 
     const purgeAuditLogs = new PurgeExpiredAuditLogsUseCase(auditRepository, {
       retentionDays: getAuditRetentionDays(),
@@ -247,6 +251,7 @@ async function startServer() {
     const shutdown = (exitCode = 0): void => {
       console.log("\nShutting down gracefully...");
       dataRetentionWorker.stop();
+      leaveRequestExpiryWorker.stop();
       boardingCurfewWorker.stop();
       slaWorker.stop();
       deadlineNotificationWorker.stop();

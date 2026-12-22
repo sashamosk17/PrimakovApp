@@ -1,0 +1,138 @@
+/** BE-219: просроченные заявки на выезд закрываются автоматически, решение пишется в аудит без ПДн. */
+import {
+  LEAVE_EXPIRY_BATCH,
+  LeaveRequestExpiryWorker,
+} from "../../src/application/boarding/LeaveRequestExpiryWorker";
+import { LeaveStatus, WeekendLeaveRequest } from "../../src/domain/entities/WeekendLeaveRequest";
+import { MockAuditRepository } from "../../src/infrastructure/database/memory/MockAuditRepository";
+import { MockBoardingRepository } from "../../src/infrastructure/database/memory/MockBoardingRepository";
+import { Result } from "../../src/shared/Result";
+import { STORAGE_FAILURE } from "../../src/shared/storageFailure";
+
+const NOW = new Date("2026-10-03T12:00:00.000Z"); // 15:00 по Москве
+const STUDENT_ID = "student-1";
+
+const leave = (id: string, returnDate: string, status: LeaveStatus = "PENDING") =>
+  new WeekendLeaveRequest(id, `${STUDENT_ID}-${id}`, "2026-10-01T16:00", returnDate, "PARENTS", status, true, NOW);
+
+describe("LeaveRequestExpiryWorker (BE-219)", () => {
+  let repo: MockBoardingRepository;
+  let audit: MockAuditRepository;
+  let worker: LeaveRequestExpiryWorker;
+  let errorSpy: jest.SpyInstance;
+
+  const statuses = async () =>
+    Object.fromEntries((await repo.getLeaveRequests({ limit: 1000 })).map((l) => [l.id, l.status]));
+  const records = async () => (await audit.getRecent({ action: "LEAVE_REQUEST_STATUS_CHANGED" })).value;
+
+  beforeEach(() => {
+    repo = new MockBoardingRepository();
+    audit = new MockAuditRepository();
+    worker = new LeaveRequestExpiryWorker(repo, audit, () => NOW);
+    errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    worker.stop();
+    errorSpy.mockRestore();
+  });
+
+  it("закрывает только PENDING с прошедшим возвращением", async () => {
+    await repo.createLeaveRequest(leave("ended", "2026-10-03T15:00"));
+    await repo.createLeaveRequest(leave("active", "2026-10-03T15:01"));
+    await repo.createLeaveRequest(leave("unparseable", "воскресенье"));
+    await repo.createLeaveRequest(leave("approved", "2026-10-02", "APPROVED"));
+
+    expect((await worker.tick()).value).toBe(1);
+
+    expect(await statuses()).toEqual({
+      ended: "REJECTED",
+      active: "PENDING",
+      unparseable: "PENDING",
+      approved: "APPROVED",
+    });
+  });
+
+  it("пишет в аудит системное решение без ученика и дат; повторный тик ничего не добавляет", async () => {
+    await repo.createLeaveRequest(leave("ended", "2026-10-02"));
+
+    await worker.tick();
+    expect((await worker.tick()).value).toBe(0);
+
+    const saved = await records();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      entity: "BOARDING",
+      entityId: "ended",
+      details: { from: "PENDING", to: "REJECTED", reason: "EXPIRED", source: "SYSTEM" },
+    });
+    expect(saved[0].userId ?? null).toBeNull();
+    expect(JSON.stringify(saved[0])).not.toMatch(/student-1|2026-10-02/);
+  });
+
+  it("закрывает больше одной пачки за тик", async () => {
+    for (let i = 0; i <= LEAVE_EXPIRY_BATCH; i++) await repo.createLeaveRequest(leave(`l${i}`, "2026-10-02"));
+
+    expect((await worker.tick()).value).toBe(LEAVE_EXPIRY_BATCH + 1);
+
+    expect(new Set(Object.values(await statuses()))).toEqual(new Set(["REJECTED"]));
+  });
+
+  it("тики не перекрываются", async () => {
+    let finish: (ids: string[]) => void = () => undefined;
+    const close = jest
+      .spyOn(repo, "closeEndedPendingLeaves")
+      .mockReturnValue(new Promise<string[]>((resolve) => { finish = resolve; }));
+
+    const first = worker.tick();
+    expect((await worker.tick()).value).toBe(0);
+    finish([]);
+    await first;
+
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("сбой БД: тик не бросает, в логе нет строки таблицы, следующий тик работает", async () => {
+    await repo.createLeaveRequest(leave("ended", "2026-10-02"));
+    jest
+      .spyOn(repo, "closeEndedPendingLeaves")
+      .mockRejectedValueOnce(Object.assign(new Error("db down"), { detail: "Failing row contains (student-secret)" }));
+
+    expect((await worker.tick()).error).toBe(STORAGE_FAILURE);
+    expect(errorSpy).toHaveBeenCalled();
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("student-secret");
+
+    expect((await worker.tick()).value).toBe(1);
+  });
+
+  it.each([
+    ["ошибку", () => Promise.resolve(Result.fail<never>("audit down"))],
+    ["исключение", () => Promise.reject(new Error("audit down"))],
+  ])("журнал вернул %s: остальные записи пишутся, сбой виден в логе", async (_name, failure) => {
+    await repo.createLeaveRequest(leave("a", "2026-10-02"));
+    await repo.createLeaveRequest(leave("b", "2026-10-02"));
+    const record = jest.spyOn(audit, "record").mockImplementationOnce(failure);
+
+    expect((await worker.tick()).value).toBe(2);
+
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("start выполняет тик сразу и по интервалу, stop останавливает", async () => {
+    jest.useFakeTimers();
+    try {
+      const tick = jest.spyOn(worker, "tick").mockResolvedValue(Result.ok(0));
+      worker.start(1000);
+      worker.start(1000);
+      expect(tick).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(2000);
+      expect(tick).toHaveBeenCalledTimes(3);
+      worker.stop();
+      jest.advanceTimersByTime(5000);
+      expect(tick).toHaveBeenCalledTimes(3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

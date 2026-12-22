@@ -20,7 +20,7 @@ export interface BoardingRosterItem {
 
 export type LeaveCreationOutcome = "CREATED" | LeaveCreationRefusal;
 export type LeaveDecision = "APPROVED" | "REJECTED";
-export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "OWN_REQUEST" | "ALREADY_DECIDED";
+export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "OWN_REQUEST" | "ALREADY_DECIDED" | "EXPIRED";
 
 export interface LeaveRequestFilter {
   studentId?: string;
@@ -46,8 +46,19 @@ export interface IBoardingRepository {
   /**
    * Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно.
    * Автор заявки (`actorId`) решить её не может ни в каком статусе — OWN_REQUEST (BE-182).
+   * Одобрить PENDING, возвращение по которой к `now` прошло, нельзя — EXPIRED; отклонить можно (BE-219).
    */
-  updateLeaveRequestStatus(requestId: string, status: LeaveDecision, actorId: string): Promise<LeaveDecisionOutcome>;
+  updateLeaveRequestStatus(
+    requestId: string,
+    status: LeaveDecision,
+    actorId: string,
+    now: Date
+  ): Promise<LeaveDecisionOutcome>;
+  /**
+   * Отклоняет не больше `limit` заявок PENDING, возвращение по которым к `now` прошло, и отдаёт их id.
+   * Решённые заявки не меняет; при одновременных вызовах каждую заявку закрывает только один (BE-219).
+   */
+  closeEndedPendingLeaves(now: Date, limit: number): Promise<string[]>;
   /** Status and check-in time come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
   getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]>;
 }

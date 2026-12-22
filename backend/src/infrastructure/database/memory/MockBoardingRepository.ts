@@ -61,14 +61,22 @@ export class MockBoardingRepository implements IBoardingRepository {
   async updateLeaveRequestStatus(
     requestId: string,
     status: LeaveDecision,
-    actorId: string
+    actorId: string,
+    now: Date
   ): Promise<LeaveDecisionOutcome> {
     const req = this.leaveRequests.find((r) => r.id === requestId);
     if (!req) return "NOT_FOUND";
     if (req.studentId === actorId) return "OWN_REQUEST";
     if (req.status !== "PENDING") return "ALREADY_DECIDED";
+    if (status === "APPROVED" && req.hasEndedBy(now)) return "EXPIRED";
     req.status = status;
     return "UPDATED";
+  }
+
+  async closeEndedPendingLeaves(now: Date, limit: number): Promise<string[]> {
+    const ended = this.leaveRequests.filter((r) => r.status === "PENDING" && r.hasEndedBy(now)).slice(0, limit);
+    for (const leave of ended) leave.status = "REJECTED";
+    return ended.map((leave) => leave.id);
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {

@@ -162,7 +162,11 @@ describe("Boarding Life Domain & Use Cases", () => {
       );
       await boardingRepo.createLeaveRequest(leaveRequest);
 
-      const updateUseCase = new UpdateLeaveRequestStatusUseCase(boardingRepo);
+      const updateUseCase = new UpdateLeaveRequestStatusUseCase(
+        boardingRepo,
+        undefined,
+        () => new Date("2026-10-29T09:00:00Z")
+      );
       const approveRes = await updateUseCase.execute({
         requestId: "leave-1",
         status: "APPROVED",

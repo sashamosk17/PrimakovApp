@@ -6,6 +6,7 @@ import { storageFailure } from "../../shared/storageFailure";
 export const LEAVE_REQUEST_NOT_FOUND = "Leave request not found";
 export const LEAVE_REQUEST_OWN = "You cannot decide your own leave request";
 export const LEAVE_REQUEST_ALREADY_DECIDED = "Leave request has already been approved or rejected";
+export const LEAVE_REQUEST_EXPIRED = "Leave request return date has already passed";
 
 export interface UpdateLeaveRequestStatusDTO {
   requestId: string;
@@ -18,7 +19,8 @@ export interface UpdateLeaveRequestStatusDTO {
 export class UpdateLeaveRequestStatusUseCase {
   constructor(
     private readonly boardingRepository: IBoardingRepository,
-    private readonly auditRepository?: IAuditRepository
+    private readonly auditRepository?: IAuditRepository,
+    private readonly now: () => Date = () => new Date()
   ) {}
 
   /** Решение по заявке окончательное: меняется только PENDING и не самим автором, исполнитель пишется в аудит. */
@@ -35,7 +37,8 @@ export class UpdateLeaveRequestStatusUseCase {
       const outcome = await this.boardingRepository.updateLeaveRequestStatus(
         dto.requestId,
         dto.status,
-        dto.actorId
+        dto.actorId,
+        this.now()
       );
       if (outcome === "NOT_FOUND") {
         return Result.fail(LEAVE_REQUEST_NOT_FOUND);
@@ -45,6 +48,9 @@ export class UpdateLeaveRequestStatusUseCase {
       }
       if (outcome === "ALREADY_DECIDED") {
         return Result.fail(LEAVE_REQUEST_ALREADY_DECIDED);
+      }
+      if (outcome === "EXPIRED") {
+        return Result.fail(LEAVE_REQUEST_EXPIRED);
       }
     } catch (error) {
       return storageFailure("Failed to update leave request status", error);
