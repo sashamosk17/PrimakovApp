@@ -10,6 +10,7 @@ import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  ClosedLeavesBatch,
   LeaveCreationOutcome,
   LeaveDecision,
   LeaveDecisionOutcome,
@@ -152,7 +153,8 @@ export class PostgresBoardingRepository implements IBoardingRepository {
 
   /**
    * Первые `limit` подходящих PENDING от новых к старым. Даты — строки в формате клиента, их сравнивает домен,
-   * поэтому таблица читается страницами по PENDING_PAGE_SIZE, а не целиком (BE-219).
+   * поэтому таблица читается страницами по PENDING_PAGE_SIZE, а не целиком (BE-219). Условие `created_at <=`
+   * лишнее по смыслу, но с ним индекс читается с границы страницы, а не с начала (BE-233).
    */
   private async findPending(
     matches: (leave: WeekendLeaveRequest) => boolean,
@@ -169,6 +171,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
          FROM weekend_leave_requests
          WHERE status = 'PENDING'
            AND ($1::uuid IS NULL OR student_id = $1)
+           AND created_at <= COALESCE($2::timestamptz, 'infinity')
            AND ($2::timestamptz IS NULL OR created_at < $2 OR (created_at = $2 AND id > $3::uuid))
          ORDER BY created_at DESC, id
          LIMIT $4`,
@@ -205,9 +208,10 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     return updated.rowCount ? "UPDATED" : "ALREADY_DECIDED";
   }
 
-  async closeEndedPendingLeaves(now: Date, limit: number): Promise<string[]> {
-    const ended = await this.findPending((leave) => leave.hasEndedBy(now), limit);
-    if (ended.length === 0) return [];
+  async closeEndedPendingLeaves(now: Date, limit: number, excludedIds: string[] = []): Promise<ClosedLeavesBatch> {
+    const excluded = new Set(excludedIds);
+    const ended = await this.findPending((leave) => leave.hasEndedBy(now) && !excluded.has(leave.id), limit);
+    if (ended.length === 0) return { closedIds: [], skippedIds: [] };
     // SKIP LOCKED: заявку, которую прямо сейчас решает сотрудник или другой экземпляр, не ждём и не затираем
     const res = await this.pool.query<{ id: string }>(
       `UPDATE weekend_leave_requests SET status = 'REJECTED'
@@ -219,7 +223,11 @@ export class PostgresBoardingRepository implements IBoardingRepository {
        RETURNING id`,
       [ended.map((leave) => leave.id)]
     );
-    return res.rows.map((row) => row.id);
+    const closed = new Set(res.rows.map((row) => row.id));
+    return {
+      closedIds: [...closed],
+      skippedIds: ended.map((leave) => leave.id).filter((id) => !closed.has(id)),
+    };
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {

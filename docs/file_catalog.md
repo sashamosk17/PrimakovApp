@@ -149,7 +149,7 @@
 | `application/boarding/GetLeaveRequestsUseCase.ts` | Сценарий чтения заявлений на выезд: `PENDING` с непрошедшим возвращением (BE-183) и решённые за `days` дней, с лимитом (BE-81); сбой БД — общий текст в `Result`, причина в серверном логе (BE-80). | `class GetLeaveRequestsUseCase` |
 | `application/boarding/GetStudentBoardingStatusUseCase.ts` | Сценарий получения статуса пансиона гимназиста (сегодняшний чек-ин, активные заявления). | `class GetStudentBoardingStatusUseCase` |
 | `application/boarding/UpdateLeaveRequestStatusUseCase.ts` | Сценарий согласования или отклонения заявления на выезд: только `PENDING`, решение окончательное и пишется в аудит (BE-79); просроченную одобрить нельзя (BE-219). | `class UpdateLeaveRequestStatusUseCase` |
-| `application/boarding/LeaveRequestExpiryWorker.ts` | Фоновое отклонение нерешённых заявок на выезд с прошедшей датой возвращения (BE-219). | `class LeaveRequestExpiryWorker` |
+| `application/boarding/LeaveRequestExpiryWorker.ts` | Фоновое отклонение нерешённых заявок на выезд с прошедшей датой возвращения (BE-219); заблокированные пропускаются до следующего тика и не прерывают текущий (BE-233). | `class LeaveRequestExpiryWorker` |
 | `application/admin/AdminGetDashboardStatsUseCase.ts` | Сценарий вычисления сводных метрик дашборда администратора. | `class AdminGetDashboardStatsUseCase` |
 | `application/admin/AdminGetUsersUseCase.ts` | Сценарий выборки пользователей с пагинацией, поиском и фильтром ролей. | `class AdminGetUsersUseCase` |
 | `application/admin/AdminCreateUserUseCase.ts` | Создание учётки администратором с временным паролем от сервера. | `class AdminCreateUserUseCase` |
@@ -405,7 +405,7 @@
 | `features.md` | Матрица функциональности: текущее состояние (100% Ready), backlog, матрицы MoSCoW и RICE, релизный Roadmap. |
 | `architecture.md` | Системный дизайн, C4-диаграммы, диаграммы последовательностей, правила зависимостей Clean Architecture, 13 Bounded Contexts. |
 | `frontend.md` | Полное описание архитектуры Flutter и Web Admin: экраны, Riverpod-провайдеры, React-представления, дизайн-код. |
-| `database.md` | Спецификация PostgreSQL: 19 таблиц, типы, индексы, мягкое удаление, OCC, реестр 49 миграций. |
+| `database.md` | Спецификация PostgreSQL: 19 таблиц, типы, индексы, мягкое удаление, OCC, реестр 51 миграции. |
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |

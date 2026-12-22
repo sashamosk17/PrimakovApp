@@ -599,8 +599,8 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       const approved = makeLeave(studentId, { status: "APPROVED", returnDate: "2026-10-03T14:00" });
       for (const leave of [ended, active, unparseable, approved]) await insertLeave(db.pool, leave);
 
-      await expect(repo.closeEndedPendingLeaves(NOW, 100)).resolves.toEqual([ended.id]);
-      await expect(repo.closeEndedPendingLeaves(NOW, 100)).resolves.toEqual([]);
+      await expect(repo.closeEndedPendingLeaves(NOW, 100)).resolves.toEqual({ closedIds: [ended.id], skippedIds: [] });
+      await expect(repo.closeEndedPendingLeaves(NOW, 100)).resolves.toEqual({ closedIds: [], skippedIds: [] });
 
       expect(await statusOf(ended.id)).toBe("REJECTED");
       expect(await statusOf(active.id)).toBe("PENDING");
@@ -611,14 +611,15 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
     it("закрывает не больше лимита за вызов", async () => {
       await insertEndedPending(5);
 
-      await expect(repo.closeEndedPendingLeaves(NOW, 3)).resolves.toHaveLength(3);
-      await expect(repo.closeEndedPendingLeaves(NOW, 3)).resolves.toHaveLength(2);
+      expect((await repo.closeEndedPendingLeaves(NOW, 3)).closedIds).toHaveLength(3);
+      expect((await repo.closeEndedPendingLeaves(NOW, 3)).closedIds).toHaveLength(2);
     });
 
     it("два экземпляра одновременно: каждая заявка закрыта ровно одним", async () => {
       await insertEndedPending(20);
 
-      const closed = (await Promise.all([repo.closeEndedPendingLeaves(NOW, 100), repo.closeEndedPendingLeaves(NOW, 100)])).flat();
+      const batches = await Promise.all([repo.closeEndedPendingLeaves(NOW, 100), repo.closeEndedPendingLeaves(NOW, 100)]);
+      const closed = batches.flatMap((batch) => batch.closedIds);
 
       expect(closed).toHaveLength(20);
       expect(new Set(closed).size).toBe(20);
@@ -632,12 +633,63 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
         await client.query("BEGIN");
         await client.query("UPDATE weekend_leave_requests SET status = 'APPROVED' WHERE id = $1", [leave.id]);
         // Чтение ещё видит PENDING, но строка заблокирована решением сотрудника
-        await expect(repo.closeEndedPendingLeaves(AFTER_RETURN, 100)).resolves.toEqual([]);
+        await expect(repo.closeEndedPendingLeaves(AFTER_RETURN, 100)).resolves.toEqual({ closedIds: [], skippedIds: [leave.id] });
         await client.query("COMMIT");
       } finally {
         client.release();
       }
       expect(await statusOf(leave.id)).toBe("APPROVED");
+    });
+
+    it("заблокированная заявка не мешает закрыть остальные просроченные (BE-233)", async () => {
+      const locked = makeLeave(studentId, { createdAt: "2026-10-02T10:00:00.000Z" });
+      const older = makeLeave(studentId, { createdAt: "2026-10-01T10:00:00.000Z" });
+      await insertLeave(db.pool, locked);
+      await insertLeave(db.pool, older);
+      const client = await db.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT 1 FROM weekend_leave_requests WHERE id = $1 FOR UPDATE", [locked.id]);
+
+        const first = await repo.closeEndedPendingLeaves(AFTER_RETURN, 1);
+        expect(first).toEqual({ closedIds: [], skippedIds: [locked.id] });
+        const second = await repo.closeEndedPendingLeaves(AFTER_RETURN, 1, first.skippedIds);
+        expect(second).toEqual({ closedIds: [older.id], skippedIds: [] });
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+      expect(await statusOf(locked.id)).toBe("PENDING");
+    });
+
+    it("страницы PENDING на большой таблице читаются по индексу с границы страницы (BE-233)", async () => {
+      await db.pool.query(
+        `INSERT INTO weekend_leave_requests (student_id, departure_date, return_date, transport_type, status, created_at)
+         SELECT $1, '2026-10-02T16:00', '2026-10-04T19:00', 'PARENTS',
+                CASE WHEN n % 40 = 0 THEN 'PENDING' ELSE 'REJECTED' END,
+                TIMESTAMPTZ '2026-09-01T00:00:00Z' + n * INTERVAL '1 minute'
+         FROM generate_series(1, 20000) AS n`,
+        [studentId]
+      );
+      await db.pool.query("ANALYZE weekend_leave_requests");
+      const query = jest.spyOn(db.pool, "query");
+      let pages: [string, unknown[]][];
+      try {
+        await repo.closeEndedPendingLeaves(NOW, 100);
+        pages = [...(query.mock.calls as unknown as [string, unknown[]][])].filter(([sql]) => /^\s*SELECT/.test(sql));
+      } finally {
+        query.mockRestore();
+      }
+
+      // Возвращение ещё не наступило: прочитаны все 500 PENDING тремя страницами
+      expect(pages).toHaveLength(3);
+      for (const [index, [sql, params]] of pages.entries()) {
+        const { rows } = await db.pool.query<{ "QUERY PLAN": string }>(`EXPLAIN ${sql}`, params);
+        const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+        expect(plan).toContain("idx_weekend_leave_pending_created");
+        expect(plan).not.toContain("Seq Scan");
+        if (index > 0) expect(plan).toMatch(/Index Cond: .*created_at <=/);
+      }
     });
   });
 

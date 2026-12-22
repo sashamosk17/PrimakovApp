@@ -1977,7 +1977,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: комментарий берётся из `substitutionComment` и виден после перезагрузки; описание ДЗ не меняется.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-213
 
-## BE-233 Заявки на выезд: индекс для `PENDING` и ранний выход воркера [ ]
+## BE-233 Заявки на выезд: индекс для `PENDING` и ранний выход воркера [x]
+- 2026-12-22 · тесты 2568/2568 без БД (+430 skipped), на Postgres 458/458 (первый прогон 457: проверка плана в новом тесте была слишком строгой, после правки файл прогнан отдельно — 65/65), tsc и ESLint чистые · миграция `047_AddPendingLeaveIndex.sql` (частичный индекс `idx_weekend_leave_pending_created`); `findPending` читает индекс с границы страницы; `closeEndedPendingLeaves` отдаёт `{ closedIds, skippedIds }`, воркер не берёт пропущенные повторно в том же тике и продолжает с остальными; `database.md` (заодно исправлены имена индексов таблицы), `file_catalog.md`. Ревью: `code-reviewer` и `database-reviewer` — APPROVE, остаток LOW → BE-241.
 - Зачем: MEDIUM, ревью BE-219. Страницы `PENDING` без ученика читаются полным просмотром таблицы: индекс есть только по `student_id`. LOW: если `SKIP LOCKED` пропустил строку из полной пачки, воркер заканчивает тик, и остальные просроченные ждут 15 минут.
 - Где: новая миграция (частичный индекс `(created_at DESC, id) WHERE status = 'PENDING'`), `PostgresBoardingRepository.ts` (`findPending`, `closeEndedPendingLeaves`), `LeaveRequestExpiryWorker.ts`
 - Готово, когда: `EXPLAIN` на большой таблице показывает индекс; пропущенная строка не прерывает тик; тесты на Postgres.
@@ -2024,6 +2025,12 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `backend/src/main.ts`, `backend/src/infrastructure/config/rateLimiter.ts`
 - Готово, когда: запросы с действительным токеном считаются по `userId`, без токена или с неверным — по IP; порог по IP учитывает школьный NAT; тесты.
 - Размер: small; Риск-флаги: security, auth; Зависит от: BE-232
+
+## BE-241 Заявки на выезд: курсор страниц зависит от `DateStyle` [ ]
+- Зачем: LOW, ревью BE-233 (было и раньше). Курсор `findPending` — `created_at::text`; при нестандартном `DateStyle` сервера (проверено: `German` + `Asia/Kolkata`) время разбирается обратно неверно, и чтение страниц зацикливается. При `ISO` по умолчанию проблемы нет.
+- Где: `backend/src/infrastructure/database/postgres/PostgresBoardingRepository.ts` (`findPending`)
+- Готово, когда: курсор не зависит от настроек сессии и сохраняет микросекунды; тест на Postgres с другим `DateStyle`. Заодно тест: `stop()` прерывает тик, в котором все заявки пачки пропущены (`LeaveRequestExpiryWorker`).
+- Размер: trivial; Риск-флаги: SQL; Зависит от: BE-233
 
 ## Перед выкладкой
 

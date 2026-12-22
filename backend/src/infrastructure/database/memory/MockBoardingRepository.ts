@@ -4,6 +4,7 @@ import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  ClosedLeavesBatch,
   LeaveCreationOutcome,
   LeaveDecision,
   LeaveDecisionOutcome,
@@ -73,10 +74,12 @@ export class MockBoardingRepository implements IBoardingRepository {
     return "UPDATED";
   }
 
-  async closeEndedPendingLeaves(now: Date, limit: number): Promise<string[]> {
-    const ended = this.leaveRequests.filter((r) => r.status === "PENDING" && r.hasEndedBy(now)).slice(0, limit);
+  async closeEndedPendingLeaves(now: Date, limit: number, excludedIds: string[] = []): Promise<ClosedLeavesBatch> {
+    const ended = this.leaveRequests
+      .filter((r) => r.status === "PENDING" && r.hasEndedBy(now) && !excludedIds.includes(r.id))
+      .slice(0, limit);
     for (const leave of ended) leave.status = "REJECTED";
-    return ended.map((leave) => leave.id);
+    return { closedIds: ended.map((leave) => leave.id), skippedIds: [] };
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {

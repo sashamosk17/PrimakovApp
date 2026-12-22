@@ -22,6 +22,12 @@ export type LeaveCreationOutcome = "CREATED" | LeaveCreationRefusal;
 export type LeaveDecision = "APPROVED" | "REJECTED";
 export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "OWN_REQUEST" | "ALREADY_DECIDED" | "EXPIRED";
 
+export interface ClosedLeavesBatch {
+  closedIds: string[];
+  /** Просроченные, но не закрытые: их сейчас решает сотрудник или другой экземпляр сервера. */
+  skippedIds: string[];
+}
+
 export interface LeaveRequestFilter {
   studentId?: string;
   status?: LeaveStatus;
@@ -55,10 +61,11 @@ export interface IBoardingRepository {
     now: Date
   ): Promise<LeaveDecisionOutcome>;
   /**
-   * Отклоняет не больше `limit` заявок PENDING, возвращение по которым к `now` прошло, и отдаёт их id.
+   * Берёт не больше `limit` заявок PENDING, возвращение по которым к `now` прошло, и отклоняет их, не дожидаясь
+   * заблокированных. Взято меньше `limit` — других просроченных, кроме `excludedIds`, нет (BE-233).
    * Решённые заявки не меняет; при одновременных вызовах каждую заявку закрывает только один (BE-219).
    */
-  closeEndedPendingLeaves(now: Date, limit: number): Promise<string[]>;
+  closeEndedPendingLeaves(now: Date, limit: number, excludedIds?: string[]): Promise<ClosedLeavesBatch>;
   /** Status and check-in time come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
   getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]>;
 }

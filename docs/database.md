@@ -419,7 +419,7 @@
 ---
 
 ### 2.18. Таблица `weekend_leave_requests` (Заявления на выезд из пансиона на выходные)
-Миграции: `027_CreateHouseAndBoardingTables.sql`.
+Миграции: `027_CreateHouseAndBoardingTables.sql`, `047_AddPendingLeaveIndex.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -432,7 +432,7 @@
 | `guardian_confirmed`| `BOOLEAN`| Нет | `DEFAULT false` | Подтверждение законного представителя |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявления |
 
-*Индексы*: `idx_leave_requests_student ON (student_id)`, `idx_leave_requests_status ON (status)`.
+*Индексы*: `idx_weekend_leave_student ON (student_id)`, частичный `idx_weekend_leave_pending_created ON (created_at DESC, id) WHERE status = 'PENDING'` (страницы нерешённых заявок, BE-233).
 
 ---
 
@@ -522,4 +522,5 @@
 | `044` | `044_CreateNotificationPreferences.sql` | BE-166: таблица `notification_preferences` — настройки уведомлений пользователя (раньше хранились в памяти процесса). |
 | `045` | `045_AddScheduleAndMenuUniqueness.sql` | BE-171: объединяет дубли расписаний (класс + день) и меню (день + приём пищи), перенося уроки (только на свободное время, остальные — в `lessons_archive`) и блюда; полностью одинаковые не задваиваются, скрытые меню рядом с видимым уходят в `canteen_menu_archive`. Уникальные индексы `uq_schedules_group_date` и `uq_canteen_menu_date_meal` заменяют `idx_schedules_group_date` и `idx_canteen_menu_date`. |
 | `046` | `046_AddLessonSubstitutionComment.sql` | BE-213: колонка `lessons.substitution_comment`; пометки `[Замена: …]` из конца `homework_description` переносятся в неё (из нескольких — последняя), текст ДЗ сохраняется. |
+| `047` | `047_AddPendingLeaveIndex.sql` | BE-233: частичный индекс `idx_weekend_leave_pending_created` на `weekend_leave_requests (created_at DESC, id) WHERE status = 'PENDING'`: страницы нерешённых заявок читаются по индексу, а не просмотром всей таблицы. Данные не меняются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

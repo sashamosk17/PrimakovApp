@@ -57,12 +57,16 @@ export class LeaveRequestExpiryWorker {
     try {
       const now = this.now();
       let total = 0;
-      let closedIds: string[];
+      let taken: number;
+      // Пропущенные ждут следующего тика, иначе они занимали бы место в каждой пачке (BE-233)
+      let skipped: string[] = [];
       do {
-        closedIds = await this.boardingRepository.closeEndedPendingLeaves(now, LEAVE_EXPIRY_BATCH);
-        for (const id of closedIds) await this.recordExpiry(id);
-        total += closedIds.length;
-      } while (closedIds.length === LEAVE_EXPIRY_BATCH && !this.stopRequested);
+        const batch = await this.boardingRepository.closeEndedPendingLeaves(now, LEAVE_EXPIRY_BATCH, skipped);
+        for (const id of batch.closedIds) await this.recordExpiry(id);
+        total += batch.closedIds.length;
+        taken = batch.closedIds.length + batch.skippedIds.length;
+        skipped = [...skipped, ...batch.skippedIds];
+      } while (taken === LEAVE_EXPIRY_BATCH && !this.stopRequested);
       return Result.ok(total);
     } catch (error) {
       return storageFailure("Failed to close expired leave requests", error);

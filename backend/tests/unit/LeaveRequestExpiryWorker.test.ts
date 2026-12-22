@@ -4,6 +4,7 @@ import {
   LeaveRequestExpiryWorker,
 } from "../../src/application/boarding/LeaveRequestExpiryWorker";
 import { LeaveStatus, WeekendLeaveRequest } from "../../src/domain/entities/WeekendLeaveRequest";
+import { ClosedLeavesBatch } from "../../src/domain/repositories/IBoardingRepository";
 import { MockAuditRepository } from "../../src/infrastructure/database/memory/MockAuditRepository";
 import { MockBoardingRepository } from "../../src/infrastructure/database/memory/MockBoardingRepository";
 import { Result } from "../../src/shared/Result";
@@ -78,15 +79,29 @@ describe("LeaveRequestExpiryWorker (BE-219)", () => {
     expect(new Set(Object.values(await statuses()))).toEqual(new Set(["REJECTED"]));
   });
 
-  it("тики не перекрываются", async () => {
-    let finish: (ids: string[]) => void = () => undefined;
+  it("пропущенные заблокированные заявки не прерывают тик и не берутся в нём повторно (BE-233)", async () => {
+    const ids = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}${i}`);
+    const allLocked = ids("locked", LEAVE_EXPIRY_BATCH);
     const close = jest
       .spyOn(repo, "closeEndedPendingLeaves")
-      .mockReturnValue(new Promise<string[]>((resolve) => { finish = resolve; }));
+      .mockResolvedValueOnce({ closedIds: [], skippedIds: allLocked })
+      .mockResolvedValueOnce({ closedIds: ids("a", LEAVE_EXPIRY_BATCH - 1), skippedIds: ["busy"] })
+      .mockResolvedValueOnce({ closedIds: ["last"], skippedIds: [] });
+
+    expect((await worker.tick()).value).toBe(LEAVE_EXPIRY_BATCH);
+
+    expect(close.mock.calls.map(([, , excluded]) => excluded)).toEqual([[], allLocked, [...allLocked, "busy"]]);
+  });
+
+  it("тики не перекрываются", async () => {
+    let finish: (batch: ClosedLeavesBatch) => void = () => undefined;
+    const close = jest
+      .spyOn(repo, "closeEndedPendingLeaves")
+      .mockReturnValue(new Promise<ClosedLeavesBatch>((resolve) => { finish = resolve; }));
 
     const first = worker.tick();
     expect((await worker.tick()).value).toBe(0);
-    finish([]);
+    finish({ closedIds: [], skippedIds: [] });
     await first;
 
     expect(close).toHaveBeenCalledTimes(1);
