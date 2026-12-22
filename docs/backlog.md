@@ -1887,7 +1887,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: слишком глубокое тело — 400; тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-223 CORS: запрещённый Origin получает 500 [ ]
+## BE-223 CORS: запрещённый Origin получает 500 [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · запрещённый `Origin` (и preflight) → 403 `CORS_FORBIDDEN` без стека в логе и без `Access-Control-Allow-Origin`; разрешённые адреса и запросы без `Origin` работают как раньше. `cors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: LOW (ревью BE-196). Отказ CORS идёт как необработанная ошибка: 500 вместо 403 и стек в логе.
 - Где: `backend/src/infrastructure/config/cors.ts`, `errorHandlerMiddleware.ts`
 - Готово, когда: ответ 403 без стека в логе; API-тест.

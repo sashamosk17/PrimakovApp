@@ -1,4 +1,5 @@
 import { CorsOptions } from 'cors';
+import { AuthorizationError } from '../../shared/errors/AuthorizationError';
 import { getNodeEnv, isAllowedOriginsRequired } from './nodeEnv';
 
 const getAllowedOrigins = (): { strings: string[], patterns: RegExp[] } => {
@@ -70,7 +71,7 @@ export const corsConfig: CorsOptions = {
       callback(null, true);
     } else {
       console.log('CORS blocked origin:', origin);
-      callback(new Error('Not allowed by CORS'));
+      callback(new AuthorizationError('Not allowed by CORS', 'CORS_FORBIDDEN'));
     }
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
