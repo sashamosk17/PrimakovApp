@@ -12,7 +12,7 @@ import {
   WeekendLeaveRequest,
 } from "../../../src/domain/entities/WeekendLeaveRequest";
 import { LeaveRequestFilter } from "../../../src/domain/repositories/IBoardingRepository";
-import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
+import { createTestDatabase, describeWithDb, PgTestDatabase, pgTestUrl } from "../helpers/pg";
 
 const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
 
@@ -660,6 +660,42 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
         client.release();
       }
       expect(await statusOf(locked.id)).toBe("PENDING");
+    });
+
+    it("страницы не зависят от DateStyle и часового пояса сессии и сохраняют микросекунды (BE-241)", async () => {
+      // Все заявки — в пределах одной миллисекунды: курсор без микросекунд пропустил бы или повторил строки
+      await db.pool.query(
+        `INSERT INTO weekend_leave_requests (student_id, departure_date, return_date, transport_type, status, created_at)
+         SELECT $1, '2026-10-02T16:00', '2026-10-04T19:00', 'PARENTS', 'PENDING',
+                TIMESTAMPTZ '2026-09-05T10:00:00Z' + n * INTERVAL '1 microsecond'
+         FROM generate_series(1, 450) AS n`,
+        [studentId]
+      );
+      const { rows } = await db.pool.query<{ id: string }>(
+        "SELECT id FROM weekend_leave_requests ORDER BY created_at DESC, id"
+      );
+      const url = new URL(pgTestUrl!);
+      url.pathname = `/${db.name}`;
+      const pool = new Pool({ connectionString: url.toString(), options: "-c DateStyle=German -c TimeZone=Asia/Kolkata" });
+      try {
+        // Со сломанным курсором чтение не закончилось бы: 450 заявок — это три страницы
+        const run = pool.query.bind(pool) as (...args: unknown[]) => unknown;
+        let calls = 0;
+        jest.spyOn(pool, "query").mockImplementation((...args: unknown[]) => {
+          if (++calls > 3) throw new Error("Чтение страниц зациклилось");
+          return run(...args);
+        });
+
+        const found = await new PostgresBoardingRepository(pool).getLeaveRequests({
+          status: "PENDING",
+          pendingReturnAfter: NOW,
+          limit: 1000,
+        });
+
+        expect(found.map((leave) => leave.id)).toEqual(rows.map((row) => row.id));
+      } finally {
+        await pool.end();
+      }
     });
 
     it("страницы PENDING на большой таблице читаются по индексу с границы страницы (BE-233)", async () => {

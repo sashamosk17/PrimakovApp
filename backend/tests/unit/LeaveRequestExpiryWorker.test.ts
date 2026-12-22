@@ -175,6 +175,21 @@ describe("LeaveRequestExpiryWorker (BE-219)", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("stop прерывает тик, в котором все заявки пачки пропущены (BE-241)", async () => {
+    let finish: (batch: ClosedLeavesBatch) => void = () => undefined;
+    const close = jest
+      .spyOn(repo, "closeEndedPendingLeaves")
+      .mockReturnValueOnce(new Promise<ClosedLeavesBatch>((resolve) => { finish = resolve; }))
+      .mockResolvedValue({ closedIds: [], skippedIds: [] });
+    worker.start();
+
+    const stopping = worker.stop();
+    finish({ closedIds: [], skippedIds: Array.from({ length: LEAVE_EXPIRY_BATCH }, (_, i) => `locked${i}`) });
+    await stopping;
+
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("после stop повторный start снова закрывает все пачки", async () => {
     await worker.stop();
     for (let i = 0; i <= LEAVE_EXPIRY_BATCH; i++) await repo.createLeaveRequest(leave(`l${i}`, "2026-10-02"));

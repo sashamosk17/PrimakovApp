@@ -162,12 +162,13 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     studentId?: string
   ): Promise<WeekendLeaveRequest[]> {
     const found: WeekendLeaveRequest[] = [];
-    // created_at — текстом: Date потерял бы микросекунды, и страницы пропустили бы строки
+    // created_at — текстом: Date потерял бы микросекунды, и страницы пропустили бы строки. Формат задан явно:
+    // `::text` зависит от DateStyle сервера и может не разобраться обратно (BE-241)
     let after: { created_at_text: string; id: string } | undefined;
     for (;;) {
       const { rows } = await this.pool.query(
         `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at,
-                created_at::text AS created_at_text
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_text
          FROM weekend_leave_requests
          WHERE status = 'PENDING'
            AND ($1::uuid IS NULL OR student_id = $1)
