@@ -1,6 +1,13 @@
 /** BE-95: каждый ответ 403 оставляет строку в серверном логе — кто, какая роль, метод и путь, без тела. */
 import request from "supertest";
 import express, { NextFunction, Request, Response } from "express";
+import http from "http";
+import { EventEmitter, once } from "events";
+import { AddressInfo } from "net";
+import { sessionGuard } from "../../src/presentation/middleware/sessionGuardMiddleware";
+import type { IUserRepository } from "../../src/domain/repositories/IUserRepository";
+import type { AuthenticatedRequest } from "../../src/presentation/types";
+import { Result } from "../../src/shared/Result";
 import { accessDeniedLogger } from "../../src/presentation/middleware/accessDeniedLogger";
 import { authMiddleware } from "../../src/presentation/middleware/authMiddleware";
 import { requireRoles } from "../../src/presentation/middleware/rbacMiddleware";
@@ -71,5 +78,135 @@ describe("accessDeniedLogger (BE-95)", () => {
     await request(app).get("/api/unknown").set(student);
 
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  describe("отказ sessionGuard (BE-191)", () => {
+    const account = {
+      isActive: true,
+      role: "STUDENT",
+      passwordVersion: 0,
+      mustChangePassword: true,
+      isTemporaryPasswordExpired: () => false,
+    };
+    const userRepository = { findById: async () => Result.ok(account) } as unknown as IUserRepository;
+
+    function createGuardedApp() {
+      const app = express();
+      app.use("/api", accessDeniedLogger, sessionGuard(userRepository));
+      app.get("/api/users/me", (req: AuthenticatedRequest, res: Response) => res.json({ user: req.user ?? null }));
+      app.use(errorHandlerMiddleware);
+      return app;
+    }
+
+    it("PASSWORD_CHANGE_REQUIRED пишется с userId и ролью", async () => {
+      const res = await request(createGuardedApp()).get("/api/grades?studentName=Иванов").set(student);
+
+      expect(res.body.error.code).toBe("PASSWORD_CHANGE_REQUIRED");
+      expect(entries()).toEqual([{ userId: "student-1", role: "STUDENT", method: "GET", path: "/api/grades" }]);
+    });
+
+    it("на пропущенном запросе req.user остаётся за authMiddleware", async () => {
+      const res = await request(createGuardedApp()).get("/api/users/me").set(student);
+
+      expect(res.body).toEqual({ user: null });
+    });
+  });
+
+  describe("событие close (BE-191)", () => {
+    function fakeExchange(statusCode: number) {
+      const res = Object.assign(new EventEmitter(), { statusCode });
+      const req = { method: "GET", originalUrl: "/api/x?q=1" } as AuthenticatedRequest;
+      accessDeniedLogger(req, res as unknown as Response, () => undefined);
+      return res;
+    }
+
+    it("403 без finish (обрыв) пишется", () => {
+      fakeExchange(403).emit("close");
+
+      expect(entries()).toEqual([{ userId: null, role: null, method: "GET", path: "/api/x" }]);
+    });
+
+    it("finish и следующий за ним close дают одну запись", () => {
+      const res = fakeExchange(403);
+      res.emit("finish");
+      res.emit("close");
+
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it("обрыв без 403 ничего не пишет", () => {
+      fakeExchange(200).emit("close");
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("настоящий HTTP-сервер (BE-191)", () => {
+    let server: http.Server;
+    let agent: http.Agent;
+    let events: string[];
+    let closed: Promise<unknown>[];
+    let reached: () => void;
+
+    beforeEach(async () => {
+      events = [];
+      closed = [];
+      const app = express();
+      app.use((_req: Request, res: Response, next: NextFunction) => {
+        res.on("finish", () => events.push("finish"));
+        closed.push(once(res, "close").then(() => events.push("close")));
+        next();
+      });
+      app.use(accessDeniedLogger);
+      app.get("/denied", (_req: Request, res: Response) => res.status(403).end());
+      // Статус выставлен, но ответ не отправлен: клиент оборвёт соединение
+      app.get("/hang/:status", (req: Request, res: Response) => {
+        res.status(Number(req.params.status));
+        reached();
+      });
+      server = app.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    });
+
+    afterEach(async () => {
+      agent.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    });
+
+    const send = (path: string) =>
+      http.get({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path, agent });
+
+    it("keep-alive: close приходит после finish, каждый отказ пишется один раз", async () => {
+      const sockets = new Set<unknown>();
+      for (let i = 0; i < 2; i += 1) {
+        const req = send("/denied");
+        req.on("socket", (socket) => sockets.add(socket));
+        const [res] = await once(req, "response");
+        await once(res.resume(), "end");
+        await closed[i];
+      }
+
+      expect(sockets.size).toBe(1);
+      expect(events).toEqual(["finish", "close", "finish", "close"]);
+      expect(warn).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      [403, 1],
+      [200, 0],
+    ])("обрыв до отправки ответа со статусом %i: записей %i", async (status, count) => {
+      const handled = new Promise<void>((resolve) => (reached = resolve));
+      const req = send(`/hang/${status}`);
+      req.on("error", () => undefined);
+      await handled;
+
+      req.destroy();
+      await closed[0];
+
+      expect(events).toEqual(["close"]);
+      expect(warn).toHaveBeenCalledTimes(count);
+    });
   });
 });

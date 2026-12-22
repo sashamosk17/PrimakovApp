@@ -9,7 +9,8 @@ const PATH_MAX = 200;
  * иначе любой ученик мог бы раздувать её запросами.
  */
 export const accessDeniedLogger = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  res.on("finish", () => {
+  // Только close: приходит ровно один раз — и после finish, и при обрыве до отправки ответа (BE-191)
+  res.on("close", () => {
     if (res.statusCode !== 403) return;
     const entry = {
       userId: req.user?.userId ?? null,

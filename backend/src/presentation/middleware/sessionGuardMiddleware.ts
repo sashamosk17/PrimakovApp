@@ -2,6 +2,7 @@ import { Request, Response, NextFunction, RequestHandler } from "express";
 import type { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { verifyToken } from "../../shared/utils/jwt";
 import { AuthPayload } from "../../shared/types";
+import { AuthenticatedRequest } from "../types";
 import { AuthenticationError } from "../../shared/errors/AuthenticationError";
 import { AuthorizationError } from "../../shared/errors/AuthorizationError";
 import { extractBearerToken } from "./bearerToken";
@@ -60,6 +61,8 @@ export const sessionGuard = (userRepository: IUserRepository): RequestHandler =>
         return next(new AuthenticationError(TEMPORARY_PASSWORD_EXPIRED, "TEMPORARY_PASSWORD_EXPIRED"));
       }
       if (user.mustChangePassword && !ALLOWED_DURING_PASSWORD_CHANGE.has(routeKey(req))) {
+        // До authMiddleware запрос не дойдёт: пользователь нужен логу отказов (BE-191)
+        (req as AuthenticatedRequest).user = payload;
         return next(new AuthorizationError("Password change required", "PASSWORD_CHANGE_REQUIRED"));
       }
       return next();
