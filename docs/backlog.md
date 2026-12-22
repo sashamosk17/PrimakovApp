@@ -1866,7 +1866,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: одобрение просроченной → 400; просроченные закрываются автоматически; тест на Postgres с фиксированным временем.
 - Размер: small; Риск-флаги: background job, SQL; Зависит от: BE-183
 
-## BE-220 Заявки: `PATCH /requests/:id/status` отвечает 404 до проверки роли [ ]
+## BE-220 Заявки: `PATCH /requests/:id/status` отвечает 404 до проверки роли [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · роль проверяется до разбора ввода и поиска заявки (`managersOnly` в роуте и первая проверка в `UpdateRequestStatusUseCase`): STUDENT и TEACHER получают один и тот же 403, есть заявка или нет. `requestStatusRoleFirst.test.ts`; docs: `api_and_interfaces.md`, `endpoint_audit.md`.
 - Зачем: LOW (security-ревью BE-187). Ученик по ответу 404 или 403 узнаёт, существует ли заявка с таким id. После BE-187 право зависит только от роли, поэтому саму заявку для проверки читать не нужно.
 - Где: `requestRoutes.ts` (`managersOnly` на PATCH) или `UpdateRequestStatusUseCase.ts` (роль до `getById`)
 - Готово, когда: STUDENT и TEACHER получают 403 и для несуществующей заявки; API-тест.

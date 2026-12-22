@@ -44,6 +44,12 @@ export class UpdateRequestStatusUseCase {
 
   /** Пишет только поля, отличающиеся от прочитанных, если статус не успели изменить (иначе REQUEST_CONFLICT); смену статуса проверяет по правилам переходов и пишет в аудит. */
   async execute(command: UpdateRequestStatusCommand): Promise<Result<Request>> {
+    // Назначение не даёт права: исполнителя могли перевести в STUDENT или TEACHER (BE-187).
+    // Роль проверяется до поиска заявки, чтобы отказ не раскрывал её существование (BE-220)
+    if (!REQUEST_HANDLERS.includes(command.actorRole)) {
+      return Result.fail(REQUEST_FORBIDDEN);
+    }
+
     const found = await this.requestRepository.getById(command.id);
     if (found.isFailure) {
       return storageFailure(`Failed to update request ${command.id}`, found.error);
@@ -51,11 +57,6 @@ export class UpdateRequestStatusUseCase {
     const current = found.value;
     if (!current) {
       return Result.fail(REQUEST_NOT_FOUND);
-    }
-
-    // Назначение не даёт права: исполнителя могли перевести в STUDENT или TEACHER (BE-187)
-    if (!REQUEST_HANDLERS.includes(command.actorRole)) {
-      return Result.fail(REQUEST_FORBIDDEN);
     }
 
     const status = command.status ?? current.status;

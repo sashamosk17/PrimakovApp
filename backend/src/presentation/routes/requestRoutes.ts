@@ -23,9 +23,10 @@ export function requestRoutes(repository: IRequestRepository, auditRepository?: 
   router.post("/", validate(createRequestSchema), asyncHandler(controller.create));
   router.get("/", validateQuery(requestListQuerySchema), asyncHandler(controller.getUserRequests));
   router.get("/assigned", managersOnly, validateQuery(requestListQuerySchema), asyncHandler(controller.getAssignedRequests));
-  // Права (STAFF или администратор) проверяет use case
+  // Роль — до разбора ввода и поиска заявки: иначе по ответу видно, существует ли она (BE-220)
   router.patch(
     "/:id/status",
+    managersOnly,
     validateParams(requestIdParamsSchema),
     validate(updateRequestStatusSchema),
     asyncHandler(controller.updateStatus)
