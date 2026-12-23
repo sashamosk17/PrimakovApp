@@ -13,6 +13,7 @@ import { Role } from "../../shared/types";
 import {
   Actor,
   ACCOUNT_MANAGEMENT_FORBIDDEN,
+  BOARDING_STUDENT_ONLY,
   SELF_ACCOUNT_FORBIDDEN,
   canAssignRole,
   canManageAccount,
@@ -27,6 +28,8 @@ export interface AdminUpdateUserInput {
   role?: Role;
   groupName?: string;
   isActive?: boolean;
+  /** Живёт в пансионе; только у ученика (BE-259). */
+  isBoarding?: boolean;
   birthDate?: string;
   phone?: string;
   telegram?: string;
@@ -53,6 +56,11 @@ export class AdminUpdateUserUseCase {
       return Result.fail(denied);
     }
 
+    const staysStudent = (input.role ?? user.role) === "STUDENT";
+    if (input.isBoarding && !staysStudent) {
+      return Result.fail(BOARDING_STUDENT_ONLY);
+    }
+
     let email: string | undefined;
     if (input.email) {
       const emailResult = Email.create(input.email);
@@ -74,6 +82,8 @@ export class AdminUpdateUserUseCase {
         // Форма присылает и прежний статус: не пишем его, чтобы не снять параллельную блокировку
         isActive: input.isActive === user.isActive ? undefined : input.isActive,
         groupName: input.groupName,
+        // Бывший ученик в пансионе не живёт
+        isBoarding: user.role === "STUDENT" && !staysStudent ? false : input.isBoarding,
         birthDate: input.birthDate,
         phone: input.phone,
         telegram: input.telegram,

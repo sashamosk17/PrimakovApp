@@ -246,13 +246,14 @@ export class AdminController {
   createUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       // Поля выбираются явно: пароль из тела не принимается — его генерирует сервер (ACC-01)
-      const { email, firstName, lastName, role, isActive } = req.body;
+      const { email, firstName, lastName, role, isActive, isBoarding } = req.body;
       const result = await this.createUserUseCase.execute({
         email,
         firstName,
         lastName,
         role,
         isActive,
+        isBoarding,
         actor: actorOf(req),
         onUnconfirmed: (userId) => recordAuditUnconfirmed(res, userId),
       });
@@ -304,7 +305,7 @@ export class AdminController {
   updateUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { firstName, lastName, email, role, groupName, isActive, birthDate, phone, telegram } = req.body;
+      const { firstName, lastName, email, role, groupName, isActive, isBoarding, birthDate, phone, telegram } = req.body;
 
       const result = await this.updateUserUseCase.execute({
         userId: id,
@@ -314,6 +315,7 @@ export class AdminController {
         role,
         groupName,
         isActive,
+        isBoarding,
         birthDate,
         phone,
         telegram,
@@ -335,6 +337,7 @@ export class AdminController {
           role: u.role,
           groupName: u.groupName,
           isActive: u.isActive,
+          isBoarding: u.isBoarding,
           birthDate: u.birthDate,
           phone: u.phone,
           telegram: u.telegram,

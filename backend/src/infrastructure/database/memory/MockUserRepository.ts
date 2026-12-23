@@ -278,7 +278,9 @@ export class MockUserRepository implements IUserRepository {
       changes.twoFactorEnabled,
       changes.birthDate === "" ? null : changes.birthDate,
       changes.phone === "" ? null : changes.phone,
-      changes.telegram === "" ? null : changes.telegram
+      changes.telegram === "" ? null : changes.telegram,
+      undefined,
+      changes.isBoarding
     );
     if (changes.avatarUrl !== undefined) stored.avatarUrl = changes.avatarUrl || undefined;
     return Result.ok(stored);

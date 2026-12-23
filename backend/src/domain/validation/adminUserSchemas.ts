@@ -8,6 +8,7 @@ export const createUserSchema = z.object({
   lastName: z.string().trim().min(1).max(100),
   role: roleSchema,
   isActive: z.boolean().optional(),
+  isBoarding: z.boolean().optional(),
 });
 
 /**
@@ -38,6 +39,7 @@ export const updateUserSchema = z
     role: roleSchema.optional(),
     groupName: z.string().max(50).optional(),
     isActive: z.boolean().optional(),
+    isBoarding: z.boolean().optional(),
     birthDate: birthDateSchema.nullish(),
     phone: phoneSchema.transform(emptyToNull).nullish(),
     telegram: telegramSchema.transform(emptyToNull).nullish(),

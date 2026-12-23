@@ -3,6 +3,9 @@ import { Role } from "../../shared/types";
 export const ACCOUNT_MANAGEMENT_FORBIDDEN = "Only a superadmin can manage administrator accounts";
 export const SELF_ACCOUNT_FORBIDDEN = "You cannot delete, block or change the role of your own account";
 
+/** Признак пансиона бывает только у ученика (BE-259). */
+export const BOARDING_STUDENT_ONLY = "Only a student can live in boarding";
+
 /** Кто выполняет действие в админке (из JWT). */
 export interface Actor {
   userId: string;

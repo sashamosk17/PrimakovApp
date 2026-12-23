@@ -32,6 +32,7 @@ export interface UserChanges {
   telegram?: string | null;
   avatarUrl?: string | null;
   twoFactorEnabled?: boolean;
+  isBoarding?: boolean;
 }
 
 /** Смена пароля самим пользователем. */
