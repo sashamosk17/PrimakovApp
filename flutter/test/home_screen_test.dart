@@ -1,3 +1,5 @@
+import 'package:primakov_app/providers/announcement_provider.dart';
+import 'package:primakov_app/services/api/announcement_service.dart';
 import 'dart:async';
 import 'package:primakov_app/providers/boarding_provider.dart';
 import 'package:primakov_app/screens/main/boarding_screen.dart';
@@ -169,6 +171,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          announcementServiceProvider.overrideWithValue(NewsFixture()),
           currentUserProvider.overrideWithValue(mockUser),
         ],
         child: const MaterialApp(
@@ -199,4 +202,11 @@ void main() {
 
     expect(find.text('Читать полностью'), findsOneWidget);
   });
+}
+
+class NewsFixture extends AnnouncementService {
+  @override
+  Future<List<Announcement>> getAnnouncements() async => [
+    Announcement(id:'1', title:'Школьное собрание', content:'Подробности события. ' * 25, createdAt:'2026-12-01')
+  ];
 }

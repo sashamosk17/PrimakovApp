@@ -5,6 +5,8 @@ import '../../providers/school_day_provider.dart';
 /// Redesigned with Bento Grid layout, Stories section, and modern UI
 
 import 'dart:ui';
+import 'dart:async';
+import '../../widgets/story_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../config/app_colors.dart';
@@ -95,7 +97,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final userRole = currentUser != null ? _roleLabel(currentUser.role, loc) : '';
     final hasStudentFeatures = currentUser?.role.hasStudentFeatures ?? true;
     final canUseBoarding = currentUser?.role.canUseBoarding ?? true;
-
+    final now = ref.watch(_schoolClock);
+    final minute = now.hour * 60 + now.minute;
+    final lessons = ref.watch(currentScheduleProvider)?.lessons ?? const <Lesson>[];
+    final lesson = lessonAt(lessons, minute);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -113,7 +118,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // Dynamic Day Glance (Contextual Card)
               SliverToBoxAdapter(
-                child: _buildDynamicDayGlance(hasStudentFeatures),
+                child: _buildDynamicDayGlance(hasStudentFeatures, now, lesson),
               ),
 
               // Stories Section
@@ -128,7 +133,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Column(
                     children: [
                       // Row 1: Schedule Hero Card (full width)
-                      const _ScheduleCard()
+                      _ScheduleCard(lesson, minute)
                           .animate()
                           .fadeIn(duration: 300.ms, delay: 40.ms)
                           .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
@@ -319,13 +324,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildDynamicDayGlance(bool hasStudentFeatures) {
+  Widget _buildDynamicDayGlance(bool hasStudentFeatures, DateTime now, Lesson? lesson) {
     final loc = AppLocalizations.of(context);
     final schedule = ref.watch(currentScheduleProvider);
     final deadlines = hasStudentFeatures ? ref.watch(allDeadlinesProvider) : const <Deadline>[];
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final now = schoolNow();
+    final daily = ref.watch(scheduleDayProvider(ref.watch(schoolDayProvider)));
     final nowMinutes = now.hour * 60 + now.minute;
 
     String badgeText = loc.badgeNow;
@@ -337,7 +342,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     VoidCallback? onTap;
 
     final lessons = schedule?.lessons ?? [];
-    if (now.weekday == DateTime.sunday) {
+    if (schedule == null && (daily.isLoading || daily.error != null)) {
+      headline = daily.isLoading ? loc.loading : loc.translate('dayUnavailable');
+      detail = '';
+    } else if (lessons.isEmpty && now.weekday == DateTime.sunday) {
       badgeText = loc.badgeWeekend;
       badgeColor = isDark ? const Color(0xFF64B5F6) : const Color(0xFF1976D2);
       badgeBg = isDark ? AppColors.darkPastelBlue : AppColors.pastelBlue;
@@ -362,41 +370,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         };
       }
     } else {
-      Lesson? currentLesson;
-      Lesson? nextLesson;
-      Lesson? firstLesson = lessons.first;
-      int? minutesUntilNext;
-      int? minutesUntilEnd;
-
-      for (int i = 0; i < lessons.length; i++) {
-        final l = lessons[i];
-        final startT = _parseTime(l.startTime);
-        final endT = _parseTime(l.endTime);
-        if (startT != null && endT != null) {
-          final startMinutes = startT.hour * 60 + startT.minute;
-          final endMinutes = endT.hour * 60 + endT.minute;
-
-          if (nowMinutes >= startMinutes && nowMinutes <= endMinutes) {
-            currentLesson = l;
-            minutesUntilEnd = endMinutes - nowMinutes;
-            break;
-          } else if (nowMinutes < startMinutes) {
-            nextLesson = l;
-            minutesUntilNext = startMinutes - nowMinutes;
-            break;
-          }
-        }
-      }
-
-      final firstT = _parseTime(firstLesson.startTime);
-      final firstStartMinutes = firstT != null ? firstT.hour * 60 + firstT.minute : 510;
-
-      if (nowMinutes < firstStartMinutes && nextLesson != null) {
+      final start = lesson == null ? null : _minutes(lesson.startTime);
+      final currentLesson = start != null && start <= nowMinutes ? lesson : null;
+      final nextLesson = currentLesson == null ? lesson : null;
+      final minutesUntilNext = start == null ? null : start - nowMinutes;
+      if (nextLesson != null && nextLesson == lessons.first) {
         badgeText = loc.badgeSoon;
         badgeColor = isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100);
         badgeBg = isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber;
         icon = LucideIcons.sun;
-        final mins = minutesUntilNext ?? (firstStartMinutes - nowMinutes);
+        final mins = minutesUntilNext!;
         headline = '${loc.translate('untilFirstLesson')} ${mins > 0 ? '$mins ${loc.translate('minutesShort')}' : loc.translate('lessThanMinute')}';
         detail = '${nextLesson.subject} • ${loc.room} ${nextLesson.room}';
         onTap = () {
@@ -410,7 +393,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         badgeBg = isDark ? AppColors.darkPastelRed : AppColors.pastelRed;
         icon = LucideIcons.bookOpen;
         headline = currentLesson.subject;
-        final mins = minutesUntilEnd ?? 10;
+        final mins = _minutes(currentLesson.endTime)! - nowMinutes;
         detail = '${loc.room} ${currentLesson.room} • ${loc.translate('untilLessonEnd')} $mins ${loc.translate('minutesShort')}';
         onTap = () {
           Navigator.of(context).push(
@@ -422,7 +405,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         badgeColor = isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100);
         badgeBg = isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber;
         icon = LucideIcons.utensils;
-        final mins = minutesUntilNext ?? 15;
+        final mins = minutesUntilNext!;
         headline = '${loc.translate('bigRecess')} ($mins ${loc.translate('minutesShort')})';
         detail = '${loc.translate('nextLesson')}: ${nextLesson.subject} (${loc.room} ${nextLesson.room}) • ${loc.translate('canteenMenuNav')}';
         onTap = () {
@@ -559,50 +542,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final stories = ref.watch(allStoriesProvider);
     final userId = ref.watch(authProvider).userId ?? '';
 
-    final displayStories = stories.isEmpty
-        ? [
-            Story(
-              id: '1',
-              title: 'События',
-              description: 'Новые события',
-              imageUrl: null,
-              videoUrl: null,
-              viewedBy: [],
-            ),
-            Story(
-              id: '2',
-              title: 'Приказы',
-              description: 'Важные приказы',
-              imageUrl: null,
-              videoUrl: null,
-              viewedBy: [],
-            ),
-            Story(
-              id: '3',
-              title: 'Меню',
-              description: 'Меню столовой',
-              imageUrl: null,
-              videoUrl: null,
-              viewedBy: ['viewed'],
-            ),
-            Story(
-              id: '4',
-              title: 'Оценки',
-              description: 'Ваши оценки',
-              imageUrl: null,
-              videoUrl: null,
-              viewedBy: ['viewed'],
-            ),
-            Story(
-              id: '5',
-              title: 'Разное',
-              description: 'Разное',
-              imageUrl: null,
-              videoUrl: null,
-              viewedBy: [],
-            ),
-          ]
-        : stories;
+    if (stories.isEmpty) return const SizedBox.shrink();
+    final displayStories = stories;
 
     return Container(
       height: 114,
@@ -622,55 +563,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildStoryItem(Story story, bool isViewed) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
+    final image = storyImage(story.imageUrl);
     return GestureDetector(
       onTap: () {
         HapticFeedback.lightImpact();
         final stories = ref.read(allStoriesProvider);
-        final displayStories = stories.isEmpty
-            ? [
-                Story(
-                  id: '1',
-                  title: 'События',
-                  description: 'Новые события',
-                  imageUrl: null,
-                  videoUrl: null,
-                  viewedBy: [],
-                ),
-                Story(
-                  id: '2',
-                  title: 'Приказы',
-                  description: 'Важные приказы',
-                  imageUrl: null,
-                  videoUrl: null,
-                  viewedBy: [],
-                ),
-                Story(
-                  id: '3',
-                  title: 'Меню',
-                  description: 'Меню столовой',
-                  imageUrl: null,
-                  videoUrl: null,
-                  viewedBy: ['viewed'],
-                ),
-                Story(
-                  id: '4',
-                  title: 'Оценки',
-                  description: 'Ваши оценки',
-                  imageUrl: null,
-                  videoUrl: null,
-                  viewedBy: ['viewed'],
-                ),
-                Story(
-                  id: '5',
-                  title: 'Разное',
-                  description: 'Разное',
-                  imageUrl: null,
-                  videoUrl: null,
-                  viewedBy: [],
-                ),
-              ]
-            : stories;
+        if (stories.isEmpty) return;
+        final displayStories = stories;
 
         final initialIndex = displayStories.indexWhere((s) => s.id == story.id);
 
@@ -722,9 +621,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ? (isDark ? AppColors.darkSurfaceVariant : Colors.grey.shade200)
                           : (isDark ? AppColors.darkPastelRed : AppColors.storyBackground),
                     ),
-                    child: story.imageUrl != null && story.imageUrl!.isNotEmpty
-                        ? Image.asset(
-                            story.imageUrl!,
+                    child: image != null
+                        ? Image(
+                            image: image,
                             width: 56,
                             height: 56,
                             fit: BoxFit.cover,
@@ -794,6 +693,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final deadlines = ref.watch(allDeadlinesProvider);
     final activeDeadlines = deadlines.where((d) => d.status == DeadlineStatus.PENDING).toList();
     final completedDeadlines = deadlines.where((d) => d.status == DeadlineStatus.COMPLETED).toList();
+    final state = ref.watch(deadlineProvider);
     final progress = deadlines.isEmpty ? 0.0 : completedDeadlines.length / deadlines.length;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -876,9 +776,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      activeDeadlines.isNotEmpty
-                          ? '${activeDeadlines.length} ${loc.translate('activeTasksCount')}'
-                          : loc.translate('allDoneOnTime'),
+                      state.isLoading ? loc.loading
+                          : state.error != null ? loc.error
+                          : deadlines.isEmpty ? loc.translate('noTasksToday')
+                          : '${activeDeadlines.length} ${loc.translate('activeTasksCount')}',
                       style: TextStyle(
                         fontSize: 12,
                         color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
@@ -888,7 +789,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ],
                 ),
-                Column(
+                if (deadlines.isNotEmpty && state.error == null && !state.isLoading) Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -1480,31 +1381,6 @@ class _NewsCarouselState extends ConsumerState<_NewsCarousel> {
             ))
         .toList();
 
-    if (newsList.isEmpty) {
-      newsList = [
-        News(
-          id: 'def-news-1',
-          title: 'Подведение итогов 1-го триместра и собрание',
-          description:
-              'Уважаемые родители! В пятницу, 27 ноября, в 18:30 состоятся общегимназическое и классные родительские собрания, посвящённые завершению первого учебного периода и результатам успеваемости учащихся старших классов гимназии.\n\nВ повестке дня: анализ академических результатов по триместрам, рекомендации кураторов и тьюторов по подготовке к олимпиадам, а также план профориентационных стажировок в Primakov Digital на зимний период.',
-          createdAt: DateTime.now().toIso8601String(),
-        ),
-        News(
-          id: 'def-news-2',
-          title: 'День открытых дверей и олимпиада Primakov Digital',
-          description:
-              'Приглашаем родителей и гимназистов на презентацию инновационных IT-направлений.\n\nВ программе: мастер-классы по искусственному интеллекту, лаборатория беспилотных систем, открытый диалог с экспертами отрасли и подведение итогов хакатона.',
-          createdAt: DateTime.now().toIso8601String(),
-        ),
-        News(
-          id: 'def-news-3',
-          title: 'Открытый лекторий: Встреча с летчиком-космонавтом в Атриуме',
-          description:
-              'В пятницу в 15:30 состоится вдохновляющая встреча с Героем России.\n\nГимназисты смогут задать вопросы об исследовании дальнего космоса, подготовке к длительным полетам и научных экспериментах на борту орбитальной станции.',
-          createdAt: DateTime.now().toIso8601String(),
-        ),
-      ];
-    }
 
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1609,7 +1485,7 @@ class _NewsCarouselState extends ConsumerState<_NewsCarousel> {
                 padding: const EdgeInsets.all(24),
                 child: Center(
                   child: Text(
-                    loc.translate('noNews'),
+                    announcementState.isLoading ? loc.loading : announcementState.error != null ? loc.error : loc.translate('noNews'),
                     style: TextStyle(
                       color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                       fontSize: 14,

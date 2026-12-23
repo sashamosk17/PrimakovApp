@@ -95,7 +95,6 @@ const DemoDashboard: React.FC<DashboardViewProps> = ({
   metrics,
   weeklyActivity,
   recentRequests,
-  announcements,
   onOpenCreateAnnouncement,
   onNavigateTab,
 }) => {
@@ -454,9 +453,6 @@ const DemoDashboard: React.FC<DashboardViewProps> = ({
                     <p className="text-xs font-bold text-on-surface dark:text-white">
                       Замены в расписании
                     </p>
-                    <p className="text-[11px] text-secondary dark:text-slate-400">
-                      2 подтвержденные замены на сегодня
-                    </p>
                   </div>
                 </div>
                 <button
@@ -474,9 +470,6 @@ const DemoDashboard: React.FC<DashboardViewProps> = ({
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">
                       Пансион (Boarding)
-                    </p>
-                    <p className="text-[11px] text-secondary dark:text-slate-400">
-                      142/142 в кампусе • Нарушений нет
                     </p>
                   </div>
                 </div>
@@ -528,7 +521,7 @@ const DemoDashboard: React.FC<DashboardViewProps> = ({
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">Кубок Домов</p>
                     <p className="text-[11px] text-secondary dark:text-slate-400">
-                      Лидер: Дом Восток • 4 Дома в игре
+                      Рейтинг Домов
                     </p>
                   </div>
                 </div>
@@ -549,7 +542,7 @@ const DemoDashboard: React.FC<DashboardViewProps> = ({
                   <div>
                     <p className="text-xs font-bold text-on-surface dark:text-white">Истории и публикации</p>
                     <p className="text-[11px] text-secondary dark:text-slate-400">
-                      4 активных сторис • {announcements.length} объявлений
+                      Истории и объявления
                     </p>
                   </div>
                 </div>
