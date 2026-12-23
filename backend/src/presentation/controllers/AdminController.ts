@@ -18,6 +18,7 @@ import { GetAllSchedulesAdminUseCase } from "../../application/admin/GetAllSched
 import { CreateScheduleUseCase } from "../../application/admin/CreateScheduleUseCase";
 import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
+import { AutoHomeworkSyncUseCase } from "../../application/schedule/AutoHomeworkSyncUseCase";
 import { IRequestRepository, REQUEST_CONFLICT } from "../../domain/repositories/IRequestRepository";
 import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
 import { AdminUpdateRequestInput, RequestListQuery } from "../../domain/validation/requestSchemas";
@@ -38,6 +39,7 @@ import {
   TEACHER_ASSIGNMENT_NOT_FOUND,
 } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import {
   ICanteenMenuRepository,
   MENU_ITEM_NOT_FOUND,
@@ -48,6 +50,7 @@ import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { MockSubjectRepository } from "../../infrastructure/database/memory/MockSubjectRepository";
 import { MockScheduleRepository } from "../../infrastructure/database/memory/MockScheduleRepository";
+import { MockDeadlineRepository } from "../../infrastructure/database/memory/MockDeadlineRepository";
 import { MockCanteenMenuRepository } from "../../infrastructure/database/memory/MockCanteenMenuRepository";
 import { MockGradeRepository } from "../../infrastructure/database/memory/MockGradeRepository";
 import { MockBoardingRepository } from "../../infrastructure/database/memory/MockBoardingRepository";
@@ -133,7 +136,8 @@ export class AdminController {
     gradeRepository?: IGradeRepository,
     boardingRepository?: IBoardingRepository,
     auditRepository?: IAuditRepository,
-    private readonly boardingHours?: BoardingHours
+    private readonly boardingHours?: BoardingHours,
+    deadlineRepository?: IDeadlineRepository
   ) {
     this.subjectRepo = subjectRepository || new MockSubjectRepository();
     this.scheduleRepo = scheduleRepository || new MockScheduleRepository();
@@ -168,7 +172,14 @@ export class AdminController {
     this.getAllSchedulesUseCase = new GetAllSchedulesAdminUseCase(this.scheduleRepo);
     this.createScheduleUseCase = new CreateScheduleUseCase(this.scheduleRepo);
     this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo, this.userRepo);
-    this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(this.scheduleRepo, this.userRepo);
+    const deadlineRepo =
+      deadlineRepository || new MockDeadlineRepository({ schedules: this.scheduleRepo, users: this.userRepo });
+    this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(
+      this.scheduleRepo,
+      this.userRepo,
+      undefined,
+      new AutoHomeworkSyncUseCase(deadlineRepo)
+    );
 
     this.adminCreateOrUpdateMenuUseCase = new AdminCreateOrUpdateMenuUseCase(this.canteenMenuRepo);
     this.adminAddMenuItemUseCase = new AdminAddMenuItemUseCase(this.canteenMenuRepo);

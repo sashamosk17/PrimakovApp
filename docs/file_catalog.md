@@ -84,7 +84,7 @@
 | `domain/validation/passwordPolicy.ts` | Политика паролей ACC-01: 10–72 символа, заглавная, строчная, цифра. | `passwordPolicySchema` |
 | `domain/repositories/IUserRepository.ts` | Контракт интерфейса репозитория пользователей. | `interface IUserRepository` |
 | `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний; `getLessonsByTeacher` — уроки учителя за день (BE-167). Правки одного урока (BE-169) принимают доменную проверку, которая получает свежие расписания даты. | `interface IScheduleRepository`, `LessonCheck`, `LessonSubstitution` |
-| `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов. | `interface IDeadlineRepository` |
+| `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов; `syncLessonHomework` приводит дедлайны класса к ДЗ урока (BE-153). | `interface IDeadlineRepository`, `LessonHomework`, `HomeworkPlan` |
 | `domain/repositories/IRatingRepository.ts` | Контракт интерфейса репозитория оценок и отзывов. | `interface IRatingRepository` |
 | `domain/repositories/IStoryRepository.ts` | Контракт интерфейса репозитория историй гимназии. | `interface IStoryRepository` |
 | `domain/repositories/IAnnouncementRepository.ts` | Контракт интерфейса репозитория объявлений. | `interface IAnnouncementRepository` |
@@ -132,6 +132,7 @@
 | `application/user/GetTeachersUseCase.ts` | Сценарий выборки всех преподавателей для рейтинга. | `class GetTeachersUseCase` |
 | `application/schedule/GetScheduleByUserIdUseCase.ts` | Сценарий выборки персонального расписания ученика на дату (с проверкой доступа). | `class GetScheduleByUserIdUseCase` |
 | `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к персональному расписанию (VIS-01): своё и учителей — всем; расписание ученика — ему, учителям, STAFF и администрации. ДЗ урока — всем, кроме STAFF (BE-96). | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `canViewHomework`, `SCHEDULE_FORBIDDEN` |
+| `application/schedule/AutoHomeworkSyncUseCase.ts` | Дедлайны учеников класса по ДЗ урока (BE-153): текст, срок по МСК; сбой — в лог. Вызывается из `AddLessonToScheduleUseCase`. | `class AutoHomeworkSyncUseCase` |
 | `application/schedule/GetScheduleUseCase.ts` | Сценарий выборки расписания группы. | `class GetScheduleUseCase` |
 | `application/schedule/GetScheduleByDateUseCase.ts` | Сценарий выборки расписания группы на конкретный день. | `class GetScheduleByDateUseCase` |
 | `application/request/GetRequestCommentsUseCase.ts` | История заметок заявки: создателю — без имён, обработчикам — с автором, остальным — как несуществующая (BE-131). | `class GetRequestCommentsUseCase` |
@@ -250,12 +251,13 @@
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
+| `postgres/inTransaction.ts` | Транзакция для репозиториев, возвращающих `Result`: успех — COMMIT, отказ или исключение — ROLLBACK. | `inTransaction()` |
 | `postgres/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
 | `postgres/pgErrors.ts` | Разбор SQLSTATE: нарушение UNIQUE и внешнего ключа — ожидаемый отказ, а не сбой (BE-144). | `isUniqueViolation()`, `isForeignKeyViolation()` |
 | `gradePeriodFilter.ts` | Разбор периода из запроса оценок: номер триместра, итоговые или подстрока; одни правила для SQL и мока (BE-195). | `parseGradePeriod()`, `trimesterPattern()`, `matchesGradePeriod()` |
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |
 | `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. `addLesson`, `substituteTeacher`, `deleteLesson` меняют одну строку `lessons` в транзакции; добавление и замена берут `pg_advisory_xact_lock` по дате (BE-169). | `class PostgresScheduleRepository` |
-| `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). | `class PostgresDeadlineRepository` |
+| `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). `syncLessonHomework` блокирует урок и пишет дедлайны класса одним `INSERT … ON CONFLICT` (BE-153). | `class PostgresDeadlineRepository` |
 | `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC, статусом модерации и удалением по id (BE-55). | `class PostgresRatingRepository` |
 | `postgres/PostgresStoryRepository.ts` | Реализация `IStoryRepository` с отсечением `deleted_at IS NULL`. | `class PostgresStoryRepository` |
 | `postgres/PostgresAnnouncementRepository.ts`| Реализация `IAnnouncementRepository` с фильтрами по категориям; `delete` — мягкое удаление (`deleted_at`), чтения удалённые не отдают (BE-110). | `class PostgresAnnouncementRepository` |

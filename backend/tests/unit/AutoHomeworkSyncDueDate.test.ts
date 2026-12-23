@@ -1,5 +1,4 @@
 import { AutoHomeworkSyncUseCase } from "../../src/application/schedule/AutoHomeworkSyncUseCase";
-import { IScheduleRepository } from "../../src/domain/repositories/IScheduleRepository";
 import { Schedule } from "../../src/domain/entities/Schedule";
 import { Lesson } from "../../src/domain/entities/Lesson";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
@@ -31,13 +30,12 @@ function scheduleOn(dateKey: string, lessons: Lesson[]): Schedule {
   return new Schedule(`s-${dateKey}`, "10-А", new Date(`${dateKey}T00:00:00.000Z`), lessons, new Date());
 }
 
-function scheduleRepoWith(schedules: Schedule[]): IScheduleRepository {
-  return { getAll: async () => Result.ok([...schedules]) } as unknown as IScheduleRepository;
-}
-
-async function dueDateFor(schedules: Schedule[], lessonDate: Date): Promise<Date> {
+async function dueDateFor(schedules: Schedule[], lessonDay: string): Promise<Date> {
+  const assigned = lesson("Алгебра", "08:30", "09:15");
+  assigned.homeworkDescription = "Параграф 3";
+  const all = [...schedules, scheduleOn(lessonDay, [assigned])];
   const userRepo = new MockUserRepository();
-  const deadlineRepo = new MockDeadlineRepository();
+  const deadlineRepo = new MockDeadlineRepository({ schedules: { getAll: async () => Result.ok(all) }, users: userRepo });
   await userRepo.save(
     new User(
       "student-due",
@@ -56,15 +54,8 @@ async function dueDateFor(schedules: Schedule[], lessonDate: Date): Promise<Date
       "10-А"
     )
   );
-  const useCase = new AutoHomeworkSyncUseCase(scheduleRepoWith(schedules), userRepo, deadlineRepo);
 
-  const result = await useCase.execute({
-    lessonId: "l-1",
-    groupId: "10-А",
-    subject: "Алгебра",
-    homeworkDescription: "Параграф 3",
-    lessonDate,
-  });
+  const result = await new AutoHomeworkSyncUseCase(deadlineRepo).execute(assigned.id);
 
   expect(result.isSuccess).toBe(true);
   const deadlines = (await deadlineRepo.getByUser("student-due")).value!;
@@ -87,26 +78,24 @@ describe("AutoHomeworkSyncUseCase: due date by Moscow time", () => {
     it("sets the due date to the next lesson's start by Moscow time", async () => {
       const schedules = [scheduleOn("2026-11-12", [lesson("Алгебра", "09:00", "09:45")])];
 
-      const due = await dueDateFor(schedules, new Date("2026-11-10T06:00:00.000Z"));
+      const due = await dueDateFor(schedules, "2026-11-10");
 
       expect(due.toISOString()).toBe("2026-11-12T06:00:00.000Z");
     });
 
-    it("skips a lesson on the same Moscow day as the assignment", async () => {
+    it("skips another lesson on the day of the assignment", async () => {
       const schedules = [
         scheduleOn("2026-11-11", [lesson("Алгебра", "10:00", "10:45")]),
         scheduleOn("2026-11-12", [lesson("Алгебра", "11:00", "11:45")]),
       ];
 
-      // 2026-11-11 01:00 MSK
-      const due = await dueDateFor(schedules, new Date("2026-11-10T22:00:00.000Z"));
+      const due = await dueDateFor(schedules, "2026-11-11");
 
       expect(due.toISOString()).toBe("2026-11-12T08:00:00.000Z");
     });
 
-    it("falls back to 18:00 Moscow time a week after the Moscow lesson day", async () => {
-      // 2026-11-11 01:00 MSK, no further lessons of the subject
-      const due = await dueDateFor([], new Date("2026-11-10T22:00:00.000Z"));
+    it("falls back to 18:00 Moscow time a week after the lesson day", async () => {
+      const due = await dueDateFor([], "2026-11-11");
 
       expect(due.toISOString()).toBe("2026-11-18T15:00:00.000Z");
     });

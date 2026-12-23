@@ -229,6 +229,7 @@ async function startServer() {
         boardingRepository,
         auditRepository,
         boardingHours,
+        deadlineRepository,
       })
     );
 

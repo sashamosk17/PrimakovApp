@@ -27,12 +27,12 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
   beforeEach(() => {
     scheduleRepo = new MockScheduleRepository();
     userRepo = new MockUserRepository();
-    deadlineRepo = new MockDeadlineRepository();
+    deadlineRepo = new MockDeadlineRepository({ schedules: scheduleRepo, users: userRepo });
     collisionGuard = new ScheduleCollisionGuard();
 
     addLessonUseCase = new AddLessonToScheduleUseCase(scheduleRepo, userRepo, collisionGuard);
     substituteUseCase = new SubstituteTeacherUseCase(scheduleRepo, userRepo, collisionGuard);
-    autoHomeworkSyncUseCase = new AutoHomeworkSyncUseCase(scheduleRepo, userRepo, deadlineRepo);
+    autoHomeworkSyncUseCase = new AutoHomeworkSyncUseCase(deadlineRepo);
   });
 
   describe("ScheduleCollisionGuard Domain Service", () => {
@@ -206,6 +206,15 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
   });
 
   describe("AutoHomeworkSyncUseCase", () => {
+    async function saveLesson(groupId: string, homework?: string): Promise<Lesson> {
+      const lesson = new Lesson(
+        "l-math-1", "Алгебра", "teacher-1", TimeSlot.create("09:00", "09:45").value,
+        Room.create("301", "A", 3).value, 3, true, homework
+      );
+      await scheduleRepo.save(new Schedule("sch-math", groupId, testDate, [lesson], testDate));
+      return lesson;
+    }
+
     it("automatically creates deadlines for all students in group when homework is assigned", async () => {
       // 2 students in group 10-Ф
       const s1 = new User(
@@ -262,16 +271,11 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
       await userRepo.save(s2);
       await userRepo.save(s3);
 
-      const syncResult = await autoHomeworkSyncUseCase.execute({
-        lessonId: "l-math-1",
-        groupId: "10-Ф",
-        subject: "Алгебра",
-        homeworkDescription: "Параграф 14, номера 14.1-14.8 в тетради",
-        lessonDate: testDate,
-      });
+      const lesson = await saveLesson("10-Ф", "Параграф 14, номера 14.1-14.8 в тетради");
+      const syncResult = await autoHomeworkSyncUseCase.execute(lesson.id);
 
       expect(syncResult.isSuccess).toBe(true);
-      expect(syncResult.value.createdCount).toBe(2);
+      expect(syncResult.value.created).toBe(2);
 
       const s1Deadlines = (await deadlineRepo.getByUser("student-1")).value;
       const s2Deadlines = (await deadlineRepo.getByUser("student-2")).value;
@@ -283,19 +287,29 @@ describe("Schedule Collision Guard & Auto Homework Sync", () => {
 
       expect(s2Deadlines?.length).toBe(1);
       expect(s3Deadlines?.length).toBe(0);
+
+      // Правка: незавершённый обновлён, выполненный — нет; дублей нет
+      s2Deadlines![0].complete();
+      lesson.homeworkDescription = "Параграф 15";
+      expect((await autoHomeworkSyncUseCase.execute(lesson.id)).value).toEqual({ created: 0, updated: 1, removed: 0 });
+      expect((await deadlineRepo.getByUser("student-1")).value.map((d) => d.description)).toEqual(["Параграф 15"]);
+      expect((await deadlineRepo.getByUser("student-2")).value.map((d) => d.description)).toEqual([
+        "Параграф 14, номера 14.1-14.8 в тетради",
+      ]);
+
+      // Очистка: незавершённый удалён, выполненный остался
+      lesson.homeworkDescription = undefined;
+      expect((await autoHomeworkSyncUseCase.execute(lesson.id)).value).toEqual({ created: 0, updated: 0, removed: 1 });
+      expect((await deadlineRepo.getByUser("student-1")).value).toEqual([]);
+      expect((await deadlineRepo.getByUser("student-2")).value).toHaveLength(1);
     });
 
     it("skips sync cleanly when homework description is empty", async () => {
-      const syncResult = await autoHomeworkSyncUseCase.execute({
-        lessonId: "l-math-empty",
-        groupId: "10-А",
-        subject: "Алгебра",
-        homeworkDescription: "   ",
-        lessonDate: testDate,
-      });
+      await saveLesson("10-А", "   ");
+      const syncResult = await autoHomeworkSyncUseCase.execute("l-math-1");
 
       expect(syncResult.isSuccess).toBe(true);
-      expect(syncResult.value.createdCount).toBe(0);
+      expect(syncResult.value.created).toBe(0);
     });
   });
 });

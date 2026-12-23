@@ -17,10 +17,10 @@ import {
   SCHEDULE_OR_LESSON_NOT_FOUND,
 } from "../../../domain/repositories/IScheduleRepository";
 import { Result } from "../../../shared/Result";
-import { storageFailure } from "../../../shared/storageFailure";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
 import { formatDateColumn } from "./PostgresUserRepository";
+import { inTransaction } from "./inTransaction";
 import { isUuid } from "./isUuid";
 import { describeError } from "../../../shared/describeError";
 
@@ -270,7 +270,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   }
 
   async addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>> {
-    return this.inTransaction("Failed to add lesson", async (client) => {
+    return inTransaction(this.pool, "Failed to add lesson", async (client) => {
       const day = await this.findScheduleDay(client, scheduleId);
       const sameDay = day ? await this.lockDay(client, scheduleId, day) : [];
       const schedule = sameDay.find((s) => sameId(s.id, scheduleId));
@@ -287,7 +287,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     scheduleId: string | undefined,
     substitute: LessonSubstitution
   ): Promise<Result<Lesson>> {
-    return this.inTransaction("Failed to substitute teacher", async (client) => {
+    return inTransaction(this.pool, "Failed to substitute teacher", async (client) => {
       let targetId = scheduleId;
       let day = targetId ? await this.findScheduleDay(client, targetId) : undefined;
       if (!day) {
@@ -312,44 +312,19 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   }
 
   async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>> {
-    return this.inTransaction("Failed to delete lesson", async (client) => {
+    return inTransaction(this.pool, "Failed to delete lesson", async (client) => {
       if (!isUuid(scheduleId)) return Result.fail(SCHEDULE_NOT_FOUND);
       // Удаление не создаёт пересечений: блокировки строки расписания достаточно
       const touched = await client.query("UPDATE schedules SET updated_at = NOW() WHERE id = $1", [scheduleId]);
       if (!touched.rowCount) return Result.fail(SCHEDULE_NOT_FOUND);
       if (!isUuid(lessonId)) return Result.fail(LESSON_NOT_FOUND);
-      const deleted = await client.query("DELETE FROM lessons WHERE id = $1 AND schedule_id = $2", [lessonId, scheduleId]);
-      return deleted.rowCount ? Result.ok() : Result.fail(LESSON_NOT_FOUND);
+      // Блокировка урока до чтения дедлайнов: идущая синхронизация ДЗ успеет их записать (BE-153)
+      const locked = await client.query("SELECT 1 FROM lessons WHERE id = $1 AND schedule_id = $2 FOR UPDATE", [lessonId, scheduleId]);
+      if (!locked.rowCount) return Result.fail(LESSON_NOT_FOUND);
+      await client.query("DELETE FROM deadlines WHERE source_lesson_id = $1 AND status <> 'COMPLETED'", [lessonId]);
+      await client.query("DELETE FROM lessons WHERE id = $1", [lessonId]);
+      return Result.ok();
     });
-  }
-
-  /** Успех `work` — COMMIT, отказ — ROLLBACK, исключение — ROLLBACK и сбой хранилища. */
-  private async inTransaction<T>(
-    operation: string,
-    work: (client: PoolClient) => Promise<Result<T>>
-  ): Promise<Result<T>> {
-    let client: PoolClient | undefined;
-    let releaseError: Error | undefined;
-    // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
-    const rollback = async () => {
-      await client?.query("ROLLBACK").catch((error: Error) => { releaseError = error; });
-    };
-    try {
-      client = await this.pool.connect();
-      await client.query("BEGIN");
-      const result = await work(client);
-      if (result.isFailure) {
-        await rollback();
-      } else {
-        await client.query("COMMIT");
-      }
-      return result;
-    } catch (error) {
-      await rollback();
-      return storageFailure(operation, error);
-    } finally {
-      client?.release(releaseError);
-    }
   }
 
   private async findScheduleDay(client: PoolClient, scheduleId: string): Promise<string | undefined> {

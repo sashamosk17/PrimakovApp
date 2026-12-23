@@ -1,130 +1,50 @@
-import { randomUUID } from "crypto";
-import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
-import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
-import { Deadline } from "../../domain/entities/Deadline";
-import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
+import {
+  HomeworkDeadline,
+  HomeworkSyncCounts,
+  IDeadlineRepository,
+  LessonHomework,
+} from "../../domain/repositories/IDeadlineRepository";
 import { Result } from "../../shared/Result";
-import { addDaysToDateKey, moscowDateKey, moscowWallTime, utcDateKey } from "../../shared/utils/moscowTime";
+import { storageFailure } from "../../shared/storageFailure";
+import { addDaysToDateKey, moscowWallTime } from "../../shared/utils/moscowTime";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DEFAULT_LESSON_START = "08:30";
 const FALLBACK_DUE_TIME = "18:00";
+/** Колонка deadlines.subject; вместе с ней заголовок укладывается в 200 символов. */
+const MAX_SUBJECT_LENGTH = 100;
 
-export interface AutoHomeworkSyncInput {
-  lessonId: string;
-  scheduleId?: string;
-  groupId: string;
-  subject: string;
-  homeworkDescription: string;
-  lessonDate: Date;
-  customDueDate?: Date;
-}
-
-export interface AutoHomeworkSyncOutput {
-  createdCount: number;
-  studentIds: string[];
-}
-
+/**
+ * Приводит дедлайны учеников класса к текущему ДЗ урока (BE-153). Вызывать после любой записи ДЗ:
+ * текст берётся из БД, поэтому повторный вызов безопасен.
+ */
 export class AutoHomeworkSyncUseCase {
-  constructor(
-    private readonly scheduleRepo: IScheduleRepository,
-    private readonly userRepo: IUserRepository,
-    private readonly deadlineRepo: IDeadlineRepository
-  ) {}
+  constructor(private readonly deadlineRepo: IDeadlineRepository) {}
 
-  public async execute(input: AutoHomeworkSyncInput): Promise<Result<AutoHomeworkSyncOutput>> {
-    const homework = input.homeworkDescription?.trim();
-    if (!homework) {
-      return Result.ok({ createdCount: 0, studentIds: [] });
+  /** Не бросает: урок уже сохранён, сбой синхронизации остаётся в логе. */
+  public async execute(lessonId: string): Promise<Result<HomeworkSyncCounts>> {
+    const operation = `Failed to sync homework deadlines of lesson ${lessonId}`;
+    try {
+      const synced = await this.deadlineRepo.syncLessonHomework(lessonId, planHomeworkDeadline);
+      return synced.isFailure ? storageFailure(operation, synced.error) : synced;
+    } catch (error) {
+      return storageFailure(operation, error);
     }
-
-    // 1. Determine dueDate
-    let dueDate = input.customDueDate;
-    if (!dueDate) {
-      dueDate = await this.findNextLessonDueDate(input.groupId, input.subject, input.lessonDate);
-    }
-
-    // 2. Find all students belonging to the target class group
-    const studentsRes = await this.userRepo.findByRole("STUDENT");
-    if (studentsRes.isFailure || !studentsRes.value) {
-      return Result.fail(studentsRes.error || "Failed to query students for homework sync");
-    }
-
-    const norm = (str?: string) => (str || "").replace(/[^0-9a-zA-Zа-яА-ЯёЁ]/g, "").toLowerCase();
-    const targetGroupNorm = norm(input.groupId);
-
-    const groupStudents = studentsRes.value.filter(
-      (student) => norm(student.groupName) === targetGroupNorm && student.isActive
-    );
-
-    let createdCount = 0;
-    const studentIds: string[] = [];
-
-    // 3. Create or update deadline for each student in the group
-    for (const student of groupStudents) {
-      const existingDeadlinesRes = await this.deadlineRepo.getByUser(student.id);
-      const existingDeadlines = existingDeadlinesRes.isSuccess && existingDeadlinesRes.value ? existingDeadlinesRes.value : [];
-
-      const alreadyExists = existingDeadlines.some(
-        (d) =>
-          d.subject?.toLowerCase() === input.subject.toLowerCase() &&
-          d.description === homework &&
-          d.status !== DeadlineStatus.COMPLETED
-      );
-
-      if (!alreadyExists) {
-        const deadline = new Deadline(
-          randomUUID(),
-          `${input.subject}: Домашнее задание`,
-          homework,
-          dueDate,
-          student.id,
-          DeadlineStatus.PENDING,
-          new Date(),
-          undefined,
-          undefined,
-          input.subject
-        );
-
-        const saveRes = await this.deadlineRepo.save(deadline);
-        if (saveRes.isSuccess) {
-          createdCount++;
-          studentIds.push(student.id);
-        }
-      }
-    }
-
-    return Result.ok({ createdCount, studentIds });
   }
+}
 
-  /**
-   * Start of the next lesson of the subject after the Moscow day of `currentDate`;
-   * otherwise 18:00 a week later. Lesson times are school (Moscow) time,
-   * schedule dates are UTC midnights of calendar days.
-   */
-  private async findNextLessonDueDate(groupId: string, subject: string, currentDate: Date): Promise<Date> {
-    const allSchedulesRes = await this.scheduleRepo.getAll();
-    const norm = (str?: string) => (str || "").replace(/[^0-9a-zA-Zа-яА-ЯёЁ]/g, "").toLowerCase();
-    const targetGroup = norm(groupId);
-    const targetSubject = norm(subject);
-    const lessonDay = moscowDateKey(currentDate);
+function planHomeworkDeadline(homework: LessonHomework): HomeworkDeadline | null {
+  const description = homework.description.trim();
+  if (!description) return null;
+  const subject = homework.subject.slice(0, MAX_SUBJECT_LENGTH);
+  return { title: `${subject}: Домашнее задание`, description, subject, dueDate: homeworkDueDate(homework) };
+}
 
-    if (allSchedulesRes.isSuccess && allSchedulesRes.value) {
-      const sorted = allSchedulesRes.value
-        .filter((s) => norm(s.groupId) === targetGroup && utcDateKey(s.date) > lessonDay)
-        .sort((a, b) => a.date.getTime() - b.date.getTime());
-
-      for (const s of sorted) {
-        const matchingLesson = s.lessons.find((l) => norm(l.subject) === targetSubject);
-        if (matchingLesson) {
-          const start = matchingLesson.timeSlot.startTime;
-          return moscowWallTime(utcDateKey(s.date), HHMM.test(start) ? start : DEFAULT_LESSON_START);
-        }
-      }
-    }
-
+/** Начало следующего урока предмета; его нет в расписании — 18:00 МСК через неделю после урока. */
+function homeworkDueDate({ lessonDay, nextLesson }: LessonHomework): Date {
+  if (!nextLesson) {
     return moscowWallTime(addDaysToDateKey(lessonDay, 7), FALLBACK_DUE_TIME);
   }
+  const { day, startTime } = nextLesson;
+  return moscowWallTime(day, HHMM.test(startTime) ? startTime : DEFAULT_LESSON_START);
 }
-

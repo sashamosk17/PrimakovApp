@@ -167,18 +167,19 @@ sequenceDiagram
     actor S as Ученик (Flutter App)
 
     T->>API: Добавление урока / назначение ДЗ (предмет: Физика, группа: 10-А)
-    API->>UC: execute(lessonData, homeworkPayload)
-    UC->>DB: Поиск следующего урока физики для 10-А (ScheduleCollisionGuard)
+    API->>DB: Урок сохранён (ScheduleCollisionGuard)
+    API->>UC: execute(lessonId)
+    UC->>DB: ДЗ урока под блокировкой и следующий урок физики для 10-А
     DB-->>UC: Дата следующего урока: 07.11 09:30
-    UC->>UC: Расчет срока сдачи (дедлайн = 06.11 21:00)
-    UC->>DB: INSERT INTO deadlines (user_id, subject, due_date, status='PENDING')
+    UC->>UC: Расчет срока сдачи (дедлайн = 07.11 09:30, начало урока)
+    UC->>DB: INSERT INTO deadlines (user_id, source_lesson_id, due_date, status='PENDING') ON CONFLICT DO UPDATE
     DB-->>API: 201 Created (ученикам сформированы задачи)
     API-->>T: Успешное сохранение в расписании
 
     Note over Worker,DB: Автономный фоновый процесс (каждые 15 минут)
     Worker->>DB: SELECT deadlines WHERE due_date <= NOW() + 24h AND NOT notified
     DB-->>Worker: Список задач с истекающим сроком
-    Worker->>S: Push-уведомление: «Напоминание: ДЗ по Физике до завтра 21:00!»
+    Worker->>S: Push-уведомление: «Напоминание: ДЗ по Физике до завтра 09:30!»
     Worker->>DB: INSERT INTO deadline_notifications (deadline_id, '24h')
 
     S->>S: Открытие приложения -> Выполнение ДЗ -> Чекбокс

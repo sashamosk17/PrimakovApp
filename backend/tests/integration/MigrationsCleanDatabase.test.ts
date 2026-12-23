@@ -15,6 +15,8 @@ import {
 } from "../../src/infrastructure/database/migrations/migrationRunner";
 import { PostgresRoomRepository } from "../../src/infrastructure/database/postgres/PostgresRoomRepository";
 import { PostgresScheduleRepository } from "../../src/infrastructure/database/postgres/PostgresScheduleRepository";
+import { PostgresDeadlineRepository } from "../../src/infrastructure/database/postgres/PostgresDeadlineRepository";
+import { AutoHomeworkSyncUseCase } from "../../src/application/schedule/AutoHomeworkSyncUseCase";
 import { Schedule } from "../../src/domain/entities/Schedule";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { AuthService, INVALID_CREDENTIALS } from "../../src/domain/services/AuthService";
@@ -83,6 +85,39 @@ async function expectScheduleAndMenuUnique(pool: Pool): Promise<void> {
       ORDER BY indexname`
   );
   expect(rows.map((r) => r.indexname)).toEqual(["uq_canteen_menu_date_meal", "uq_schedules_group_date"]);
+}
+
+/** BE-153: один дедлайн на ученика и урок; удаление урока оставляет дедлайн без ссылки; ручные не ограничены. */
+async function expectDeadlineSourceLesson(pool: Pool): Promise<void> {
+  const { rows: users } = await pool.query("SELECT id FROM users WHERE role = 'STUDENT' LIMIT 1");
+  const { rows: schedules } = await pool.query(
+    "INSERT INTO schedules (id, group_id, date, created_at, updated_at) VALUES (gen_random_uuid(), 'BE-153', '2031-01-09', NOW(), NOW()) RETURNING id"
+  );
+  const { rows: lessons } = await pool.query(
+    `INSERT INTO lessons (id, schedule_id, subject, start_time, end_time, room_number, room_building, floor)
+     VALUES (gen_random_uuid(), $1, 'Алгебра', '09:00', '09:45', '301', 'A', 3) RETURNING id`,
+    [schedules[0].id]
+  );
+  const insert = (lessonId: string | null) =>
+    pool.query(
+      `INSERT INTO deadlines (id, user_id, title, description, due_date, status, source_lesson_id)
+       VALUES (gen_random_uuid(), $1, 'BE-153', '', NOW(), 'PENDING', $2)`,
+      [users[0].id, lessonId]
+    );
+
+  await insert(null);
+  await insert(null);
+  await insert(lessons[0].id);
+  await expect(insert(lessons[0].id)).rejects.toThrow(/uq_deadlines_source_lesson_user/);
+  // Запрос синхронизации должен работать и на типах старой схемы (enum, TIME)
+  await pool.query("UPDATE lessons SET homework_description = 'Параграф 1' WHERE id = $1", [lessons[0].id]);
+  await pool.query("UPDATE schedules SET group_id = COALESCE((SELECT group_name FROM users WHERE id = $2), group_id) WHERE id = $1", [schedules[0].id, users[0].id]);
+  const synced = await new AutoHomeworkSyncUseCase(new PostgresDeadlineRepository(pool)).execute(lessons[0].id);
+  expect(synced.isSuccess).toBe(true);
+
+  await pool.query("DELETE FROM schedules WHERE id = $1", [schedules[0].id]);
+  const { rows } = await pool.query("SELECT count(*)::int AS n FROM deadlines WHERE title = 'BE-153' AND source_lesson_id IS NOT NULL");
+  expect(rows[0].n).toBe(0);
 }
 
 let clockShift = 0;
@@ -275,6 +310,10 @@ describeWithDb("Миграции на чистой БД", () => {
     await expectScheduleAndMenuUnique(pool);
   });
 
+  it("BE-153: deadlines.source_lesson_id — ссылка на урок и уникальность «урок + ученик»", async () => {
+    await expectDeadlineSourceLesson(pool);
+  });
+
   it("BE-106: view active_requests и service_requests удалены", async () => {
     await expectRequestViewsDropped(pool);
   });
@@ -445,6 +484,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-171: уникальные индексы расписаний и меню созданы и на прод-томе из init.sql", async () => {
     await expectScheduleAndMenuUnique(pool);
+  });
+
+  it("BE-153: deadlines.source_lesson_id работает и на прод-томе из init.sql", async () => {
+    await expectDeadlineSourceLesson(pool);
   });
 
   it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {

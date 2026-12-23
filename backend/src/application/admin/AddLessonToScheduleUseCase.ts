@@ -6,6 +6,7 @@ import { TimeSlot } from "../../domain/value-objects/TimeSlot";
 import { Room } from "../../domain/value-objects/Room";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
+import { AutoHomeworkSyncUseCase } from "../schedule/AutoHomeworkSyncUseCase";
 import { ensureActiveTeacher } from "./teacherExists";
 
 export interface AddLessonInput {
@@ -25,7 +26,8 @@ export class AddLessonToScheduleUseCase {
   constructor(
     private readonly scheduleRepo: IScheduleRepository,
     private readonly userRepo: IUserRepository,
-    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard()
+    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard(),
+    private readonly homeworkSync?: AutoHomeworkSyncUseCase
   ) {}
 
   async execute(input: AddLessonInput): Promise<Result<Lesson>> {
@@ -78,6 +80,10 @@ export class AddLessonToScheduleUseCase {
         allSchedules: sameDay,
       })
     );
-    return added.isFailure ? Result.fail(added.error as string) : Result.ok(lesson);
+    if (added.isFailure) return Result.fail(added.error as string);
+
+    // Урок уже сохранён: сбой синхронизации остаётся в логе и ответ не меняет (BE-153)
+    if (lesson.homeworkDescription?.trim()) await this.homeworkSync?.execute(lesson.id);
+    return Result.ok(lesson);
   }
 }

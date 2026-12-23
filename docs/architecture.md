@@ -258,6 +258,7 @@ sequenceDiagram
 erDiagram
     users ||--o{ schedules : "has"
     users ||--o{ deadlines : "creates"
+    lessons ||--o{ deadlines : "homework"
     users ||--o{ ratings : "submits (anonymously)"
     users ||--o{ ratings : "receives (teacher)"
     users ||--o{ stories : "authors"
@@ -346,6 +347,7 @@ erDiagram
         timestamptz due_date
         deadline_status status "PENDING | COMPLETED | OVERDUE"
         timestamptz completed_at
+        uuid source_lesson_id FK
         timestamptz created_at
         timestamptz updated_at
     }

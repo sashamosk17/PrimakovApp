@@ -102,6 +102,7 @@ erDiagram
         varchar status "PENDING, COMPLETED"
         timestamptz due_date "Срок сдачи"
         timestamptz completed_at "Дата отметки выполнения"
+        uuid source_lesson_id FK "Урок, из ДЗ которого создан"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -273,6 +274,7 @@ erDiagram
     users ||--o{ lessons : "teaches"
 
     users ||--o{ deadlines : "manages"
+    lessons ||--o{ deadlines : "homework"
     deadlines ||--o{ deadline_notifications : "sends"
     users ||--o| notification_preferences : "configures"
 

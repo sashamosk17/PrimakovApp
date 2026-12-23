@@ -89,7 +89,7 @@
 
 ### 2.4. Таблица `deadlines` (Дедлайны по заданиям)
 Индивидуальный трекер учебных задач учащегося.
-Миграции: `003_CreateDeadlinesTable.sql`.
+Миграции: `003_CreateDeadlinesTable.sql`, `054_AddDeadlineSourceLesson.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -101,10 +101,11 @@
 | `due_date` | `TIMESTAMPTZ` | Нет | — | Дедлайн (дата и время сдачи) |
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PENDING', 'COMPLETED', 'OVERDUE')` | Текущий статус выполнения |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Момент фактической отметки выполнения |
+| `source_lesson_id` | `UUID` | Да | `REFERENCES lessons(id) ON DELETE SET NULL` | Урок, из ДЗ которого создан дедлайн (BE-153); `NULL` — создан вручную или урок удалён |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата постановки |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата обновления |
 
-*Индексы*: `CREATE INDEX idx_deadlines_user_status ON deadlines(user_id, status);`
+*Индексы*: `CREATE INDEX idx_deadlines_user_status ON deadlines(user_id, status);`, `CREATE UNIQUE INDEX uq_deadlines_source_lesson_user ON deadlines(source_lesson_id, user_id) WHERE source_lesson_id IS NOT NULL;`
 
 ---
 
@@ -539,4 +540,5 @@
 | `049` | `049_AddCheckInCampusPresence.sql` | BE-137: колонка `boarding_checkins.campus_presence` (`ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN`); прежние отметки — `UNKNOWN`. |
 | `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
 | `051` | `051_RemoveExternalAvatars.sql` | BE-184: `users.avatar_url`, который не является `data:image` в base64 (png, jpeg, webp, gif, до 200 000 символов), → `NULL`; картинки сторис не меняются. Необратимо. |
+| `054` | `054_AddDeadlineSourceLesson.sql` | BE-153: колонка `deadlines.source_lesson_id` и уникальный частичный индекс «урок + ученик». Существующие дедлайны не меняются, по старым ДЗ дедлайны не создаются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |
