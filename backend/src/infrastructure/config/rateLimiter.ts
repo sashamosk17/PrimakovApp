@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import type { Request, RequestHandler } from 'express';
 import rateLimit, { ipKeyGenerator, type RateLimitExceededEventHandler } from 'express-rate-limit';
 import type { AuthPayload } from '../../shared/types';
+import { loginSchema } from '../../domain/validation/authSchemas';
 import { logger } from '../../shared/utils/logger';
 import { TrustedLoginStore } from './TrustedLoginStore';
 
@@ -60,9 +61,12 @@ const logAccountLimit: RateLimitExceededEventHandler = (req, res, _next, options
 const MINUTE_MS = 60 * 1000;
 const LOGIN_IP_MESSAGE = 'Too many login attempts. Please try again in 5 minutes.';
 
-/** Email ещё не проверен схемой: лимит по IP стоит до validate, поэтому доверие — только строке. */
+/**
+ * Тело ещё не проверено: лимит по IP стоит до validate. Запрос не по схеме доверия не получает: иначе ответы 400,
+ * которых не видит лимит пары email + IP, исчерпали бы порог доверенных.
+ */
 const isTrustedLogin = (trusted: TrustedLoginStore, req: Request) =>
-  typeof req.body?.email === 'string' && trusted.has(accountIpKey(req));
+  loginSchema.safeParse(req.body).success && trusted.has(accountIpKey(req));
 
 /**
  * Неудачные входы с одного IP: 60 за 5 минут по любым учёткам. Порог больше размера класса: одновременные входы

@@ -196,6 +196,21 @@ describe("Вход с доверенного адреса при подборе 
     expect(await login(EMAIL, PASSWORD)).toBe(200);
   });
 
+  it("запросы не по схеме с доверенным email не расходуют порог доверенных (BE-245)", async () => {
+    const { app, login } = createApp();
+    expect(await login(EMAIL, PASSWORD)).toBe(200);
+    expect(await login(OTHER_EMAIL, PASSWORD)).toBe(200);
+    const bodies = [{ email: OTHER_EMAIL }, { email: OTHER_EMAIL, password: "" }, { email: ` ${OTHER_EMAIL}`, password: "x" }];
+
+    for (let i = 0; i < TRUSTED_IP_FAILURES; i += 1) {
+      const body = bodies[i % bodies.length];
+      const { status } = await request(app).post("/api/auth/login").set("X-Forwarded-For", HOME_IP).send(body);
+      expect(status).toBe(i < IP_FAILURES ? 400 : 429);
+    }
+
+    expect(await login(EMAIL, PASSWORD)).toBe(200);
+  });
+
   it("тело с email не строкой доверия не получает и считается неудачей (BE-245)", async () => {
     const { app, login } = createApp();
     expect(await login(EMAIL, PASSWORD)).toBe(200);
