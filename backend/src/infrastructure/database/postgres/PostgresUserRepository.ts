@@ -7,9 +7,9 @@
 
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { User } from "../../../domain/entities/User";
-import { UserSession } from "../../../domain/entities/UserSession";
 import {
   IUserRepository,
+  OwnPasswordChange,
   UserChanges,
   UserFilter,
   UserWithSession,
@@ -17,6 +17,7 @@ import {
   LAST_SUPERADMIN,
   USER_EMAIL_TAKEN,
   USER_NOT_FOUND,
+  USER_PASSWORD_CHANGED,
   USER_ROLE_CHANGED,
 } from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
@@ -239,7 +240,7 @@ export class PostgresUserRepository implements IUserRepository {
    * Пароль и статус пишутся отдельными точечными UPDATE, а не через save(): иначе параллельное
    * обновление профиля (read-modify-write) могло бы откатить сброс пароля или блокировку.
    */
-  async updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>> {
+  async updatePassword(user: User, expectedRole?: Role, own?: OwnPasswordChange): Promise<Result<void>> {
     return this.changeGuarded({
       id: user.id,
       sql: `UPDATE users
@@ -251,7 +252,7 @@ export class PostgresUserRepository implements IUserRepository {
       failureMessage: "Failed to update password",
       expectedRole,
       endsSessions: () => true,
-      newSession,
+      own,
     });
   }
 
@@ -300,7 +301,8 @@ export class PostgresUserRepository implements IUserRepository {
    * Точечный UPDATE учётки в транзакции. Если он может убрать активного SUPERADMIN (canRemoveSuperadmin),
    * операции сериализуются advisory-локом, и после UPDATE проверяется, что активный SUPERADMIN остался;
    * если нет — откат и LAST_SUPERADMIN. Проверка срабатывает, только если цель была активным SUPERADMIN.
-   * expectedRole сверяется с ролью под FOR UPDATE: не совпала — откат и USER_ROLE_CHANGED.
+   * expectedRole и own.previousHash сверяются под FOR UPDATE: не совпали — откат и USER_ROLE_CHANGED
+   * или USER_PASSWORD_CHANGED.
    */
   private async changeGuarded<T = void>(change: {
     id: string;
@@ -311,12 +313,11 @@ export class PostgresUserRepository implements IUserRepository {
     expectedRole?: Role;
     /** Закрыть ли сессии пользователя в той же транзакции; аргумент — роль до изменения. */
     endsSessions: (previousRole: Role) => boolean;
-    /** Сессия, которая создаётся после закрытия прежних. */
-    newSession?: UserSession;
+    own?: OwnPasswordChange;
     /** Разбор строки RETURNING. */
     toValue?: (row: QueryResultRow) => T;
   }): Promise<Result<T>> {
-    const { id, sql, params, canRemoveSuperadmin, failureMessage, expectedRole, endsSessions, newSession, toValue } = change;
+    const { id, sql, params, canRemoveSuperadmin, failureMessage, expectedRole, endsSessions, own, toValue } = change;
     let client: PoolClient | undefined;
     let releaseError: Error | undefined;
     try {
@@ -326,7 +327,7 @@ export class PostgresUserRepository implements IUserRepository {
         await client.query("SELECT pg_advisory_xact_lock($1)", [SUPERADMIN_GUARD_LOCK_KEY]);
       }
       const before = await client.query(
-        `SELECT role, role = 'SUPERADMIN' AND is_active AS was_active_superadmin
+        `SELECT role, password_hash, role = 'SUPERADMIN' AND is_active AS was_active_superadmin
          FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
         [id]
       );
@@ -337,6 +338,10 @@ export class PostgresUserRepository implements IUserRepository {
       if (expectedRole !== undefined && before.rows[0].role !== expectedRole) {
         await client.query("ROLLBACK");
         return Result.fail(USER_ROLE_CHANGED);
+      }
+      if (own && before.rows[0].password_hash !== own.previousHash) {
+        await client.query("ROLLBACK");
+        return Result.fail(USER_PASSWORD_CHANGED);
       }
       const changed = await client.query(sql, params);
       const value = toValue?.(changed.rows[0]);
@@ -350,7 +355,7 @@ export class PostgresUserRepository implements IUserRepository {
         }
       }
       if (endsSessions(before.rows[0].role)) await endUserSessions(client, id);
-      if (newSession && !(await insertSession(client, newSession))) {
+      if (own && !(await insertSession(client, own.session))) {
         throw new Error("Session was not created: account is not active");
       }
       await client.query("COMMIT");

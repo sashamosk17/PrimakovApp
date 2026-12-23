@@ -234,7 +234,7 @@
 | `presentation/controllers/BoardingController.ts` | Контроллер вечерних чек-инов, заявок на выезд и ростера пансиона. | `class BoardingController` |
 | `presentation/controllers/AdminController.ts` | Контроллер админ-панели (дашборд, пользователи, CSV-импорт, тикеты). | `class AdminController` |
 | `presentation/middleware/authMiddleware.ts` | Проверка валидности Bearer JWT токена в заголовке запроса. | `authMiddleware` |
-| `presentation/middleware/generalRateLimiter.ts` | Общий лимит запросов: 100/мин на пользователя с действительным токеном, иначе 300/мин на IP (BE-240); вход считают свои лимиты (BE-245), здесь для него потолок 3000/мин на IP (BE-248). | `createGeneralRateLimiter` |
+| `presentation/middleware/generalRateLimiter.ts` | Общий лимит запросов: 100/мин на сессию и на пользователя с действительным токеном, иначе 300/мин на IP (BE-240); вход считают свои лимиты (BE-245), здесь для него потолок 3000/мин на IP (BE-248). | `createGeneralRateLimiter`, `createUserRateLimiter` |
 | `presentation/middleware/bearerToken.ts` | Единый разбор заголовка `Authorization` (только схема Bearer). | `extractBearerToken` |
 | `presentation/middleware/sessionGuardMiddleware.ts` | Проверка сессии: блокировка, версия пароля, обязательная смена, отзыв и срок сессии по `jti`. | `sessionGuard` |
 | `shared/utils/temporaryPassword.ts` | Криптостойкий генератор временных паролей без похожих символов. | `generateTemporaryPassword` |

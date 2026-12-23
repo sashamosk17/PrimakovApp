@@ -2,7 +2,7 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import request from "supertest";
-import { createGeneralRateLimiter } from "../../src/presentation/middleware/generalRateLimiter";
+import { createGeneralRateLimiter, createUserRateLimiter } from "../../src/presentation/middleware/generalRateLimiter";
 import { signToken } from "../../src/shared/utils/jwt";
 
 const SCHOOL_IP = "203.0.113.7";
@@ -18,14 +18,27 @@ const tokenOf = (userId: string) =>
 const versionedToken = (userId: string, pv: number, expiresIn: "1h" | "2h" = "1h") =>
   jwt.sign({ userId, pv }, JWT_SECRET, { algorithm: "HS256", expiresIn });
 
-function createApp() {
+const sessionToken = (userId: string, jti: string) =>
+  jwt.sign({ userId, pv: 1, jti }, JWT_SECRET, { algorithm: "HS256", expiresIn: "1h" });
+
+/** Порядок как в main.ts: лимит до проверки сессии, затем sessionGuard (здесь — список отозванных), затем лимит на пользователя. */
+function createApp(revoked: string[] = []) {
   const app = express();
   app.set("trust proxy", "loopback");
   app.use(createGeneralRateLimiter());
+  app.use("/api", (req, res, next) => {
+    const token = req.headers.authorization?.slice("Bearer ".length);
+    const payload = token ? jwt.decode(token) : null;
+    const isRevoked = payload !== null && typeof payload === "object" && revoked.includes(String(payload.jti));
+    if (isRevoked && !req.path.startsWith("/auth/")) return void res.status(401).end();
+    next();
+  });
+  app.use("/api", createUserRateLimiter());
   app.get("/api/ping", (req, res) => res.json({ hasUser: "user" in req }));
+  app.get("/api/auth/ping", (_req, res) => res.json({}));
 
-  return async (authorization?: string, ip = SCHOOL_IP) => {
-    const pending = request(app).get("/api/ping").set("X-Forwarded-For", ip);
+  return async (authorization?: string, ip = SCHOOL_IP, path = "/api/ping") => {
+    const pending = request(app).get(path).set("X-Forwarded-For", ip);
     return authorization === undefined ? pending : pending.set("Authorization", authorization);
   };
 }
@@ -78,6 +91,24 @@ describe("Общий лимит запросов (BE-240)", () => {
     await countAllowed(USER_MAX + 1, () => send(`Bearer ${versionedToken("pupil-1", 1)}`, OTHER_IP));
 
     expect((await send(`Bearer ${versionedToken("pupil-1", 2)}`)).status).toBe(200);
+  });
+
+  it("токен отозванной сессии не расходует лимит владельца, в том числе на /auth (BE-164)", async () => {
+    const send = createApp(["stolen"]);
+    const stolen = `Bearer ${sessionToken("pupil-1", "stolen")}`;
+    await countAllowed(USER_MAX / 2, () => send(stolen, OTHER_IP, "/api/auth/ping"));
+    await countAllowed(USER_MAX / 2, () => send(stolen, OTHER_IP));
+
+    expect((await send(stolen, OTHER_IP)).status).toBe(429);
+    expect(await countAllowed(USER_MAX, () => send(`Bearer ${sessionToken("pupil-1", "own")}`))).toBe(USER_MAX);
+  });
+
+  it("несколько сессий не дают пользователю второй лимит (BE-164)", async () => {
+    const send = createApp();
+    await countAllowed(USER_MAX, (i) => send(`Bearer ${sessionToken("pupil-1", `s${i % 4}`)}`));
+
+    expect((await send(`Bearer ${sessionToken("pupil-1", "fresh")}`)).status).toBe(429);
+    expect((await send(`Bearer ${sessionToken("pupil-2", "fresh")}`)).status).toBe(200);
   });
 
   it("работа класса с одного IP не упирается в порог по IP", async () => {

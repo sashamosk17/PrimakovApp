@@ -1,13 +1,14 @@
 import { User } from "../../../domain/entities/User";
-import { UserSession } from "../../../domain/entities/UserSession";
 import {
   IUserRepository,
+  OwnPasswordChange,
   UserChanges,
   UserFilter,
   UserWithSession,
   PaginatedUsers,
   LAST_SUPERADMIN, USER_EMAIL_TAKEN,
   USER_NOT_FOUND,
+  USER_PASSWORD_CHANGED,
   USER_ROLE_CHANGED,
 } from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
@@ -223,16 +224,18 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
-  async updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>> {
+  async updatePassword(user: User, expectedRole?: Role, own?: OwnPasswordChange): Promise<Result<void>> {
     const stored = this.users.find((u) => u.id === user.id && !u.deletedAt);
     if (!stored) return Result.fail(USER_NOT_FOUND);
     if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
+    // findById отдаёт сам хранимый объект: тогда его пароль уже новый и сверять нечего
+    if (own && stored !== user && stored.password.hash !== own.previousHash) return Result.fail(USER_PASSWORD_CHANGED);
     stored.password = user.password;
     stored.mustChangePassword = user.mustChangePassword;
     stored.passwordChangedAt = user.passwordChangedAt;
     stored.tempPasswordExpiresAt = user.tempPasswordExpiresAt;
     this.sessions.endAll(user.id);
-    if (newSession) await this.sessions.create(newSession);
+    if (own) await this.sessions.create(own.session);
     return Result.ok();
   }
 

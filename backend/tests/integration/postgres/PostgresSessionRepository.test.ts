@@ -2,7 +2,8 @@
 import { randomUUID } from "crypto";
 import { User } from "../../../src/domain/entities/User";
 import { UserSession } from "../../../src/domain/entities/UserSession";
-import { SESSION_ACCOUNT_INACTIVE } from "../../../src/domain/repositories/ISessionRepository";
+import { MAX_ACTIVE_SESSIONS, SESSION_ACCOUNT_INACTIVE } from "../../../src/domain/repositories/ISessionRepository";
+import { USER_PASSWORD_CHANGED } from "../../../src/domain/repositories/IUserRepository";
 import { Email } from "../../../src/domain/value-objects/Email";
 import { Password } from "../../../src/domain/value-objects/Password";
 import { PostgresSessionRepository } from "../../../src/infrastructure/database/postgres/PostgresSessionRepository";
@@ -95,6 +96,25 @@ describeWithDb("PostgresSessionRepository", () => {
     }
   });
 
+  it("create сверх предела закрывает самые давние сессии только этого пользователя", async () => {
+    const other = await start(stranger, after(-DAY));
+    const started: string[] = [];
+    for (let i = 0; i < MAX_ACTIVE_SESSIONS + 2; i++) started.push((await start(user, after(i * MINUTE))).id);
+
+    expect(await activeIds(user, after(DAY))).toEqual(started.slice(2).reverse());
+    expect(await activeIds(stranger)).toEqual([other.id]);
+  });
+
+  it("параллельные входы не превышают предел и сохраняют все новые сессии", async () => {
+    for (let i = 0; i < MAX_ACTIVE_SESSIONS - 1; i++) await start(user, after(-DAY + i * MINUTE));
+
+    const fresh = await Promise.all(Array.from({ length: 5 }, () => start()));
+
+    const active = await activeIds();
+    expect(active).toHaveLength(MAX_ACTIVE_SESSIONS);
+    expect(active).toEqual(expect.arrayContaining(fresh.map((s) => s.id)));
+  });
+
   it("revoke: только своя активная сессия", async () => {
     const own = await start();
     const foreign = await start(stranger);
@@ -131,9 +151,31 @@ describeWithDb("PostgresSessionRepository", () => {
     expect(rows).toEqual([{ id: active.id }]);
   });
 
+  it("deleteInactive не ждёт строки, занятые другой транзакцией: иначе возможен deadlock с блокировкой учётки", async () => {
+    const busy = await start(user, after(-8 * DAY));
+    await start(user, after(-9 * DAY));
+    const other = await db.pool.connect();
+    try {
+      await other.query("BEGIN");
+      await other.query("UPDATE user_sessions SET revoked_at = NOW() WHERE id = $1", [busy.id]);
+
+      // Таймер — чтобы при ожидании блокировки тест упал, а не завис
+      let timer: NodeJS.Timeout | undefined;
+      const waited = new Promise<"ждёт блокировку">((resolve) => { timer = setTimeout(() => resolve("ждёт блокировку"), 3000); });
+      const deleted = sessions.deleteInactive(NOW).then((result) => result.value);
+      expect(await Promise.race([deleted, waited])).toBe(1);
+      clearTimeout(timer);
+    } finally {
+      await other.query("ROLLBACK");
+      other.release();
+    }
+    expect((await sessions.deleteInactive(NOW)).value).toBe(1);
+  }, 10_000);
+
   it("сбой БД — Result.fail, а не исключение", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     jest.spyOn(db.pool, "query").mockImplementation(() => Promise.reject(new Error("down")));
+    jest.spyOn(db.pool, "connect").mockImplementation(() => Promise.reject(new Error("down")));
 
     const results = [
       await sessions.create(UserSession.start(user.id, undefined, NOW)),
@@ -202,7 +244,7 @@ describeWithDb("PostgresSessionRepository", () => {
       await start();
       const next = UserSession.start(user.id, undefined, NOW);
 
-      expect((await users.updatePassword(user, undefined, next)).isSuccess).toBe(true);
+      expect((await users.updatePassword(user, undefined, { previousHash: HASH, session: next })).isSuccess).toBe(true);
 
       expect(await activeIds()).toEqual([next.id]);
     });
@@ -214,10 +256,30 @@ describeWithDb("PostgresSessionRepository", () => {
       changed.changePassword(Password.fromHash(HASH.replace("abc", "xyz")));
 
       // Повтор первичного ключа: INSERT сессии падает после UPDATE пароля
-      expect((await users.updatePassword(changed, undefined, own)).isFailure).toBe(true);
+      expect((await users.updatePassword(changed, undefined, { previousHash: HASH, session: own })).isFailure).toBe(true);
 
       expect((await users.findById(user.id)).value!.password.hash).toBe(HASH);
       expect(await activeIds()).toEqual([own.id]);
+    });
+
+    it("смена пароля не перетирает сброс, прошедший после проверки старого пароля", async () => {
+      const own = (await users.findById(user.id)).value!;
+      const reset = (await users.findById(user.id)).value!;
+      const resetHash = HASH.replace("abc", "rst");
+      reset.issueTemporaryPassword(Password.fromHash(resetHash), after(DAY));
+      await users.updatePassword(reset, "STUDENT");
+
+      own.changePassword(Password.fromHash(HASH.replace("abc", "xyz")));
+      const result = await users.updatePassword(own, undefined, {
+        previousHash: HASH,
+        session: UserSession.start(user.id, undefined, NOW),
+      });
+
+      expect(result.error).toBe(USER_PASSWORD_CHANGED);
+      const stored = (await users.findById(user.id)).value!;
+      expect(stored.password.hash).toBe(resetHash);
+      expect(stored.mustChangePassword).toBe(true);
+      expect(await activeIds()).toEqual([]);
     });
 
     it("окончательное удаление учётки стирает её сессии", async () => {

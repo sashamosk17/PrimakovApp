@@ -43,7 +43,7 @@ import { getTrustProxySetting } from "./infrastructure/config/trustProxy";
 import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
-import { createGeneralRateLimiter } from "./presentation/middleware/generalRateLimiter";
+import { createGeneralRateLimiter, createUserRateLimiter } from "./presentation/middleware/generalRateLimiter";
 import { createGracefulShutdown } from "./infrastructure/config/gracefulShutdown";
 import { registerProcessErrorHandlers } from "./infrastructure/config/processErrorHandlers";
 import {
@@ -200,6 +200,9 @@ async function startServer() {
 
     // Проверка сессии по состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01), отзыв сессии (BE-164)
     app.use("/api", sessionGuard(userRepository, sessionRepository));
+
+    // Лимит на пользователя — после проверки: отозванные сессии его не расходуют (BE-164)
+    app.use("/api", createUserRateLimiter());
 
     // Routes - using PostgreSQL repositories
     app.use("/api/auth", authRoutes(userRepository, sessionRepository));

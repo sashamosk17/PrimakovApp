@@ -13,15 +13,18 @@ const IP_MAX_PER_MINUTE = 300;
 const LOGIN_IP_MAX_PER_MINUTE = 3000;
 
 /**
- * Ключ владельца действительного токена. Проверяются только подпись и срок, без БД: блокировку и отзыв проверяет
- * sessionGuard позже. Версия пароля в ключе — чтобы украденный токен после смены пароля не расходовал лимит владельца.
+ * Ключи владельца действительного токена и его сессии. Проверяются только подпись и срок, без БД: блокировку и отзыв
+ * проверяет sessionGuard позже. Версия пароля в ключе — чтобы украденный токен после смены пароля не расходовал лимит
+ * владельца, id сессии — чтобы не расходовал и после её отзыва (BE-164).
  */
-function tokenUserKey(req: Request): string | undefined {
+function tokenKeys(req: Request): { user: string; session: string } | undefined {
   const token = extractBearerToken(req.headers.authorization);
   if (!token) return undefined;
   try {
-    const { userId, pv } = verifyToken(token);
-    return typeof userId === "string" && userId ? `${userId}:${pv ?? ""}` : undefined;
+    const { userId, pv, jti } = verifyToken(token);
+    if (typeof userId !== "string" || !userId) return undefined;
+    const user = `${userId}:${pv ?? ""}`;
+    return { user, session: `${user}:${jti ?? ""}` };
   } catch {
     return undefined; // Неверный токен — запрос считается по IP, 401 вернёт authMiddleware
   }
@@ -57,20 +60,36 @@ const perMinute = (max: number, keyGenerator?: (req: Request) => string) =>
   });
 
 /**
- * Общий лимит: с действительным токеном — по пользователю, иначе — по IP (BE-240). Один ученик не закрывает API
+ * Общий лимит: с действительным токеном — по сессии (сумму по пользователю считает createUserRateLimiter), иначе — по IP (BE-240). Один ученик не закрывает API
  * остальным за школьным NAT, а выдуманные токены не дают новых счётчиков. У входа без токена отдельный счётчик. Счётчики — в памяти процесса.
  * req.user не выставляет: аутентификация — дело authMiddleware.
  */
 export const createGeneralRateLimiter = (): RequestHandler => {
-  const userKeys = new WeakMap<Request, string>();
-  const byUser = perMinute(USER_MAX_PER_MINUTE, (req) => userKeys.get(req) ?? "");
+  const sessionKeys = new WeakMap<Request, string>();
+  const bySession = perMinute(USER_MAX_PER_MINUTE, (req) => sessionKeys.get(req) ?? "");
   const byIp = perMinute(IP_MAX_PER_MINUTE);
   const loginByIp = perMinute(LOGIN_IP_MAX_PER_MINUTE);
 
   return (req, res, next) => {
-    const userKey = tokenUserKey(req);
-    if (!userKey) return (isLoginRequest(req) ? loginByIp : byIp)(req, res, next);
-    userKeys.set(req, userKey);
+    const keys = tokenKeys(req);
+    if (!keys) return (isLoginRequest(req) ? loginByIp : byIp)(req, res, next);
+    sessionKeys.set(req, keys.session);
+    return bySession(req, res, next);
+  };
+};
+
+/**
+ * Лимит на пользователя по всем его сессиям. Монтируется на `/api` после sessionGuard: туда доходят только действующие
+ * сессии, и отозванный токен не закрывает API владельцу (BE-164). `/auth/` sessionGuard пропускает без проверки — не считаем.
+ */
+export const createUserRateLimiter = (): RequestHandler => {
+  const userKeys = new WeakMap<Request, string>();
+  const byUser = perMinute(USER_MAX_PER_MINUTE, (req) => userKeys.get(req) ?? "");
+
+  return (req, res, next) => {
+    const keys = req.path.startsWith("/auth/") ? undefined : tokenKeys(req);
+    if (!keys) return next();
+    userKeys.set(req, keys.user);
     return byUser(req, res, next);
   };
 };

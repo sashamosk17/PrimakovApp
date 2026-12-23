@@ -4,12 +4,15 @@ import { Result } from "../../shared/Result";
 /** Учётку заблокировали или удалили, пока шёл вход: сессия не создана. */
 export const SESSION_ACCOUNT_INACTIVE = "Account is not active";
 
+/** Больше активных сессий у пользователя не бывает: вход сверх предела закрывает самую давнюю. */
+export const MAX_ACTIVE_SESSIONS = 20;
+
 /**
  * Сессии пользователя закрывает и `IUserRepository` — в одной транзакции со сменой пароля,
  * блокировкой, сменой роли и удалением учётки.
  */
 export interface ISessionRepository {
-  /** Неактивная учётка — Result.fail(SESSION_ACCOUNT_INACTIVE). */
+  /** Неактивная учётка — Result.fail(SESSION_ACCOUNT_INACTIVE). Сверх MAX_ACTIVE_SESSIONS закрывает самые давние. */
   create(session: UserSession): Promise<Result<void>>;
   /** Не отозванные и не истёкшие, от недавно активных к давним. */
   findActiveByUserId(userId: string, now: Date): Promise<Result<UserSession[]>>;

@@ -1,8 +1,9 @@
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { SESSION_TOUCH_INTERVAL_MS, UserSession } from "../../../domain/entities/UserSession";
-import { ISessionRepository, SESSION_ACCOUNT_INACTIVE } from "../../../domain/repositories/ISessionRepository";
+import { ISessionRepository, MAX_ACTIVE_SESSIONS, SESSION_ACCOUNT_INACTIVE } from "../../../domain/repositories/ISessionRepository";
 import { Result } from "../../../shared/Result";
 import { describeError } from "../../../shared/describeError";
+import { inTransaction } from "./inTransaction";
 import { isUuid } from "./isUuid";
 
 /** Столбцы сессии с префиксом: так же их читает PostgresUserRepository вместе с учёткой. */
@@ -24,19 +25,34 @@ export function mapRowToSession(row: QueryResultRow): UserSession {
 }
 
 /**
- * Создаёт сессию только активной учётке; false — учётка неактивна. FOR SHARE ждёт параллельную блокировку
- * или удаление: иначе сессия появилась бы после закрытия остальных и ожила бы при разблокировке.
+ * Создаёт сессию только активной учётке; false — учётка неактивна. Блокировка строки ждёт параллельную блокировку
+ * учётки или удаление: иначе сессия появилась бы после закрытия остальных и ожила бы при разблокировке.
+ * NO KEY UPDATE, а не SHARE: параллельные входы идут по очереди, и предел сессий считается верно.
  */
-export async function insertSession(db: Pool | PoolClient, session: UserSession): Promise<boolean> {
-  const result = await db.query(
+export async function insertSession(client: PoolClient, session: UserSession): Promise<boolean> {
+  const result = await client.query(
     `INSERT INTO user_sessions (id, user_id, device, platform, created_at, last_active, expires_at)
      SELECT $1::uuid, u.id, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz
      FROM users u
      WHERE u.id = $2 AND u.is_active AND u.deleted_at IS NULL
-     FOR SHARE OF u`,
+     FOR NO KEY UPDATE OF u`,
     [session.id, session.userId, session.device, session.platform, session.createdAt, session.lastActiveAt, session.expiresAt]
   );
   return result.rowCount === 1;
+}
+
+/** Закрывает самые давние сессии сверх предела; только что созданная остаётся. */
+async function endExcessSessions(client: PoolClient, { id, userId, createdAt }: UserSession): Promise<void> {
+  await client.query(
+    `UPDATE user_sessions SET revoked_at = NOW()
+     WHERE id IN (
+       SELECT id FROM user_sessions
+       WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL AND expires_at > $3
+       ORDER BY last_active DESC, id
+       OFFSET $4
+     )`,
+    [userId, id, createdAt, MAX_ACTIVE_SESSIONS - 1]
+  );
 }
 
 /** Закрывает все сессии пользователя — в транзакции, которая меняет учётку. */
@@ -48,11 +64,11 @@ export class PostgresSessionRepository implements ISessionRepository {
   constructor(private readonly pool: Pool) {}
 
   async create(session: UserSession): Promise<Result<void>> {
-    try {
-      return (await insertSession(this.pool, session)) ? Result.ok() : Result.fail(SESSION_ACCOUNT_INACTIVE);
-    } catch (error) {
-      return this.failure("Failed to create session", error);
-    }
+    return inTransaction(this.pool, "Failed to create session", async (client) => {
+      if (!(await insertSession(client, session))) return Result.fail(SESSION_ACCOUNT_INACTIVE);
+      await endExcessSessions(client, session);
+      return Result.ok();
+    });
   }
 
   async findActiveByUserId(userId: string, now: Date): Promise<Result<UserSession[]>> {
@@ -100,8 +116,11 @@ export class PostgresSessionRepository implements ISessionRepository {
 
   async deleteInactive(now: Date): Promise<Result<number>> {
     try {
+      // SKIP LOCKED: очистка не ждёт транзакцию, закрывающую сессии, и не попадает с ней в deadlock
       const result = await this.pool.query(
-        "DELETE FROM user_sessions WHERE revoked_at IS NOT NULL OR expires_at <= $1",
+        `DELETE FROM user_sessions WHERE id IN (
+           SELECT id FROM user_sessions WHERE revoked_at IS NOT NULL OR expires_at <= $1 FOR UPDATE SKIP LOCKED
+         )`,
         [now]
       );
       return Result.ok(result.rowCount ?? 0);

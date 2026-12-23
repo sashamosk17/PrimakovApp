@@ -131,7 +131,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PUT` | `/api/users/me/password` | Да | Смена пароля текущего пользователя. Закрывает все сессии, в ответе `token` — токен новой сессии; клиент должен заменить им прежний |
 | `GET` / `PUT` | `/api/users/me/notifications` | Да | Настройки уведомлений текущего пользователя; хранятся в БД, их же проверяет воркер дедлайнов (BE-166) |
 | `GET` | `/api/users/me/sessions` | Да | Свои активные сессии, от недавно активных: `id`, `userId`, `device`, `platform`, `lastActiveAt`, `createdAt`, `isCurrent`. `ipAddress` и `location` всегда `""`: не хранятся, поля оставлены для приложения. У токена без `jti` текущая не помечается (BE-164) |
-| `DELETE` | `/api/users/me/sessions/:sessionId` | Да | Отзыв своей сессии, её токен сразу получает `401`. Текущую тоже можно отозвать — это выход. Чужая, несуществующая и уже закрытая — одинаковый `404` (BE-164) |
+| `DELETE` | `/api/users/me/sessions/:sessionId` | Да | Отзыв своей сессии, её токен сразу получает `401`. Текущую тоже можно отозвать — это выход. Чужая, несуществующая и уже закрытая — одинаковый `404` (BE-164). Активных сессий не больше 20: вход сверх предела закрывает самую давнюю |
 | `GET` | `/api/users/me/stats` | Да | Показатели текущего пользователя: `gpa` — среднее средних баллов по предметам за все периоды (до сотых), `completedDeadlines`, `pendingDeadlines`. Чего посчитать нечем — `null`: `gpa` без оценок, `attendanceRate` и `totalLessons` всегда (учёта нет). Сбой хранилища — `500` (BE-165) |
 
 #### `GET /api/users/directory`
@@ -703,7 +703,7 @@ export interface IUserRepository {
   save(user: User): Promise<Result<void>>; // создание учётки
   update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>>; // только переданные поля (BE-139)
   // expectedRole — роль, по которой проверены права; сверяется под FOR UPDATE (BE-180)
-  updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>>;
+  updatePassword(user: User, expectedRole?: Role, own?: OwnPasswordChange): Promise<Result<void>>;
   setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>>;
   delete(id: string, expectedRole?: Role): Promise<Result<void>>;
   // … findAll, countByRole, findPasswordHashes, purgeDeletedBefore

@@ -16,6 +16,7 @@ export const USER_NOT_FOUND = "User not found";
 export const USER_EMAIL_TAKEN = "User with this email already exists";
 
 /** Роль учётки изменилась после того, как по ней проверили права (BE-139, BE-180). */
+export const USER_PASSWORD_CHANGED = "Password was changed by another request";
 export const USER_ROLE_CHANGED = "User role was changed by another request, please reload";
 
 /** Изменяемые поля учётки: undefined — не менять; null или пустая строка очищает необязательное поле. */
@@ -31,6 +32,14 @@ export interface UserChanges {
   telegram?: string | null;
   avatarUrl?: string | null;
   twoFactorEnabled?: boolean;
+}
+
+/** Смена пароля самим пользователем. */
+export interface OwnPasswordChange {
+  /** Хеш, с которым сверен текущий пароль. */
+  previousHash: string;
+  /** Создаётся в той же транзакции, после закрытия прежних. */
+  session: UserSession;
 }
 
 /** Учётка и сессия запроса; session — null, если такой сессии у этого пользователя нет. */
@@ -76,9 +85,9 @@ export interface IUserRepository {
   save(user: User): Promise<Result<void>>;
   /**
    * Атомарно записывает только состояние пароля (хеш, обязательная смена, версия, срок временного пароля).
-   * newSession создаётся в той же транзакции, после закрытия прежних.
+   * own: пароль уже сменили или сбросили — Result.fail(USER_PASSWORD_CHANGED), учётка и сессии не меняются.
    */
-  updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>>;
+  updatePassword(user: User, expectedRole?: Role, own?: OwnPasswordChange): Promise<Result<void>>;
   /** Атомарно меняет только статус активности учётки. Блокировка последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
   setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>>;
   /**

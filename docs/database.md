@@ -58,7 +58,7 @@
 | `expires_at` | `TIMESTAMPTZ` | Нет | — | Окончание, 7 дней от входа |
 | `revoked_at` | `TIMESTAMPTZ` | Да | `NULL` | Когда сессию закрыли |
 
-*Индексы*: `idx_user_sessions_user (user_id)`. Истёкшие и закрытые строки раз в сутки удаляет `DataRetentionWorker`.
+*Индексы*: `idx_user_sessions_user (user_id)`. Активных строк на пользователя не больше 20. Истёкшие и закрытые раз в сутки удаляет `DataRetentionWorker`.
 
 ---
 
