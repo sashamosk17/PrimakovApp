@@ -101,6 +101,10 @@ void main() {
       (tester) async {
     final ratings = await selectTeacher(tester, UserRole.STUDENT);
 
+    // FL-18: автора видит администрация, полной анонимности экран не обещает
+    expect(find.textContaining('анонимно'), findsNothing);
+    expect(find.text('Учителя и другие ученики не увидят, кто написал отзыв'), findsOneWidget);
+
     await tester.enterText(find.byType(TextField), 'Отличные уроки');
     await tester.tap(find.text('Отправить оценку'));
     await tester.pumpAndSettle();

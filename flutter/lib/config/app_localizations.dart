@@ -192,7 +192,8 @@ class AppLocalizations {
 
       // Teacher Ratings
       'rateTeacher': 'Оценить учителя',
-      'anonymousReview': 'Анонимный отзыв',
+      'reviewHint': 'Поделитесь своим мнением',
+      'reviewPrivacy': 'Учителя и другие ученики не увидят, кто написал отзыв',
       'score': 'Оценка',
       'comment': 'Комментарий',
       'submitRating': 'Отправить отзыв',
@@ -526,7 +527,8 @@ class AppLocalizations {
 
       // Teacher Ratings
       'rateTeacher': 'Rate Teacher',
-      'anonymousReview': 'Anonymous Review',
+      'reviewHint': 'Share your opinion',
+      'reviewPrivacy': 'Teachers and other students will not see who wrote the review',
       'score': 'Score',
       'comment': 'Comment',
       'submitRating': 'Submit Feedback',

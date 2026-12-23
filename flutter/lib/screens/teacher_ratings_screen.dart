@@ -11,6 +11,7 @@ import '../providers/auth_provider.dart';
 import '../providers/user_provider.dart';
 import '../services/api/user_service.dart';
 import '../config/app_colors.dart';
+import '../config/app_localizations.dart';
 
 class TeacherRatingsScreen extends ConsumerStatefulWidget {
   const TeacherRatingsScreen({Key? key}) : super(key: key);
@@ -347,7 +348,10 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                       maxLines: 4,
                       style: TextStyle(color: textPrimary),
                       decoration: InputDecoration(
-                        hintText: 'Поделитесь своим мнением (анонимно)',
+                        hintText: AppLocalizations.of(context).translate('reviewHint'),
+                        helperText: AppLocalizations.of(context).translate('reviewPrivacy'),
+                        helperMaxLines: 3,
+                        helperStyle: TextStyle(color: textSecondary),
                         hintStyle: TextStyle(color: textSecondary),
                         filled: true,
                         fillColor: isDark
