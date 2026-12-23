@@ -527,9 +527,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |
 | `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Мягкое удаление объявления (`deleted_at`): исчезает из всех чтений; повтор и несуществующий id → `200` (BE-110) |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
-| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Полная ведомость вечерней переклички пансиона (статус — по отметкам после 07:00 МСК, иначе `ABSENT`) |
-| `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за 30 дней, до 100 (параметры — см. 2.14) |
-| `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Teacher/Admin) | Согласование/отклонение заявления на выезд (только `PENDING`, один раз — см. 2.14) |
+| `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Полная ведомость вечерней переклички пансиона (статус — по отметкам после 07:00 МСК, иначе `ABSENT`) |
+| `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за 30 дней, до 100 (параметры — см. 2.14) |
+| `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Admin) | Согласование/отклонение заявления на выезд (только `PENDING`, один раз — см. 2.14) |
 
 `csiIndex` — средний балл отзывов в статусе `APPROVED`; скрытые и ожидающие модерации не учитываются (BE-116).
 
@@ -628,11 +628,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/boarding/check-in` | Да (Student) | Регистрация вечерней отметки присутствия в пансионе с геолокацией и заметкой |
 | `GET` | `/api/boarding/my-status` | Да (любая роль, только свои данные) | Текущий статус присутствия гимназиста, последняя отметка и активный пропуск на выезд |
 | `POST` | `/api/boarding/leave-request` | Да (Student) | Подача заявления на выезд на выходные (даты, транспорт, подтверждение родителей) |
-| `GET` | `/api/boarding/admin/roster` | Да (Staff/Teacher/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (учитываются отметки после последнего подъёма, 07:00 МСК) |
-| `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Teacher/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за период (`?status=&days=&limit=`, BE-81, BE-183) |
-| `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Teacher/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
+| `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (учитываются отметки после последнего подъёма, 07:00 МСК) |
+| `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за период (`?status=&days=&limit=`, BE-81, BE-183) |
+| `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
 
-Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). `POST /check-in` и `/leave-request` доступны только STUDENT, остальным ролям — 403 (BE-78). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN")` (BE-24a); отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
+Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). `POST /check-in` и `/leave-request` доступны только STUDENT, остальным ролям — 403 (BE-78). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "ADMIN", "SUPERADMIN")` (BE-24a): STUDENT и TEACHER получают 403 (BE-83), STAFF видит всех воспитанников; отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
 
 | Эндпоинт | Поля |
 | :--- | :--- |
@@ -664,7 +664,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | `GET /api/requests/:id/comments` | только своей заявки, иначе 404; без имён | только своей заявки, иначе 404; без имён | 200 | 200 | BE-131 |
 | Заявки (admin-web) | STAFF входит в панель и видит только «Заявки»: `GET /api/requests/active` + `PATCH /api/requests/:id/status`; `/api/admin/requests*` ему закрыт | вход закрыт | вход закрыт | только очередь | все разделы | BE-76 |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
-| Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
+| Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 403 | 200 | 200 | BE-24a, BE-83 |
 | Пансион (ученик) | `POST /api/boarding/check-in`, `POST /api/boarding/leave-request` | 200 | 403 | 403 | 403 | BE-78 |
 | Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200, уроки без ДЗ | 200 | BE-24e, BE-96 |
 | Объявления (чтение) | `GET /api/announcements`, `GET /api/announcements/category/:category` | 200 | 200 | 200 | 200 | BE-24e |

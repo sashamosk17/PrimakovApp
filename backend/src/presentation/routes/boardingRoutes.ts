@@ -18,8 +18,8 @@ import { asyncHandler } from "../middleware/asyncHandler";
 export function boardingRoutes(boardingRepository: IBoardingRepository, auditRepository?: IAuditRepository): Router {
   const router = Router();
   const controller = new BoardingController(boardingRepository, auditRepository);
-  // Воспитатели и хаус-мастеры (STAFF) ведут пансион наравне с учителями и администрацией (BE-24a).
-  const boardingStaffOnly = requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN");
+  // Воспитатели и хаус-мастеры (STAFF) ведут пансион наравне с администрацией (BE-24a); учителям он закрыт (BE-83).
+  const boardingStaffOnly = requireRoles("STAFF", "ADMIN", "SUPERADMIN");
   // Отметка и заявка — только ученик: иначе сотрудник одобрил бы собственную заявку (BE-78).
   const studentOnly = requireRoles("STUDENT");
 
