@@ -1,0 +1,12 @@
+{
+  "name": "primakov-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "app": "node app-server.mjs",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

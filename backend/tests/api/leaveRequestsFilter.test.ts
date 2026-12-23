@@ -115,6 +115,17 @@ describe("GET /boarding/admin/leave-requests: фильтр и лимит (BE-81)
     expect((await request(app).get(`${PATH}?limit=0`)).status).toBe(401);
   });
 
+  it("отдаёт имя ученика; имя неизвестно — поля нет (BE-258)", async () => {
+    jest.spyOn(repo, "getStudentNames").mockResolvedValue(new Map([["student-pending-old", "Петров Иван"]]));
+
+    const res = await request(app).get(PATH).query({ status: "PENDING" }).set(auth("STAFF"));
+
+    expect(res.body.data.map((item: { id: string; studentName?: string }) => [item.id, item.studentName])).toEqual([
+      ["pending-recent", undefined],
+      ["pending-old", "Петров Иван"],
+    ]);
+  });
+
   it("граница периода включается и считается от текущего времени", async () => {
     const now = new Date("2026-12-20T12:00:00.000Z");
     const boundaryRepo = new MockBoardingRepository();

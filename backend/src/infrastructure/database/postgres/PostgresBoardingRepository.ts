@@ -185,6 +185,15 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     }
   }
 
+  async getStudentNames(studentIds: string[]): Promise<Map<string, string>> {
+    if (studentIds.length === 0) return new Map();
+    const { rows } = await this.pool.query<{ id: string; name: string }>(
+      `SELECT id, CONCAT(last_name, ' ', first_name) AS name FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+      [studentIds]
+    );
+    return new Map(rows.map(({ id, name }) => [id, name]));
+  }
+
   async findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]> {
     const res = await this.pool.query(
       `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at

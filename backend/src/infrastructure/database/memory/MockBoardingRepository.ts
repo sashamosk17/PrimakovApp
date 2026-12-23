@@ -59,6 +59,11 @@ export class MockBoardingRepository implements IBoardingRepository {
       .slice(0, limit);
   }
 
+  /** Имён мок не хранит: тесты подставляют их сами. */
+  async getStudentNames(_studentIds: string[]): Promise<Map<string, string>> {
+    return new Map();
+  }
+
   async findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]> {
     return this.leaveRequests.filter((r) => ids.includes(r.id));
   }

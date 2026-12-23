@@ -859,4 +859,18 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await expect(repo.getBoardingRoster(SINCE, NOW)).resolves.toEqual([]);
     });
   });
+
+  describe("getStudentNames (BE-258)", () => {
+    it("имена по id одним запросом; удалённых и неизвестных нет", async () => {
+      const ivan = await insertUser(db.pool, { lastName: "Петров", firstName: "Иван" });
+      const other = await insertUser(db.pool, { lastName: "Волков", firstName: "Артем" });
+      const deleted = await insertUser(db.pool, { deleted: true });
+
+      const names = await repo.getStudentNames([ivan, deleted, randomUUID()]);
+
+      expect([...names]).toEqual([[ivan, "Петров Иван"]]);
+      expect(names.has(other)).toBe(false);
+      await expect(repo.getStudentNames([])).resolves.toEqual(new Map());
+    });
+  });
 });

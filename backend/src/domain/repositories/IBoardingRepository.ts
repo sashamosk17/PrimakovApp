@@ -52,6 +52,8 @@ export interface IBoardingRepository {
   createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome>;
   /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
   getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;
+  /** id ученика → «Фамилия Имя»; удалённых и неизвестных в ответе нет (BE-258). */
+  getStudentNames(studentIds: string[]): Promise<Map<string, string>>;
   findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]>;
   /**
    * Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно.
