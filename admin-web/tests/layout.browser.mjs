@@ -109,11 +109,15 @@ const smallTargets = page => page.evaluate(() =>
     .filter(el => el.offsetHeight < 48 || el.offsetWidth < 48) // без учёта анимации появления окна
     .map(el => el.outerHTML.slice(0, 120)));
 
+/** Кнопки, сжатые уже своей подписи: соседние подписи наезжают друг на друга. */
+const squeezed = page => page.$$eval('button', buttons => buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.innerText));
+
 test('AW-25 every field has a label, every button a name, phone targets are 48 px', async t => {
   const { page, click, visible } = await openPanel(t, { section: 'dashboard', width: 390, height: 844 });
   const check = async where => {
     assert.deepEqual(await nameless(page), [], where);
     assert.deepEqual(await smallTargets(page), [], where + ': цели меньше 48');
+    assert.deepEqual(await squeezed(page), [], where + ': подпись не помещается');
   };
   const go = async (section, text) => {
     await page.evaluate(s => { location.hash = '#' + s; }, section);

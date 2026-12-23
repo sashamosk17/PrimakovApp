@@ -150,7 +150,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
               <button
                 key={r.label}
                 onClick={() => onRoleFilter(r.value)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                   isSelected
                     ? "bg-primary text-white shadow-xs"
                     : "text-slate-600 hover:bg-slate-100"
@@ -194,7 +194,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                 placeholder={t("users.searchPlaceholder")}
                 className="pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary w-64 max-w-full"
               />
-              <Icon className="absolute left-2.5 top-2 text-slate-400 text-sm" name="search" />
+              <Icon className="absolute left-2.5 inset-y-0 my-auto text-slate-400 text-sm" name="search" />
             </div>
             <button
               type="submit"

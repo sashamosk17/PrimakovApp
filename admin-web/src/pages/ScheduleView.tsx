@@ -1086,7 +1086,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
               {/* Live Search Input for ANY Student in Gymnasium */}
               <div className="relative w-full">
-                <Icon className="absolute left-3.5 top-2.5 text-slate-400 text-base" name="person_search" />
+                <Icon className="absolute left-3.5 inset-y-0 my-auto text-slate-400 text-base" name="person_search" />
                 <input
                   type="text"
                   placeholder="Введите фамилию или имя любого ученика гимназии (например: Морозов, Попов, Анна)..."
@@ -1099,7 +1099,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   <button
                     aria-label={language === "en" ? "Clear search" : "Очистить поиск"}
                     onClick={() => setStudentSearchQuery("")}
-                    className="absolute right-3.5 top-2 text-slate-400 hover:text-slate-600 text-xs font-bold w-6 h-6 flex items-center justify-center cursor-pointer rounded-full hover:bg-slate-100"
+                    className="absolute right-1 inset-y-0 my-auto text-slate-400 hover:text-slate-600 text-xs font-bold w-6 h-6 flex items-center justify-center cursor-pointer rounded-full hover:bg-slate-100"
                   >
                     ✕
                   </button>

@@ -117,7 +117,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             <button
               key={s.id}
               onClick={() => setFilterStatus(s.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap flex items-center gap-1.5 ${
                 isSelected
                   ? "bg-primary text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"

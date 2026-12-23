@@ -198,7 +198,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 placeholder="Поиск по объявлениям..."
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium"
               />
-              <Icon className="absolute left-2 top-2 text-slate-400 text-sm" name="search" />
+              <Icon className="absolute left-2 inset-y-0 my-auto text-slate-400 text-sm" name="search" />
             </div>
           </div>
 
