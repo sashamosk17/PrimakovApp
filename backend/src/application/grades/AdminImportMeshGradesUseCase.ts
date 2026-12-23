@@ -209,7 +209,7 @@ export class AdminImportMeshGradesUseCase {
       return `предмет пустой или длиннее ${MAX_GRADE_SUBJECT_LENGTH} символов`;
     }
     if (period.length > MAX_GRADE_PERIOD_LENGTH) return `период длиннее ${MAX_GRADE_PERIOD_LENGTH} символов`;
-    if (hasShiftedColumns(line, columns)) return "колонки сдвинуты — возьмите оценки в кавычки";
+    if (hasShiftedColumns(line, columns)) return "колонки сдвинуты — возьмите оценки в кавычки, период укажите как «1 триместр»";
     return undefined;
   }
 

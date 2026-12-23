@@ -57,13 +57,16 @@ export function parseCsvLine(line: string, delimiter: CsvDelimiter): string[] {
 
 const count = (text: string, ch: string): number => text.split(ch).length - 1;
 
+/** В названии периода есть слово: «1 триместр», «II четверть», «Год». Оценка или «н» на его месте — сдвиг. */
+const PERIOD_NAME = /\p{L}{2}/u;
+
 /**
- * Колонки могли сдвинуться, и период прочитан неверно: незакрытая кавычка, скобка веса разрезана
- * разделителем или на месте периода оценка, а за ней есть ещё колонки («5, 4, 1 триместр» без кавычек).
+ * Колонки могли сдвинуться, и период прочитан неверно: незакрытая кавычка, разрезанная скобка веса, данные
+ * после периода («5,,4», «5, 4, 1 триместр» без кавычек) или период без слова («5, 4»).
+ * Пустой период допустим: вместо него берётся период по умолчанию.
  */
 export function hasShiftedColumns(line: string, columns: string[]): boolean {
   const [, , , gradesCell = "", period = "", ...rest] = columns;
   if (count(line, '"') % 2 !== 0 || count(gradesCell, "(") !== count(gradesCell, ")")) return true;
-  const periodAsGrades = parseGradeTokens(period);
-  return rest.some(Boolean) && "grades" in periodAsGrades && periodAsGrades.grades.length > 0;
+  return rest.some(Boolean) || (period !== "" && !PERIOD_NAME.test(period));
 }
