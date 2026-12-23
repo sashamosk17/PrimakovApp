@@ -49,7 +49,7 @@
 ## 2. Спецификация эндпоинтов REST API
 
 ### 2.1. Модуль аутентификации (`/api/auth`)
-Реализация: [authRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/authRoutes.ts) | [AuthController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/AuthController.ts)
+Реализация: [authRoutes.ts](../backend/src/presentation/routes/authRoutes.ts) | [AuthController.ts](../backend/src/presentation/controllers/AuthController.ts)
 
 | Метод | Путь | Auth | Ограничение (Rate Limit) | Назначение |
 | :--- | :--- | :---: | :--- | :--- |
@@ -117,7 +117,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.2. Модуль пользователей, профиля и каталога (`/api/users`)
-Реализация: [userRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/userRoutes.ts) | [UserController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/UserController.ts)
+Реализация: [userRoutes.ts](../backend/src/presentation/routes/userRoutes.ts) | [UserController.ts](../backend/src/presentation/controllers/UserController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -243,7 +243,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.3. Модуль расписания (`/api/schedule`)
-Реализация: [scheduleRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/scheduleRoutes.ts) | [ScheduleController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/ScheduleController.ts)
+Реализация: [scheduleRoutes.ts](../backend/src/presentation/routes/scheduleRoutes.ts) | [ScheduleController.ts](../backend/src/presentation/controllers/ScheduleController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -284,7 +284,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.4. Модуль дедлайнов (`/api/deadlines`)
-Реализация: [deadlineRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/deadlineRoutes.ts) | [DeadlineController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/DeadlineController.ts)
+Реализация: [deadlineRoutes.ts](../backend/src/presentation/routes/deadlineRoutes.ts) | [DeadlineController.ts](../backend/src/presentation/controllers/DeadlineController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -324,7 +324,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.5. Модуль рейтингов преподавателей (`/api/ratings`)
-Реализация: [ratingRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/ratingRoutes.ts) | [RatingController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/RatingController.ts)
+Реализация: [ratingRoutes.ts](../backend/src/presentation/routes/ratingRoutes.ts) | [RatingController.ts](../backend/src/presentation/controllers/RatingController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -348,7 +348,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.6. Модуль Stories (`/api/stories`)
-Реализация: [storyRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/storyRoutes.ts) | [StoryController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/StoryController.ts)
+Реализация: [storyRoutes.ts](../backend/src/presentation/routes/storyRoutes.ts) | [StoryController.ts](../backend/src/presentation/controllers/StoryController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -381,7 +381,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.7. Модуль объявлений (`/api/announcements`)
-Реализация: [announcementRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/announcementRoutes.ts) | [AnnouncementController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/AnnouncementController.ts)
+Реализация: [announcementRoutes.ts](../backend/src/presentation/routes/announcementRoutes.ts) | [AnnouncementController.ts](../backend/src/presentation/controllers/AnnouncementController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -395,7 +395,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.8. Модуль аудиторий и навигации (`/api/rooms`)
-Реализация: [roomRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/roomRoutes.ts) | [RoomController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/RoomController.ts)
+Реализация: [roomRoutes.ts](../backend/src/presentation/routes/roomRoutes.ts) | [RoomController.ts](../backend/src/presentation/controllers/RoomController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -409,7 +409,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.9. Модуль сервисных заявок (`/api/requests`)
-Реализация: [requestRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/requestRoutes.ts) | [RequestController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/RequestController.ts)
+Реализация: [requestRoutes.ts](../backend/src/presentation/routes/requestRoutes.ts) | [RequestController.ts](../backend/src/presentation/controllers/RequestController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -433,7 +433,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.10. Модуль столовой (`/api/canteen`)
-Реализация: [canteenRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/canteenRoutes.ts) | [CanteenController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/CanteenController.ts)
+Реализация: [canteenRoutes.ts](../backend/src/presentation/routes/canteenRoutes.ts) | [CanteenController.ts](../backend/src/presentation/controllers/CanteenController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -464,7 +464,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.11. Модуль административной панели (`/api/admin`)
-Реализация: [adminRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/adminRoutes.ts) | [AdminController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/AdminController.ts)
+Реализация: [adminRoutes.ts](../backend/src/presentation/routes/adminRoutes.ts) | [AdminController.ts](../backend/src/presentation/controllers/AdminController.ts)
 *Доступ ограничен ролями `ADMIN` и `SUPERADMIN` (`requireRoles("ADMIN", "SUPERADMIN")`). Исключение — поддерево `/api/admin/canteen/*`: маршруты столовой объявлены до общей проверки со своей `requireRoles("STAFF", "ADMIN", "SUPERADMIN")` и аудитом, так что STAFF (столовая) управляет меню, а на любом другом `/api/admin/*` (включая несуществующие `/canteen/*`) получает 403 (BE-24c).*
 
 *Тела мутаций проверяются Zod-схемами из `domain/validation/adminUserSchemas.ts` и `adminContentSchemas.ts`; у всех строк и массивов есть верхний предел (BE-31): поля VARCHAR — по длине колонки (заголовок объявления 255, категория объявления 100, название блюда 255, предмет 150, класс 50, время урока 10, кабинет 50), TEXT — потолок (текст объявления 20 000, описание объявления и ДЗ 5000, описание блюда и предмета 2000, комментарий к замене 1000), URL ≤ 2048, id ≤ 100, аллергенов ≤ 30 по ≤ 100 символов. Числа — от 0 до предела колонки (BE-92): `calories`, `weight`, `displayOrder` блюда и `floor` урока — целые до 2 147 483 647, `protein`, `carbs`, `fat` ≤ 999.99, `price` ≤ 99 999 999.99. Нарушение → `400 VALIDATION_ERROR`. Контроллер получает тело после разбора схемой (BE-77, для всех маршрутов с `validate`): пробелы по краям обрезаны там, где в схеме `.trim()`, поля вне схемы отброшены.*
@@ -542,7 +542,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.12. Модуль успеваемости и оценок МЭШ (`/api/grades`)
-Реализация: [gradeRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/gradeRoutes.ts) | [GradeController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/GradeController.ts)
+Реализация: [gradeRoutes.ts](../backend/src/presentation/routes/gradeRoutes.ts) | [GradeController.ts](../backend/src/presentation/controllers/GradeController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -577,7 +577,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.13. Модуль Лиги Домов (`/api/houses`)
-Реализация: [houseRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/houseRoutes.ts) | [HouseController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/HouseController.ts)
+Реализация: [houseRoutes.ts](../backend/src/presentation/routes/houseRoutes.ts) | [HouseController.ts](../backend/src/presentation/controllers/HouseController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -604,7 +604,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ---
 
 ### 2.14. Модуль Пансиона (`/api/boarding`)
-Реализация: [boardingRoutes.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/routes/boardingRoutes.ts) | [BoardingController.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation/controllers/BoardingController.ts)
+Реализация: [boardingRoutes.ts](../backend/src/presentation/routes/boardingRoutes.ts) | [BoardingController.ts](../backend/src/presentation/controllers/BoardingController.ts)
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
@@ -662,7 +662,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ## 3. Ключевые интерфейсы и контракты
 
 ### 3.1. Интерфейсы репозиториев ядра (TypeScript)
-Расположение: [backend/src/domain/repositories/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain/repositories)
+Расположение: [backend/src/domain/repositories/](../backend/src/domain/repositories)
 
 ```typescript
 export interface IUserRepository {
@@ -713,7 +713,7 @@ export interface IRatingRepository {
 ```
 
 ### 3.2. Клиентские модели данных (Dart / Flutter)
-Расположение: [flutter/lib/models/api_models.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/models/api_models.dart)
+Расположение: [flutter/lib/models/api_models.dart](../flutter/lib/models/api_models.dart)
 
 - `User`: Поля `id`, `email`, `firstName`, `lastName`, `role` (`UserRole`), `isActive`, `groupName`, `birthDate`, `phone`, `telegram`, `vkId`.
 - `Lesson`: Поля `id`, `subject`, `teacherId`, `teacherName`, `startTime`, `endTime`, `room`, `floor`, `hasHomework`, `homeworkDescription`; `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213).

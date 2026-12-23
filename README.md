@@ -2,11 +2,11 @@
 
 [![Node.js](https://img.shields.io/badge/Backend-Node.js%2020.x%20%7C%20Express-68a063?logo=node.js&logoColor=white)](backend/)
 [![TypeScript](https://img.shields.io/badge/Language-TypeScript%205.3-3178c6?logo=typescript&logoColor=white)](backend/)
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2015%20(31%20Migrations)-336791?logo=postgresql&logoColor=white)](backend/src/infrastructure/database/migrations/)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2015%20(51%20Migrations)-336791?logo=postgresql&logoColor=white)](backend/src/infrastructure/database/migrations/)
 [![Flutter](https://img.shields.io/badge/Mobile-Flutter%203.x%20%7C%20Dart%203-02569b?logo=flutter&logoColor=white)](flutter/)
 [![React](https://img.shields.io/badge/Web%20Admin-React%2019%20%7C%20Tailwind%20v4-61dafb?logo=react&logoColor=black)](admin-web/)
-[![Jest Tests](https://img.shields.io/badge/Jest%20Tests-369%20Passing-brightgreen?logo=jest&logoColor=white)](backend/tests/)
-[![Flutter Tests](https://img.shields.io/badge/Flutter%20Tests-54%20Passing-brightgreen?logo=flutter&logoColor=white)](flutter/test/)
+[![Jest Tests](https://img.shields.io/badge/Jest%20Tests-3100%20Passing-brightgreen?logo=jest&logoColor=white)](backend/tests/)
+[![Flutter Tests](https://img.shields.io/badge/Flutter%20Tests-100%20Passing-brightgreen?logo=flutter&logoColor=white)](flutter/test/)
 [![Clean Architecture](https://img.shields.io/badge/Architecture-Clean%20Architecture%20%2F%20DDD-orange)](docs/architecture.md)
 [![Localization](https://img.shields.io/badge/Localization-RU%20%7C%20EN%20(100%25)-blue)](#-bilingual-localization-ru--en)
 
@@ -124,7 +124,7 @@ flowchart TD
     end
 
     subgraph Infrastructure ["4. Infrastructure Layer"]
-        PostgresRepo["PostgreSQL Repositories (pg Pool, 31 Migrations)"]
+        PostgresRepo["PostgreSQL Repositories (pg Pool, 51 Migrations)"]
         AuthService["JWT & bcrypt Security Service"]
         AuditLogger["Audit Log & Metrics Collector"]
     end
@@ -151,7 +151,7 @@ flowchart TD
 | **Runtime** | Node.js | `>= 20.10.x LTS` | Server JavaScript runtime |
 | **Language** | TypeScript | `^5.3.3` | Type safety and domain contracts |
 | **Web Framework** | Express.js | `^4.18.2` | REST API routing and middleware |
-| **Database** | PostgreSQL | `15 (Alpine)` | Primary relational datastore (31 migrations) |
+| **Database** | PostgreSQL | `15 (Alpine)` | Primary relational datastore (51 migrations) |
 | **Database Driver** | `pg` (node-postgres) | `^8.20.0` | Connection pooling and parameterized SQL queries |
 | **Validation** | Zod | `^4.4.1` | Request schema validation |
 | **Security** | Helmet, bcrypt, rate-limit | Latest | HTTP security headers, 10-round password hashing, DDoS mitigation |
@@ -170,10 +170,10 @@ flowchart TD
 ### Frontend (Web Admin Portal)
 | Component | Technology | Version | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Framework** | React 19 | `^19.0.0` | Modern reactive UI library |
-| **Build Tool** | Vite | `^6.0.0` | Blazing-fast development and optimized production bundling |
-| **Styling** | Tailwind CSS v4 | `^4.0.0` | Utility-first responsive design and design tokens |
-| **Icons** | Lucide React | `^0.469.0` | Premium vector icons |
+| **Framework** | React 19 | `^19.3.1` | Modern reactive UI library |
+| **Build Tool** | Vite | `^8.3.5` | Blazing-fast development and optimized production bundling |
+| **Styling** | Tailwind CSS v4 | `^4.3.3` | Utility-first responsive design and design tokens |
+| **Icons** | Lucide React | `^1.65.0` | Premium vector icons |
 
 ---
 
@@ -198,11 +198,13 @@ npm install
 
 # Copy environment configuration
 cp .env.example .env
+# In .env set DB_PORT=5433, DB_NAME=primakovapp, DB_USER=primakov, DB_PASSWORD=primakov
+# (docker-compose.dev.yml) and your own JWT_SECRET: openssl rand -hex 32
 
-# Run database migrations
-npm run migrate
+# Start PostgreSQL in Docker (or use your own server)
+docker compose -f docker-compose.dev.yml up -d db
 
-# Start development server
+# Start development server; pending migrations are applied on startup
 npm run dev
 ```
 The backend API will be available at `http://localhost:3000/api` with healthcheck at `http://localhost:3000/health`.
@@ -272,7 +274,7 @@ The project enforces strict automated testing across all layers:
 cd backend
 npm test
 ```
-- **Backend Test Coverage**: **369 tests across 44 test suites passing** (`100% green`).
+- **Backend Tests**: **3100 tests across 210 test suites passing** (2026-12-23, with PostgreSQL). Tests that need a database are skipped unless `MIGRATION_TEST_DATABASE_URL` is set.
 - Covers unit domain models, use cases, controller routing, RBAC guards, and integration flows.
 
 ### Running Flutter Tests
@@ -280,7 +282,7 @@ npm test
 cd flutter
 flutter test
 ```
-- **Mobile Test Coverage**: **54 tests passing** (`100% green`).
+- **Mobile Tests**: **100 tests across 23 files passing** (2026-12-23).
 - Covers widget interactions, offline cache fallbacks, GPA calculation logic, and design system tokens.
 
 ---
@@ -308,8 +310,8 @@ Primakov_App/
 │   │   ├── application/   # Use Cases (Business Logic)
 │   │   ├── infrastructure/# Database, Repositories, Config, Security
 │   │   └── presentation/  # Routes, Controllers, Middleware
-│   ├── scripts/           # Migration runners, seed scripts, ops scripts
-│   └── tests/             # 44 Jest test suites (369 tests)
+│   ├── scripts/           # Migration, seed and ops scripts
+│   └── tests/             # 210 Jest test suites (3100 tests)
 ├── flutter/               # Flutter 3.x Cross-platform Mobile Application
 │   ├── lib/
 │   │   ├── config/        # Design system, themes, localization, API config
@@ -317,7 +319,7 @@ Primakov_App/
 │   │   ├── providers/     # Riverpod state providers and caching
 │   │   ├── screens/       # Application views (Schedule, GPA, Boarding, etc.)
 │   │   └── services/      # Dio API clients and storage services
-│   └── test/              # 54 Flutter widget and unit tests
+│   └── test/              # 100 Flutter widget and unit tests
 ├── docs/                  # Technical & Academic Project Documentation
 │   ├── screenshots/       # Visual screenshots of mobile and web interfaces
 │   ├── architecture.md    # Clean Architecture & DB diagrams

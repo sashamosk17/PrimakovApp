@@ -6,21 +6,21 @@
 
 ## 1. Серверная часть (Backend)
 
-Корень каталога: [backend/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend)
+Корень каталога: [backend/](../backend)
 
 ### 1.1. Точка входа и конфигурация
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
-| [backend/src/main.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/main.ts) | Точка входа сервера: валидация env, инициализация пула PostgreSQL, запуск SQL-миграций, сборка DI-контейнера репозиториев, подключение роутов и middleware, graceful shutdown. | `startServer()` |
-| [backend/src/infrastructure/config/validateEnv.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS при любом NODE_ENV, кроме development и test, — BE-196, DEMO_MODE, MIN_APP_VERSION). | `validateEnvironment()`, `isDemoMode()` |
+| [backend/src/main.ts](../backend/src/main.ts) | Точка входа сервера: валидация env, инициализация пула PostgreSQL, запуск SQL-миграций, сборка DI-контейнера репозиториев, подключение роутов и middleware, graceful shutdown. | `startServer()` |
+| [backend/src/infrastructure/config/validateEnv.ts](../backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS при любом NODE_ENV, кроме development и test, — BE-196, DEMO_MODE, MIN_APP_VERSION). | `validateEnvironment()`, `isDemoMode()` |
 | backend/src/infrastructure/config/nodeEnv.ts | Общее для `validateEnv.ts` и `cors.ts` правило: незаданный или пустой `NODE_ENV` — production, `ALLOWED_ORIGINS` не обязателен только в development и test (BE-196). | `getNodeEnv()`, `isAllowedOriginsRequired()` |
 | backend/src/infrastructure/config/appVersion.ts | Версия сервера из `package.json` и минимальная версия приложения из `MIN_APP_VERSION` (BE-40). | `getAppVersion()`, `getMinAppVersion()`, `isValidAppVersion()` |
-| [backend/src/infrastructure/config/processErrorHandlers.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/processErrorHandlers.ts) | Обработчики `uncaughtException`/`unhandledRejection`: лог с типом события и стеком, graceful shutdown с кодом 1, принудительный выход по таймауту. | `registerProcessErrorHandlers()`, `createProcessErrorHandlers()` |
+| [backend/src/infrastructure/config/processErrorHandlers.ts](../backend/src/infrastructure/config/processErrorHandlers.ts) | Обработчики `uncaughtException`/`unhandledRejection`: лог с типом события и стеком, graceful shutdown с кодом 1, принудительный выход по таймауту. | `registerProcessErrorHandlers()`, `createProcessErrorHandlers()` |
 | `backend/src/infrastructure/config/gracefulShutdown.ts` | Штатная остановка: воркеры и HTTP-сервер → записи аудита → пул БД, общий предел 8 секунд (BE-226). | `createGracefulShutdown()` |
-| [backend/src/infrastructure/database/demo/seedDemo.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/demo/seedDemo.ts) | Демо-учётки (BE-07a): только при DEMO_MODE=true, миграции + upsert учёток из 007 + восстановление отключённых 033. Идемпотентен. | `seedDemo()`, `DEMO_ACCOUNTS`, `DEMO_PASSWORD_HASH` |
+| [backend/src/infrastructure/database/demo/seedDemo.ts](../backend/src/infrastructure/database/demo/seedDemo.ts) | Демо-учётки (BE-07a): только при DEMO_MODE=true, миграции + upsert учёток из 007 + восстановление отключённых 033. Идемпотентен. | `seedDemo()`, `DEMO_ACCOUNTS`, `DEMO_PASSWORD_HASH` |
 | backend/src/infrastructure/database/demo/demoContent.ts | Демо-меню, расписание и сторис (BE-07b); не трогает даты, на которые данные уже есть. | `seedDemoContent()` |
 | backend/src/infrastructure/database/demo/demoDates.ts | Даты демо-данных по Москве. | `moscowDate()`, `addDays()` |
-| [backend/src/cli/seedDemo.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/cli/seedDemo.ts) | CLI `npm run seed:demo` (из `dist`, работает в прод-контейнере). | — |
+| [backend/src/cli/seedDemo.ts](../backend/src/cli/seedDemo.ts) | CLI `npm run seed:demo` (из `dist`, работает в прод-контейнере). | — |
 | backend/eslint.config.js | ESLint (BE-15): typescript-eslint recommended + `no-floating-promises` (type-aware через `tsconfig.test.json`) для `src/` и `tests/`; разовые скрипты и `dist` игнорируются. С BE-65 все правила — `error` (проверяет `tests/unit/lintConfig.test.ts`). Запуск: `npm run lint`. | — |
 | backend/src/shared/storageFailure.ts | Сбой хранилища в use case: причина — в лог через `describeError()`, наружу — `Result.fail(STORAGE_FAILURE)` (BE-140). | `STORAGE_FAILURE`, `storageFailure()`, `repositoryFailure()` — пропускает ожидаемые ошибки репозитория (BE-144) |
 | backend/src/shared/describeError.ts | Пойманная ошибка для серверного лога: стек, `code`, `constraint`, `table`, вложенные `cause`/`errors`; без `detail` и `where` с ПДн (BE-205, BE-231). У ошибок pg класса `22` значение в кавычках заменено на `"…"` в тексте и в стеке (BE-239). Передавать ошибку в `console` напрямую запрещает ESLint. | `describeError()`, `describeMessage()` — только текст, без стека |
@@ -49,14 +49,14 @@
 | backend/tests/unit/demoDates.test.ts | BE-178: границы суток по Москве, конец месяца и года. | — |
 | backend/tests/integration/postgres/ScheduleMenuUniqueness.test.ts | BE-171: слияние дублей миграцией 045, параллельное создание расписаний и меню. | — |
 | backend/tests/integration/fixtures/legacy-init.sql | Бывший `backend/init.sql` (BE-46): старая схема прод-тома Postgres. Только для `MigrationsCleanDatabase.test.ts`, который накатывает миграции поверх неё; схему задают только миграции. Отсутствие `init.sql` и его монтирования в compose проверяет `tests/unit/SingleSchemaSource.test.ts`. | — |
-| [backend/src/infrastructure/config/database.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
-| [backend/src/infrastructure/config/cors.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing; запрещённый `Origin` — 403 `CORS_FORBIDDEN` (BE-223). | `corsConfig` |
-| [backend/src/infrastructure/config/rateLimiter.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/rateLimiter.ts) | Ограничители частоты запросов: запись (30/мин на пользователя, BE-232), неудачные входы по IP и по email, неудачная смена пароля (BE-138). | `createLoginLimiters`, `createPasswordChangeLimiter`, `writeRateLimiter` |
-| [backend/src/shared/types.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/shared/types.ts) | Глобальные типы данных: роли пользователей (`Role`), системные привилегии (`Permission`), payload токена (`AuthPayload`). | `Role`, `Permission`, `AuthPayload` |
-| [backend/src/shared/constants.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/shared/constants.ts) | Ролевая матрица доступа: словарь разрешений для каждой роли (RBAC). | `ROLE_PERMISSIONS` |
+| [backend/src/infrastructure/config/database.ts](../backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
+| [backend/src/infrastructure/config/cors.ts](../backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing; запрещённый `Origin` — 403 `CORS_FORBIDDEN` (BE-223). | `corsConfig` |
+| [backend/src/infrastructure/config/rateLimiter.ts](../backend/src/infrastructure/config/rateLimiter.ts) | Ограничители частоты запросов: запись (30/мин на пользователя, BE-232), неудачные входы по IP и по email, неудачная смена пароля (BE-138). | `createLoginLimiters`, `createPasswordChangeLimiter`, `writeRateLimiter` |
+| [backend/src/shared/types.ts](../backend/src/shared/types.ts) | Глобальные типы данных: роли пользователей (`Role`), системные привилегии (`Permission`), payload токена (`AuthPayload`). | `Role`, `Permission`, `AuthPayload` |
+| [backend/src/shared/constants.ts](../backend/src/shared/constants.ts) | Ролевая матрица доступа: словарь разрешений для каждой роли (RBAC). | `ROLE_PERMISSIONS` |
 
 ### 1.2. Слой домена (Domain Layer)
-Каталог: [backend/src/domain/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain)
+Каталог: [backend/src/domain/](../backend/src/domain)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
@@ -106,7 +106,7 @@
 | `domain/validation/deadlineSchemas.ts` | Zod-схемы создания дедлайна (срок без смещения — МСК, границы дат), статуса выполнения и `:deadlineId`. | `createDeadlineSchema`, `completeDeadlineSchema`, `deadlineIdParamsSchema` |
 
 ### 1.3. Слой сценариев (Application Layer / Use Cases)
-Каталог: [backend/src/application/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application)
+Каталог: [backend/src/application/](../backend/src/application)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
@@ -179,7 +179,7 @@
 | `scripts/copy-migrations.js` | Скрипт копирования всех SQL-файлов миграций в директорию `dist/` для продакшн сборки Docker. | Node.js script |
 
 ### 1.4. Слой представления (Presentation Layer: Routes, Controllers, Middleware)
-Каталог: [backend/src/presentation/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation)
+Каталог: [backend/src/presentation/](../backend/src/presentation)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
@@ -232,7 +232,7 @@
 | `presentation/middleware/errorHandlerMiddleware.ts` | Глобальный перехватчик исключений с форматированием в envelope. | `errorHandlerMiddleware` |
 
 ### 1.5. Слой инфраструктуры (Infrastructure Layer: PostgreSQL & Migrations)
-Каталог: [backend/src/infrastructure/database/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database)
+Каталог: [backend/src/infrastructure/database/](../backend/src/infrastructure/database)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
@@ -258,25 +258,25 @@
 
 ## 2. Клиентская часть (Flutter Frontend)
 
-Корень каталога: [flutter/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter)
+Корень каталога: [flutter/](../flutter)
 
 ### 2.1. Конфигурация и точка входа
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
-| [flutter/lib/main.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/main.dart) | Главная точка входа Flutter: инициализация локализации (ru_RU), `ProviderScope`, переключение `AuthNavigator`/`MainNavigator`, 4 таба `BottomNavigationBar`. | `main()`, `class PrimakovApp`, `class MainNavigator` |
-| [flutter/lib/config/api_config.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/api_config.dart) | Синглтон Dio, baseUrl из `API_BASE_URL`, инъекция Bearer-токена, логирование, обработка 401. | `class ApiConfig` |
-| [flutter/lib/config/app_colors.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_colors.dart) | Палитра цветов: геральдический красный гимназии (`primaryRed`), светлая и темная темы. | `class AppColors` |
-| [flutter/lib/config/app_theme.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_theme.dart) | Конфигурация тем `ThemeData.light` и `ThemeData.dark` по Material 3. | `class AppTheme` |
-| [flutter/lib/config/app_typography.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_typography.dart) | Типографические стили для семейств шрифтов Manrope и Inter. | `class AppTypography` |
-| [flutter/lib/config/app_spacing.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_spacing.dart) | Константы отступов (xs..xxl) и радиусов скруглений (radiusSm..radiusPill). | `class AppSpacing` |
+| [flutter/lib/main.dart](../flutter/lib/main.dart) | Главная точка входа Flutter: инициализация локализации (ru_RU), `ProviderScope`, переключение `AuthNavigator`/`MainNavigator`, 4 таба `BottomNavigationBar`. | `main()`, `class PrimakovApp`, `class MainNavigator` |
+| [flutter/lib/config/api_config.dart](../flutter/lib/config/api_config.dart) | Синглтон Dio, baseUrl из `API_BASE_URL`, инъекция Bearer-токена, логирование, обработка 401. | `class ApiConfig` |
+| [flutter/lib/config/app_colors.dart](../flutter/lib/config/app_colors.dart) | Палитра цветов: геральдический красный гимназии (`primaryRed`), светлая и темная темы. | `class AppColors` |
+| [flutter/lib/config/app_theme.dart](../flutter/lib/config/app_theme.dart) | Конфигурация тем `ThemeData.light` и `ThemeData.dark` по Material 3. | `class AppTheme` |
+| [flutter/lib/config/app_typography.dart](../flutter/lib/config/app_typography.dart) | Типографические стили для семейств шрифтов Manrope и Inter. | `class AppTypography` |
+| [flutter/lib/config/app_spacing.dart](../flutter/lib/config/app_spacing.dart) | Константы отступов (xs..xxl) и радиусов скруглений (radiusSm..radiusPill). | `class AppSpacing` |
 
 ### 2.2. Модели данных (DTO)
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
-| [flutter/lib/models/api_models.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/models/api_models.dart) | Единый файл всех DTO с `fromJson`, `toJson` и `copyWith`: `User`, `UserRole`, `Lesson`, `Schedule`, `Deadline`, `DeadlineStatus`, `Rating`, `Story`, `Announcement`, `Room`, `SupportRequest`, `RequestType`, `RequestPriority`, `RequestStatus`, `CanteenMenu`, `CanteenMenuItem`, `MealType`, `NotificationSettings`, `GradeItem`, `SubjectGradeSummary`, `HouseStanding`, `HouseCupInfo`, `BoardingStatus`, `BoardingCheckInItem`, `WeekendLeaveRequestItem`. | `class User`, `class Lesson`, `class Schedule`, `class Deadline`, `class GradeItem`, `class HouseCupInfo`, `class BoardingStatus` и др. |
+| [flutter/lib/models/api_models.dart](../flutter/lib/models/api_models.dart) | Единый файл всех DTO с `fromJson`, `toJson` и `copyWith`: `User`, `UserRole`, `Lesson`, `Schedule`, `Deadline`, `DeadlineStatus`, `Rating`, `Story`, `Announcement`, `Room`, `SupportRequest`, `RequestType`, `RequestPriority`, `RequestStatus`, `CanteenMenu`, `CanteenMenuItem`, `MealType`, `NotificationSettings`, `GradeItem`, `SubjectGradeSummary`, `HouseStanding`, `HouseCupInfo`, `BoardingStatus`, `BoardingCheckInItem`, `WeekendLeaveRequestItem`. | `class User`, `class Lesson`, `class Schedule`, `class Deadline`, `class GradeItem`, `class HouseCupInfo`, `class BoardingStatus` и др. |
 
 ### 2.3. Сетевой слой (API Services)
-Каталог: [flutter/lib/services/api/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/services/api)
+Каталог: [flutter/lib/services/api/](../flutter/lib/services/api)
 
 | Файл | Описание и ответственность |
 | :--- | :--- |
@@ -295,7 +295,7 @@
 | `user_service.dart` | HTTP-клиент для работы с профилем (`/api/users/me`) и списком преподавателей. |
 
 ### 2.4. Провайдеры состояния (Riverpod)
-Каталог: [flutter/lib/providers/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/providers)
+Каталог: [flutter/lib/providers/](../flutter/lib/providers)
 
 | Файл | Описание и ответственность | Ключевые провайдеры |
 | :--- | :--- | :--- |
@@ -315,7 +315,7 @@
 | `ui_provider.dart` | Управление темой оформления и настройками push-уведомлений. | `isDarkModeProvider`, `uiProvider` |
 
 ### 2.5. Пользовательский интерфейс: Экраны (Screens)
-Каталог: [flutter/lib/screens/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/screens)
+Каталог: [flutter/lib/screens/](../flutter/lib/screens)
 
 | Файл | Описание и ответственность |
 | :--- | :--- |
@@ -343,7 +343,7 @@
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 
 ### 2.6. Переиспользуемые виджеты (Widgets)
-Каталог: [flutter/lib/widgets/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/widgets)
+Каталог: [flutter/lib/widgets/](../flutter/lib/widgets)
 
 | Файл | Описание и визуальная роль |
 | :--- | :--- |
@@ -364,7 +364,7 @@
 
 ## 3. Административная веб-панель (admin-web)
 
-Корень каталога: [admin-web/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web)
+Корень каталога: [admin-web/](../admin-web)
 
 | Файл | Описание и ответственность | Ключевые символы |
 | :--- | :--- | :--- |
@@ -402,7 +402,7 @@
 
 ## 4. Документация проекта (docs/)
 
-Корень каталога: [docs/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs)
+Корень каталога: [docs/](../docs)
 
 | Файл | Описание и назначение документа |
 | :--- | :--- |
@@ -410,7 +410,7 @@
 | `features.md` | Матрица функциональности: текущее состояние (100% Ready), backlog, матрицы MoSCoW и RICE, релизный Roadmap. |
 | `architecture.md` | Системный дизайн, C4-диаграммы, диаграммы последовательностей, правила зависимостей Clean Architecture, 13 Bounded Contexts. |
 | `frontend.md` | Полное описание архитектуры Flutter и Web Admin: экраны, Riverpod-провайдеры, React-представления, дизайн-код. |
-| `database.md` | Спецификация PostgreSQL: 19 таблиц, типы, индексы, мягкое удаление, OCC, реестр 51 миграции. |
+| `database.md` | Спецификация PostgreSQL: 24 таблицы, типы, индексы, мягкое удаление, OCC, реестр 51 миграции. |
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |

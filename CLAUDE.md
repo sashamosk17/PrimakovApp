@@ -68,7 +68,7 @@ MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres
 MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npm run test:pg  # все тесты на Postgres (tests/integration), как job backend-db в CI
 ```
 
-- Скрипта `npm run migrate` нет, хотя корневой README его упоминает. Миграции накатываются при старте сервера.
+- Отдельного npm-скрипта для миграций нет. Миграции накатываются при старте сервера.
 - Креды БД в `docker-compose.dev.yml` (`primakov` / `primakov`, база `primakovapp`, порт `5433`) не совпадают с `.env.example` — поправь `.env`.
 - Jest ищет тесты только в `backend/tests/{unit,integration,api}`. ESLint (`backend/eslint.config.js`) проверяет только `src/` и `tests/`; `any`, `require`, неиспользуемые переменные (кроме имён с `_`) и необработанные промисы — error, warnings нет.
 

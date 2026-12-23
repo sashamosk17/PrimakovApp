@@ -29,7 +29,7 @@
      12. `HouseCup` — Кубок Лиги Домов («Север», «Юг», «Восток», «Запад»), баланс очков и аудит начислений.
      13. `Boarding` — жизнь гимназического пансиона: вечерняя перекличка с геолокацией, увольнительные на выходные и QR-пропуск.
 3. **Единая ответственность (Single Responsibility Principle, SRP)**:
-   - Каждый Use Case инкапсулирует ровно один бизнес-сценарий (например, [RateTeacherUseCase.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application/rating/RateTeacherUseCase.ts), [AdminImportMeshGradesUseCase.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application/grades/AdminImportMeshGradesUseCase.ts), [BoardingCheckInUseCase.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application/boarding/BoardingCheckInUseCase.ts)).
+   - Каждый Use Case инкапсулирует ровно один бизнес-сценарий (например, [RateTeacherUseCase.ts](../backend/src/application/rating/RateTeacherUseCase.ts), [AdminImportMeshGradesUseCase.ts](../backend/src/application/grades/AdminImportMeshGradesUseCase.ts), [BoardingCheckInUseCase.ts](../backend/src/application/boarding/BoardingCheckInUseCase.ts)).
 
 ---
 
@@ -73,16 +73,16 @@ graph TD
 ```
 
 ### 2.1. Описание слоев
-- **[Domain Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain)**:
-  - Сущности инкапсулируют фундаментальные бизнес-правила (например, проверка прав [User.hasPermission()](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain/entities/User.ts#L36-L38), валидация интервалов времени занятий, смена пароля).
+- **[Domain Layer](../backend/src/domain)**:
+  - Сущности инкапсулируют фундаментальные бизнес-правила (например, проверка прав [User.hasPermission()](../backend/src/domain/entities/User.ts#L36-L38), валидация интервалов времени занятий, смена пароля).
   - Объекты-значения (Value Objects) гарантируют валидность email (`Email`) и стойкость паролей (`Password`).
-- **[Application Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application)**:
+- **[Application Layer](../backend/src/application)**:
   - Оркестрирует выполнение бизнес-задач, вызывает сервисы домена и репозитории.
   - Не зависит от HTTP-контекста (req, res), что позволяет легко запускать сценарии в CLI или тестах.
-- **[Presentation Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation)**:
+- **[Presentation Layer](../backend/src/presentation)**:
   - Принимает HTTP-запросы, проводит санитайзинг строк, валидирует схемы через `zod`, проверяет JWT-токен и роль RBAC, вызывает Use Case и форматирует JSON-ответ.
-- **[Infrastructure Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure)**:
-  - Работа с СУБД PostgreSQL через пул `pg.Pool`, выполнение транзакций, версионирование схемы через [migrationRunner.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations/migrationRunner.ts).
+- **[Infrastructure Layer](../backend/src/infrastructure)**:
+  - Работа с СУБД PostgreSQL через пул `pg.Pool`, выполнение транзакций, версионирование схемы через [migrationRunner.ts](../backend/src/infrastructure/database/migrations/migrationRunner.ts).
 
 ---
 
@@ -511,7 +511,7 @@ erDiagram
 ### 6.3. Индивидуальные расписания против групповых
 - **Контекст**: Учебный план Гимназии им. Примакова.
 - **Проблема**: Ученики старших классов имеют индивидуальные учебные траектории (профили, факультативы, спецкурсы, олимпиадная подготовка), поэтому классическое расписание "10-А класс" не отражает реальность.
-- **Решение**: Расписание привязано к конкретному `user_id` ([Schedule.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain/entities/Schedule.ts)). При отсутствии индивидуального расписания контроллер выполняет fallback на расписание группы (`group_id`).
+- **Решение**: Расписание привязано к конкретному `user_id` ([Schedule.ts](../backend/src/domain/entities/Schedule.ts)). При отсутствии индивидуального расписания контроллер выполняет fallback на расписание группы (`group_id`).
 
 ### 6.4. Стратегия мягкого удаления (Soft Deletes)
 - **Контекст**: Учетные записи пользователей, сторис, объявления.
@@ -528,14 +528,14 @@ erDiagram
 
 ## 7. Результаты комплексного аудита и модернизации (ECC Workflow)
 
-В рамках выполнения регламента [AGENTS.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/AGENTS.md) проект прошел двухфазную модернизацию:
+В рамках выполнения регламента [AGENTS.md](../AGENTS.md) проект прошел двухфазную модернизацию:
 
 ### 7.1. Фаза 1: Бэкенд и безопасность (Clean Architecture & TDD)
 1. **Строгое разделение слоев:**
    - Выделены интерфейсы `IRoomRepository`, `IRequestRepository`, `ICanteenMenuRepository` в доменном слое.
    - Разработаны in-memory реализации репозиториев для обеспечения полного автономного тестирования без внешней БД.
 2. **Безопасность (AgentShield):**
-   - Внедрен статический анализатор `AgentShield` ([AgentShield.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/shared/security/AgentShield.ts)), гарантирующий отсутствие прямых вызовов БД, SQL-запросов и драйверов (`pg`, `Pool`, `Client`) внутри контроллеров.
+   - Внедрен статический анализатор `AgentShield` ([AgentShield.ts](../backend/src/shared/security/AgentShield.ts)), гарантирующий отсутствие прямых вызовов БД, SQL-запросов и драйверов (`pg`, `Pool`, `Client`) внутри контроллеров.
    - Срок жизни JWT-токена приведен к 7 дням (`7d`), в payload включены `userId`, `email` и `role`.
 3. **Паттерн Result & TDD:**
    - Покрыты интеграционными тестами все существующие маршруты (19 сьютов, 213 тестов, 100% PASS).
