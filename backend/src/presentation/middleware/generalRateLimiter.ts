@@ -6,6 +6,11 @@ import { extractBearerToken } from "./bearerToken";
 const USER_MAX_PER_MINUTE = 100;
 /** За одним адресом — вся школа (NAT): без токена идут проверка версии и файлы админки. */
 const IP_MAX_PER_MINUTE = 300;
+/**
+ * Запасной потолок входа на IP (BE-248): битый JSON до лимитов входа не доходит, а поток отказов 429 они не останавливают. Намного выше входа всей
+ * школы сразу, чтобы не закрывать его соседям за тем же NAT.
+ */
+const LOGIN_IP_MAX_PER_MINUTE = 3000;
 
 /**
  * Ключ владельца действительного токена. Проверяются только подпись и срок, без БД: блокировку и отзыв проверяет
@@ -27,7 +32,7 @@ const LOGIN_PATH = "/api/auth/login";
 const LOGIN_MAX_BODY_BYTES = 4096;
 
 /**
- * Вход считают только свои лимиты (`createLoginLimiters`): им нужен email из тела, а здесь оно ещё не прочитано,
+ * Вход считают свои лимиты (`createLoginLimiters`), здесь — только высокий потолок на IP: им нужен email из тела, а здесь оно ещё не прочитано,
  * и запросы соседа за тем же NAT закрыли бы вход всем (BE-245). Большое, сжатое или без длины — по общему лимиту:
  * иначе разбор JSON до 1 МБ (для gzip — после распаковки) остался бы без ограничения.
  */
@@ -53,17 +58,18 @@ const perMinute = (max: number, keyGenerator?: (req: Request) => string) =>
 
 /**
  * Общий лимит: с действительным токеном — по пользователю, иначе — по IP (BE-240). Один ученик не закрывает API
- * остальным за школьным NAT, а выдуманные токены не дают новых счётчиков. Вход без токена сюда не входит. Счётчики — в памяти процесса.
+ * остальным за школьным NAT, а выдуманные токены не дают новых счётчиков. У входа без токена отдельный счётчик. Счётчики — в памяти процесса.
  * req.user не выставляет: аутентификация — дело authMiddleware.
  */
 export const createGeneralRateLimiter = (): RequestHandler => {
   const userKeys = new WeakMap<Request, string>();
   const byUser = perMinute(USER_MAX_PER_MINUTE, (req) => userKeys.get(req) ?? "");
   const byIp = perMinute(IP_MAX_PER_MINUTE);
+  const loginByIp = perMinute(LOGIN_IP_MAX_PER_MINUTE);
 
   return (req, res, next) => {
     const userKey = tokenUserKey(req);
-    if (!userKey) return isLoginRequest(req) ? next() : byIp(req, res, next);
+    if (!userKey) return (isLoginRequest(req) ? loginByIp : byIp)(req, res, next);
     userKeys.set(req, userKey);
     return byUser(req, res, next);
   };

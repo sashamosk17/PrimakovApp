@@ -4,6 +4,7 @@ import rateLimit, { ipKeyGenerator, type RateLimitExceededEventHandler } from 'e
 import type { AuthPayload } from '../../shared/types';
 import { loginSchema } from '../../domain/validation/authSchemas';
 import { logger } from '../../shared/utils/logger';
+import { LoginProbeStore } from './LoginProbeStore';
 import { TrustedLoginStore } from './TrustedLoginStore';
 
 /**
@@ -41,6 +42,7 @@ function failedAttemptsLimiter(options: {
 const hashKey = (...parts: string[]) => createHash('sha256').update(parts.join('|')).digest('hex');
 const loginEmail = (req: Request) => String(req.body.email).trim().toLowerCase();
 const accountKey = (req: Request) => hashKey(loginEmail(req));
+const ipKey = (req: Request) => hashKey(ipKeyGenerator(req.ip ?? ''));
 const accountIpKey = (req: Request) => hashKey(loginEmail(req), ipKeyGenerator(req.ip ?? ''));
 
 const userIdKey = (req: Request) => (req as Request & { user: AuthPayload }).user.userId;
@@ -67,6 +69,39 @@ const LOGIN_IP_MESSAGE = 'Too many login attempts. Please try again in 5 minutes
  */
 const isTrustedLogin = (trusted: TrustedLoginStore, req: Request) =>
   loginSchema.safeParse(req.body).success && trusted.has(accountIpKey(req));
+
+const PROBE_WINDOW_MS = 5 * MINUTE_MS;
+const PROBE_MAX_EMAILS = 300;
+const PROBE_MAX_IPS = 500;
+
+/**
+ * Неудачные входы с одного IP — не больше чем в 300 разных учёток за 5 минут (BE-248). При исчерпанном лимите по IP
+ * ответ 401 вместо 429 выдаёт, что с этого адреса в учётку уже входили; предел ограничивает перебор таких email.
+ * Дальше ответ одинаков для всех новых email, и для доверенных тоже. Повторы в одну учётку предел не расходуют;
+ * успешный вход или сбой сервера снимает отметку с этого email целиком. Тело не по схеме пропускается: ответ на него от доверия не зависит.
+ */
+const loginProbeLimiter = (): RequestHandler => {
+  const probes = new LoginProbeStore({
+    windowMs: PROBE_WINDOW_MS,
+    maxEmails: PROBE_MAX_EMAILS,
+    maxIps: PROBE_MAX_IPS,
+    onLimit: () => logger.warn(`[LOGIN_PROBE_LIMIT] emails=${PROBE_MAX_EMAILS}`),
+  });
+  return (req, res, next) => {
+    if (process.env.NODE_ENV === 'test' || !loginSchema.safeParse(req.body).success) return next();
+    const ip = ipKey(req);
+    const account = accountKey(req);
+    if (!probes.tryAdd(ip, account)) {
+      res.setHeader('Retry-After', String(Math.ceil(probes.retryAfterMs(ip) / 1000)));
+      res.status(429).json({ status: 'error', error: { code: 'RATE_LIMIT_EXCEEDED', message: LOGIN_IP_MESSAGE } });
+      return;
+    }
+    res.on('finish', () => {
+      if (res.statusCode < 400 || res.statusCode >= 500) probes.forget(ip, account);
+    });
+    next();
+  };
+};
 
 /**
  * Неудачные входы с одного IP: 60 за 5 минут по любым учёткам. Порог больше размера класса: одновременные входы
@@ -150,7 +185,10 @@ const loginAccountLimiters = (trusted: TrustedLoginStore): RequestHandler[] => {
  */
 export const createLoginLimiters = (): { byIp: RequestHandler[]; byAccount: RequestHandler[] } => {
   const trusted = new TrustedLoginStore({ ttlMs: TRUSTED_LOGIN_TTL_MS, maxEntries: TRUSTED_LOGIN_MAX_ENTRIES });
-  return { byIp: loginIpLimiters(trusted), byAccount: [loginRequestLimiter(), ...loginAccountLimiters(trusted)] };
+  return {
+    byIp: [loginProbeLimiter(), ...loginIpLimiters(trusted)],
+    byAccount: [loginRequestLimiter(), ...loginAccountLimiters(trusted)],
+  };
 };
 
 /** Неверный текущий пароль при смене — по пользователю. Ставить после authMiddleware и validate. */

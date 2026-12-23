@@ -38,6 +38,8 @@
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
+| backend/src/infrastructure/config/LoginProbeStore.ts | Разные email неудачных входов с одного IP за 5 минут, до 500 адресов (BE-248). | `LoginProbeStore` |
+| backend/tests/api/loginProbeLimits.test.ts, backend/tests/unit/LoginProbeStore.test.ts | BE-248: потолок входа на IP и предел проб разных email. | — |
 | backend/tests/api/loginTrustedAddress.test.ts, backend/tests/unit/TrustedLoginStore.test.ts | BE-202, BE-245: подбор с чужих адресов и исчерпанный лимит по IP не закрывают вход с доверенного. | — |
 | backend/tests/api/authStorageFailure.test.ts | BE-201: сбой БД при входе — 500 без текста, лимит попыток не расходуется. | — |
 | backend/tests/api/authAbortedLogin.test.ts | BE-229: обрыв соединения до ответа не отменяет неудачную попытку входа (лимиты учётки и IP). | — |
@@ -215,7 +217,7 @@
 | `presentation/controllers/BoardingController.ts` | Контроллер вечерних чек-инов, заявок на выезд и ростера пансиона. | `class BoardingController` |
 | `presentation/controllers/AdminController.ts` | Контроллер админ-панели (дашборд, пользователи, CSV-импорт, тикеты). | `class AdminController` |
 | `presentation/middleware/authMiddleware.ts` | Проверка валидности Bearer JWT токена в заголовке запроса. | `authMiddleware` |
-| `presentation/middleware/generalRateLimiter.ts` | Общий лимит запросов: 100/мин на пользователя с действительным токеном, иначе 300/мин на IP (BE-240); вход считают свои лимиты (BE-245). | `createGeneralRateLimiter` |
+| `presentation/middleware/generalRateLimiter.ts` | Общий лимит запросов: 100/мин на пользователя с действительным токеном, иначе 300/мин на IP (BE-240); вход считают свои лимиты (BE-245), здесь для него потолок 3000/мин на IP (BE-248). | `createGeneralRateLimiter` |
 | `presentation/middleware/bearerToken.ts` | Единый разбор заголовка `Authorization` (только схема Bearer). | `extractBearerToken` |
 | `presentation/middleware/sessionGuardMiddleware.ts` | Проверка сессии по учётке: блокировка, версия пароля, обязательная смена. | `sessionGuard` |
 | `shared/utils/temporaryPassword.ts` | Криптостойкий генератор временных паролей без похожих символов. | `generateTemporaryPassword` |
