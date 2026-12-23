@@ -142,13 +142,23 @@ export async function recordAuditUnconfirmed(res: Response, id: string): Promise
 
 type NewAuditEntry = Omit<AuditLogEntry, "id" | "createdAt">;
 
+/** Для лога о сбое: только действие и id — в остальных полях записи бывают ПДн (BE-246). */
+function describeEntry(entry: NewAuditEntry | undefined): string {
+  if (!entry) return "";
+  return entry.entityId ? `action=${entry.action} entityId=${entry.entityId}` : `action=${entry.action}`;
+}
+
 /** Сбой журнала не должен менять исход запроса, поэтому только логируется. */
 async function recordEntry(auditRepository: IAuditRepository, buildEntry: () => NewAuditEntry): Promise<void> {
+  let entry: NewAuditEntry | undefined;
+  const logFailure = (error: unknown) =>
+    console.error("[AuditMiddleware] Failed to write audit record:", describeEntry(entry), describeError(error));
   try {
-    const result = await auditRepository.record(buildEntry());
-    if (result.isFailure) console.error("[AuditMiddleware] Failed to write audit record:", result.error);
+    entry = buildEntry();
+    const result = await auditRepository.record(entry);
+    if (result.isFailure) logFailure(result.error);
   } catch (err) {
-    console.error("[AuditMiddleware] Failed to write audit record:", describeError(err));
+    logFailure(err);
   }
 }
 
