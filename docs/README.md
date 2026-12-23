@@ -207,7 +207,7 @@ Primakov_App/
     ├── features.md                       # Матрица фич (готовые, backlog, MoSCoW, RICE, дорожная карта)
     ├── architecture.md                   # Системный дизайн, DDD, C4 и UML диаграммы
     ├── frontend.md                       # Детальная архитектура Flutter, экранов, провайдеров и виджетов
-    ├── database.md                       # Полная спецификация БД PostgreSQL, схемы таблиц и 59 миграций
+    ├── database.md                       # Полная спецификация БД PostgreSQL, схемы таблиц и 60 миграций
     ├── api_and_interfaces.md             # Спецификация REST API (14 модулей, включая /api/admin)
     ├── file_catalog.md                   # Пофайловый реестр всех модулей проекта с описанием их роли
     ├── development_plan.md               # План развития по итогам аудита, P0-блокеры, порядок работ
@@ -229,7 +229,7 @@ Primakov_App/
 | [docs/features.md](features.md) | Полный реестр готовых и планируемых фич, матрицы MoSCoW и RICE, релизная дорожная карта | Product Managers, Заказчик, LLM |
 | [docs/architecture.md](architecture.md) | Чистая архитектура (DDD), схемы взаимодействия, Mermaid C4/Sequence диаграммы, ERD базы данных, 13 Bounded Contexts, алгоритмические решения | Архитекторы, Senior Devs, LLM |
 | [docs/frontend.md](frontend.md) | Полная декомпозиция Flutter и Web Admin: 23 экрана, 16 файлов Riverpod-провайдеров, 15 кастомных виджетов, дизайн-система, полный веб-админ центр | Flutter Developers, UI/UX, LLM |
-| [docs/database.md](database.md) | Спецификация PostgreSQL: 27 таблиц, типы столбцов, ключи, индексы, мягкое удаление, OCC, реестр 59 миграций | Backend Devs, DBA, LLM |
+| [docs/database.md](database.md) | Спецификация PostgreSQL: 27 таблиц, типы столбцов, ключи, индексы, мягкое удаление, OCC, реестр 60 миграций | Backend Devs, DBA, LLM |
 | [docs/api_and_interfaces.md](api_and_interfaces.md) | Контракты REST API (все 14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), DTO, валидация Zod, коды ошибок | Frontend/Backend Devs, QA, LLM |
 | [docs/file_catalog.md](file_catalog.md) | Реестр абсолютно каждого исходного файла проекта с его ролью, экспортами и зависимостями | Code Reviewers, LLM |
 | [docs/llm_context.xml](llm_context.xml) | Высокоплотный структурированный XML-манифест проекта со всеми правилами, сущностями и актуальным статусом | LLM (Claude, Gemini, GPT) |
