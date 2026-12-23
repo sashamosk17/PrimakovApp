@@ -1,3 +1,4 @@
+import { BoardingCheckbox } from "./BoardingCheckbox";
 import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { Icon } from "./ui/Icon";
@@ -12,6 +13,7 @@ interface AddUserModalProps {
     lastName: string;
     email: string;
     role: Role;
+    isBoarding?: boolean;
   }) => Promise<void>;
 }
 
@@ -24,6 +26,7 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("STUDENT");
+  const [isBoarding, setIsBoarding] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +35,7 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
     setError(null);
     setLoading(true);
     try {
-      await onSubmit({ firstName, lastName, email, role });
+      await onSubmit({ firstName, lastName, email, role, ...(role === "STUDENT" && { isBoarding }) });
       onClose();
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || err?.message || (language === "en" ? "Creation error" : "Ошибка создания"));
@@ -110,6 +113,8 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
               <option value="ADMIN">{language === "en" ? "Administrator" : "Администратор (ADMIN)"}</option>
             </select>
           </Field>
+
+          {role === "STUDENT" && <BoardingCheckbox checked={isBoarding} onChange={setIsBoarding} />}
 
           <p className="flex items-start gap-2 text-[11px] text-slate-500 bg-amber-50/70 border border-amber-100 rounded-xl p-2.5">
             <Icon className="text-sm text-amber-600" name="key" />

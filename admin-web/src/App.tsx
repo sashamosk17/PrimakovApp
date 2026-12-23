@@ -387,6 +387,7 @@ function Workspace() {
         firstName: data.firstName,
         lastName: data.lastName,
         role: data.role,
+        isBoarding: data.isBoarding,
         isActive: true,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),

@@ -103,10 +103,10 @@ test('W5 preserves rejected input and clears the whole cancelled form', async t 
     await click('Добавить пользователя');
     await page.waitForSelector('.glass-modal form select');
   };
-  const values = () => page.$$eval('.glass-modal form input, .glass-modal form select', fields => fields.map(f => f.value));
+  const values = () => page.$$eval('.glass-modal form input:not([type=checkbox]), .glass-modal form select', fields => fields.map(f => f.value));
   await add();
   const draft = ['Test', 'User', 'test@example.org', 'ADMIN'];
-  const fields = await page.$$('.glass-modal form input');
+  const fields = await page.$$('.glass-modal form input:not([type=checkbox])');
   for (const [i, field] of fields.entries()) await field.type(draft[i]);
   await page.select('.glass-modal form select', 'ADMIN');
   await page.click('.glass-modal form button[type=submit]');
@@ -220,7 +220,7 @@ test('U3 keyboard can close AddUser and return to the opener', async t => {
   await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.includes('Добавить пользователя')).focus());
   await page.keyboard.press('Enter');
   await page.waitForSelector('dialog[open]');
-  assert.ok(await page.$$eval('dialog input,dialog select', els => els.length === 4 && els.every(el => el.labels.length === 1)));
+  assert.ok(await page.$$eval('dialog input,dialog select', els => els.length === 5 && els.every(el => el.labels.length === 1)));
   await page.keyboard.press('Tab');
   assert.ok(await page.evaluate(() => !!document.activeElement.closest('dialog')));
   await page.keyboard.press('Escape');

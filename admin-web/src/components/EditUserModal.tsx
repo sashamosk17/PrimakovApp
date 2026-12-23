@@ -1,3 +1,4 @@
+import { BoardingCheckbox } from "./BoardingCheckbox";
 import { Icon } from "./ui/Icon";
 import React, { useState, useEffect } from "react";
 import type { User, Role } from "../types";
@@ -24,6 +25,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
   const [role, setRole] = useState<Role>("STUDENT");
   const [groupName, setGroupName] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [isBoarding, setIsBoarding] = useState(false);
   const [birthDate, setBirthDate] = useState("");
   const [phone, setPhone] = useState("");
   const [telegram, setTelegram] = useState("");
@@ -38,6 +40,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
       setRole(user.role || "STUDENT");
       setGroupName(user.groupName || "");
       setIsActive(user.isActive !== false);
+      setIsBoarding(user.isBoarding === true);
       setBirthDate(user.birthDate ? user.birthDate.split("T")[0] : "");
       setPhone(user.phone || "");
       setTelegram(user.telegram || "");
@@ -62,6 +65,8 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
         email,
         role,
         groupName: role === "STUDENT" ? groupName : undefined,
+        // Признак есть только у ученика; при смене роли сервер снимает его сам
+        ...(role === "STUDENT" && { isBoarding }),
         isActive,
         birthDate: birthDate ? birthDate : null,
         phone: phone ? phone : null,
@@ -221,7 +226,9 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          {role === "STUDENT" && <BoardingCheckbox checked={isBoarding} onChange={setIsBoarding} />}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"

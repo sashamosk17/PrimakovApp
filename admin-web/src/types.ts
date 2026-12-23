@@ -8,6 +8,8 @@ export interface User {
   role: Role;
   isActive: boolean;
   avatarUrl?: string;
+  /** Живёт в пансионе; бывает только у ученика (BE-259). */
+  isBoarding?: boolean;
   groupName?: string;
   birthDate?: string;
   phone?: string;
