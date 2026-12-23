@@ -142,15 +142,15 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
 
       {/* Ratings Table */}
       <div className="bg-surface-container-lowest rounded-3xl shadow-xs border border-slate-100 overflow-hidden">
-        <table className="w-full text-left">
+        <table className="stack-table w-full text-left">
           <thead className="text-[10px] uppercase font-bold text-slate-400 tracking-wider bg-slate-50/50 border-b border-slate-100">
             <tr>
-              <th className="py-3.5 px-6">{t("ratings.teacher")}</th>
+              <th className="py-3.5 px-4 xl:px-6">{t("ratings.teacher")}</th>
               <th className="py-3.5 px-4">{t("ratings.author")}</th>
               <th className="py-3.5 px-4">{t("ratings.score")}</th>
               <th className="py-3.5 px-4">{t("ratings.comment")}</th>
               <th className="py-3.5 px-4">{t("ratings.status")}</th>
-              <th className="py-3.5 px-6 text-right">Модерация</th>
+              <th className="py-3.5 px-4 xl:px-6 text-right">Модерация</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
@@ -165,7 +165,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
                 const status = r.status || "APPROVED";
                 return (
                   <tr key={r.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-4 px-6">
+                    <td className="py-4 px-4 xl:px-6">
                       <div className="font-bold text-on-surface">
                         {r.teacherName || getTeacherName(r.teacherId)}
                       </div>
@@ -210,7 +210,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
                       </span>
                     </td>
 
-                    <td className="py-4 px-6 text-right">
+                    <td className="py-4 px-4 xl:px-6 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         {status !== "APPROVED" && (
                           <button

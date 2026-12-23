@@ -183,14 +183,14 @@ export const UsersView: React.FC<UsersViewProps> = ({
           </div>
 
           {/* Search input form */}
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-            <div className="relative">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 max-w-full">
+            <div className="relative min-w-0">
               <input
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t("users.searchPlaceholder")}
-                className="pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary w-56 sm:w-64"
+                className="pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary w-64 max-w-full"
               />
               <Icon className="absolute left-2.5 top-2 text-slate-400 text-sm" name="search" />
             </div>
@@ -207,7 +207,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
       {/* Users Data Table */}
       <div className="bg-surface-container-lowest rounded-3xl shadow-xs border border-slate-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
+          <table className="stack-table w-full text-left">
             <thead className="text-[10px] uppercase font-bold text-slate-400 tracking-wider bg-slate-50/50 border-b border-slate-100">
               <tr>
                 <th className="py-3.5 px-6">{t("users.colUser")}</th>
@@ -229,23 +229,24 @@ export const UsersView: React.FC<UsersViewProps> = ({
                 displayedUsers.map((u) => {
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td
-                        className="py-4 px-6 cursor-pointer group"
-                        onClick={() => setViewingProfileUser(u)}
-                        title="Открыть карточку профиля"
-                      >
-                        <div className="flex items-center gap-3">
+                      <td className="py-4 px-6">
+                        <button
+                          type="button"
+                          className="group flex items-center gap-3 text-left cursor-pointer"
+                          onClick={() => setViewingProfileUser(u)}
+                          title="Открыть карточку профиля"
+                        >
                           <UserAvatar user={u} />
                           <div>
                             <p className="font-bold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
                               <span>{u.firstName} {u.lastName}</span>
-                              <Icon className="text-xs text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" name="open_in_new" />
+                              <Icon className="text-xs text-slate-400" name="open_in_new" />
                             </p>
                             <p className="text-[10px] text-slate-400 font-mono">
                               ID: {u.id.slice(0, 8)}...
                             </p>
                           </div>
-                        </div>
+                        </button>
                       </td>
 
                       <td className="py-4 px-4 font-mono text-slate-600">
