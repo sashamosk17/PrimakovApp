@@ -59,3 +59,20 @@ test('AW-28 edit form reads the boarding flag and drops it for another role', as
   assert.equal(await page.$(edit), null);
   assert.ok(!('isBoarding' in (await save())));
 });
+
+test('AW-29 avatars are requested with the token, a failure leaves initials', async t => {
+  const { page, calls, errors, visible, text } = await openPanel(t, { section: 'users', api: (method, path) => {
+    if (path === '/api/admin/users') return { data: { users: [...STUDENTS, { ...STUDENTS[0], id: 's3', lastName: 'Третий' }], total: 3, page: 1, totalPages: 1 } };
+    if (path === '/api/users/s1/avatar') return { raw: { status: 200, contentType: 'image/png', body: PNG } };
+    if (path === '/api/users/s3/avatar') return { status: 500 };
+    return undefined;
+  } });
+  await visible('Третий');
+  await page.waitForSelector('tbody tr:first-child img[src^="blob:"]');
+  assert.equal((await page.$$('tbody img')).length, 1);
+  const avatars = calls.filter(c => c.path.endsWith('/avatar'));
+  assert.deepEqual(avatars.map(c => c.path).sort(), ['/api/users/s1/avatar', '/api/users/s3/avatar']);
+  assert.ok(avatars.every(c => c.auth === 'Bearer fixture'));
+  assert.doesNotMatch(await text(), /Ошибка сервера/);
+  assert.deepEqual(errors, []);
+});

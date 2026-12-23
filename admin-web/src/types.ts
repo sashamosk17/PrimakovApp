@@ -8,6 +8,8 @@ export interface User {
   role: Role;
   isActive: boolean;
   avatarUrl?: string;
+  /** Список отдаёт только признак, картинка — GET /users/:id/avatar (BE-254). */
+  hasAvatar?: boolean;
   /** Живёт в пансионе; бывает только у ученика (BE-259). */
   isBoarding?: boolean;
   groupName?: string;

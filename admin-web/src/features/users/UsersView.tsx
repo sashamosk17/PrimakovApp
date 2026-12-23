@@ -1,4 +1,5 @@
 import { csvRow } from "./contracts";
+import { UserAvatar } from "./UserAvatar";
 import { Icon } from "../../components/ui/Icon";
 import React, { useState, useMemo } from "react";
 import type { User, Role } from "../../types";
@@ -239,7 +240,6 @@ export const UsersView: React.FC<UsersViewProps> = ({
                 </tr>
               ) : (
                 displayedUsers.map((u) => {
-                  const initials = `${u.firstName?.[0] || ""}${u.lastName?.[0] || ""}`;
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/60 transition-colors">
                       <td
@@ -248,17 +248,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                         title="Открыть карточку профиля"
                       >
                         <div className="flex items-center gap-3">
-                          {u.avatarUrl ? (
-                            <img
-                              src={u.avatarUrl}
-                              alt=""
-                              className="w-8 h-8 rounded-full object-cover border border-slate-200 group-hover:scale-105 transition-transform"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-red-50 text-primary font-bold flex items-center justify-center text-xs group-hover:bg-red-100 transition-colors">
-                              {initials}
-                            </div>
-                          )}
+                          <UserAvatar user={u} />
                           <div>
                             <p className="font-bold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
                               <span>{u.firstName} {u.lastName}</span>
