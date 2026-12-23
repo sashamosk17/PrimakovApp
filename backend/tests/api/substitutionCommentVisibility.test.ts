@@ -97,7 +97,7 @@ describe("Комментарий к замене учителя (BE-213)", () =>
     async (role, url) => {
       const { lesson, text } = await readLesson(role, url);
 
-      expect(lesson).toMatchObject({ id: LESSON_ID, teacherId: TEACHER_1, homeworkDescription: HOMEWORK });
+      expect(lesson).toMatchObject({ id: LESSON_ID, teacherId: TEACHER_1 });
       expect(lesson).not.toHaveProperty("substitutionComment");
       expect(text).not.toContain(COMMENT);
     },

@@ -3,7 +3,7 @@ import { IScheduleRepository } from "../../domain/repositories/IScheduleReposito
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { Viewer, applyContactVisibility, isPrivilegedViewer } from "./contactVisibility";
-import { canViewAnyScheduleOf, canViewSubstitutionComment } from "../schedule/scheduleAccessPolicy";
+import { canViewAnyScheduleOf, canViewHomework, canViewSubstitutionComment } from "../schedule/scheduleAccessPolicy";
 import { storageFailure } from "../../shared/storageFailure";
 import { moscowDateKey } from "../../shared/utils/moscowTime";
 import { Lesson } from "../../domain/entities/Lesson";
@@ -27,7 +27,8 @@ export interface LessonProfileDTO {
   endTime: string;
   room: string;
   floor: number;
-  hasHomework: boolean;
+  /** ДЗ — всем, кроме STAFF (BE-96). */
+  hasHomework?: boolean;
   homeworkDescription?: string;
   /** Только учителям и администрации (BE-213). */
   substitutionComment?: string;
@@ -62,8 +63,10 @@ function toLessonProfile(lesson: Lesson, viewer: Viewer): LessonProfileDTO {
     endTime: lesson.timeSlot.endTime,
     room: lesson.room.number,
     floor: lesson.room.floor,
-    hasHomework: lesson.hasHomework,
-    homeworkDescription: lesson.homeworkDescription,
+    ...(canViewHomework(viewer.role) && {
+      hasHomework: lesson.hasHomework,
+      homeworkDescription: lesson.homeworkDescription,
+    }),
     ...(canViewSubstitutionComment(viewer.role) && { substitutionComment: lesson.substitutionComment }),
   };
 }

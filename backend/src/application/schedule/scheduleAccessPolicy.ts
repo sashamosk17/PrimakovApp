@@ -17,6 +17,11 @@ export function canViewAnyScheduleOf(requester: ScheduleRequester, targetUserId:
   return requester.userId === targetUserId || UNRESTRICTED_ROLES.includes(requester.role);
 }
 
+/** ДЗ урока (текст и отметка): у STAFF доступа к домашним заданиям нет (BE-96). */
+export function canViewHomework(role: Role): boolean {
+  return role !== "STAFF";
+}
+
 /** Комментарий к замене учителя («болеет») — ПДн: ученики и STAFF его не видят (BE-213). */
 export function canViewSubstitutionComment(role: Role): boolean {
   return role === "TEACHER" || role === "ADMIN" || role === "SUPERADMIN";

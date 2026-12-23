@@ -156,7 +156,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
   ```
 
 #### `GET /api/users/:id/profile`
-Уроки ученика на день ищутся по классу ровно как в профиле (`10-А`), затем без дефиса (`10А`), затем по id ученика (BE-214). В `todayLessons` `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213).
+Уроки ученика на день ищутся по классу ровно как в профиле (`10-А`), затем без дефиса (`10А`), затем по id ученика (BE-214). В `todayLessons` `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213). `hasHomework` и `homeworkDescription` не получает только `STAFF`: этих полей в ответе нет (BE-96).
 
 - **Успешный ответ (HTTP 200)**:
   ```json
@@ -251,7 +251,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/schedule/:groupId` | Да, `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` | Расписание по ключу группы. Ученикам закрыто (`403`): в схеме `schedules` нет строк «класса», поиск по классу вернул бы персональное расписание другого ученика. Расписание класса для учеников — после приведения схемы БД (задача E) |
 | `GET` | `/api/schedule/:groupId/:date` | Да, `TEACHER`/`STAFF`/`ADMIN`/`SUPERADMIN` | То же на конкретную дату (YYYY-MM-DD) |
 
-В уроках всех трёх маршрутов `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213).
+В уроках всех трёх маршрутов `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213). `hasHomework` и `homeworkDescription` не получает только `STAFF`: этих полей в ответе нет (BE-96).
 
 #### Пример ответа `GET /api/schedule/user/:userId/2026-05-12` (HTTP 200)
 ```json
@@ -650,7 +650,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
 | Пансион (ученик) | `POST /api/boarding/check-in`, `POST /api/boarding/leave-request` | 200 | 403 | 403 | 403 | BE-78 |
-| Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200 | 200 | BE-24e |
+| Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200, уроки без ДЗ | 200 | BE-24e, BE-96 |
 | Объявления (чтение) | `GET /api/announcements`, `GET /api/announcements/category/:category` | 200 | 200 | 200 | 200 | BE-24e |
 | Расписание, объявления (изменение) | только `/api/admin/schedules*`, `/api/admin/announcements*`; в `/api/schedule` и `/api/announcements` мутирующих маршрутов нет (404) | 403 | 403 | 403 | 200 | BE-24e |
 | Дома | `POST /api/houses/award` (`GET /api/houses/standings` — любая роль) | 403 | 200 | 200 | 200 | BE-24d |
@@ -718,7 +718,7 @@ export interface IRatingRepository {
 Расположение: [flutter/lib/models/api_models.dart](../flutter/lib/models/api_models.dart)
 
 - `User`: Поля `id`, `email`, `firstName`, `lastName`, `role` (`UserRole`), `isActive`, `groupName`, `birthDate`, `phone`, `telegram`, `vkId`.
-- `Lesson`: Поля `id`, `subject`, `teacherId`, `teacherName`, `startTime`, `endTime`, `room`, `floor`, `hasHomework`, `homeworkDescription`; `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213).
+- `Lesson`: Поля `id`, `subject`, `teacherId`, `teacherName`, `startTime`, `endTime`, `room`, `floor`, `hasHomework`, `homeworkDescription`; `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213). `hasHomework` и `homeworkDescription` получают все, кроме `STAFF` (BE-96).
 - `Schedule`: Поля `id`, `groupId`, `date`, `List<Lesson> lessons`.
 - `Deadline`: Поля `id`, `title`, `description`, `dueDate`, `userId`, `status` (`DeadlineStatus`), `subject`, `createdAt`, `completedAt`.
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.

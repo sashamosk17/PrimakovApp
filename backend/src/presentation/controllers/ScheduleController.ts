@@ -2,7 +2,7 @@ import { Response, NextFunction } from "express";
 import { GetScheduleUseCase } from "../../application/schedule/GetScheduleUseCase";
 import { GetScheduleByDateUseCase } from "../../application/schedule/GetScheduleByDateUseCase";
 import { GetScheduleByUserIdUseCase } from "../../application/schedule/GetScheduleByUserIdUseCase";
-import { SCHEDULE_FORBIDDEN, ScheduleRequester, canViewSubstitutionComment } from "../../application/schedule/scheduleAccessPolicy";
+import { SCHEDULE_FORBIDDEN, ScheduleRequester, canViewHomework, canViewSubstitutionComment } from "../../application/schedule/scheduleAccessPolicy";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { AuthenticatedRequest } from "../types";
@@ -43,8 +43,10 @@ async function serializeSchedule(schedule: Schedule | null, userRepository: IUse
         endTime: lesson.timeSlot.endTime,
         room: lesson.room.number,
         floor: lesson.floor,
-        hasHomework: lesson.hasHomework,
-        homeworkDescription: lesson.homeworkDescription,
+        ...(canViewHomework(viewerRole) && {
+          hasHomework: lesson.hasHomework,
+          homeworkDescription: lesson.homeworkDescription,
+        }),
         ...(canViewSubstitutionComment(viewerRole) && { substitutionComment: lesson.substitutionComment }),
       };
     }),
