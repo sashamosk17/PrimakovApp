@@ -14,6 +14,9 @@ export interface GetLeaveRequestsInput {
   limit: number;
 }
 
+/** Заявление для персонала: имени нет, если учётку удалили. */
+export type LeaveRequestListItem = ReturnType<WeekendLeaveRequest["toJSON"]> & { studentName?: string };
+
 export class GetLeaveRequestsUseCase {
   constructor(
     private readonly boardingRepository: IBoardingRepository,
@@ -21,7 +24,7 @@ export class GetLeaveRequestsUseCase {
   ) {}
 
   /** Без `status` PENDING с прошедшим возвращением скрыты (BE-183); увидеть их можно по `status=PENDING`. */
-  public async execute({ status, days, limit }: GetLeaveRequestsInput): Promise<Result<WeekendLeaveRequest[]>> {
+  public async execute({ status, days, limit }: GetLeaveRequestsInput): Promise<Result<LeaveRequestListItem[]>> {
     try {
       const now = this.now();
       const requests = await this.boardingRepository.getLeaveRequests({
@@ -30,7 +33,10 @@ export class GetLeaveRequestsUseCase {
         pendingReturnAfter: status ? undefined : now,
         limit,
       });
-      return Result.ok<WeekendLeaveRequest[]>(requests);
+      const names = await this.boardingRepository.getStudentNames([...new Set(requests.map((r) => r.studentId))]);
+      return Result.ok<LeaveRequestListItem[]>(
+        requests.map((r) => ({ ...r.toJSON(), studentName: names.get(r.studentId) }))
+      );
     } catch (error) {
       // Текст ошибки БД — только в серверный лог, не в Result (BE-80)
       console.error(`${LEAVE_REQUESTS_READ_FAILED}:`, describeError(error));

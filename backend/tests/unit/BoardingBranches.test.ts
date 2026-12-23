@@ -21,6 +21,7 @@ const stubRepo = (overrides: Partial<IBoardingRepository> = {}): IBoardingReposi
   updateLeaveRequestStatus: jest.fn().mockResolvedValue("UPDATED"),
   closeEndedPendingLeaves: jest.fn().mockResolvedValue({ closedIds: [], skippedIds: [] }),
   getBoardingRoster: jest.fn().mockResolvedValue([]),
+  getStudentNames: jest.fn().mockResolvedValue(new Map()),
   ...overrides,
 });
 

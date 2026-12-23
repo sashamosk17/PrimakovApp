@@ -176,7 +176,7 @@
 | `application/boarding/CreateWeekendLeaveRequestUseCase.ts` | Сценарий подачи заявления на выезд: не раньше сегодняшнего дня по МСК, без пересечений с `PENDING`/`APPROVED` ученика (BE-154), от часа до 100 дней (BE-206, BE-232). | `class CreateWeekendLeaveRequestUseCase` |
 | `application/boarding/curfewClock.ts` | Расчёты по московскому времени: окно комендантского часа, начало ночи, граница отметок реестра (днём — последний подъём, в комендантский час — начало вечернего окна, BE-137), поздняя отметка (22:00–06:00). | `isWithinCurfewWindow()`, `curfewNightStart()`, `rosterCheckInCutoff()`, `assertBoardingHours()`, `isLateCheckIn()` |
 | `application/boarding/GetBoardingRosterUseCase.ts` | Сценарий выборки суточного ростера переклички воспитанников пансиона. | `class GetBoardingRosterUseCase` |
-| `application/boarding/GetLeaveRequestsUseCase.ts` | Сценарий чтения заявлений на выезд: `PENDING` с непрошедшим возвращением (BE-183) и решённые за `days` дней, с лимитом (BE-81); сбой БД — общий текст в `Result`, причина в серверном логе (BE-80). | `class GetLeaveRequestsUseCase` |
+| `application/boarding/GetLeaveRequestsUseCase.ts` | Сценарий чтения заявлений на выезд с именами учеников (BE-258): `PENDING` с непрошедшим возвращением (BE-183) и решённые за `days` дней, с лимитом (BE-81); сбой БД — общий текст в `Result`, причина в серверном логе (BE-80). | `class GetLeaveRequestsUseCase` |
 | `application/boarding/GetStudentBoardingStatusUseCase.ts` | Сценарий получения статуса пансиона гимназиста (сегодняшний чек-ин, активные заявления). | `class GetStudentBoardingStatusUseCase` |
 | `application/boarding/UpdateLeaveRequestStatusUseCase.ts` | Сценарий согласования или отклонения заявления на выезд: только `PENDING`, решение окончательное и пишется в аудит (BE-79); просроченную одобрить нельзя (BE-219). | `class UpdateLeaveRequestStatusUseCase` |
 | `application/boarding/LeaveRequestExpiryWorker.ts` | Фоновое отклонение нерешённых заявок на выезд с прошедшей датой возвращения (BE-219); заблокированные пропускаются до следующего тика и не прерывают текущий (BE-233). | `class LeaveRequestExpiryWorker` |
@@ -451,4 +451,7 @@
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |
 | `verification_c1_c2.md` | Чеклист проверки C1 и C2 (ACC-01): автотесты, миграция 030, ручной сценарий, карта файлов по фичам. |
 | `llm_context.xml` | Высокоплотный XML-манифест для сессий больших языковых моделей (LLM). |
+| `NEXT_STEPS.md` | Что делать дальше: чек-лист со статусом, промпты для Codex. |
+| `ui_routes.md` | Маршруты пользователей, связки «панель ↔ приложение» и находки проверки в браузере. |
+| `../e2e/` | Сценарии Playwright: `tests/links.spec.mjs` (связки), `tests/screens.spec.mjs` (обход экранов), `app-server.mjs` (раздаёт приложение и пересылает API). |
 | `DEPLOYMENT_GUIDE.md` | Руководство по серверному развертыванию на VPS `152.234.214.123` через Docker Compose. |

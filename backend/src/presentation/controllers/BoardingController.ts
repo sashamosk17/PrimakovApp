@@ -155,7 +155,7 @@ export class BoardingController {
 
     return res.json({
       status: "success",
-      data: result.value.map((r) => r.toJSON()),
+      data: result.value,
     });
   };
 
