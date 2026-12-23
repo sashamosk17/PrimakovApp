@@ -665,6 +665,39 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 Сбой БД при чтении `GET /admin/roster` и `GET /admin/leave-requests` → `500 INTERNAL_ERROR` без текста ошибки БД, причина — в серверном логе (BE-80). Тест — `backend/tests/api/boardingReadErrors.test.ts`.
 
+### 2.14а. Модуль уведомлений (`/api/notifications`, BE-176)
+Реализация: [notificationRoutes.ts](../backend/src/presentation/routes/notificationRoutes.ts) | [NotificationController.ts](../backend/src/presentation/controllers/NotificationController.ts)
+
+Список уведомлений текущего пользователя, все роли. Владелец — только из JWT: чужие уведомления не видит и не меняет ни одна роль.
+
+| Метод | Путь | Ответ `data` | Коды |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/notifications?limit=&offset=` | `{ notifications: Notification[], unreadCount: int }` — новые сначала; `unreadCount` — по всему списку | `200`, `400` (`limit` 1…100, по умолчанию 50; `offset` 0…1000000), `401` |
+| `PATCH` | `/api/notifications/:notificationId/read` | `Notification` с `isRead: true`; повтор — тот же ответ | `200`, `400` (не UUID), `401`, `404` (нет такого или чужое — ответ одинаковый), `429` |
+| `PATCH` | `/api/notifications/read-all` | `{ updatedCount: int }`; повтор — `0` | `200`, `401`, `429` |
+
+Тела у `PATCH` нет. Лимит записи общий — 30 запросов в минуту на пользователя. Последняя страница — когда записей меньше `limit`; при новых уведомлениях страницы сдвигаются, поэтому записи объединяются по `id`.
+
+Поля `Notification` совпадают с `FormattedNotification` во Flutter:
+
+| Поле | Тип | Описание |
+| :--- | :--- | :--- |
+| `id` | string (UUID) | |
+| `type` | string | `DEADLINE_ALERT`, `SCHEDULE_CHANGE`, `LEAVE_DECISION`; список может расширяться |
+| `title`, `body` | string | Готовый текст на русском |
+| `priority` | `"normal"` / `"urgent"` | `urgent` — дедлайн через 2 часа |
+| `hoursRemaining` | int / null | `24` или `2` у дедлайна (на момент создания), иначе `null` |
+| `receivedAt` | string (ISO 8601, UTC) | Время создания |
+| `payload` | object | Всегда `type`. Дедлайн: `deadlineId`, `hoursRemaining`, `title`, `dueDate`, `subject` (может отсутствовать или быть `null`). Замена: `lessonId`, `subject`, `date` (`YYYY-MM-DD`), `startTime` (`HH:MM`), `room`, у учителя ещё `groupName`. Выезд: `leaveRequestId`, `decision` (`APPROVED` / `REJECTED`) |
+| `isRead` | bool | |
+
+Что попадает в список:
+- **Дедлайны** — напоминания за 24 и 2 часа, владельцу дедлайна.
+- **Замена учителя** — действующим ученикам класса и новому учителю. Повтор с тем же учителем (например, правка комментария) не уведомляет. Имя учителя и комментарий к замене в текст не входят.
+- **Решение по заявке на выезд** — ученику, в том числе при автоматическом отклонении просроченной (BE-219).
+
+Настройки `deadlineNotifications` и `scheduleNotifications`: выключено — запись не создаётся. `pushEnabled` на список не влияет, только на push; для решений по выезду настройки нет. Сбой записи не отменяет замену или решение и остаётся в серверном логе; напоминание о дедлайне повторит следующий тик. Срок хранения — `NOTIFICATION_RETENTION_DAYS` (90 дней). Тесты — `backend/tests/api/notifications.test.ts`, `backend/tests/api/notificationSources.test.ts`.
+
 ### 2.15. Матрица «роль × эндпоинт» для STAFF (BE-24a…e)
 
 Доступ сотрудника (STAFF) открывается по модулям задачами BE-24a…e; каждая добавляет сюда строку. Общий abuse-тест — `backend/tests/api/staffAccess.test.ts`.
@@ -706,7 +739,7 @@ export interface IUserRepository {
   updatePassword(user: User, expectedRole?: Role, own?: OwnPasswordChange): Promise<Result<void>>;
   setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>>;
   delete(id: string, expectedRole?: Role): Promise<Result<void>>;
-  // … findAll, countByRole, findPasswordHashes, purgeDeletedBefore
+  // … findAll, countByRole, findPasswordHashes, purgeDeletedBefore, findClassStudentIds (BE-176)
 }
 
 export interface IScheduleRepository {
@@ -730,6 +763,15 @@ export interface IDeadlineRepository {
   getPendingDeadlines(): Promise<Result<Deadline[]>>; // все PENDING неудалённых пользователей, для уведомлений
   save(deadline: Deadline): Promise<Result<void>>;
   update(deadline: Deadline): Promise<Result<void>>; // нет строки у владельца — DEADLINE_NOT_FOUND
+}
+
+// Список уведомлений (BE-176); настройки уведомлений — INotificationRepository
+export interface IUserNotificationRepository {
+  saveMany(notifications: NewUserNotification[], createdAt: Date): Promise<Result<number>>; // повторы dedupeKey пропускаются
+  getPage(userId: string, page: NotificationPageQuery): Promise<Result<NotificationPage>>;
+  markRead(id: string, userId: string, readAt: Date): Promise<Result<UserNotification | null>>; // null — нет у этого пользователя
+  markAllRead(userId: string, readAt: Date): Promise<Result<number>>;
+  deleteOlderThan(cutoff: Date): Promise<Result<number>>;
 }
 
 export interface IRatingRepository {

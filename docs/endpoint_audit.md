@@ -47,6 +47,14 @@
 | `POST /api/deadlines/check-alerts` | ADMIN, SA | BE-107, BE-152 |
 | `PATCH /api/deadlines/:deadlineId/complete` | все вошедшие | BE-151 |
 
+## /api/notifications
+
+| Эндпоинт | Роли | Задачи |
+| --- | --- | --- |
+| `GET /api/notifications` | все вошедшие, только свои | BE-176 |
+| `PATCH /api/notifications/read-all` | все вошедшие, только свои | BE-176 |
+| `PATCH /api/notifications/:notificationId/read` | все вошедшие, только свои | BE-176 |
+
 ## /api/ratings
 
 | Эндпоинт | Роли | Задачи |
@@ -176,7 +184,7 @@
 
 ## Недостающие эндпоинты
 
-- Лента уведомлений для центра уведомлений Flutter — BE-176.
+- Лента уведомлений для центра уведомлений Flutter — добавлена в BE-176 (`/api/notifications`).
 - Отзыв сессии и статистика профиля работали на моках — исправлено в BE-164, BE-165.
 
 ## Что не проверялось

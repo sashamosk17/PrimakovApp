@@ -34,6 +34,11 @@ export function utcDateKey(day: Date): string {
   return day.toISOString().slice(0, 10);
 }
 
+/** `2026-10-05` → `05.10.2026`. */
+export function formatDateKey(dateKey: string): string {
+  return dateKey.split("-").reverse().join(".");
+}
+
 export function addDaysToDateKey(dateKey: string, days: number): string {
   const day = new Date(`${dateKey}T00:00:00.000Z`);
   day.setUTCDate(day.getUTCDate() + days);

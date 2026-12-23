@@ -19,6 +19,7 @@ import {
   LEAVE_REQUEST_NOT_FOUND,
   LEAVE_REQUEST_OWN,
 } from "../../application/boarding/UpdateLeaveRequestStatusUseCase";
+import { NotifyLeaveDecisionUseCase } from "../../application/notification/NotifyLeaveDecisionUseCase";
 import { AppError } from "../../shared/errors/AppError";
 import { respondWithError } from "./respondWithError";
 
@@ -37,7 +38,8 @@ export class BoardingController {
   constructor(
     private readonly boardingRepository: IBoardingRepository,
     private readonly auditRepository?: IAuditRepository,
-    private readonly settings: BoardingSettings = {}
+    private readonly settings: BoardingSettings = {},
+    private readonly notifyLeaveDecision?: NotifyLeaveDecisionUseCase
   ) {}
 
   checkIn = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -160,7 +162,12 @@ export class BoardingController {
   updateLeaveRequestStatus = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const { id } = req.params;
     const { status } = req.body;
-    const useCase = new UpdateLeaveRequestStatusUseCase(this.boardingRepository, this.auditRepository);
+    const useCase = new UpdateLeaveRequestStatusUseCase(
+      this.boardingRepository,
+      this.auditRepository,
+      undefined,
+      this.notifyLeaveDecision
+    );
     const result = await useCase.execute({
       requestId: id,
       status,

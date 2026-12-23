@@ -16,6 +16,7 @@ import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 import { MockSessionRepository } from "./MockSessionRepository";
+import { normalizeName } from "../normalizedName";
 
 // bcrypt-хеш "password123" — посчитан заранее, чтобы мок не хешировал при каждом создании
 const SEED_PASSWORD_HASH = "$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWevjoa3tnC";
@@ -208,6 +209,12 @@ export class MockUserRepository implements IUserRepository {
   async findByRole(role: Role): Promise<Result<User[]>> {
     const users = this.users.filter((u) => u.role === role && u.isActive && !u.deletedAt);
     return Result.ok(users.sort(byLastThenFirstName));
+  }
+
+  async findClassStudentIds(groupName: string): Promise<Result<string[]>> {
+    const group = normalizeName(groupName);
+    const students = this.users.filter((u) => u.role === "STUDENT" && u.isActive && !u.deletedAt);
+    return Result.ok(students.filter((u) => group && normalizeName(u.groupName) === group).map((u) => u.id));
   }
 
   async save(user: User): Promise<Result<void>> {

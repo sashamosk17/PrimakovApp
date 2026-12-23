@@ -14,6 +14,11 @@ export class MockNotificationPreferencesRepository implements INotificationRepos
     return Result.ok(userPref);
   }
 
+  async findByUserIds(userIds: string[]): Promise<Result<NotificationPreferences[]>> {
+    const ids = userIds.map((id) => id.toLowerCase());
+    return Result.ok([...this.prefs.values()].filter((p) => ids.includes(p.userId.toLowerCase())));
+  }
+
   async update(userId: string, changes: NotificationPreferencesChanges): Promise<Result<NotificationPreferences>> {
     const { value: current } = await this.findByUserId(userId);
     current.update(changes);

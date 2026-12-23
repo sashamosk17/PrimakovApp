@@ -38,6 +38,21 @@ export class PostgresNotificationPreferencesRepository implements INotificationR
     }
   }
 
+  async findByUserIds(userIds: string[]): Promise<Result<NotificationPreferences[]>> {
+    try {
+      const { rows } = await this.pool.query(
+        `SELECT user_id, ${COLUMNS}
+         FROM notification_preferences
+         WHERE user_id = ANY($1::uuid[])`,
+        [userIds]
+      );
+      return Result.ok(rows.map((row) => toEntity(row.user_id, row)));
+    } catch (error) {
+      console.error("Error getting notification preferences:", describeError(error));
+      return Result.fail("Failed to get notification preferences");
+    }
+  }
+
   /**
    * Один запрос без предварительного чтения: параллельные изменения разных полей не теряются.
    * $2–$5 — значения новой строки, $7–$10 — переданные поля (NULL — поле не передано, колонка не меняется).

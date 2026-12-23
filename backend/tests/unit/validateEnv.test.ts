@@ -4,6 +4,7 @@ import {
   ConfigurationError,
   getAuditRetentionDays,
   getDeletedUserRetentionDays,
+  getNotificationRetentionDays,
   getReviewRetentionDays,
   isDemoMode,
   validateEnvironment,
@@ -198,6 +199,32 @@ describe('validateEnvironment', () => {
       process.env.DELETED_USER_RETENTION_DAYS = '90';
 
       expect(getDeletedUserRetentionDays()).toBe(90);
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
+  it.each(['0', '-5', '1.5', 'abc', '90days'])('отклоняет NOTIFICATION_RETENTION_DAYS="%s"', (value) => {
+    process.env.NOTIFICATION_RETENTION_DAYS = value;
+
+    expect(() => validateEnvironment()).toThrow('NOTIFICATION_RETENTION_DAYS');
+  });
+
+  describe('getNotificationRetentionDays', () => {
+    afterEach(() => {
+      delete process.env.NOTIFICATION_RETENTION_DAYS;
+    });
+
+    it.each([undefined, ''])('по умолчанию 90 (значение %p)', (value) => {
+      if (value === undefined) delete process.env.NOTIFICATION_RETENTION_DAYS;
+      else process.env.NOTIFICATION_RETENTION_DAYS = value;
+
+      expect(getNotificationRetentionDays()).toBe(90);
+    });
+
+    it('берёт значение из NOTIFICATION_RETENTION_DAYS', () => {
+      process.env.NOTIFICATION_RETENTION_DAYS = '30';
+
+      expect(getNotificationRetentionDays()).toBe(30);
       expect(() => validateEnvironment()).not.toThrow();
     });
   });

@@ -4,6 +4,7 @@ import { Lesson } from "../../domain/entities/Lesson";
 import { Schedule } from "../../domain/entities/Schedule";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
+import { NotifySubstitutionUseCase, SubstitutionEvent } from "../notification/NotifySubstitutionUseCase";
 import { ensureActiveTeacher } from "./teacherExists";
 
 export interface SubstituteTeacherInput {
@@ -17,7 +18,8 @@ export class SubstituteTeacherUseCase {
   constructor(
     private readonly scheduleRepo: IScheduleRepository,
     private readonly userRepo: IUserRepository,
-    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard()
+    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard(),
+    private readonly notifySubstitution?: NotifySubstitutionUseCase
   ) {}
 
   async execute(input: SubstituteTeacherInput): Promise<Result<Lesson>> {
@@ -31,9 +33,18 @@ export class SubstituteTeacherUseCase {
     }
 
     // Урок и расписания даты читаются под блокировкой: параллельная правка не теряется (BE-169)
-    return this.scheduleRepo.substituteTeacher(input.lessonId, input.scheduleId, (lesson, schedule, sameDay) =>
-      this.substitute(input, lesson, schedule, sameDay)
-    );
+    let event: SubstitutionEvent | undefined;
+    const saved = await this.scheduleRepo.substituteTeacher(input.lessonId, input.scheduleId, (lesson, schedule, sameDay) => {
+      const substituted = this.substitute(input, lesson, schedule, sameDay);
+      // Тот же учитель — повтор запроса или правка комментария, уведомлять не о чем
+      if (substituted.isSuccess && lesson.teacherId.toLowerCase() !== input.newTeacherId.toLowerCase()) {
+        event = { lesson: substituted.value, groupId: schedule.groupId, date: schedule.date };
+      }
+      return substituted;
+    });
+    // После записи: сбой уведомления замену не отменяет (BE-176)
+    if (saved.isSuccess && event) await this.notifySubstitution?.execute(event);
+    return saved;
   }
 
   private substitute(

@@ -1,3 +1,5 @@
+import { NotificationType } from "./UserNotification";
+
 export interface NotificationPreferencesChanges {
   pushEnabled?: boolean;
   deadlineNotifications?: boolean;
@@ -21,6 +23,16 @@ export class NotificationPreferences {
     if (props.scheduleNotifications !== undefined) this.scheduleNotifications = props.scheduleNotifications;
     if (props.announcementNotifications !== undefined) this.announcementNotifications = props.announcementNotifications;
     this.updatedAt = new Date();
+  }
+
+  /**
+   * Попадает ли тип в список уведомлений (BE-176). `pushEnabled` — только об отправке на устройство,
+   * для решений по выезду отдельной настройки нет.
+   */
+  public allows(type: NotificationType): boolean {
+    if (type === "DEADLINE_ALERT") return this.deadlineNotifications;
+    if (type === "SCHEDULE_CHANGE") return this.scheduleNotifications;
+    return true;
   }
 
   public toJSON() {

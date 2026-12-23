@@ -17,12 +17,9 @@ import {
 import { Result } from "../../../shared/Result";
 import { DeadlineStatus } from "../../../domain/value-objects/DeadlineStatus";
 import { describeError } from "../../../shared/describeError";
+import { normalizedNameSql as normalized } from "../normalizedName";
 import { inTransaction } from "./inTransaction";
 import { isUuid } from "./isUuid";
-
-/** Имя класса или предмета без регистра и знаков: `10-А` и `10а` — один класс. */
-const normalized = (expression: string) =>
-  `LOWER(REGEXP_REPLACE(${expression}, '[^0-9a-zA-Zа-яА-ЯёЁ]', '', 'g'))`;
 
 export class PostgresDeadlineRepository implements IDeadlineRepository {
   constructor(private readonly pool: Pool) {}

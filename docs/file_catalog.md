@@ -81,6 +81,7 @@
 | `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (время, статус, помета о кампусе); `PRESENT` и `LATE` — ученик на месте. | `class BoardingCheckIn`, `isOnCampus()` |
 | `domain/value-objects/CampusZone.ts` | Зона кампуса: расстояние до центра и помета отметки `ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN` (BE-137). | `distanceMeters()`, `campusPresence()` |
 | `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED); `isActiveAt()` — действует ли отъезд в заданный момент (BE-82), `conflictsWith()` — пересечение с другой заявкой (BE-154). | `class WeekendLeaveRequest`, `leavePeriod()` |
+| `domain/entities/UserNotification.ts` | Уведомление в списке пользователя и его типы (BE-176). | `interface UserNotification`, `NewUserNotification`, `type NotificationType` |
 | `domain/value-objects/Email.ts` | Value Object валидного адреса электронной почты с нормализацией. | `class Email` |
 | `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
 | `domain/validation/passwordPolicy.ts` | Политика паролей ACC-01: 10–72 символа, заглавная, строчная, цифра. | `passwordPolicySchema` |
@@ -93,6 +94,7 @@
 | `domain/repositories/IGradeRepository.ts` | Контракт интерфейса репозитория успеваемости (сохранение пачкой, средневзвешенный балл). | `interface IGradeRepository` |
 | `domain/repositories/IHouseRepository.ts` | Контракт интерфейса репозитория Лиги Домов (турнирная таблица, запись транзакций). | `interface IHouseRepository` |
 | `domain/repositories/IBoardingRepository.ts` | Контракт интерфейса репозитория пансиона (вечерние чек-ины, заявления на выезд, ростер). | `interface IBoardingRepository` |
+| `domain/repositories/IUserNotificationRepository.ts` | Контракт списка уведомлений: пачка без дублей, страница с числом непрочитанных, отметка, очистка (BE-176). | `interface IUserNotificationRepository` |
 | `domain/services/AuthService.ts` | Доменный сервис аутентификации: сверка bcrypt-паролей, генерация JWT токенов. | `class AuthService` |
 | `domain/services/describeDevice.ts` | Подпись устройства и платформа из `User-Agent` (только известные значения). | `describeDevice` |
 | `domain/services/ScheduleService.ts` | Доменный сервис выборки расписания с fallback логикой. | `class ScheduleService` |
@@ -116,6 +118,7 @@
 | `domain/validation/houseSchemas.ts` | Zod-схема `POST /houses/award` (`.strict()`): Дом и категория — как CHECK в БД, баллы — целое 1–500, причина непустая до 500 символов, `studentId` — UUID или `null`. | `awardHousePointsSchema`, `MAX_HOUSE_POINTS` |
 | `domain/validation/userSchemas.ts` | Zod-схемы `PUT /users/me` и `PUT /users/me/notifications` (`.strict()` против mass assignment): имя до 50, дата `YYYY-MM-DD` с 1900 года, телефон до 50 (7–15 цифр), telegram до 100 (ник, не ссылка), `""`/`null` очищает контакт, фото до 200 000 символов и только `data:image` в base64 — png, jpeg, webp, gif (BE-184); настройки — только четыре boolean. Роль и query `GET /users/directory` (BE-125). | `roleSchema`, `directoryQuerySchema`, `updateProfileSchema`, `updateNotificationSettingsSchema`, `MAX_AVATAR_URL_LENGTH` |
 | `domain/validation/boardingSchemas.ts` | Zod-схемы пансиона; мутации — `.strict()`: отметка (заметка до 500, координаты в диапазоне, `null` допустим), заявление на выезд (даты — строгий ISO до 50 символов, возврат позже выезда), смена статуса (`APPROVED`/`REJECTED`), `:id` — UUID; query списка заявлений (`status`, `days`, `limit` ≤ 100; BE-81). | `boardingCheckInSchema`, `createLeaveRequestSchema`, `updateLeaveRequestStatusSchema`, `leaveRequestIdParamsSchema`, `leaveRequestsQuerySchema` |
+| `domain/validation/notificationSchemas.ts` | Zod-схемы списка уведомлений: `limit` 1–100 (по умолчанию 50), `offset`, UUID в пути (BE-176). | `notificationListQuerySchema`, `notificationIdParamsSchema` |
 | `domain/validation/deadlineSchemas.ts` | Zod-схемы создания дедлайна (срок без смещения — МСК, границы дат), статуса выполнения и `:deadlineId`. | `createDeadlineSchema`, `completeDeadlineSchema`, `deadlineIdParamsSchema` |
 
 ### 1.3. Слой сценариев (Application Layer / Use Cases)
@@ -130,6 +133,12 @@
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
 | `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней; общие записи обезличиваются (BE-68). | `class PurgeDeletedUsersUseCase` |
 | `application/user/PurgeInactiveSessionsUseCase.ts` | Retention (BE-164): удаляет истёкшие и закрытые сессии. | `class PurgeInactiveSessionsUseCase` |
+| `application/notification/CreateNotificationsUseCase.ts` | Пишет пачку уведомлений в списки пользователей с учётом настроек; не бросает, сбой — в лог (BE-176). | `class CreateNotificationsUseCase` |
+| `application/notification/NotifySubstitutionUseCase.ts` | Замена учителя → ученикам класса и новому учителю (BE-176). | `class NotifySubstitutionUseCase` |
+| `application/notification/NotifyLeaveDecisionUseCase.ts` | Решение по заявке на выезд → ученику, в том числе автоматическое (BE-176). | `class NotifyLeaveDecisionUseCase` |
+| `application/notification/GetNotificationsUseCase.ts` | Страница своих уведомлений и число непрочитанных (BE-176). | `class GetNotificationsUseCase` |
+| `application/notification/MarkNotificationsReadUseCase.ts` | Отметка одного или всех своих уведомлений прочитанными (BE-176). | `class MarkNotificationsReadUseCase` |
+| `application/notification/PurgeExpiredNotificationsUseCase.ts` | Retention (BE-176): удаляет уведомления старше `NOTIFICATION_RETENTION_DAYS` дней. | `class PurgeExpiredNotificationsUseCase` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
 | `application/user/ChangePasswordUseCase.ts` | Смена пароля: проверка текущего, политика, снятие `mustChangePassword`, новый токен. | `class ChangePasswordUseCase` |
@@ -217,6 +226,7 @@
 | `presentation/routes/gradeRoutes.ts` | Роуты успеваемости (`/api/grades/my`). | `gradeRoutes()` |
 | `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`). | `houseRoutes()` |
 | `presentation/routes/boardingRoutes.ts`| Роуты пансиона (`/api/boarding/my-status`; `/check-in`, `/leave-request` — только STUDENT, BE-78; у `/leave-request` — `writeRateLimiter`, BE-206); служебные `/admin/roster`, `/admin/leave-requests*` — `requireRoles` STAFF/ADMIN/SUPERADMIN (BE-24a, BE-83). | `boardingRoutes()` |
+| `presentation/routes/notificationRoutes.ts` | Роуты списка уведомлений (`/api/notifications`), все роли, только свои; запись — с `writeRateLimiter` (BE-176). | `notificationRoutes` |
 | `presentation/routes/adminRoutes.ts` | Маршруты административной панели (`/api/admin/*`, RBAC guard, CSV импорт ведомостей, модерация анонсов). | `adminRoutes()` |
 | `presentation/controllers/AuthController.ts` | Контроллер обработки HTTP-запросов авторизации. | `class AuthController` |
 | `presentation/controllers/respondWithError.ts` | Ответ на неудачу use case: `STORAGE_FAILURE` → 500 без текста, иначе заданный статус и текст ошибки (BE-140). | `respondWithError()` |
@@ -232,6 +242,7 @@
 | `presentation/controllers/GradeController.ts` | Контроллер успеваемости ученика (импорт МЭШ — в `AdminController`). | `class GradeController` |
 | `presentation/controllers/HouseController.ts` | Контроллер лидерборда Домов и начисления очков. | `class HouseController` |
 | `presentation/controllers/BoardingController.ts` | Контроллер вечерних чек-инов, заявок на выезд и ростера пансиона. | `class BoardingController` |
+| `presentation/controllers/NotificationController.ts` | Контроллер списка уведомлений; поля ответа — как у `FormattedNotification` во Flutter (BE-176). | `class NotificationController` |
 | `presentation/controllers/AdminController.ts` | Контроллер админ-панели (дашборд, пользователи, CSV-импорт, тикеты). | `class AdminController` |
 | `presentation/middleware/authMiddleware.ts` | Проверка валидности Bearer JWT токена в заголовке запроса. | `authMiddleware` |
 | `presentation/middleware/generalRateLimiter.ts` | Общий лимит запросов: 100/мин на сессию и на пользователя с действительным токеном, иначе 300/мин на IP (BE-240); вход считают свои лимиты (BE-245), здесь для него потолок 3000/мин на IP (BE-248). | `createGeneralRateLimiter`, `createUserRateLimiter` |
@@ -271,6 +282,8 @@
 | `postgres/PostgresRequestRepository.ts`| Реализация репозитория сервисных тикетов. | `class PostgresRequestRepository` |
 | `postgres/PostgresCanteenMenuRepository.ts`| Реализация репозитория столовой (джойн `canteen_menu` и `menu_items`); «меню на сегодня» — по московскому календарю (BE-109, тест `tests/unit/CanteenTodaysMenuMoscow.test.ts` для мока). | `class PostgresCanteenMenuRepository` |
 | `postgres/PostgresNotificationPreferencesRepository.ts` | Реализация `INotificationRepository`: настройки уведомлений пользователя, общие для профиля и воркера дедлайнов (BE-166); `update` атомарно меняет только переданные поля (BE-210). | `class PostgresNotificationPreferencesRepository` |
+| `postgres/PostgresUserNotificationRepository.ts` | Реализация `IUserNotificationRepository`: таблица `notifications` (BE-176). | `class PostgresUserNotificationRepository` |
+| `normalizedName.ts` | Сравнение имён классов и предметов без регистра и знаков — для SQL и моков. | `normalizedNameSql`, `normalizeName` |
 | `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, замена оценок ведомости одной транзакцией, BE-204; расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103; разбор — в `gradePeriodFilter.ts`). | `class PostgresGradeRepository` |
 | `postgres/PostgresHouseRepository.ts` | Реализация `IHouseRepository` (агрегация очков по домам, запись истории транзакций с проверкой ученика и повторной отправки в одной транзакции, BE-156). | `class PostgresHouseRepository` |
 | `postgres/PostgresBoardingRepository.ts`| Реализация `IBoardingRepository` (чек-ины переклички, заявления на выезд, ростер). | `class PostgresBoardingRepository` |

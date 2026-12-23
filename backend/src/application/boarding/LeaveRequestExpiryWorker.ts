@@ -1,5 +1,6 @@
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
+import { NotifyLeaveDecisionUseCase } from "../notification/NotifyLeaveDecisionUseCase";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 
@@ -17,7 +18,8 @@ export class LeaveRequestExpiryWorker {
   constructor(
     private readonly boardingRepository: IBoardingRepository,
     private readonly auditRepository: IAuditRepository,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    private readonly notifyDecision?: NotifyLeaveDecisionUseCase
   ) {}
 
   /** Первый тик — сразу: после простоя сервера просроченные могли накопиться. */
@@ -52,7 +54,7 @@ export class LeaveRequestExpiryWorker {
     }
   }
 
-  /** Не бросает. После stop() дописывает аудит текущей пачки и не берёт следующую. */
+  /** Не бросает. После stop() дописывает аудит и уведомления текущей пачки и не берёт следующую. */
   private async closeExpired(): Promise<Result<number>> {
     try {
       const now = this.now();
@@ -63,6 +65,7 @@ export class LeaveRequestExpiryWorker {
       do {
         const batch = await this.boardingRepository.closeEndedPendingLeaves(now, LEAVE_EXPIRY_BATCH, skipped);
         for (const id of batch.closedIds) await this.recordExpiry(id);
+        await this.notifyDecision?.execute({ requestIds: batch.closedIds, decision: "REJECTED", expired: true });
         total += batch.closedIds.length;
         taken = batch.closedIds.length + batch.skippedIds.length;
         skipped = [...skipped, ...batch.skippedIds];

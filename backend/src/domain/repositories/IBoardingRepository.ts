@@ -52,6 +52,7 @@ export interface IBoardingRepository {
   createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome>;
   /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
   getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;
+  findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]>;
   /**
    * Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно.
    * Автор заявки (`actorId`) решить её не может ни в каком статусе — OWN_REQUEST (BE-182).

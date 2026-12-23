@@ -14,7 +14,7 @@
    - Внешние слои (Infrastructure) реализуют эти интерфейсы через PostgreSQL (`PostgresUserRepository`, `PostgresScheduleRepository`).
    - Доменная логика и сущности не содержат ссылок на базу данных, SQL-запросы или Express.js.
 2. **Слабая связанность и высокая когезия (Low Coupling / High Cohesion)**:
-   - Система разделена на 13 автономных ограниченных контекстов (Bounded Contexts):
+   - Система разделена на 14 автономных ограниченных контекстов (Bounded Contexts):
      1. `Auth` — регистрация, аутентификация, валидация токенов.
      2. `Users` — управление учетными записями, профилями, ролями (RBAC).
      3. `Schedule` — персонализированное расписание учеников и учителей.
@@ -28,6 +28,7 @@
      11. `Grades` — академическая успеваемость (МЭШ CSV), расчет средневзвешенного балла и калькулятор GPA Simulator.
      12. `HouseCup` — Кубок Лиги Домов («Север», «Юг», «Восток», «Запад»), баланс очков и аудит начислений.
      13. `Boarding` — жизнь гимназического пансиона: вечерняя перекличка с пометой «на кампусе / вне кампуса», увольнительные на выходные и QR-пропуск.
+     14. `Notification` — список уведомлений пользователя на сервере (дедлайны, замены, решения по выезду); push через `IPushNotificationService` от него не зависит.
 3. **Единая ответственность (Single Responsibility Principle, SRP)**:
    - Каждый Use Case инкапсулирует ровно один бизнес-сценарий (например, [RateTeacherUseCase.ts](../backend/src/application/rating/RateTeacherUseCase.ts), [AdminImportMeshGradesUseCase.ts](../backend/src/application/grades/AdminImportMeshGradesUseCase.ts), [BoardingCheckInUseCase.ts](../backend/src/application/boarding/BoardingCheckInUseCase.ts)).
 

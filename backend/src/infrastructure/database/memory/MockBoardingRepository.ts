@@ -59,6 +59,10 @@ export class MockBoardingRepository implements IBoardingRepository {
       .slice(0, limit);
   }
 
+  async findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]> {
+    return this.leaveRequests.filter((r) => ids.includes(r.id));
+  }
+
   async updateLeaveRequestStatus(
     requestId: string,
     status: LeaveDecision,

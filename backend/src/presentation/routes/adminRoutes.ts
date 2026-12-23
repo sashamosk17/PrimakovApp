@@ -41,6 +41,7 @@ import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { NotifySubstitutionUseCase } from "../../application/notification/NotifySubstitutionUseCase";
 import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
@@ -65,6 +66,7 @@ export interface AdminRoutesDependencies {
   auditRepository?: IAuditRepository;
   boardingHours?: BoardingHours;
   deadlineRepository?: IDeadlineRepository;
+  notifySubstitution?: NotifySubstitutionUseCase;
 }
 
 export function adminRoutes(deps: AdminRoutesDependencies): Router {
@@ -81,7 +83,8 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     deps.boardingRepository,
     deps.auditRepository,
     deps.boardingHours,
-    deps.deadlineRepository
+    deps.deadlineRepository,
+    deps.notifySubstitution
   );
 
   const audit: RequestHandler[] = deps.auditRepository

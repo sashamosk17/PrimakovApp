@@ -5,6 +5,7 @@ import {
   IPushNotificationService,
   PushNotificationPayload,
 } from "../../domain/services/IPushNotificationService";
+import { CreateNotificationsUseCase } from "../notification/CreateNotificationsUseCase";
 import { Result } from "../../shared/Result";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
 import { storageFailure } from "../../shared/storageFailure";
@@ -21,12 +22,25 @@ export interface ProcessDeadlineNotificationsOutput {
   sentCount: number;
 }
 
+/** Сколько напоминаний пишется в список одним запросом. */
+const LIST_BATCH = 500;
+
+interface DeadlineReminder {
+  payload: PushNotificationPayload;
+  deadlineId: string;
+  threshold: 24 | 2;
+  /** Входит в ключ: о перенесённом сроке в списке появится новая запись. */
+  dueDate: Date;
+  pushEnabled: boolean;
+}
+
 export class ProcessDeadlineNotificationsUseCase {
   constructor(
     private readonly deadlineRepo: IDeadlineRepository,
     private readonly notificationRepo: INotificationRepository,
     private readonly logRepo: IDeadlineNotificationLogRepository,
-    private readonly pushService: IPushNotificationService
+    private readonly pushService: IPushNotificationService,
+    private readonly createNotifications?: CreateNotificationsUseCase
   ) {}
 
   public async execute(
@@ -44,7 +58,7 @@ export class ProcessDeadlineNotificationsUseCase {
         (d) => d.status === DeadlineStatus.PENDING
       );
 
-      let sentCount = 0;
+      const reminders: DeadlineReminder[] = [];
 
       for (const deadline of pendingDeadlines) {
         if (input.shouldStop?.()) break;
@@ -85,7 +99,7 @@ export class ProcessDeadlineNotificationsUseCase {
           );
           continue;
         }
-        if (!prefRes.value.pushEnabled || !prefRes.value.deadlineNotifications) {
+        if (!prefRes.value.deadlineNotifications) {
           continue;
         }
 
@@ -114,9 +128,14 @@ export class ProcessDeadlineNotificationsUseCase {
           },
         };
 
-        if (await this.sendOnce(payload, deadline.id, threshold, refTime)) {
-          sentCount++;
-        }
+        const { pushEnabled } = prefRes.value;
+        reminders.push({ payload, deadlineId: deadline.id, threshold, dueDate: deadline.dueDate, pushEnabled });
+      }
+
+      let sentCount = 0;
+      for (let start = 0; start < reminders.length; start += LIST_BATCH) {
+        if (input.shouldStop?.()) break;
+        sentCount += await this.deliver(reminders.slice(start, start + LIST_BATCH), refTime, input.shouldStop);
       }
 
       return Result.ok({
@@ -126,6 +145,35 @@ export class ProcessDeadlineNotificationsUseCase {
     } catch (error) {
       return storageFailure("Failed to process deadline notifications", error);
     }
+  }
+
+  /**
+   * Сначала список на сервере (BE-176), затем push. Список не записался — push не шлём и порог не занимаем:
+   * следующий тик повторит оба. Повторную запись в список отсекает ключ. Возвращает число отправленных push.
+   */
+  private async deliver(reminders: DeadlineReminder[], refTime: Date, shouldStop?: () => boolean): Promise<number> {
+    const listed = await this.createNotifications?.execute(
+      reminders.map(({ payload, deadlineId, threshold, dueDate }) => ({
+        userId: payload.userId,
+        type: "DEADLINE_ALERT",
+        title: payload.title,
+        body: payload.body,
+        data: payload.data,
+        dedupeKey: `deadline:${deadlineId}:${threshold}h:${dueDate.toISOString()}`,
+      })),
+      refTime
+    );
+    if (listed?.isFailure) {
+      console.error(`Deadline notifications postponed: ${reminders.length} reminders were not saved to the list`);
+      return 0;
+    }
+
+    let sentCount = 0;
+    for (const { payload, deadlineId, threshold, pushEnabled } of reminders) {
+      if (shouldStop?.()) break;
+      if (pushEnabled && (await this.sendOnce(payload, deadlineId, threshold, refTime))) sentCount++;
+    }
+    return sentCount;
   }
 
   /**

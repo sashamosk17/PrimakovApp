@@ -384,13 +384,32 @@
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `user_id` | `UUID` | Нет | `PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` | Владелец настроек |
-| `push_enabled` | `BOOLEAN` | Нет | `DEFAULT TRUE` | Уведомления вообще |
-| `deadline_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О дедлайнах |
-| `schedule_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О расписании |
+| `push_enabled` | `BOOLEAN` | Нет | `DEFAULT TRUE` | Push на устройство; на список уведомлений не влияет (BE-176) |
+| `deadline_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О дедлайнах: и push, и запись в список |
+| `schedule_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О расписании: запись в список |
 | `announcement_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | Об объявлениях |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время изменения |
 
 Нет строки — всё включено. Воркер дедлайнов читает те же настройки; если их не прочитать, уведомление не отправляется до следующего тика.
+
+#### Таблица `notifications` (Список уведомлений пользователя)
+Миграция: `055_CreateNotifications.sql` (BE-176).
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор |
+| `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Получатель |
+| `type` | `VARCHAR(30)` | Нет | `CHECK in ('DEADLINE_ALERT', 'SCHEDULE_CHANGE', 'LEAVE_DECISION')` | Тип |
+| `title` | `VARCHAR(200)` | Нет | | Заголовок |
+| `body` | `TEXT` | Нет | | Текст; без контактов, причин и ФИО других людей |
+| `data` | `JSONB` | Нет | `DEFAULT '{}'` | Ссылка на сущность и поля для экрана |
+| `dedupe_key` | `VARCHAR(200)` | Да | `UNIQUE (user_id, dedupe_key)` | Ключ события: повтор не записывается; `NULL` — без проверки |
+| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время создания, от него считается срок хранения |
+| `read_at` | `TIMESTAMPTZ` | Да | | Время первого прочтения |
+
+*Индексы*: `idx_notifications_user_created (user_id, created_at DESC, id DESC)` — страницы; `idx_notifications_user_unread (user_id) WHERE read_at IS NULL` — число непрочитанных; `idx_notifications_created (created_at)` — очистка.  
+*Ключи*: дедлайн — `deadline:<id>:<24h|2h>:<срок>` (перенос срока даёт новую запись), выезд — `leave:<id заявки>`; у замены ключа нет, повтор отсекает сравнение с прежним учителем.  
+*Срок хранения*: `NOTIFICATION_RETENTION_DAYS` (90 дней), `DataRetentionWorker`.
 
 ---
 
@@ -561,4 +580,5 @@
 | `052` | `052_AnonymisePurgedUserRecords.sql` | BE-68: `announcements.author_id` и `requests.creator_id` — nullable, ключи на `users` пересозданы как `ON DELETE SET NULL` вместо `CASCADE` (старые находятся по столбцу). Из `audit_logs.details` записей `BOARDING_CURFEW_VIOLATION` и `SLA_BREACH_DETECTED` необратимо удалены `studentName`, `groupName`, `roomNumber`, `title`. |
 | `053` | `053_CreateUserSessions.sql` | BE-164: таблица `user_sessions` — сессии входа, которые можно отозвать; существующие данные не меняются. |
 | `054` | `054_AddDeadlineSourceLesson.sql` | BE-153: колонка `deadlines.source_lesson_id` и уникальный частичный индекс «урок + ученик». Существующие дедлайны не меняются, по старым ДЗ дедлайны не создаются. |
+| `055` | `055_CreateNotifications.sql` | BE-176: таблица `notifications` — список уведомлений пользователя на сервере. Прошлые события в неё не переносятся. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

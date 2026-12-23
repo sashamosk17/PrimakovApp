@@ -77,6 +77,8 @@ export interface IUserRepository {
   findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>>;
   findByEmail(email: string): Promise<Result<User | null>>;
   findByRole(role: Role): Promise<Result<User[]>>;
+  /** Id действующих учеников класса; регистр и знаки в имени класса не важны: `10-А` и `10а` — один класс. */
+  findClassStudentIds(groupName: string): Promise<Result<string[]>>;
   /**
    * Создание учётки. Для существующей перезаписывает весь профиль (кроме пароля, статуса и роли) —
    * для изменения используйте update, иначе откатится параллельная правка (BE-139).

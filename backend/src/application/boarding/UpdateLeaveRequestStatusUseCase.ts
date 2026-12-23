@@ -1,5 +1,6 @@
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IBoardingRepository, LeaveDecision } from "../../domain/repositories/IBoardingRepository";
+import { NotifyLeaveDecisionUseCase } from "../notification/NotifyLeaveDecisionUseCase";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 import { describeError } from "../../shared/describeError";
@@ -21,7 +22,8 @@ export class UpdateLeaveRequestStatusUseCase {
   constructor(
     private readonly boardingRepository: IBoardingRepository,
     private readonly auditRepository?: IAuditRepository,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    private readonly notifyDecision?: NotifyLeaveDecisionUseCase
   ) {}
 
   /** Решение по заявке окончательное: меняется только PENDING и не самим автором, исполнитель пишется в аудит. */
@@ -58,6 +60,7 @@ export class UpdateLeaveRequestStatusUseCase {
     }
 
     await this.recordDecision(dto);
+    await this.notifyDecision?.execute({ requestIds: [dto.requestId], decision: dto.status });
     return Result.ok();
   }
 

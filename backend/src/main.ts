@@ -24,6 +24,7 @@ import { adminRoutes } from "./presentation/routes/adminRoutes";
 import { gradeRoutes } from "./presentation/routes/gradeRoutes";
 import { houseRoutes } from "./presentation/routes/houseRoutes";
 import { boardingRoutes } from "./presentation/routes/boardingRoutes";
+import { notificationRoutes } from "./presentation/routes/notificationRoutes";
 import { healthRoutes } from "./presentation/routes/healthRoutes";
 import { versionRoutes } from "./presentation/routes/versionRoutes";
 import { getAppVersion, getMinAppVersion } from "./infrastructure/config/appVersion";
@@ -37,7 +38,7 @@ import { rejectMalformedUrl } from "./presentation/middleware/malformedUrlMiddle
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
-import { getAuditRetentionDays, getDeletedUserRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { getAuditRetentionDays, getDeletedUserRetentionDays, getNotificationRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
 import { getBoardingHours, getCampusZone } from "./infrastructure/config/boardingConfig";
 import { getTrustProxySetting } from "./infrastructure/config/trustProxy";
 import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
@@ -60,6 +61,7 @@ import {
   PostgresSubjectRepository,
   PostgresDeadlineNotificationLogRepository,
   PostgresNotificationPreferencesRepository,
+  PostgresUserNotificationRepository,
   PostgresGradeRepository,
   PostgresHouseRepository,
   PostgresBoardingRepository,
@@ -76,6 +78,10 @@ import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAu
 import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
 import { PurgeInactiveSessionsUseCase } from "./application/user/PurgeInactiveSessionsUseCase";
 import { PurgeDeletedUsersUseCase } from "./application/user/PurgeDeletedUsersUseCase";
+import { CreateNotificationsUseCase } from "./application/notification/CreateNotificationsUseCase";
+import { NotifyLeaveDecisionUseCase } from "./application/notification/NotifyLeaveDecisionUseCase";
+import { NotifySubstitutionUseCase } from "./application/notification/NotifySubstitutionUseCase";
+import { PurgeExpiredNotificationsUseCase } from "./application/notification/PurgeExpiredNotificationsUseCase";
 import { describeError } from "./shared/describeError";
 
 async function startServer() {
@@ -118,13 +124,20 @@ async function startServer() {
     const boardingRepository = new PostgresBoardingRepository(pool);
     const auditRepository = new PostgresAuditRepository(pool);
     const notificationPreferencesRepository = new PostgresNotificationPreferencesRepository(pool);
+    const userNotificationRepository = new PostgresUserNotificationRepository(pool);
     const pushNotificationService = new MockPushNotificationService();
+
+    // Список уведомлений на сервере (BE-176); отправка push — отдельно
+    const createNotifications = new CreateNotificationsUseCase(userNotificationRepository, notificationPreferencesRepository);
+    const notifySubstitution = new NotifySubstitutionUseCase(userRepository, createNotifications);
+    const notifyLeaveDecision = new NotifyLeaveDecisionUseCase(boardingRepository, createNotifications);
 
     const processDeadlineNotificationsUseCase = new ProcessDeadlineNotificationsUseCase(
       deadlineRepository,
       notificationPreferencesRepository,
       deadlineNotificationLogRepository,
-      pushNotificationService
+      pushNotificationService,
+      createNotifications
     );
 
     const deadlineNotificationWorker = new DeadlineNotificationWorker(processDeadlineNotificationsUseCase);
@@ -137,7 +150,12 @@ async function startServer() {
     const boardingCurfewWorker = new BoardingCurfewWorker(boardingRepository, auditRepository, boardingHours);
     boardingCurfewWorker.start(300000); // Check every 5 minutes
 
-    const leaveRequestExpiryWorker = new LeaveRequestExpiryWorker(boardingRepository, auditRepository);
+    const leaveRequestExpiryWorker = new LeaveRequestExpiryWorker(
+      boardingRepository,
+      auditRepository,
+      undefined,
+      notifyLeaveDecision
+    );
     leaveRequestExpiryWorker.start(); // At startup, then every 15 minutes
 
     const purgeAuditLogs = new PurgeExpiredAuditLogsUseCase(auditRepository, {
@@ -150,11 +168,15 @@ async function startServer() {
       retentionDays: getDeletedUserRetentionDays(),
     });
     const purgeSessions = new PurgeInactiveSessionsUseCase(sessionRepository);
+    const purgeNotifications = new PurgeExpiredNotificationsUseCase(userNotificationRepository, {
+      retentionDays: getNotificationRetentionDays(),
+    });
     const dataRetentionWorker = new DataRetentionWorker([
       { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
       { name: "ratings", execute: () => purgeRatings.execute() },
       { name: "deleted_users", execute: () => purgeDeletedUsers.execute() },
       { name: "user_sessions", execute: () => purgeSessions.execute() },
+      { name: "notifications", execute: () => purgeNotifications.execute() },
     ]);
     dataRetentionWorker.start(); // At startup, then once a day
 
@@ -215,6 +237,7 @@ async function startServer() {
     }));
     app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
     app.use("/api/deadlines", deadlineRoutes(deadlineRepository, processDeadlineNotificationsUseCase));
+    app.use("/api/notifications", notificationRoutes(userNotificationRepository));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
     app.use("/api/stories", storyRoutes(storyRepository, auditRepository));
     app.use("/api/announcements", announcementRoutes(announcementRepository));
@@ -223,7 +246,10 @@ async function startServer() {
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
     app.use("/api/grades", gradeRoutes(gradeRepository));
     app.use("/api/houses", houseRoutes(houseRepository));
-    app.use("/api/boarding", boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours, campus: getCampusZone() }));
+    app.use(
+      "/api/boarding",
+      boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours, campus: getCampusZone() }, notifyLeaveDecision)
+    );
     app.use(
       "/api/admin",
       adminRoutes({
@@ -239,6 +265,7 @@ async function startServer() {
         auditRepository,
         boardingHours,
         deadlineRepository,
+        notifySubstitution,
       })
     );
 

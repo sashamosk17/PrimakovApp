@@ -54,6 +54,7 @@ import { MockDeadlineRepository } from "../../infrastructure/database/memory/Moc
 import { MockCanteenMenuRepository } from "../../infrastructure/database/memory/MockCanteenMenuRepository";
 import { MockGradeRepository } from "../../infrastructure/database/memory/MockGradeRepository";
 import { MockBoardingRepository } from "../../infrastructure/database/memory/MockBoardingRepository";
+import { NotifySubstitutionUseCase } from "../../application/notification/NotifySubstitutionUseCase";
 import { AdminImportMeshGradesUseCase } from "../../application/grades/AdminImportMeshGradesUseCase";
 import { BoardingHours } from "../../application/boarding/curfewClock";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
@@ -137,7 +138,8 @@ export class AdminController {
     boardingRepository?: IBoardingRepository,
     auditRepository?: IAuditRepository,
     private readonly boardingHours?: BoardingHours,
-    deadlineRepository?: IDeadlineRepository
+    deadlineRepository?: IDeadlineRepository,
+    notifySubstitution?: NotifySubstitutionUseCase
   ) {
     this.subjectRepo = subjectRepository || new MockSubjectRepository();
     this.scheduleRepo = scheduleRepository || new MockScheduleRepository();
@@ -171,7 +173,7 @@ export class AdminController {
     this.getTeacherSubjectsUseCase = new GetTeacherSubjectsUseCase(this.subjectRepo);
     this.getAllSchedulesUseCase = new GetAllSchedulesAdminUseCase(this.scheduleRepo);
     this.createScheduleUseCase = new CreateScheduleUseCase(this.scheduleRepo);
-    this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo, this.userRepo);
+    this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo, this.userRepo, undefined, notifySubstitution);
     const deadlineRepo =
       deadlineRepository || new MockDeadlineRepository({ schedules: this.scheduleRepo, users: this.userRepo });
     this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(

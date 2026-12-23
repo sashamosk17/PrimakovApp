@@ -150,6 +150,28 @@ async function expectUserSessions(pool: Pool): Promise<void> {
   ]);
 }
 
+/** BE-176: список уведомлений — допустимые типы, защита от дублей, удаление вместе с пользователем, повтор миграции. */
+async function expectNotificationsTable(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+     VALUES (gen_random_uuid(), 'be176@primakov.school', 'x', 'Имя', 'Фамилия', 'STUDENT', NOW(), NOW()) RETURNING id`
+  );
+  const insert = (type: string, key: string | null) =>
+    pool.query("INSERT INTO notifications (user_id, type, title, body, dedupe_key) VALUES ($1, $2, 't', 'b', $3)", [rows[0].id, type, key]);
+
+  await insert("DEADLINE_ALERT", null);
+  await insert("SCHEDULE_CHANGE", null);
+  await insert("LEAVE_DECISION", "k");
+  await expect(insert("LEAVE_DECISION", "k")).rejects.toThrow(/uq_notifications_user_dedupe/);
+  await expect(insert("SPAM", null)).rejects.toThrow(/notifications_type_check/);
+  await pool.query(fs.readFileSync(path.join(migrationsDir, "055_CreateNotifications.sql"), "utf-8"));
+  const count = async () => (await pool.query("SELECT count(*)::int AS n FROM notifications")).rows[0].n;
+  expect(await count()).toBe(3);
+
+  await pool.query("DELETE FROM users WHERE id = $1", [rows[0].id]);
+  expect(await count()).toBe(0);
+}
+
 let clockShift = 0;
 
 async function migrate(pool: Pool, lock?: MigrationLockOptions): Promise<void> {
@@ -344,6 +366,10 @@ describeWithDb("Миграции на чистой БД", () => {
     await expectDeadlineSourceLesson(pool);
   });
 
+  it("BE-176: таблица notifications", async () => {
+    await expectNotificationsTable(pool);
+  });
+
   it("BE-106: view active_requests и service_requests удалены", async () => {
     await expectRequestViewsDropped(pool);
   });
@@ -526,6 +552,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-153: deadlines.source_lesson_id работает и на прод-томе из init.sql", async () => {
     await expectDeadlineSourceLesson(pool);
+  });
+
+  it("BE-176: таблица notifications работает и на прод-томе из init.sql", async () => {
+    await expectNotificationsTable(pool);
   });
 
   it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {

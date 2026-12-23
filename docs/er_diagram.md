@@ -114,6 +114,18 @@ erDiagram
         timestamptz sent_at "Время отправки push-уведомления"
     }
 
+    notifications {
+        uuid id PK
+        uuid user_id FK "Получатель"
+        varchar type "DEADLINE_ALERT, SCHEDULE_CHANGE, LEAVE_DECISION"
+        varchar title
+        text body
+        jsonb data
+        varchar dedupe_key "UNIQUE вместе с user_id"
+        timestamptz created_at
+        timestamptz read_at "NULL — не прочитано"
+    }
+
     notification_preferences {
         uuid user_id PK "FK users"
         boolean push_enabled
@@ -277,6 +289,7 @@ erDiagram
     lessons ||--o{ deadlines : "homework"
     deadlines ||--o{ deadline_notifications : "sends"
     users ||--o| notification_preferences : "configures"
+    users ||--o{ notifications : "receives"
 
     users ||--o{ grades : "receives"
 

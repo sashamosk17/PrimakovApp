@@ -11,14 +11,13 @@ import { Result } from "../../../shared/Result";
 import { DeadlineStatus } from "../../../domain/value-objects/DeadlineStatus";
 import { utcDateKey } from "../../../shared/utils/moscowTime";
 import { randomUUID } from "crypto";
+import { normalizeName as normalized } from "../normalizedName";
 
 /** Уроки и ученики для `syncLessonHomework`: в Postgres они читаются из той же БД. */
 export interface HomeworkSources {
   schedules: Pick<IScheduleRepository, "getAll">;
   users: Pick<IUserRepository, "findByRole">;
 }
-
-const normalized = (value = "") => value.replace(/[^0-9a-zA-Zа-яА-ЯёЁ]/g, "").toLowerCase();
 
 export class MockDeadlineRepository implements IDeadlineRepository {
   private deadlines: Deadline[] = [];

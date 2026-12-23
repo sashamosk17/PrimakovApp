@@ -24,6 +24,7 @@ import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
+import { normalizedNameSql } from "../normalizedName";
 import { isUuid } from "./isUuid";
 import { anonymiseUserRecords } from "./anonymiseUserRecords";
 import { endUserSessions, insertSession, mapRowToSession, SESSION_COLUMNS } from "./PostgresSessionRepository";
@@ -157,6 +158,23 @@ export class PostgresUserRepository implements IUserRepository {
     } catch (error) {
       console.error("Error finding users by role:", describeError(error));
       return Result.fail("Failed to find users by role");
+    }
+  }
+
+  async findClassStudentIds(groupName: string): Promise<Result<string[]>> {
+    try {
+      // Условие <> '': класс без букв и цифр совпал бы с учениками без класса
+      const { rows } = await this.pool.query(
+        `SELECT id FROM users
+         WHERE role = 'STUDENT' AND is_active AND deleted_at IS NULL
+           AND ${normalizedNameSql("group_name")} = ${normalizedNameSql("$1::text")}
+           AND ${normalizedNameSql("$1::text")} <> ''`,
+        [groupName]
+      );
+      return Result.ok(rows.map((row) => row.id));
+    } catch (error) {
+      console.error("Error finding class students:", describeError(error));
+      return Result.fail("Failed to find class students");
     }
   }
 

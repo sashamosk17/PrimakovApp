@@ -40,6 +40,13 @@ export const getDeletedUserRetentionDays = (): number =>
   parseRetentionDays(process.env.DELETED_USER_RETENTION_DAYS, DEFAULT_DELETED_USER_RETENTION_DAYS) ??
   DEFAULT_DELETED_USER_RETENTION_DAYS;
 
+const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
+
+// Срок хранения списка уведомлений в днях (BE-176). Корректность проверяет validateEnvironment.
+export const getNotificationRetentionDays = (): number =>
+  parseRetentionDays(process.env.NOTIFICATION_RETENTION_DAYS, DEFAULT_NOTIFICATION_RETENTION_DAYS) ??
+  DEFAULT_NOTIFICATION_RETENTION_DAYS;
+
 // Значения из репозитория (.env*.example, docs) известны всем: подписывать ими токены нельзя.
 const PUBLIC_JWT_SECRETS: ReadonlySet<string> = new Set([
   'your_jwt_secret_key_change_in_production',
@@ -99,6 +106,10 @@ export const validateEnvironment = (): void => {
 
   if (parseRetentionDays(process.env.DELETED_USER_RETENTION_DAYS, DEFAULT_DELETED_USER_RETENTION_DAYS) === null) {
     errors.push('DELETED_USER_RETENTION_DAYS must be a positive integer (days)');
+  }
+
+  if (parseRetentionDays(process.env.NOTIFICATION_RETENTION_DAYS, DEFAULT_NOTIFICATION_RETENTION_DAYS) === null) {
+    errors.push('NOTIFICATION_RETENTION_DAYS must be a positive integer (days)');
   }
 
   const minAppVersion = process.env.MIN_APP_VERSION;

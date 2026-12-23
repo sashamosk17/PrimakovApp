@@ -185,6 +185,15 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     }
   }
 
+  async findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]> {
+    const res = await this.pool.query(
+      `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
+       FROM weekend_leave_requests WHERE id = ANY($1::uuid[])`,
+      [ids]
+    );
+    return res.rows.map(this.mapRowToLeave);
+  }
+
   async updateLeaveRequestStatus(
     requestId: string,
     status: LeaveDecision,
