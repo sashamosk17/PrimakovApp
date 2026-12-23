@@ -4,7 +4,7 @@ import { verifyToken } from "../../shared/utils/jwt";
 import { extractBearerToken } from "./bearerToken";
 
 const USER_MAX_PER_MINUTE = 100;
-/** За одним адресом — вся школа (NAT): без токена идут вход, проверка версии и файлы админки. */
+/** За одним адресом — вся школа (NAT): без токена идут проверка версии и файлы админки. */
 const IP_MAX_PER_MINUTE = 300;
 
 /**
@@ -20,6 +20,21 @@ function tokenUserKey(req: Request): string | undefined {
   } catch {
     return undefined; // Неверный токен — запрос считается по IP, 401 вернёт authMiddleware
   }
+}
+
+const LOGIN_PATH = "/api/auth/login";
+/** Больше любого настоящего запроса входа (email и пароль). */
+const LOGIN_MAX_BODY_BYTES = 4096;
+
+/**
+ * Вход считают только свои лимиты (`createLoginLimiters`): им нужен email из тела, а здесь оно ещё не прочитано,
+ * и запросы соседа за тем же NAT закрыли бы вход всем (BE-245). Большое, сжатое или без длины — по общему лимиту:
+ * иначе разбор JSON до 1 МБ (для gzip — после распаковки) остался бы без ограничения.
+ */
+function isLoginRequest(req: Request): boolean {
+  const length = Number(req.headers["content-length"]); // Нет заголовка — NaN, сравнение ложно
+  const isSmallBody = length <= LOGIN_MAX_BODY_BYTES && req.headers["content-encoding"] === undefined;
+  return req.method === "POST" && req.path === LOGIN_PATH && isSmallBody;
 }
 
 const perMinute = (max: number, keyGenerator?: (req: Request) => string) =>
@@ -38,7 +53,7 @@ const perMinute = (max: number, keyGenerator?: (req: Request) => string) =>
 
 /**
  * Общий лимит: с действительным токеном — по пользователю, иначе — по IP (BE-240). Один ученик не закрывает API
- * остальным за школьным NAT, а выдуманные токены не дают новых счётчиков. Счётчики — в памяти процесса.
+ * остальным за школьным NAT, а выдуманные токены не дают новых счётчиков. Вход без токена сюда не входит. Счётчики — в памяти процесса.
  * req.user не выставляет: аутентификация — дело authMiddleware.
  */
 export const createGeneralRateLimiter = (): RequestHandler => {
@@ -48,7 +63,7 @@ export const createGeneralRateLimiter = (): RequestHandler => {
 
   return (req, res, next) => {
     const userKey = tokenUserKey(req);
-    if (!userKey) return byIp(req, res, next);
+    if (!userKey) return isLoginRequest(req) ? next() : byIp(req, res, next);
     userKeys.set(req, userKey);
     return byUser(req, res, next);
   };

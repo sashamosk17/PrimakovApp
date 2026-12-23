@@ -17,8 +17,10 @@ function failedAttemptsLimiter(options: {
   keyGenerator?: (req: Request) => string;
   skip?: (req: Request) => boolean;
   handler?: RateLimitExceededEventHandler;
+  /** Не считать отказы 429 (свои и следующих лимитов): пароль при них не проверялся. */
+  ignoreRejected?: boolean;
 }) {
-  const { windowMinutes, max, message, keyGenerator, skip, handler } = options;
+  const { windowMinutes, max, message, keyGenerator, skip, handler, ignoreRejected = false } = options;
   return rateLimit({
     windowMs: windowMinutes * 60 * 1000,
     max,
@@ -26,7 +28,8 @@ function failedAttemptsLimiter(options: {
     ...(keyGenerator && { keyGenerator }),
     ...(handler && { handler }),
     skipSuccessfulRequests: true,
-    requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.statusCode >= 500,
+    requestWasSuccessful: (_req, { statusCode }) =>
+      statusCode < 400 || statusCode >= 500 || (ignoreRejected && statusCode === 429),
     standardHeaders: true,
     legacyHeaders: false,
     skip: (req) => process.env.NODE_ENV === 'test' || (skip?.(req) ?? false),
@@ -54,26 +57,61 @@ const logAccountLimit: RateLimitExceededEventHandler = (req, res, _next, options
   res.status(options.statusCode).send(options.message);
 };
 
+const MINUTE_MS = 60 * 1000;
+const LOGIN_IP_MESSAGE = 'Too many login attempts. Please try again in 5 minutes.';
+
+/** Email ещё не проверен схемой: лимит по IP стоит до validate, поэтому доверие — только строке. */
+const isTrustedLogin = (trusted: TrustedLoginStore, req: Request) =>
+  typeof req.body?.email === 'string' && trusted.has(accountIpKey(req));
+
 /**
- * Неудачные входы с одного IP — по любым учёткам. Порог больше размера класса: одновременные входы
- * считаются, пока на них не ответили.
+ * Неудачные входы с одного IP: 60 за 5 минут по любым учёткам. Порог больше размера класса: одновременные входы
+ * считаются, пока на них не ответили. Входы в учётки, в которые с этого адреса уже входили, считаются отдельно,
+ * до 300: иначе один ученик за школьным NAT закрывает вход всей школе (BE-245). Второй порог — чтобы с одного
+ * адреса нельзя было перебирать все такие учётки по 10 попыток.
  */
-export const createLoginIpLimiter = () =>
+const loginIpLimiters = (trusted: TrustedLoginStore): RequestHandler[] => [
   failedAttemptsLimiter({
     windowMinutes: 5,
     max: 60,
-    message: 'Too many login attempts. Please try again in 5 minutes.',
+    message: LOGIN_IP_MESSAGE,
+    skip: (req) => isTrustedLogin(trusted, req),
+  }),
+  failedAttemptsLimiter({
+    windowMinutes: 5,
+    max: 300,
+    message: LOGIN_IP_MESSAGE,
+    skip: (req) => !isTrustedLogin(trusted, req),
+    ignoreRejected: true, // Иначе порог исчерпали бы запросы в одну уже закрытую учётку
+  }),
+];
+
+/**
+ * Все входы в учётку с одного IP, и успешные: общий лимит вход не считает (BE-245), а каждая проверка пароля —
+ * это bcrypt.
+ */
+const loginRequestLimiter = () =>
+  rateLimit({
+    windowMs: MINUTE_MS,
+    max: 100,
+    keyGenerator: accountIpKey,
+    message: {
+      status: 'error',
+      error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please try again later.' },
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test',
   });
 
 /**
  * Неудачные входы в одну учётку: 10 с одного IP и 50 со всех вместе. Два порога — чтобы подбор с одного
- * адреса не закрывал вход владельцу. Ставить после validate(loginSchema): нужен email из тела.
+ * адреса не закрывал вход владельцу.
  * Считаются и несуществующие email, чтобы 429 не выдавал, есть ли учётка.
  * Общий порог не действует на адреса, с которых в эту учётку входили за последние 30 дней (BE-202): иначе подбор
  * с пяти адресов закрывает вход владельцу. Порог 10 с одного IP и лимит по IP для них остаются.
  */
-export const createLoginAccountLimiters = (): RequestHandler[] => {
-  const trusted = new TrustedLoginStore({ ttlMs: TRUSTED_LOGIN_TTL_MS, maxEntries: TRUSTED_LOGIN_MAX_ENTRIES });
+const loginAccountLimiters = (trusted: TrustedLoginStore): RequestHandler[] => {
   const rememberSuccessfulLogin: RequestHandler = (req, res, next) => {
     const key = accountIpKey(req);
     res.on('finish', () => {
@@ -100,6 +138,15 @@ export const createLoginAccountLimiters = (): RequestHandler[] => {
     }),
     rememberSuccessfulLogin,
   ];
+};
+
+/**
+ * Лимиты входа с общей памятью доверенных адресов: `byIp` ставить до validate(loginSchema), `byAccount` — после:
+ * ему нужен проверенный email.
+ */
+export const createLoginLimiters = (): { byIp: RequestHandler[]; byAccount: RequestHandler[] } => {
+  const trusted = new TrustedLoginStore({ ttlMs: TRUSTED_LOGIN_TTL_MS, maxEntries: TRUSTED_LOGIN_MAX_ENTRIES });
+  return { byIp: loginIpLimiters(trusted), byAccount: [loginRequestLimiter(), ...loginAccountLimiters(trusted)] };
 };
 
 /** Неверный текущий пароль при смене — по пользователю. Ставить после authMiddleware и validate. */

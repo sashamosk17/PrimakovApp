@@ -122,6 +122,31 @@ describe("Общий лимит запросов (BE-240)", () => {
     expect(await countAllowed(IP_MAX, () => send())).toBe(IP_MAX);
   });
 
+  it("без токена не считается только короткий POST на точный путь входа: у него свои лимиты (BE-245)", async () => {
+    const app = express();
+    app.set("trust proxy", "loopback");
+    app.use(createGeneralRateLimiter());
+    app.use((_req, res) => res.json({}));
+    const send = async (method: "get" | "post", path: string, body?: object) =>
+      request(app)[method](path).set("X-Forwarded-For", SCHOOL_IP).send(body);
+    const credentials = { email: "pupil@primakov.school", password: "password123" };
+    const loginPath = "/api/auth/login";
+
+    expect(await countAllowed(IP_MAX + 1, () => send("post", loginPath, credentials))).toBe(IP_MAX + 1);
+    expect(await countAllowed(IP_MAX + 1, () => send("get", "/api/ping"))).toBe(IP_MAX);
+
+    expect((await send("post", loginPath, credentials)).status).toBe(200);
+    expect((await send("post", loginPath, { ...credentials, password: "x".repeat(5000) })).status).toBe(429);
+    expect((await send("get", loginPath)).status).toBe(429);
+    expect((await send("post", "/api/auth/register", credentials)).status).toBe(429);
+    expect((await send("post", `${loginPath}/x`, credentials)).status).toBe(429);
+    const gzipped = request(app).post(loginPath).set("X-Forwarded-For", SCHOOL_IP).set("Content-Encoding", "gzip");
+    expect((await gzipped.send(credentials)).status).toBe(429);
+    const chunked = request(app).post(loginPath).set("X-Forwarded-For", SCHOOL_IP).set("Transfer-Encoding", "chunked");
+    chunked.write(JSON.stringify(credentials));
+    expect((await chunked).status).toBe(429);
+  });
+
   it("не выставляет req.user: аутентификация остаётся за authMiddleware", async () => {
     const send = createApp();
 
