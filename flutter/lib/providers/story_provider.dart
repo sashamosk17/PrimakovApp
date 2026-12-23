@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 /// Story State Management
 /// Converted from Redux storySlice.ts
 
@@ -25,7 +26,7 @@ class StoryState {
     return StoryState(
       items: items ?? this.items,
       isLoading: isLoading ?? this.isLoading,
-      error: error ?? this.error,
+      error: error,
     );
   }
 }
@@ -47,7 +48,7 @@ class StoryNotifier extends StateNotifier<StoryState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: uiError(e),
       );
     }
   }

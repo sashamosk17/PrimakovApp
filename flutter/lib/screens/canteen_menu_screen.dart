@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -197,7 +198,9 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
       body: Column(
         children: [
           // Soft Offline Cache Badge
-          if (canteenState.isFromCache)
+          if (canteenState.error == rateLimit && listItems.isNotEmpty)
+            Text(errorText(context, rateLimit))
+          else if (canteenState.isFromCache && canteenState.error != rateLimit)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: SoftOfflineBadge(
@@ -249,7 +252,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              'Ошибка загрузки меню',
+                              errorText(context, canteenState.error),
                               style: TextStyle(
                                 fontSize: 16,
                                 color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
@@ -258,7 +261,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                             const SizedBox(height: 8),
                             TextButton(
                               onPressed: () => ref.read(canteenProvider.notifier).fetchTodayMenu(),
-                              child: const Text('Повторить'),
+                              child: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Retry' : 'Повторить'),
                             ),
                           ],
                         ),

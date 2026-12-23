@@ -55,11 +55,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       );
       // В обязательном режиме главный экран откроется сам, когда флаг смены пароля снимется
       if (!widget.forced) Navigator.of(context).pop();
-    } on Exception catch (e) {
+    } on Exception {
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
-          content: Text('${loc.error}: ${e.toString().replaceFirst('Exception: ', '')}'),
+          content: Text(loc.error),
           backgroundColor: Colors.red,
         ),
       );

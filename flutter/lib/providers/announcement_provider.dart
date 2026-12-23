@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 /// Announcement State Management
 /// Converted from Redux announcementSlice.ts
 
@@ -25,7 +26,7 @@ class AnnouncementState {
     return AnnouncementState(
       items: items ?? this.items,
       isLoading: isLoading ?? this.isLoading,
-      error: error ?? this.error,
+      error: error,
     );
   }
 }
@@ -47,7 +48,7 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: uiError(e),
       );
     }
   }
@@ -56,7 +57,7 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
     try {
       return await _service.getAnnouncementByCategory(category);
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: uiError(e));
       return null;
     }
   }

@@ -22,7 +22,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 }) => {
   const { t } = useLanguage();
   const { showToast } = useToast();
-  const { title, setTitle, category, setCategory, targetAudience, setTargetAudience, content, setContent, resetDraft } = useDraft();
+  const { title, setTitle, category, setCategory, content, setContent, resetDraft } = useDraft();
   const [searchQuery, setSearchQuery] = useState("");
 
   // Editing state
@@ -38,13 +38,10 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (publishing || !title.trim() || !content.trim()) return;
-    const fullContent = targetAudience && targetAudience !== "Всем учащимся и учителям"
-      ? `[Аудитория: ${targetAudience}]\n${content}`
-      : content;
     setPublishing(true);
     setPublishError("");
     try {
-      await onCreateAnnouncement(title, category, fullContent);
+      await onCreateAnnouncement(title, category, content);
       showToast(isDemoMode ? "Объявление добавлено в демо" : "Объявление успешно опубликовано", "success");
       resetDraft();
     } catch {
@@ -151,22 +148,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  {t("ann.audience")}
-                </label>
-                <select
-                  value={targetAudience}
-                  onChange={(e) => setTargetAudience(e.target.value)}
-                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-1 focus:ring-primary font-medium cursor-pointer"
-                >
-                  <option value="Всем учащимся и учителям">Всем в гимназии</option>
-                  <option value="Ученики 1–4 классов">Начальная школа (1–4)</option>
-                  <option value="Ученики 5–9 классов">Основная школа (5–9)</option>
-                  <option value="Ученики 10–11 классов">Старшая школа (10–11)</option>
-                  <option value="Преподавательский состав">Только преподавателям</option>
-                </select>
-              </div>
+              <p className="self-end py-2 text-sm font-bold text-on-surface">{t("ann.visibility")}</p>
             </div>
 
             <div>

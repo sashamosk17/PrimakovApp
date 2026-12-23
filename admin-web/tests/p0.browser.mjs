@@ -357,3 +357,11 @@ test('W7 forced change keeps temporary credentials out of storage',async t=>{
   await visible('Расчёт');
   assert.equal(await stored(),'renewed');
 });
+
+test('AW-26 publication clearly reaches everyone', async t => {
+  const {page, click} = await open(t);
+  await click('Объявления');
+  await page.waitForSelector('form textarea');
+  assert.match(await page.$eval('form', form => form.innerText), /Увидят все/);
+  assert.equal(await page.$$eval('form select', fields => fields.length), 1);
+});

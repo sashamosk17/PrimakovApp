@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/api_models.dart';
 import '../services/api/deadline_service.dart';
@@ -22,7 +23,7 @@ class DeadlineState {
     return DeadlineState(
       items: items ?? this.items,
       isLoading: isLoading ?? this.isLoading,
-      error: error ?? this.error,
+      error: error,
     );
   }
 }
@@ -44,7 +45,7 @@ class DeadlineNotifier extends StateNotifier<DeadlineState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: uiError(e),
       );
     }
   }
@@ -56,7 +57,7 @@ class DeadlineNotifier extends StateNotifier<DeadlineState> {
         items: [...state.items, newDeadline],
       );
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: uiError(e));
       rethrow;
     }
   }
@@ -96,7 +97,7 @@ class DeadlineNotifier extends StateNotifier<DeadlineState> {
       print('✅ Deadline toggled locally: $deadlineId');
     } catch (e) {
       print('❌ Failed to complete deadline: $e');
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: uiError(e));
       rethrow;
     }
   }
