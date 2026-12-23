@@ -223,6 +223,8 @@ Primakov_App/
 | :--- | :--- | :--- |
 | [docs/README.md](README.md) | Назначение, стек технологий, инструкции сборки и развертывания, алгоритм навигации LLM | Разработчики, DevOps, LLM |
 | [docs/SERVER_UPDATE_GUIDE.md](SERVER_UPDATE_GUIDE.md) | Пошаговое руководство по обновлению сервера (v0.5.8), накат миграций 028/029, сидинг данных и проверка воркеров | DevOps, Backend Devs, QA |
+| [docs/NEXT_STEPS.md](NEXT_STEPS.md) | Что делать дальше: чек-лист и промпты для Codex | Все |
+| [docs/ui_routes.md](ui_routes.md) | Маршруты, связки панели и приложения, находки по интерфейсу | Frontend, Design, QA |
 | [docs/DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) | Инфраструктура VPS (152.234.214.123), Docker Compose, бэкапы, порты и SSL | DevOps, SysAdmins, LLM |
 | [docs/features.md](features.md) | Полный реестр готовых и планируемых фич, матрицы MoSCoW и RICE, релизная дорожная карта | Product Managers, Заказчик, LLM |
 | [docs/architecture.md](architecture.md) | Чистая архитектура (DDD), схемы взаимодействия, Mermaid C4/Sequence диаграммы, ERD базы данных, 13 Bounded Contexts, алгоритмические решения | Архитекторы, Senior Devs, LLM |
