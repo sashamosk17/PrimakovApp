@@ -154,6 +154,14 @@ export interface Lesson {
   studentName?: string;
 }
 
+/** Ответ PATCH /admin/schedules/lessons/:id/homework; deadlines: null — ДЗ сохранено, дедлайны нет (BE-256). */
+export interface HomeworkUpdate {
+  id: string;
+  hasHomework: boolean;
+  homeworkDescription: string | null;
+  deadlines: { created: number; updated: number; removed: number } | null;
+}
+
 export interface Schedule {
   id: string;
   groupId: string;

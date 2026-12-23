@@ -49,6 +49,7 @@ import {
 import type {
   User,
   DashboardMetrics,
+  HomeworkUpdate,
   MetricSources,
   ActivityPoint,
   ServiceRequest,
@@ -706,6 +707,30 @@ function Workspace() {
     await loadScheduleData();
   };
 
+  const handleUpdateHomework = async (lessonId: string, homework: string | null): Promise<HomeworkUpdate> => {
+    if (isDemoMode) {
+      const homeworkDescription = homework ?? undefined;
+      setSchedules((prev) =>
+        prev.map((s) => ({
+          ...s,
+          lessons: s.lessons.map((l) => (l.id === lessonId ? { ...l, hasHomework: Boolean(homework), homeworkDescription } : l)),
+        }))
+      );
+      return { id: lessonId, hasHomework: Boolean(homework), homeworkDescription: homework, deadlines: { created: 0, updated: 0, removed: 0 } };
+    }
+    const res = await apiClient.patch(`/admin/schedules/lessons/${lessonId}/homework`, { homeworkDescription: homework });
+    const saved: HomeworkUpdate = res.data.data;
+    setSchedules((prev) =>
+      prev.map((s) => ({
+        ...s,
+        lessons: s.lessons.map((l) => (l.id === lessonId
+          ? { ...l, hasHomework: saved.hasHomework, homeworkDescription: saved.homeworkDescription ?? undefined }
+          : l)),
+      }))
+    );
+    return saved;
+  };
+
   const handleDeleteLesson = async (scheduleId: string, lessonId: string) => {
     if (isDemoMode) {
       setSchedules((prev) =>
@@ -926,6 +951,7 @@ function Workspace() {
                 assignments={assignments}
                 onSubstituteTeacher={handleSubstituteTeacher}
                 onAddLesson={handleAddLesson}
+                onUpdateHomework={handleUpdateHomework}
                 onDeleteLesson={handleDeleteLesson}
                 onCreateSchedule={handleCreateSchedule}
                 onCreateSubject={handleCreateSubject}

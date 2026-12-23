@@ -129,3 +129,35 @@ test('AW-32 a matrix cell adds the lesson to its own class and bell', async t =>
   assert.equal(body.startTime, start);
   assert.notEqual(start, '08:30');
 });
+
+test('AW-31 homework can be changed, cleared and retried when deadlines lag', async t => {
+  let attempt = 0;
+  const { page, click, calls, visible, text } = await openPanel(t, { section: 'schedule', api: (method, path, body) => {
+    if (method !== 'PATCH') return undefined;
+    attempt += 1;
+    return { data: { id: 'l1', hasHomework: Boolean(body.homeworkDescription), homeworkDescription: body.homeworkDescription,
+      deadlines: attempt === 1 ? null : { created: 0, updated: 2, removed: 0 } } };
+  } });
+  const field = '.glass-modal textarea[name=homework]';
+  const patches = () => calls.filter(c => c.method === 'PATCH');
+  await visible('Параграф 14');
+  await click('Изменить ДЗ');
+  await page.waitForSelector(field);
+  assert.equal(await page.$eval(field, el => el.value), 'Параграф 14');
+  assert.equal(await page.$eval(field, el => el.maxLength), 5000);
+  await page.focus(field);
+  await page.keyboard.press('End');
+  await page.keyboard.type(', № 5');
+  await click('Сохранить', '.glass-modal');
+  await visible('Дедлайны учеников не обновились');
+  await click('Повторить', '.glass-modal');
+  await page.waitForSelector(field, { hidden: true });
+  assert.deepEqual(patches().map(c => c.body), Array(2).fill({ homeworkDescription: 'Параграф 14, № 5' }));
+  assert.ok(patches().every(c => c.path === '/api/admin/schedules/lessons/l1/homework'));
+  await click('Изменить ДЗ');
+  await page.waitForSelector(field);
+  await click('Убрать ДЗ', '.glass-modal');
+  await page.waitForSelector(field, { hidden: true });
+  assert.deepEqual(patches().at(-1).body, { homeworkDescription: null });
+  assert.match(await text(), /Добавить ДЗ/);
+});

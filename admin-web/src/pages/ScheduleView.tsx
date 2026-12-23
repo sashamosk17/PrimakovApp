@@ -1,6 +1,7 @@
+import { HomeworkModal } from "../components/HomeworkModal";
 import { Icon } from "../components/ui/Icon";
 import React, { useState, useMemo, useCallback } from "react";
-import type { Schedule, Lesson, Subject, User, TeacherAssignment, LessonType } from "../types";
+import type { HomeworkUpdate, Schedule, Lesson, Subject, User, TeacherAssignment, LessonType } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 
 export interface ScheduleViewProps {
@@ -23,6 +24,7 @@ export interface ScheduleViewProps {
     subgroupName?: string;
     studentId?: string;
   }) => Promise<void>;
+  onUpdateHomework: (lessonId: string, homework: string | null) => Promise<HomeworkUpdate>;
   onDeleteLesson?: (scheduleId: string, lessonId: string) => Promise<void>;
   onCreateSchedule?: (groupId: string, date: string) => Promise<any>;
   onCreateSubject: (name: string, description?: string) => Promise<void>;
@@ -117,6 +119,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   onDeleteSubject,
   onAssignTeacher,
   onRemoveAssignment,
+  onUpdateHomework,
   onTriggerPushAlerts,
   onOpenImportMeshModal,
 }) => {
@@ -152,6 +155,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const [searchSubject, setSearchSubject] = useState("");
 
   // Modals state
+  const [homeworkLesson, setHomeworkLesson] = useState<Lesson | null>(null);
+  const homeworkLabel = (lesson: Lesson) => lesson.homeworkDescription
+    ? (language === "en" ? "Edit homework" : "Изменить ДЗ")
+    : (language === "en" ? "Add homework" : "Добавить ДЗ");
   const [isSubModalOpen, setIsSubModalOpen] = useState(false);
   const [selectedLessonForSub, setSelectedLessonForSub] = useState<{ scheduleId: string; lesson: Lesson } | null>(null);
   const [subTeacherId, setSubTeacherId] = useState("");
@@ -1215,7 +1222,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                       </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2 self-end sm:self-center">
+                                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-center">
+                                      <button
+                                        onClick={() => setHomeworkLesson(lesson)}
+                                        className="px-2.5 py-1 rounded-lg text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-all cursor-pointer"
+                                      >
+                                        {homeworkLabel(lesson)}
+                                      </button>
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation();
@@ -1391,7 +1404,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-2 self-end md:self-center">
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end md:self-center">
+                      <button
+                        onClick={() => setHomeworkLesson(lesson)}
+                        className="px-3 py-1.5 rounded-xl text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-all cursor-pointer"
+                      >
+                        {homeworkLabel(lesson)}
+                      </button>
                       <button
                         onClick={() =>
                           handleOpenSubstituteModal(
@@ -1608,6 +1627,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             </table>
           </div>
         </div>
+      )}
+
+      {homeworkLesson && (
+        <HomeworkModal lesson={homeworkLesson} onSave={onUpdateHomework} onClose={() => setHomeworkLesson(null)} />
       )}
 
       {/* MODAL 1: ADD LESSON */}
