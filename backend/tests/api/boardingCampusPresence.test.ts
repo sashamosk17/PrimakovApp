@@ -97,6 +97,8 @@ describe("отметка в пансионе: на кампусе или нет"
     const status = await request(app).get("/api/boarding/my-status").set(auth("STUDENT"));
 
     expect(res.body.data).not.toHaveProperty("campusPresence");
+    expect(status.status).toBe(200);
+    expect(status.body.data.recentCheckIns).toHaveLength(1);
     expect(JSON.stringify(status.body)).not.toContain("CAMPUS");
   });
 
