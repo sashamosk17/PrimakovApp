@@ -121,6 +121,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   onOpenImportMeshModal,
 }) => {
   const { t, language } = useLanguage();
+  const pickTeacher = language === "en" ? "Select a teacher" : "Выберите учителя";
+  const pickSubject = language === "en" ? "Select a subject" : "Выберите предмет";
   // Main Navigation Tabs
   const [activeTab, setActiveTab] = useState<"schedules" | "subjects" | "assignments">("schedules");
 
@@ -139,7 +141,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const [expandedStudentIds, setExpandedStudentIds] = useState<Set<string>>(new Set());
 
   // Selected Teacher for Teacher View Mode
-  const [selectedTeacherId, setSelectedTeacherId] = useState<string>(teachers[0]?.id || "");
+  const [selectedTeacherId, setSelectedTeacherId] = useState("");
 
   // Date filter (defaults to today)
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -161,8 +163,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
   const [isAddLessonOpen, setIsAddLessonOpen] = useState(false);
   const [targetScheduleId, setTargetScheduleId] = useState("");
-  const [newLessonSubject, setNewLessonSubject] = useState(subjects[0]?.name || "Математика");
-  const [newLessonTeacherId, setNewLessonTeacherId] = useState(teachers[0]?.id || "");
+  const [newLessonSubject, setNewLessonSubject] = useState("");
+  const [newLessonTeacherId, setNewLessonTeacherId] = useState("");
   const [newLessonStart, setNewLessonStart] = useState("08:30");
   const [newLessonEnd, setNewLessonEnd] = useState("09:15");
   const [newLessonRoom, setNewLessonRoom] = useState("301");
@@ -172,9 +174,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const [newLessonStudentId, setNewLessonStudentId] = useState("");
   const [newLessonHw, setNewLessonHw] = useState("");
 
-  // Teacher Assignment selection
-  const [selectedTeacherForAssign, setSelectedTeacherForAssign] = useState<string>(teachers[0]?.id || "");
-  const [selectedSubjectForAssign, setSelectedSubjectForAssign] = useState<string>(subjects[0]?.id || "");
+  // Пустой выбор — подсказка в списке: первый элемент выглядел бы выбранным, пока списки грузятся (AW-27)
+  const [selectedTeacherForAssign, setSelectedTeacherForAssign] = useState("");
+  const [selectedSubjectForAssign, setSelectedSubjectForAssign] = useState("");
 
   // Status banners & loading
   const [pushStatusMessage, setPushStatusMessage] = useState<string | null>(null);
@@ -295,8 +297,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     if (sched) {
       setTargetScheduleId(sched.id);
     }
-    setNewLessonSubject(subjects[0]?.name || "Математика");
-    setNewLessonTeacherId(teachers[0]?.id || "");
+    setNewLessonSubject("");
+    setNewLessonTeacherId("");
     setNewLessonStart("08:30");
     setNewLessonEnd("09:15");
     setNewLessonRoom("301");
@@ -439,7 +441,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   // Handlers
   const handleOpenSubstituteModal = (scheduleId: string, lesson: Lesson) => {
     setSelectedLessonForSub({ scheduleId, lesson });
-    setSubTeacherId(teachers.find((t) => t.id !== lesson.teacherId)?.id || teachers[0]?.id || "");
+    setSubTeacherId("");
     setSubComment("Замена по болезни");
     setIsSubModalOpen(true);
     setActionError(null);
@@ -515,8 +517,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     if (currentClassSchedule) {
       setTargetScheduleId(currentClassSchedule.id);
     }
-    setNewLessonSubject(subjects[0]?.name || "Математика");
-    setNewLessonTeacherId(teachers[0]?.id || "");
+    setNewLessonSubject("");
+    setNewLessonTeacherId("");
     setNewLessonStart("08:30");
     setNewLessonEnd("09:15");
     setNewLessonRoom("301");
@@ -906,6 +908,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   onChange={(e) => setSelectedTeacherId(e.target.value)}
                   className="flex-1 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-sm"
                 >
+                  <option value="">{pickTeacher}</option>
                   {teachers.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.lastName} {t.firstName} — {t.email}
@@ -1287,7 +1290,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <div>
                   <h2 className="text-base font-bold text-slate-800">
                     {viewMode === "TEACHERS"
-                      ? `Расписание преподавателя: ${getTeacherName(selectedTeacherId)}`
+                      ? selectedTeacherId ? `Расписание преподавателя: ${getTeacherName(selectedTeacherId)}` : pickTeacher
                       : `Расписание класса ${selectedClassId}`}
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -1528,6 +1531,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-xs"
                 required
               >
+                <option value="">{pickTeacher}</option>
                 {teachers.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.lastName} {t.firstName} ({t.email})
@@ -1544,6 +1548,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-xs"
                 required
               >
+                <option value="">{pickSubject}</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -1640,11 +1645,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">Предмет:</label>
                 <select
+                  name="subject"
                   value={newLessonSubject}
                   onChange={(e) => setNewLessonSubject(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
                   required
                 >
+                  <option value="">{pickSubject}</option>
                   {subjects.map((s) => (
                     <option key={s.id} value={s.name}>
                       {s.name} {s.description ? `(${s.description})` : ""}
@@ -1657,11 +1664,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">Преподаватель:</label>
                 <select
+                  name="teacherId"
                   value={newLessonTeacherId}
                   onChange={(e) => setNewLessonTeacherId(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
                   required
                 >
+                  <option value="">{pickTeacher}</option>
                   {teachers.map((t) => {
                     const isAccredited = accreditedTeachersForSubject.includes(t.id);
                     return (
@@ -1897,6 +1906,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
                   required
                 >
+                  <option value="">{pickTeacher}</option>
                   {teachers
                     .filter((t) => t.id !== selectedLessonForSub.lesson.teacherId)
                     .map((t) => (

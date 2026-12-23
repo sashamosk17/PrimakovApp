@@ -86,3 +86,28 @@ test('MES import is offered in the schedule only', async t => {
   await click('Импорт МЭШ');
   await page.waitForSelector('.glass-modal textarea');
 });
+
+test('AW-27 lesson form asks for a teacher instead of sending an empty one', async t => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const { page, click, calls, visible } = await openPanel(t, { section: 'dashboard', api: async (method, path, body, url) => {
+    if (path === '/api/admin/users' && url.searchParams.get('role') === 'TEACHER') await held;
+    return undefined;
+  } }).catch(e => { release(); throw e; });
+  t.after(() => release());
+  await click('Расписание');
+  await visible('Добавить урок в этот день');
+  await click('Добавить урок в этот день');
+  await page.waitForSelector('.glass-modal form');
+  const teacher = '.glass-modal select[name=teacherId]';
+  assert.equal(await page.$eval(teacher, el => el.value), '');
+  await page.click('.glass-modal button[type=submit]');
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  release();
+  await page.waitForFunction(s => document.querySelector(s).options.length === 3, {}, teacher);
+  await page.select(teacher, 't2');
+  await page.select('.glass-modal select[name=subject]', 'Физика');
+  await page.click('.glass-modal button[type=submit]');
+  await page.waitForSelector('.glass-modal form', { hidden: true });
+  assert.equal(calls.find(c => c.method === 'POST').body.teacherId, 't2');
+});
