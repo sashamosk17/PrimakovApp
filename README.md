@@ -21,7 +21,7 @@ An enterprise-grade, cross-platform digital campus assistant and administrative 
 - **Personalized Schedule Grid**: Dynamic, individualized lesson schedules tracking rooms, faculty members, and real-time room assignments rather than generic class-wide timetables.
 - **Academic Progress & GPA Simulator**: Electronic gradebook with weighted scoring (1 / 1.5 / 2), GPA forecasting, and interactive grade target simulation.
 - **House Cup League (Кубок Лиги Домов)**: Gamified tournament system among 4 Houses (*North, South, East, West*) tracking athletics, academics, arts, and volunteering.
-- **Boarding Life & Campus Residence**: Full digital cycle for boarding students — digital QR gate passes, evening roll call with GPS campus geofencing, and 1-click leave requests.
+- **Boarding Life & Campus Residence**: Full digital cycle for boarding students — digital QR gate passes, evening roll call, and 1-click leave requests.
 - **Campus Media & Announcements**: Rich Telegram/Instagram-style Stories with image/video support and interactive link pills, alongside Apple-style interactive bottom-sheet announcements.
 - **Primakov School Admin Web**: A centralized administration portal featuring the Product Health & System Pulse dashboard (tracking DAU, student attendance, helpdesk SLA, and CSI ratings) with dynamic data management and responsive mobile drawer navigation.
 
@@ -44,7 +44,7 @@ An enterprise-grade, cross-platform digital campus assistant and administrative 
 
 ### 🏕️ 4. Boarding Life & Campus Residence
 - **Digital QR Gate Pass**: Secure QR code display for campus security gate clearance.
-- **Evening Roll Call (GPS Geofenced)**: Students confirm evening presence with geofencing validation to ensure they are on campus grounds.
+- **Evening Roll Call**: Students confirm evening presence from the app; during curfew (21:30–07:00 Moscow time) only check-ins made since 20:00 count. A check-in is never blocked by location: if the campus zone is configured and the app sends coordinates, the server marks the check-in as on or off campus for staff and does not store the coordinates. The current mobile app does not send coordinates yet, so its check-ins are marked "unknown".
 - **Weekend Leave Requests**: Students submit leave applications with parental permissions, enabling wardens to review and approve in 1 click.
 
 ### 📸 5. Campus Stories & Announcements

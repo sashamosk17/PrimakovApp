@@ -8,7 +8,7 @@ import {
   isDemoMode,
   validateEnvironment,
 } from '../../src/infrastructure/config/validateEnv';
-import { getBoardingHours } from '../../src/infrastructure/config/boardingConfig';
+import { getBoardingHours, getCampusZone } from '../../src/infrastructure/config/boardingConfig';
 
 describe('validateEnvironment', () => {
   const originalEnv = process.env;
@@ -222,6 +222,60 @@ describe('validateEnvironment', () => {
 
       expect(getBoardingHours().eveningCheckInFrom).toBe(value);
       expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
+  describe('зона кампуса CAMPUS_* (BE-137)', () => {
+    const setCampus = (latitude?: string, longitude?: string, radius?: string) => {
+      const values = { CAMPUS_LATITUDE: latitude, CAMPUS_LONGITUDE: longitude, CAMPUS_RADIUS_METERS: radius };
+      for (const [name, value] of Object.entries(values)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    };
+
+    it.each([
+      ['не заданы', [undefined, undefined, undefined]],
+      ['пустые', ['', '', '']],
+    ])('%s — зоны нет, сервер стартует', (_name, values) => {
+      setCampus(...values);
+
+      expect(getCampusZone()).toBeUndefined();
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it('читает все три', () => {
+      setCampus('55.75', '-37.25', '500');
+
+      expect(getCampusZone()).toEqual({ latitude: 55.75, longitude: -37.25, radiusMeters: 500 });
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it.each([
+      ['55.75', undefined, undefined],
+      ['55.75', '37.25', undefined],
+      ['55.75', '37.25', ''],
+      [undefined, undefined, '500'],
+    ])('заданы не все (%p, %p, %p) — ошибка', (...values) => {
+      setCampus(...values);
+
+      expect(() => validateEnvironment()).toThrow('all three');
+    });
+
+    it.each([
+      ['CAMPUS_LATITUDE', '90.1', '37.25', '500'],
+      ['CAMPUS_LATITUDE', '55,75', '37.25', '500'],
+      ['CAMPUS_LATITUDE', '0x10', '37.25', '500'],
+      ['CAMPUS_LONGITUDE', '55.75', '-180.5', '500'],
+      ['CAMPUS_LONGITUDE', '55.75', 'east', '500'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '0'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '-500'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '10001'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '500m'],
+    ])('неверный %s (%s, %s, %s) — ошибка', (name, ...values) => {
+      setCampus(...values);
+
+      expect(() => validateEnvironment()).toThrow(`${name} must be`);
     });
   });
 

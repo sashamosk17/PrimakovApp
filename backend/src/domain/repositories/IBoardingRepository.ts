@@ -1,4 +1,5 @@
 import { BoardingCheckIn } from "../entities/BoardingCheckIn";
+import { CampusPresence } from "../value-objects/CampusZone";
 import { LeaveCreationRefusal, LeaveStatus, WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
 
 export interface StudentBoardingStatus {
@@ -14,6 +15,8 @@ export interface BoardingRosterItem {
   roomNumber?: string;
   status: string;
   lastCheckInTime?: string;
+  /** Где сделана эта отметка (BE-137); нет отметки — нет и пометы. */
+  campusPresence?: CampusPresence;
   hasActiveLeave: boolean;
   transportType?: string;
 }
@@ -66,7 +69,7 @@ export interface IBoardingRepository {
    * Решённые заявки не меняет; при одновременных вызовах каждую заявку закрывает только один (BE-219).
    */
   closeEndedPendingLeaves(now: Date, limit: number, excludedIds?: string[]): Promise<ClosedLeavesBatch>;
-  /** Status and check-in time come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
+  /** Status, check-in time and `campusPresence` come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
   getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]>;
 }
 

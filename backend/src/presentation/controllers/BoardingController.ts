@@ -2,6 +2,7 @@ import { NextFunction, Response } from "express";
 import { AuthenticatedRequest } from "../types";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { CampusZone } from "../../domain/value-objects/CampusZone";
 import { LeaveRequestsQuery } from "../../domain/validation/boardingSchemas";
 import { BoardingCheckInUseCase } from "../../application/boarding/BoardingCheckInUseCase";
 import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetStudentBoardingStatusUseCase";
@@ -28,6 +29,8 @@ const LEAVE_DECISION_ERROR_STATUS: Record<string, number> = {
 
 export interface BoardingSettings {
   hours?: BoardingHours;
+  /** Не задана — отметки получают помету UNKNOWN. */
+  campus?: CampusZone;
 }
 
 export class BoardingController {
@@ -47,7 +50,7 @@ export class BoardingController {
     }
 
     const { notes, latitude, longitude } = req.body;
-    const useCase = new BoardingCheckInUseCase(this.boardingRepository);
+    const useCase = new BoardingCheckInUseCase(this.boardingRepository, this.settings.campus);
     const result = await useCase.execute({
       studentId,
       notes,

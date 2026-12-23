@@ -414,7 +414,7 @@
 ---
 
 ### 2.17. Таблица `boarding_checkins` (Вечерняя перекличка в пансионе)
-Миграции: `027_CreateHouseAndBoardingTables.sql`.
+Миграции: `027_CreateHouseAndBoardingTables.sql`, `049_AddCheckInCampusPresence.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -423,8 +423,7 @@
 | `check_in_time`| `TIMESTAMPTZ`| Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фактического чекина |
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PRESENT', 'LATE', 'ABSENT')` | Статус присутствия |
 | `notes` | `TEXT` | Да | — | Заметки воспитателя или ученика |
-| `latitude` | `NUMERIC(10,7)`| Да | — | Координата широты (геочекин кампуса) |
-| `longitude`| `NUMERIC(10,7)`| Да | — | Координата долготы (геочекин кампуса) |
+| `campus_presence` | `VARCHAR(20)` | Нет | `DEFAULT 'UNKNOWN'`, `CHECK in ('ON_CAMPUS', 'OFF_CAMPUS', 'UNKNOWN')` | Сделана ли отметка на кампусе (BE-137); координаты не хранятся |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время создания записи |
 
 *Индексы*: `idx_boarding_checkins_student_date ON (student_id, check_in_time DESC)`.
@@ -536,6 +535,7 @@
 | `045` | `045_AddScheduleAndMenuUniqueness.sql` | BE-171: объединяет дубли расписаний (класс + день) и меню (день + приём пищи), перенося уроки (только на свободное время, остальные — в `lessons_archive`) и блюда; полностью одинаковые не задваиваются, скрытые меню рядом с видимым уходят в `canteen_menu_archive`. Уникальные индексы `uq_schedules_group_date` и `uq_canteen_menu_date_meal` заменяют `idx_schedules_group_date` и `idx_canteen_menu_date`. |
 | `046` | `046_AddLessonSubstitutionComment.sql` | BE-213: колонка `lessons.substitution_comment`; пометки `[Замена: …]` из конца `homework_description` переносятся в неё (из нескольких — последняя), текст ДЗ сохраняется. |
 | `047` | `047_AddPendingLeaveIndex.sql` | BE-233: частичный индекс `idx_weekend_leave_pending_created` на `weekend_leave_requests (created_at DESC, id) WHERE status = 'PENDING'`: страницы нерешённых заявок читаются по индексу, а не просмотром всей таблицы. Данные не меняются. |
-| `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
 | `048` | `048_RemoveBodiesFromAuditLogs.sql` | BE-122: необратимо удаляет `details.body` из старых строк `audit_logs`, кроме меню столовой (`details.path` начинается с `/canteen/`; путь хранится без `/api/admin`). Записи без `path` тоже очищаются; строки без `body` и с `details` не объектом не обновляются. |
+| `049` | `049_AddCheckInCampusPresence.sql` | BE-137: колонка `boarding_checkins.campus_presence` (`ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN`); прежние отметки — `UNKNOWN`. |
+| `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

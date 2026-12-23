@@ -12,9 +12,9 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | [backend/src/main.ts](../backend/src/main.ts) | Точка входа сервера: валидация env, инициализация пула PostgreSQL, запуск SQL-миграций, сборка DI-контейнера репозиториев, подключение роутов и middleware, graceful shutdown. | `startServer()` |
-| [backend/src/infrastructure/config/validateEnv.ts](../backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS при любом NODE_ENV, кроме development и test, — BE-196, DEMO_MODE, MIN_APP_VERSION, BOARDING_EVENING_CHECK_IN_FROM). | `validateEnvironment()`, `isDemoMode()` |
+| [backend/src/infrastructure/config/validateEnv.ts](../backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS при любом NODE_ENV, кроме development и test, — BE-196, DEMO_MODE, MIN_APP_VERSION, BOARDING_EVENING_CHECK_IN_FROM, CAMPUS_*). | `validateEnvironment()`, `isDemoMode()` |
 | backend/src/infrastructure/config/nodeEnv.ts | Общее для `validateEnv.ts` и `cors.ts` правило: незаданный или пустой `NODE_ENV` — production, `ALLOWED_ORIGINS` не обязателен только в development и test (BE-196). | `getNodeEnv()`, `isAllowedOriginsRequired()` |
-| backend/src/infrastructure/config/boardingConfig.ts | Настройки пансиона из окружения: начало вечернего окна `BOARDING_EVENING_CHECK_IN_FROM` (BE-137). | `getBoardingHours()` |
+| backend/src/infrastructure/config/boardingConfig.ts | Настройки пансиона из окружения: начало вечернего окна `BOARDING_EVENING_CHECK_IN_FROM` и зона кампуса `CAMPUS_*` (BE-137). | `getBoardingHours()`, `getCampusZone()` |
 | backend/src/infrastructure/config/appVersion.ts | Версия сервера из `package.json` и минимальная версия приложения из `MIN_APP_VERSION` (BE-40). | `getAppVersion()`, `getMinAppVersion()`, `isValidAppVersion()` |
 | [backend/src/infrastructure/config/processErrorHandlers.ts](../backend/src/infrastructure/config/processErrorHandlers.ts) | Обработчики `uncaughtException`/`unhandledRejection`: лог с типом события и стеком, graceful shutdown с кодом 1, принудительный выход по таймауту. | `registerProcessErrorHandlers()`, `createProcessErrorHandlers()` |
 | `backend/src/infrastructure/config/gracefulShutdown.ts` | Штатная остановка: воркеры и HTTP-сервер → записи аудита → пул БД, общий предел 8 секунд (BE-226). | `createGracefulShutdown()` |
@@ -76,7 +76,8 @@
 | `domain/entities/Announcement.ts` | Сущность официального объявления с категоризацией. | `class Announcement` |
 | `domain/entities/Grade.ts` | Сущность академической оценки (значение 2-5, вес 1 / 1.5 / 2, триместр, дата, тема). | `class Grade`, `interface SubjectGradeSummary` |
 | `domain/entities/HousePointTransaction.ts` | Сущность транзакции баллов Лиги Домов (`NORTH`, `SOUTH`, `EAST`, `WEST`). | `class HousePointTransaction` |
-| `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (геолокация, статус, комната); `PRESENT` и `LATE` — ученик на месте. | `class BoardingCheckIn`, `isOnCampus()` |
+| `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (время, статус, помета о кампусе); `PRESENT` и `LATE` — ученик на месте. | `class BoardingCheckIn`, `isOnCampus()` |
+| `domain/value-objects/CampusZone.ts` | Зона кампуса: расстояние до центра и помета отметки `ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN` (BE-137). | `distanceMeters()`, `campusPresence()` |
 | `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED); `isActiveAt()` — действует ли отъезд в заданный момент (BE-82), `conflictsWith()` — пересечение с другой заявкой (BE-154). | `class WeekendLeaveRequest`, `leavePeriod()` |
 | `domain/value-objects/Email.ts` | Value Object валидного адреса электронной почты с нормализацией. | `class Email` |
 | `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
@@ -155,7 +156,7 @@
 | `application/grades/GetStudentGradesUseCase.ts` | Сценарий выборки полной ведомости оценок и расчета средневзвешенного балла ученика. | `class GetStudentGradesUseCase` |
 | `application/house/AwardHousePointsUseCase.ts` | Сценарий начисления баллов Дому («Север», «Юг», «Восток», «Запад») по категориям; сбой БД — общий текст в `Result`, причина в серверном логе (BE-84). | `class AwardHousePointsUseCase` |
 | `application/house/GetHouseCupStandingsUseCase.ts` | Сценарий расчета турнирной таблицы Кубка Лиги Домов и получения последних транзакций. | `class GetHouseCupStandingsUseCase` |
-| `application/boarding/BoardingCheckInUseCase.ts` | Сценарий вечерней переклички воспитанника пансиона с валидацией геолокации. | `class BoardingCheckInUseCase` |
+| `application/boarding/BoardingCheckInUseCase.ts` | Сценарий отметки воспитанника пансиона: статус по времени и помета о кампусе; координаты не сохраняются (BE-137). | `class BoardingCheckInUseCase` |
 | `application/boarding/CreateWeekendLeaveRequestUseCase.ts` | Сценарий подачи заявления на выезд: не раньше сегодняшнего дня по МСК, без пересечений с `PENDING`/`APPROVED` ученика (BE-154), от часа до 100 дней (BE-206, BE-232). | `class CreateWeekendLeaveRequestUseCase` |
 | `application/boarding/curfewClock.ts` | Расчёты по московскому времени: окно комендантского часа, начало ночи, граница отметок реестра (днём — последний подъём, в комендантский час — начало вечернего окна, BE-137), поздняя отметка (22:00–06:00). | `isWithinCurfewWindow()`, `curfewNightStart()`, `rosterCheckInCutoff()`, `assertBoardingHours()`, `isLateCheckIn()` |
 | `application/boarding/GetBoardingRosterUseCase.ts` | Сценарий выборки суточного ростера переклички воспитанников пансиона. | `class GetBoardingRosterUseCase` |

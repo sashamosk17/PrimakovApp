@@ -143,6 +143,7 @@ erDiagram
         uuid student_id FK "Воспитанник пансиона"
         varchar status "PRESENT, LATE, ABSENT, ON_LEAVE"
         timestamptz check_in_time "Время чекина"
+        varchar campus_presence "ON_CAMPUS, OFF_CAMPUS, UNKNOWN"
         text notes "Пояснение воспитателя"
         timestamptz created_at
     }
@@ -305,7 +306,7 @@ erDiagram
 | :--- | :--- | :--- |
 | **Identity & Security** | `users`, `notification_preferences`, `audit_logs`, `system_settings` | Единая ролевая модель (RBAC: `STUDENT`, `TEACHER`, `ADMIN`, `SUPERADMIN`), сквозной аудит мутирующих операций в `audit_logs`, поддержка 2FA и мягкого удаления `deleted_at`. |
 | **Academic Core** | `schedules`, `lessons`, `subjects`, `teacher_subjects`, `deadlines`, `deadline_notifications`, `grades` | Расписание связывает группу с уроками, контроль коллизий учителей/кабинетов (`ScheduleCollisionGuard`), автосинхронизация ДЗ в `deadlines` с Push-воркером уведомлений за 24 ч и 2 ч. |
-| **Campus Operations & Boarding** | `boarding_checkins`, `weekend_leave_requests`, `requests` (Helpdesk) | Учет пансиона (проверка геолокации при чекине, QR-пропуск на выезд), Helpdesk с контролем жестких сроков регламента (`sla_deadline_at`, `sla_breached`). |
+| **Campus Operations & Boarding** | `boarding_checkins`, `weekend_leave_requests`, `requests` (Helpdesk) | Учет пансиона (помета, сделан ли чекин на кампусе, QR-пропуск на выезд), Helpdesk с контролем жестких сроков регламента (`sla_deadline_at`, `sla_breached`). |
 | **Campus Life & Dining** | `canteen_menu`, `menu_items`, `house_point_transactions`, `ratings`, `announcements`, `stories`, `story_views` | Меню столовой с расчетом КБЖУ и аллергенов, турнирная таблица 4 Домов гимназии, анонимный сбор обратной связи о педагогах с защитой от спама через `ip_hash`. |
 
 ---

@@ -27,7 +27,7 @@
      10. `Canteen` — меню школьной столовой, калорийность, КБЖУ, аллергены.
      11. `Grades` — академическая успеваемость (МЭШ CSV), расчет средневзвешенного балла и калькулятор GPA Simulator.
      12. `HouseCup` — Кубок Лиги Домов («Север», «Юг», «Восток», «Запад»), баланс очков и аудит начислений.
-     13. `Boarding` — жизнь гимназического пансиона: вечерняя перекличка с геолокацией, увольнительные на выходные и QR-пропуск.
+     13. `Boarding` — жизнь гимназического пансиона: вечерняя перекличка с пометой «на кампусе / вне кампуса», увольнительные на выходные и QR-пропуск.
 3. **Единая ответственность (Single Responsibility Principle, SRP)**:
    - Каждый Use Case инкапсулирует ровно один бизнес-сценарий (например, [RateTeacherUseCase.ts](../backend/src/application/rating/RateTeacherUseCase.ts), [AdminImportMeshGradesUseCase.ts](../backend/src/application/grades/AdminImportMeshGradesUseCase.ts), [BoardingCheckInUseCase.ts](../backend/src/application/boarding/BoardingCheckInUseCase.ts)).
 
@@ -475,8 +475,7 @@ erDiagram
         date checkin_date
         time checkin_time
         varchar status "PRESENT | LATE | ABSENT"
-        decimal latitude "Campus GPS verification"
-        decimal longitude "Campus GPS verification"
+        varchar campus_presence "ON_CAMPUS | OFF_CAMPUS | UNKNOWN"
         varchar room_number
         text notes
         timestamptz created_at

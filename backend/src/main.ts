@@ -38,7 +38,7 @@ import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware"
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
 import { getAuditRetentionDays, getDeletedUserRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
-import { getBoardingHours } from "./infrastructure/config/boardingConfig";
+import { getBoardingHours, getCampusZone } from "./infrastructure/config/boardingConfig";
 import { getTrustProxySetting } from "./infrastructure/config/trustProxy";
 import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
@@ -214,7 +214,7 @@ async function startServer() {
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
     app.use("/api/grades", gradeRoutes(gradeRepository));
     app.use("/api/houses", houseRoutes(houseRepository));
-    app.use("/api/boarding", boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours }));
+    app.use("/api/boarding", boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours, campus: getCampusZone() }));
     app.use(
       "/api/admin",
       adminRoutes({

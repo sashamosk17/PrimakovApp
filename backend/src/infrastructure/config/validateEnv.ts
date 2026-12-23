@@ -1,6 +1,6 @@
 import { isValidAppVersion } from './appVersion';
 import { errorMessage } from '../../shared/errorMessage';
-import { getBoardingHours } from './boardingConfig';
+import { getBoardingHours, getCampusZone } from './boardingConfig';
 import { isAllowedOriginsRequired } from './nodeEnv';
 import { parseTrustProxyIps } from './trustProxy';
 
@@ -110,6 +110,12 @@ export const validateEnvironment = (): void => {
     getBoardingHours();
   } catch (error) {
     errors.push(`BOARDING_EVENING_CHECK_IN_FROM: ${errorMessage(error)}`);
+  }
+
+  try {
+    getCampusZone();
+  } catch (error) {
+    errors.push(errorMessage(error) ?? 'CAMPUS_* is invalid');
   }
 
   if (errors.length > 0) {

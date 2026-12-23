@@ -143,7 +143,7 @@ flowchart TD
     AutoSync --> EveningStep{"Проживает ли ученик в пансионе?"}
     
     EveningStep -->|Да (Boarder)| CurfewCheck["21:00 • Комендантский час"]
-    CurfewCheck --> GeoCheckin["Чекин в один тап (проверка геопозиции)"]
+    CurfewCheck --> GeoCheckin["Чекин в один тап"]
     GeoCheckin --> Sleep([22:00 • Отбой])
     
     EveningStep -->|Нет| WeekendPlan["Планирование недели и просмотр историй"]
@@ -191,7 +191,7 @@ sequenceDiagram
 
 ## 5. Сценарий: Вечерний чекин в пансионе и контроль комендантского часа (Sequence Diagram)
 
-Показывает работу геолокационного подтверждения присутствия и сторожевого таймера `BoardingCurfewWorker`.
+Показывает отметку присутствия с пометой о кампусе (BE-137) и работу сторожевого таймера `BoardingCurfewWorker`.
 
 ```mermaid
 sequenceDiagram
@@ -205,9 +205,9 @@ sequenceDiagram
 
     Note over B,App: 21:00 • Начало вечерней переклички
     B->>App: Нажатие кнопки «Я в спальном корпусе»
-    App->>App: Локальная проверка GPS (Радиус кампуса <= 150м)
-    App->>API: POST /api/boarding/checkin {status: 'PRESENT', coords}
-    API->>DB: INSERT INTO boarding_checkins (student_id, 'PRESENT', NOW())
+    App->>API: POST /api/boarding/check-in {notes, координаты — если приложение их шлёт}
+    API->>API: Сравнение с зоной кампуса: ON_CAMPUS / OFF_CAMPUS / UNKNOWN (отметка не запрещается)
+    API->>DB: INSERT INTO boarding_checkins (статус и помета, без координат)
     DB-->>API: 200 OK
     API-->>App: Статус подтвержден (зеленый бейдж)
 

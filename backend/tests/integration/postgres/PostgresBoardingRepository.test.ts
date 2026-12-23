@@ -12,6 +12,7 @@ import {
   WeekendLeaveRequest,
 } from "../../../src/domain/entities/WeekendLeaveRequest";
 import { LeaveRequestFilter } from "../../../src/domain/repositories/IBoardingRepository";
+import { CampusPresence } from "../../../src/domain/value-objects/CampusZone";
 import { createTestDatabase, describeWithDb, PgTestDatabase, pgTestUrl } from "../helpers/pg";
 
 const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
@@ -767,7 +768,34 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
         status: "LATE",
         lastCheckInTime: "2026-10-02T19:15:00.000Z",
         hasActiveLeave: false,
+        campusPresence: "UNKNOWN",
       });
+    });
+
+    it("помета о кампусе — из последней засчитанной отметки; без отметки её нет (BE-137)", async () => {
+      const at = (iso: string, presence: CampusPresence) =>
+        repo.checkIn(new BoardingCheckIn(randomUUID(), studentId, new Date(iso), "PRESENT", undefined, presence));
+      await at("2026-10-01T18:00:00.000Z", "ON_CAMPUS");
+      await at("2026-10-02T18:00:00.000Z", "OFF_CAMPUS");
+
+      const [marked] = await repo.getBoardingRoster(SINCE, NOW);
+      const [absent] = await repo.getBoardingRoster(new Date("2026-10-03T04:00:00.000Z"), NOW);
+
+      expect(marked.campusPresence).toBe("OFF_CAMPUS");
+      expect(absent).toMatchObject({ status: "ABSENT" });
+      expect(absent.campusPresence).toBeUndefined();
+    });
+
+    it("БД отклоняет неизвестную помету, а строка без неё получает UNKNOWN", async () => {
+      const insert = (columns: string, values: string) =>
+        db.pool.query(
+          `INSERT INTO boarding_checkins (student_id, status${columns}) VALUES ($1, 'PRESENT'${values}) RETURNING campus_presence`,
+          [studentId]
+        );
+
+      expect((await insert("", "")).rows[0].campus_presence).toBe("UNKNOWN");
+      await expect(insert(", campus_presence", ", 'NEARBY'")).rejects.toThrow("campus_presence");
+      await expect(insert(", campus_presence", ", NULL")).rejects.toThrow("campus_presence");
     });
 
     it("чекины раньше границы не учитываются, на самой границе — учитываются", async () => {

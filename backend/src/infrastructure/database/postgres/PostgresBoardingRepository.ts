@@ -25,8 +25,8 @@ export class PostgresBoardingRepository implements IBoardingRepository {
 
   async checkIn(checkIn: BoardingCheckIn): Promise<void> {
     const query = `
-      INSERT INTO boarding_checkins (id, student_id, check_in_time, status, notes, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO boarding_checkins (id, student_id, check_in_time, status, notes, created_at, campus_presence)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
     `;
     await this.pool.query(query, [
       checkIn.id,
@@ -35,12 +35,13 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       checkIn.status,
       checkIn.notes || null,
       new Date(),
+      checkIn.campusPresence,
     ]);
   }
 
   async getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus> {
     const checkInsRes = await this.pool.query(
-      `SELECT id, student_id, check_in_time, status, notes
+      `SELECT id, student_id, check_in_time, status, notes, campus_presence
        FROM boarding_checkins
        WHERE student_id = $1
        ORDER BY check_in_time DESC
@@ -238,10 +239,11 @@ export class PostgresBoardingRepository implements IBoardingRepository {
         CONCAT(u.last_name, ' ', u.first_name) as student_name,
         COALESCE(u.group_name, '') as group_name,
         c.status,
-        c.check_in_time
+        c.check_in_time,
+        c.campus_presence
       FROM users u
       LEFT JOIN LATERAL (
-        SELECT status, check_in_time 
+        SELECT status, check_in_time, campus_presence 
         FROM boarding_checkins 
         WHERE student_id = u.id AND check_in_time >= $1
         ORDER BY check_in_time DESC 
@@ -261,6 +263,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       groupName: row.group_name,
       status: row.status || "ABSENT",
       lastCheckInTime: row.check_in_time ? new Date(row.check_in_time).toISOString() : undefined,
+      campusPresence: row.campus_presence ?? undefined,
       hasActiveLeave: studentsOnLeave.has(row.student_id),
     }));
   }
@@ -287,7 +290,8 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       row.student_id,
       new Date(row.check_in_time),
       row.status as CheckInStatus,
-      row.notes || undefined
+      row.notes || undefined,
+      row.campus_presence
     );
   }
 

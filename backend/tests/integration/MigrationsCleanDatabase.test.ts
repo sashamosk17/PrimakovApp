@@ -350,6 +350,11 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(after.rows).toEqual(before.rows);
   });
 
+  it("BE-137: прежние отметки в пансионе получают помету UNKNOWN", async () => {
+    const { rows } = await pool.query("SELECT DISTINCT campus_presence FROM boarding_checkins");
+    expect(rows).toEqual([{ campus_presence: "UNKNOWN" }]);
+  });
+
   it("таблица rooms существует и заполнена базовыми аудиториями", async () => {
     const result = await new PostgresRoomRepository(pool).getAll();
     expect(result.isSuccess).toBe(true);

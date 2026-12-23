@@ -109,6 +109,7 @@ export class MockBoardingRepository implements IBoardingRepository {
         groupName: "10А",
         status: latest?.status ?? "ABSENT",
         lastCheckInTime: latest?.checkInTime.toISOString(),
+        campusPresence: latest?.campusPresence,
         hasActiveLeave: this.leaveRequests.some((l) => l.studentId === studentId && l.isActiveAt(now)),
       };
     });
