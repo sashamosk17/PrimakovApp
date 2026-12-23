@@ -10,6 +10,7 @@ import {
   REQUEST_CONFLICT,
   Request,
   RequestChanges,
+  RequestComment,
   RequestExpectation,
   RequestType,
   RequestStatus,
@@ -37,6 +38,9 @@ const UPDATE_COLUMNS: Record<keyof RequestChanges, string> = {
   completedAt: "completed_at",
   slaDeadlineAt: "sla_deadline_at",
 };
+
+/** Пробельная заметка в историю не попадает. */
+const HAS_TEXT = "notes ~ '[^[:space:]]'";
 
 export class PostgresRequestRepository implements IRequestRepository {
   constructor(private readonly pool: Pool) {}
@@ -227,11 +231,19 @@ export class PostgresRequestRepository implements IRequestRepository {
 
   async save(request: Request): Promise<Result<void>> {
     try {
+      // Один оператор: заявка и её первый комментарий записываются вместе или никак
       const query = `
-        INSERT INTO requests (id, type, title, description, status, priority, creator_id,
-                             assignee_id, room_id, created_at, updated_at, completed_at, notes,
-                             sla_deadline_at, sla_breached)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        WITH created AS (
+          INSERT INTO requests (id, type, title, description, status, priority, creator_id,
+                               assignee_id, room_id, created_at, updated_at, completed_at, notes,
+                               sla_deadline_at, sla_breached)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+          RETURNING id, creator_id, notes
+        )
+        INSERT INTO request_comments (request_id, author_id, text, created_at)
+        SELECT id, creator_id, notes, clock_timestamp()
+        FROM created
+        WHERE ${HAS_TEXT}
       `;
 
       await this.pool.query(query, [
@@ -259,8 +271,13 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
   }
 
-  async update(id: string, changes: RequestChanges, expected: RequestExpectation): Promise<Result<Request>> {
-    const params: unknown[] = [id, expected.status];
+  async update(
+    id: string,
+    changes: RequestChanges,
+    expected: RequestExpectation,
+    authorId: string
+  ): Promise<Result<Request>> {
+    const params: unknown[] = [id, expected.status, authorId];
     const conditions = ["id = $1", "status = $2"];
     if (expected.assigneeId !== undefined) {
       params.push(expected.assigneeId);
@@ -275,12 +292,26 @@ export class PostgresRequestRepository implements IRequestRepository {
     }
 
     try {
+      // Блокировка в previous даёт прежнюю заметку из последней версии строки: одновременный повтор
+      // того же текста не задваивается. clock_timestamp() — порядок истории совпадает с порядком записи.
       const query = `
-        UPDATE requests
-        SET ${[...assignments, "updated_at = NOW()"].join(", ")}
-        WHERE ${conditions.join(" AND ")}
-        RETURNING id, type, title, description, status, priority, creator_id, assignee_id,
-                  room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        WITH previous AS (
+          SELECT id, notes FROM requests WHERE ${conditions.join(" AND ")} FOR UPDATE
+        ), updated AS (
+          UPDATE requests r
+          SET ${[...assignments, "updated_at = NOW()"].join(", ")}
+          FROM previous p
+          WHERE r.id = p.id
+          RETURNING r.*, p.notes AS previous_notes
+        ), commented AS (
+          INSERT INTO request_comments (request_id, author_id, text, created_at)
+          SELECT id, $3::uuid, notes, clock_timestamp()
+          FROM updated
+          WHERE ${HAS_TEXT} AND notes IS DISTINCT FROM previous_notes
+        )
+        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
+               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        FROM updated
       `;
 
       const result = await this.pool.query(query, params);
@@ -290,6 +321,38 @@ export class PostgresRequestRepository implements IRequestRepository {
     } catch (error) {
       console.error("Error updating request:", describeError(error));
       return Result.fail("Failed to update request");
+    }
+  }
+
+  async getComments(requestId: string, limit: number): Promise<Result<RequestComment[]>> {
+    try {
+      const query = `
+        SELECT c.id, c.author_id, c.text, c.created_at,
+               NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS author_name
+        FROM (
+          SELECT id, author_id, text, created_at
+          FROM request_comments
+          WHERE request_id = $1
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2
+        ) c
+        LEFT JOIN users u ON u.id = c.author_id
+        ORDER BY c.created_at, c.id
+      `;
+
+      const result = await this.pool.query(query, [requestId, limit]);
+      return Result.ok(
+        result.rows.map((row) => ({
+          id: row.id,
+          authorId: row.author_id,
+          authorName: row.author_name,
+          text: row.text,
+          createdAt: row.created_at,
+        }))
+      );
+    } catch (error) {
+      console.error("Error getting request comments:", describeError(error));
+      return Result.fail("Failed to get request comments");
     }
   }
 

@@ -11,6 +11,7 @@ import {
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { isStatusTransitionAllowed } from "../../domain/services/requestStatusPolicy";
+import { isRequestHandler } from "../../domain/services/requestAccessPolicy";
 import { TicketAutoRouter } from "../../domain/services/TicketAutoRouter";
 import { Role } from "../../shared/types";
 import { storageFailure } from "../../shared/storageFailure";
@@ -33,8 +34,6 @@ export interface UpdateRequestStatusCommand {
   ipAddress?: string;
 }
 
-const REQUEST_HANDLERS: readonly Role[] = ["STAFF", "ADMIN", "SUPERADMIN"];
-
 export class UpdateRequestStatusUseCase {
   constructor(
     private requestRepository: IRequestRepository,
@@ -47,7 +46,7 @@ export class UpdateRequestStatusUseCase {
   async execute(command: UpdateRequestStatusCommand): Promise<Result<Request>> {
     // Назначение не даёт права: исполнителя могли перевести в STUDENT или TEACHER (BE-187).
     // Роль проверяется до поиска заявки, чтобы отказ не раскрывал её существование (BE-220)
-    if (!REQUEST_HANDLERS.includes(command.actorRole)) {
+    if (!isRequestHandler(command.actorRole)) {
       return Result.fail(REQUEST_FORBIDDEN);
     }
 
@@ -76,7 +75,8 @@ export class UpdateRequestStatusUseCase {
     const saved = await this.requestRepository.update(
       command.id,
       this.changedFields(command, current),
-      this.expectation(command, current)
+      this.expectation(command, current),
+      command.actorId
     );
     if (saved.isFailure) {
       if (saved.error === REQUEST_CONFLICT) return Result.fail(REQUEST_CONFLICT);
@@ -123,7 +123,7 @@ export class UpdateRequestStatusUseCase {
       return storageFailure(`Failed to update request ${requestId}`, found.error);
     }
     const user = found.value;
-    const canHandle = user !== null && user.isActive && REQUEST_HANDLERS.includes(user.role);
+    const canHandle = user !== null && user.isActive && isRequestHandler(user.role);
     return canHandle ? Result.ok() : Result.fail(INVALID_ASSIGNEE);
   }
 

@@ -265,6 +265,8 @@ erDiagram
     users ||--o{ story_views : "views"
     users ||--o{ requests : "creates"
     users ||--o{ requests : "assigned_to"
+    users ||--o{ request_comments : "writes"
+    requests ||--o{ request_comments : "has"
     users ||--o{ grades : "has"
     users ||--o{ house_point_transactions : "awarded_to"
     users ||--o{ boarding_checkins : "checks_in"
@@ -408,6 +410,14 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz completed_at
+    }
+
+    request_comments {
+        uuid id PK
+        uuid request_id FK
+        uuid author_id FK "NULL — автор неизвестен"
+        text text
+        timestamptz created_at
     }
 
     canteen_menu {

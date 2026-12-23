@@ -419,6 +419,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных — до проверки ввода и поиска заявки, одинаковый и для несуществующей (BE-220); `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
 | `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
 | `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`), от срочных к низким; `limit` и `offset` — как у `GET /api/requests` |
+| `GET` | `/api/requests/:id/comments` | Да (создатель заявки или Staff/Admin/SuperAdmin) | История заметок заявки (BE-131): последние 100, старые первыми. Остальным — `404 Request not found`, как и для несуществующей; `:id` не UUID → `400 VALIDATION_ERROR` |
 
 **Переходы статусов заявки** (BE-75, `requestStatusPolicy.ts`, общие для `PATCH /api/requests/:id/status` и `PATCH /api/admin/requests/:id`):
 
@@ -429,6 +430,14 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `COMPLETED`, `CANCELLED` | — (окончательные) |
 
 Тот же статус не считается переходом: заметку (а администратору и приоритет с исполнителем) можно менять и у закрытой заявки. Недопустимый переход → `400`, заявка не меняется. Статус успели изменить между чтением и записью → `409`, запрос не применяется, нужно перечитать заявку (BE-130). Пишутся только поля, которые отличаются от прочитанных сервером, поэтому одновременные правки разных полей не затирают друг друга; сотруднику-исполнителю (STAFF), которого переназначили между чтением и записью, — тоже `409` (BE-200). Каждая смена статуса пишется в аудит: `action = REQUEST_STATUS_CHANGED`, `entity = REQUEST`, кто сменил, `details = { from, to }`; текст заметок в журнал не попадает.
+
+**История заметок** (BE-131). Непустая заметка при создании заявки и каждое изменение `notes` (оба `PATCH`) добавляют запись вместе с самой правкой; повтор того же текста и `409` записей не дают. `notes: null` или `""` очищает поле, но не историю. Поле `notes` в ответах — по-прежнему последний комментарий. Автор — всегда пользователь из токена. Запись в ответе:
+
+```json
+{ "id": "uuid", "text": "Ждём деталь", "createdAt": "2026-12-20T09:00:00.000Z", "author": { "type": "STAFF", "id": "uuid", "name": "Олег Мастеров" } }
+```
+
+`author.type` — `CREATOR` (автор заявки) или `STAFF` (сотрудник). `id` и `name` получают только STAFF/ADMIN/SUPERADMIN, создателю приходит один `type`. `author: null` — автор неизвестен: заметка записана до появления истории или учётка удалена окончательно.
 
 ---
 
@@ -646,6 +655,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | --- | --- | --- | --- | --- | --- | --- |
 | Заявки | `GET /api/requests/active`, `GET /api/requests/type/:type` | 403 | 403 | 200 | 200 | BE-24b |
 | Заявки | `GET /api/requests/assigned`, `PATCH /api/requests/:id/status` (только `status`, `notes`) | 403, даже исполнителю | 403, даже исполнителю | 200 (статус — любая заявка) | 200 | BE-24b, BE-187 |
+| Заявки | `GET /api/requests/:id/comments` | только своей заявки, иначе 404; без имён | только своей заявки, иначе 404; без имён | 200 | 200 | BE-131 |
 | Заявки (admin-web) | STAFF входит в панель и видит только «Заявки»: `GET /api/requests/active` + `PATCH /api/requests/:id/status`; `/api/admin/requests*` ему закрыт | вход закрыт | вход закрыт | только очередь | все разделы | BE-76 |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 200 | 200 | 200 | BE-24a |
@@ -741,7 +751,7 @@ export interface IRatingRepository {
 | **`400 Bad Request`** (тело) | Тело с `Content-Type: application/json` не разбирается как JSON | `error.code: "INVALID_JSON"`, текст исключения парсера не отдаётся (`errorHandlerMiddleware`) | Отдельной обработки нет |
 | **`400 Bad Request`** (вложенность) | В теле JSON больше 20 вложенных объектов и массивов (`MAX_BODY_DEPTH`, `presentation/middleware/sanitizationMiddleware.ts`, BE-222) | `error.code: "BODY_TOO_DEEP"` | Отдельной обработки нет; клиенты таких тел не формируют |
 | **`400 Bad Request`** (адрес) | NUL-байт (`%00`) в пути или query, битая кодировка пути (`%ZZ`) | `error.code: "INVALID_URL"` (`presentation/middleware/malformedUrlMiddleware.ts`, BE-145) | Ошибка запроса; клиенты таких адресов не формируют |
-| **`400 Bad Request`** (параметры чтений) | Дата в пути или `?date=` — не существующая `YYYY-MM-DD`; `:id` в `/users/:id/profile`, `/schedule/user/:userId/:date`, `/requests/:id/status` — не UUID; этаж — не целое | `error.code: "VALIDATION_ERROR"` до обращения к БД (`domain/validation/readParamsSchemas.ts`, BE-145). Пустой `?date=` — как отсутствующий | Ошибка запроса |
+| **`400 Bad Request`** (параметры чтений) | Дата в пути или `?date=` — не существующая `YYYY-MM-DD`; `:id` в `/users/:id/profile`, `/schedule/user/:userId/:date`, `/requests/:id/status`, `/requests/:id/comments` — не UUID; этаж — не целое | `error.code: "VALIDATION_ERROR"` до обращения к БД (`domain/validation/readParamsSchemas.ts`, BE-145). Пустой `?date=` — как отсутствующий | Ошибка запроса |
 | **`413 Payload Too Large`** | Тело запроса больше 1 МБ: nginx `client_max_body_size 1m`, express `JSON_BODY_LIMIT = "1mb"` (`presentation/middleware/jsonBodyParser.ts`) | За nginx — ответ nginx; напрямую в express — `error.code: "PAYLOAD_TOO_LARGE"` | Отдельной обработки нет |
 | **`429 Too Many Requests`** | Превышен лимит запросов Rate Limiter (брутфорс авторизации, спам заявками). Общий лимит: 100 в минуту на пользователя, без действительного токена — 300 в минуту на IP (BE-240); вход в него не входит, у него свои лимиты (BE-245) и потолок 3000 в минуту на IP (BE-248) | Заголовок `Retry-After` (секунды до сброса окна), `error.code: "RATE_LIMIT_EXCEEDED"`, сообщение о превышении лимита | Блокирует кнопку отправки на указанное время с таймером |
 | **`500 Internal Error`** | Падение пула соединений БД или необработанное исключение | Логирование в консоль/файл; клиенту — `{ code: "INTERNAL_ERROR", message: "Internal server error" }` без текста исключения | Отображает экран «Ошибка связи с сервером гимназии. Попробуйте позже». Сбой хранилища, который use case вернул как `STORAGE_FAILURE` (`backend/src/shared/storageFailure.ts`), тоже даёт этот ответ, а не `400`/`404`: `/users/*` (BE-140), `/boarding/*`, `/houses/*`, `/requests/*` и `PATCH /admin/requests/:id` (BE-141), `/schedule/*`, `/grades/*` и `POST /admin/grades/import` (BE-142; неверная дата или `period` не строкой — `400`), `/announcements/*`, `/canteen/*`, `/rooms/*`, `/stories/*`, `/ratings` (BE-143), `/admin/*` (BE-144) |

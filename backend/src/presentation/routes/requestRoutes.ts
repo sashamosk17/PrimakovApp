@@ -33,6 +33,8 @@ export function requestRoutes(repository: IRequestRepository, auditRepository?: 
   );
   router.get("/active", managersOnly, asyncHandler(controller.getActive));
   router.get("/type/:type", managersOnly, validateQuery(requestListQuerySchema), asyncHandler(controller.getByType));
+  // Доступ проверяет use case: создатель заявки или обработчик, остальным — 404 (BE-131)
+  router.get("/:id/comments", validateParams(requestIdParamsSchema), asyncHandler(controller.getComments));
 
   return router;
 }

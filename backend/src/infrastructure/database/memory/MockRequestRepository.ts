@@ -1,8 +1,10 @@
+import { randomUUID } from "crypto";
 import {
   IRequestRepository,
   REQUEST_CONFLICT,
   Request,
   RequestChanges,
+  RequestComment,
   RequestExpectation,
   RequestPage,
   RequestPriority,
@@ -29,7 +31,10 @@ const urgentThenOldest = (a: Request, b: Request): number =>
   PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || newestFirst(b, a);
 
 export class MockRequestRepository implements IRequestRepository {
+  /** Имена авторов: в Postgres они читаются из users. */
+  readonly authorNames = new Map<string, string>();
   private requests: Request[] = [];
+  private comments: Array<Omit<RequestComment, "authorName"> & { requestId: string }> = [];
 
   constructor() {
     this.initializeTestData();
@@ -124,10 +129,16 @@ export class MockRequestRepository implements IRequestRepository {
 
   async save(request: Request): Promise<Result<void>> {
     this.requests.push(request);
+    this.addComment(request.id, request.creatorId, request.notes);
     return Result.ok();
   }
 
-  async update(id: string, changes: RequestChanges, expected: RequestExpectation): Promise<Result<Request>> {
+  async update(
+    id: string,
+    changes: RequestChanges,
+    expected: RequestExpectation,
+    authorId: string
+  ): Promise<Result<Request>> {
     const index = this.requests.findIndex(
       (r) =>
         r.id === id &&
@@ -143,8 +154,29 @@ export class MockRequestRepository implements IRequestRepository {
         .filter(([, value]) => value !== undefined)
         .map(([key, value]) => [key, value === "" ? null : value])
     );
+    const previousNotes = this.requests[index].notes;
     this.requests[index] = { ...this.requests[index], ...written, updatedAt: new Date() };
+    const { notes } = this.requests[index];
+    if (notes !== previousNotes) this.addComment(id, authorId, notes);
     return Result.ok({ ...this.requests[index] });
+  }
+
+  async getComments(requestId: string, limit: number): Promise<Result<RequestComment[]>> {
+    const history = this.comments.filter((c) => c.requestId === requestId).slice(-limit);
+    return Result.ok(
+      history.map(({ id, authorId, text, createdAt }) => ({
+        id,
+        authorId,
+        authorName: (authorId && this.authorNames.get(authorId)) || null,
+        text,
+        createdAt,
+      }))
+    );
+  }
+
+  private addComment(requestId: string, authorId: string, text: string | null | undefined): void {
+    if (!text?.trim()) return;
+    this.comments.push({ id: randomUUID(), requestId, authorId, text, createdAt: new Date() });
   }
 
   async updateSla(

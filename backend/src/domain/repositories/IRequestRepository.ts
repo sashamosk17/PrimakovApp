@@ -42,6 +42,16 @@ export interface RequestExpectation {
   assigneeId?: string;
 }
 
+/** Запись истории заметок заявки (BE-131). */
+export interface RequestComment {
+  id: string;
+  /** null — заметка перенесена из старого поля notes или автор удалён. */
+  authorId: string | null;
+  authorName: string | null;
+  text: string;
+  createdAt: Date;
+}
+
 export interface RequestPage {
   limit: number;
   offset: number;
@@ -62,12 +72,21 @@ export interface IRequestRepository {
   getByType(type: RequestType, page: RequestPage): Promise<Result<Request[]>>;
   getByRoom(roomId: string): Promise<Result<Request[]>>;
   getActive(): Promise<Result<Request[]>>;
+  /** Непустая заметка сразу попадает в историю от имени создателя. */
   save(request: Request): Promise<Result<void>>;
   /**
    * Записывает только поля из `changes` (и updatedAt), если заявка в хранилище всё ещё отвечает `expected`.
+   * Новый непустой текст заметки в той же транзакции попадает в историю от имени `authorId` (BE-131).
    * Возвращает заявку, какой она стала в хранилище; иначе — Result.fail(REQUEST_CONFLICT).
    */
-  update(id: string, changes: RequestChanges, expected: RequestExpectation): Promise<Result<Request>>;
+  update(
+    id: string,
+    changes: RequestChanges,
+    expected: RequestExpectation,
+    authorId: string
+  ): Promise<Result<Request>>;
+  /** Последние `limit` записей истории, старые первыми. */
+  getComments(requestId: string, limit: number): Promise<Result<RequestComment[]>>;
   /**
    * Записывает только поля SLA. false — ничего не записано: заявка закрыта, не существует
    * или её приоритет уже не `expectedPriority`, по которому посчитан срок (BE-230).

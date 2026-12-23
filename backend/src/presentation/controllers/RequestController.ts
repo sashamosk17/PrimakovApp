@@ -19,6 +19,7 @@ import {
 } from "../../application/request/UpdateRequestStatusUseCase";
 import { GetActiveRequestsUseCase } from "../../application/request/GetActiveRequestsUseCase";
 import { GetRequestsByTypeUseCase } from "../../application/request/GetRequestsByTypeUseCase";
+import { GetRequestCommentsUseCase } from "../../application/request/GetRequestCommentsUseCase";
 import { respondWithError } from "./respondWithError";
 
 const UPDATE_ERROR_STATUS: Record<string, number> = {
@@ -136,6 +137,17 @@ export class RequestController {
       status: "success",
       data: { message: "Request updated successfully" },
     });
+  };
+
+  getComments = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const { userId, role } = req.user!;
+    const result = await new GetRequestCommentsUseCase(this.repository).execute(req.params.id, { id: userId, role });
+
+    if (result.isFailure) {
+      return respondWithError(res, next, result.error, result.error === REQUEST_NOT_FOUND ? 404 : 400);
+    }
+
+    return res.json({ status: "success", data: result.value });
   };
 
   getActive = async (req: Request, res: Response, next: NextFunction) => {

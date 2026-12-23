@@ -134,7 +134,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
         notes: "Готово",
       };
 
-      const result = await repo.update(request.id, changes, { status: "PENDING" });
+      const result = await repo.update(request.id, changes, { status: "PENDING" }, creatorId);
 
       expect(result.isSuccess).toBe(true);
       const found = (await repo.getById(request.id)).value!;
@@ -147,9 +147,9 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
     it("не переданные поля сохраняют значения из БД, а не из старой копии (BE-200)", async () => {
       const assigneeId = await insertUser(db.pool);
       const [request] = await seed(makeRequest(creatorId));
-      await repo.update(request.id, { assigneeId, notes: "назначено" }, { status: "PENDING" });
+      await repo.update(request.id, { assigneeId, notes: "назначено" }, { status: "PENDING" }, creatorId);
 
-      const result = await repo.update(request.id, { priority: "URGENT" }, { status: "PENDING" });
+      const result = await repo.update(request.id, { priority: "URGENT" }, { status: "PENDING" }, creatorId);
 
       expect(result.value).toMatchObject({ priority: "URGENT", assigneeId, notes: "назначено" });
     });
@@ -158,7 +158,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       const assigneeId = await insertUser(db.pool);
       const [request] = await seed(makeRequest(creatorId, { assigneeId, notes: "x" }));
 
-      const result = await repo.update(request.id, { assigneeId: empty, notes: empty }, { status: "PENDING" });
+      const result = await repo.update(request.id, { assigneeId: empty, notes: empty }, { status: "PENDING" }, creatorId);
 
       expect(result.value).toMatchObject({ assigneeId: null, notes: null });
     });
@@ -167,8 +167,8 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       const [former, next] = [await insertUser(db.pool), await insertUser(db.pool)];
       const [request] = await seed(makeRequest(creatorId, { assigneeId: next }));
 
-      const stale = await repo.update(request.id, { notes: "x" }, { status: "PENDING", assigneeId: former });
-      const actual = await repo.update(request.id, { notes: "y" }, { status: "PENDING", assigneeId: next });
+      const stale = await repo.update(request.id, { notes: "x" }, { status: "PENDING", assigneeId: former }, creatorId);
+      const actual = await repo.update(request.id, { notes: "y" }, { status: "PENDING", assigneeId: next }, creatorId);
 
       expect(stale.error).toBe(REQUEST_CONFLICT);
       expect(actual.value).toMatchObject({ assigneeId: next, notes: "y" });
@@ -177,8 +177,8 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
     it("не пишет поверх изменённого статуса и сообщает о конфликте (BE-130)", async () => {
       const [request] = await seed(makeRequest(creatorId, { status: "COMPLETED", completedAt: at(2) }));
 
-      const stale = await repo.update(request.id, { status: "IN_PROGRESS", notes: "x" }, { status: "PENDING" });
-      const missing = await repo.update(randomUUID(), { notes: "x" }, { status: "PENDING" });
+      const stale = await repo.update(request.id, { status: "IN_PROGRESS", notes: "x" }, { status: "PENDING" }, creatorId);
+      const missing = await repo.update(randomUUID(), { notes: "x" }, { status: "PENDING" }, creatorId);
 
       expect(stale.error).toBe(REQUEST_CONFLICT);
       expect(missing.error).toBe(REQUEST_CONFLICT);
@@ -189,8 +189,8 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       const [request] = await seed(makeRequest(creatorId));
 
       const results = await Promise.all([
-        repo.update(request.id, { status: "COMPLETED", completedAt: at(2) }, { status: "PENDING" }),
-        repo.update(request.id, { status: "CANCELLED" }, { status: "PENDING" }),
+        repo.update(request.id, { status: "COMPLETED", completedAt: at(2) }, { status: "PENDING" }, creatorId),
+        repo.update(request.id, { status: "CANCELLED" }, { status: "PENDING" }, creatorId),
       ]);
 
       expect(results.filter((r) => r.isSuccess)).toHaveLength(1);
@@ -201,7 +201,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       const [request] = await seed(makeRequest(creatorId));
       await repo.updateSla(request.id, at(3), true, request.priority);
 
-      const result = await repo.update(request.id, { status: "IN_PROGRESS" }, { status: "PENDING" });
+      const result = await repo.update(request.id, { status: "IN_PROGRESS" }, { status: "PENDING" }, creatorId);
 
       expect(result.value).toMatchObject({ status: "IN_PROGRESS", slaDeadlineAt: at(3), slaBreached: true });
     });
@@ -210,7 +210,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       jest.spyOn(console, "error").mockImplementation(() => undefined);
       const [request] = await seed(makeRequest(creatorId));
 
-      const result = await repo.update(request.id, { assigneeId: randomUUID() }, { status: "PENDING" });
+      const result = await repo.update(request.id, { assigneeId: randomUUID() }, { status: "PENDING" }, creatorId);
 
       expect(result.isFailure).toBe(true);
       expect(result.error).not.toBe(REQUEST_CONFLICT);
@@ -243,7 +243,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
 
     it("не пишет срок, посчитанный по прежнему приоритету (BE-230)", async () => {
       const [request] = await seed(makeRequest(creatorId, { priority: "URGENT", slaDeadlineAt: at(2) }));
-      const moved = await repo.update(request.id, { priority: "LOW", slaDeadlineAt: at(5) }, { status: "PENDING" });
+      const moved = await repo.update(request.id, { priority: "LOW", slaDeadlineAt: at(5) }, { status: "PENDING" }, creatorId);
 
       const result = await repo.updateSla(request.id, at(2), true, "URGENT");
 
@@ -397,10 +397,11 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       repo.getByRoom("1"),
       repo.getActive(),
       repo.save(request),
-      repo.update(request.id, { notes: "x" }, { status: "PENDING" }),
+      repo.update(request.id, { notes: "x" }, { status: "PENDING" }, creatorId),
       repo.updateSla(request.id, at(1), true, request.priority),
+      repo.getComments(request.id, 100),
     ]);
 
-    expect(results.map((r) => r.isFailure)).toEqual(Array(12).fill(true));
+    expect(results.map((r) => r.isFailure)).toEqual(Array(13).fill(true));
   });
 });

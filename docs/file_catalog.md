@@ -44,12 +44,14 @@
 | backend/tests/api/authStorageFailure.test.ts | BE-201: сбой БД при входе — 500 без текста, лимит попыток не расходуется. | — |
 | backend/tests/api/authAbortedLogin.test.ts | BE-229: обрыв соединения до ответа не отменяет неудачную попытку входа (лимиты учётки и IP). | — |
 | backend/tests/api/requestPartialUpdate.test.ts | BE-200: параллельные правки заявки не затирают друг друга. | — |
+| backend/tests/api/requestComments.test.ts | BE-131: запись истории заметок заявки, доступ к ней и состав ответа по ролям. | — |
 | backend/tests/unit/RequestPrioritySla.test.ts | BE-230: смена приоритета пересчитывает срок SLA, воркер не возвращает старый. | — |
 | backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
 | backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн; BE-243: неизвестный исход создания. | — |
 | backend/tests/integration/SeedDemo.test.ts | BE-07, BE-178, BE-235: демо-сид на Postgres; у каждого теста своя копия БД, данные миграций не дублируются; базы создаются и удаляются только в хуках. | — |
 | backend/tests/unit/demoDates.test.ts | BE-178: границы суток по Москве, конец месяца и года. | — |
 | backend/tests/integration/postgres/ScheduleMenuUniqueness.test.ts | BE-171: слияние дублей миграцией 045, параллельное создание расписаний и меню. | — |
+| backend/tests/integration/postgres/RequestComments.test.ts | BE-131: атомарность записи истории, конфликт и гонка, внешние ключи, перенос notes миграцией 050. | — |
 | backend/tests/integration/fixtures/legacy-init.sql | Бывший `backend/init.sql` (BE-46): старая схема прод-тома Postgres. Только для `MigrationsCleanDatabase.test.ts`, который накатывает миграции поверх неё; схему задают только миграции. Отсутствие `init.sql` и его монтирования в compose проверяет `tests/unit/SingleSchemaSource.test.ts`. | — |
 | [backend/src/infrastructure/config/database.ts](../backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
 | [backend/src/infrastructure/config/cors.ts](../backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing; запрещённый `Origin` — 403 `CORS_FORBIDDEN` (BE-223). | `corsConfig` |
@@ -92,6 +94,7 @@
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
 | `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`), изменения заявки администратором и UUID в `:id`. | `createRequestSchema`, `updateRequestStatusSchema`, `adminUpdateRequestSchema`, `requestIdParamsSchema` |
 | `domain/services/requestStatusPolicy.ts` | Правила переходов статусов заявки: `COMPLETED` и `CANCELLED` окончательные. | `isStatusTransitionAllowed` |
+| `domain/services/requestAccessPolicy.ts` | Кто обрабатывает заявки: STAFF, ADMIN, SUPERADMIN. | `REQUEST_HANDLERS`, `isRequestHandler` |
 | `domain/validation/adminUserSchemas.ts` | Zod-схемы учёток в админке: создание, пакетный импорт (≤ 200 строк), изменение (email ≤ 254, имя/фамилия ≤ 100, класс ≤ 50; лишние поля и пустое тело → 400), статус `{ isActive }`. | `createUserSchema`, `importUsersSchema`, `updateUserSchema`, `updateUserStatusSchema` |
 | `domain/validation/adminParamsSchemas.ts` | Zod-схемы параметров пути админки (BE-90): все id — UUID (`z.guid`), иначе 400. | `userIdParamsSchema`, `ratingIdParamsSchema`, `teacherSubjectParamsSchema`, `scheduleLessonParamsSchema` и др. |
 | `domain/validation/paginationSchemas.ts` | Общие части Zod-схем постраничных списков: целое из строки query, предел `offset` (BE-157). | `integerParam`, `OFFSET_MAX` |
@@ -126,6 +129,7 @@
 | `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к персональному расписанию (VIS-01): своё и учителей — всем; расписание ученика — ему, учителям, STAFF и администрации. ДЗ урока — всем, кроме STAFF (BE-96). | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `canViewHomework`, `SCHEDULE_FORBIDDEN` |
 | `application/schedule/GetScheduleUseCase.ts` | Сценарий выборки расписания группы. | `class GetScheduleUseCase` |
 | `application/schedule/GetScheduleByDateUseCase.ts` | Сценарий выборки расписания группы на конкретный день. | `class GetScheduleByDateUseCase` |
+| `application/request/GetRequestCommentsUseCase.ts` | История заметок заявки: создателю — без имён, обработчикам — с автором, остальным — как несуществующая (BE-131). | `class GetRequestCommentsUseCase` |
 | `application/deadline/CreateDeadlineUseCase.ts` | Сценарий создания нового дедлайна. | `class CreateDeadlineUseCase` |
 | `application/deadline/GetUserDeadlinesUseCase.ts` | Сценарий выборки списка задач конкретного пользователя. | `class GetUserDeadlinesUseCase` |
 | `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным и снятия отметки (повтор не меняет результат). | `class CompleteDeadlineUseCase` |
@@ -196,7 +200,7 @@
 | `presentation/routes/storyRoutes.ts` | Роуты историй гимназии (`/api/stories`, `/:id/view`); создание, правка и удаление пишутся в аудит (BE-162). | `storyRoutes()` |
 | `presentation/routes/announcementRoutes.ts`| Роуты объявлений (`/api/announcements`). | `announcementRoutes()` |
 | `presentation/routes/roomRoutes.ts` | Роуты справочника аудиторий (`/api/rooms`, `/:number`). | `roomRoutes()` |
-| `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`). | `requestRoutes()` |
+| `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`, `/:id/comments`). | `requestRoutes()` |
 | `presentation/routes/canteenRoutes.ts` | Роуты меню столовой (`/api/canteen/menu/today`, `/:date`). | `canteenRoutes()` |
 | `presentation/routes/gradeRoutes.ts` | Роуты успеваемости (`/api/grades/my`). | `gradeRoutes()` |
 | `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`). | `houseRoutes()` |

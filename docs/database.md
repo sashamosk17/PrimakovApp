@@ -222,7 +222,7 @@
 | `creator_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Пользователь, создавший заявку |
 | `assignee_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Ответственный исполнитель |
 | `room_id` | `VARCHAR(100)` | Да | без FK (аудитория строкой) | Аудитория, где возникла проблема |
-| `notes` | `TEXT` | Да | — | Служебные заметки исполнителя |
+| `notes` | `TEXT` | Да | — | Последняя заметка; вся история — в `request_comments` |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время подачи заявки |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время смены статуса |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Время закрытия заявки |
@@ -232,6 +232,19 @@
 *Индексы*: `idx_requests_room`, `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`; на томе из `init.sql` ещё `idx_requests_type`, `idx_requests_created`, `idx_requests_status_priority` и триггер `update_requests_updated_at`. Ограничения `ON DELETE` и значения по умолчанию на таком томе — из `init.sql`.
 
 *Представлений* у `requests` нет: `active_requests` (сортировал приоритет по алфавиту) и `service_requests` из 028/029 удалены миграцией `042` (BE-106), backend читает только таблицу.
+
+#### Таблица `request_comments` (История заметок заявки)
+Миграция: `050_CreateRequestComments.sql` (BE-131). Запись добавляется одним SQL-оператором с созданием или изменением заявки.
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `id` | `UUID` | Нет | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Идентификатор записи |
+| `request_id` | `UUID` | Нет | `REFERENCES requests(id) ON DELETE CASCADE` | Заявка |
+| `author_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Автор; `NULL` — перенесено из `requests.notes` или учётка удалена |
+| `text` | `TEXT` | Нет | — | Текст заметки |
+| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время записи (у перенесённых — `requests.updated_at`) |
+
+*Индексы*: `idx_request_comments_request (request_id, created_at, id)`, `idx_request_comments_author (author_id)`.
 
 ---
 
@@ -457,7 +470,7 @@
 | `completed_at` | `TIMESTAMPTZ` | Да | `NULL` | Время фактического решения |
 | `sla_deadline_at` | `TIMESTAMPTZ` | Да | `NULL` | Расчетный предельный дедлайн регламента SLA |
 | `sla_breached` | `BOOLEAN` | Нет | `DEFAULT false` | Маркер нарушения SLA сторожевым таймером |
-| `notes` | `TEXT` | Да | `NULL` | Внутренние служебные примечания исполнителя |
+| `notes` | `TEXT` | Да | `NULL` | Последняя заметка (её видит и создатель заявки); история — в `request_comments` |
 
 *Индексы*: `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`, `idx_requests_room`.
 
@@ -523,4 +536,5 @@
 | `045` | `045_AddScheduleAndMenuUniqueness.sql` | BE-171: объединяет дубли расписаний (класс + день) и меню (день + приём пищи), перенося уроки (только на свободное время, остальные — в `lessons_archive`) и блюда; полностью одинаковые не задваиваются, скрытые меню рядом с видимым уходят в `canteen_menu_archive`. Уникальные индексы `uq_schedules_group_date` и `uq_canteen_menu_date_meal` заменяют `idx_schedules_group_date` и `idx_canteen_menu_date`. |
 | `046` | `046_AddLessonSubstitutionComment.sql` | BE-213: колонка `lessons.substitution_comment`; пометки `[Замена: …]` из конца `homework_description` переносятся в неё (из нескольких — последняя), текст ДЗ сохраняется. |
 | `047` | `047_AddPendingLeaveIndex.sql` | BE-233: частичный индекс `idx_weekend_leave_pending_created` на `weekend_leave_requests (created_at DESC, id) WHERE status = 'PENDING'`: страницы нерешённых заявок читаются по индексу, а не просмотром всей таблицы. Данные не меняются. |
+| `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |
