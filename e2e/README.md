@@ -4,8 +4,9 @@
 
 ```bash
 cd e2e && npm ci
-# Сборка приложения (Git Bash). Папка вне проекта: из-за кириллицы в пути Flutter не собирает шейдеры
-cd ../flutter && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run \
+# Сборка приложения (Git Bash). Папка вне проекта: из-за кириллицы в пути Flutter не собирает шейдеры.
+# --profile: релизная сборка не принимает http://localhost
+cd ../flutter && flutter build web --profile --no-web-resources-cdn --no-wasm-dry-run \
   --dart-define=API_BASE_URL=http://localhost:4174/api --output="$(cygpath -m "$LOCALAPPDATA")/primakov-e2e/app"
 cd ../e2e && read -rs E2E_ADMIN_PASSWORD && export E2E_ADMIN_PASSWORD   # ввести пароль, он не показывается
 npm test                       # E2E_HEADED=1 — видимый браузер

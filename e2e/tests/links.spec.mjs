@@ -50,7 +50,7 @@ test('Перезапуск: вход сохраняется', async () => {
 
 test('Класс: правка в панели видна в приложении', async () => {
   const row = await panel.userRow(student.email);
-  await row.locator('button').filter({ hasText: 'edit' }).click();
+  await row.getByTitle('Редактировать').click();
   const form = panel.page.locator('div.fixed form');
   await form.locator('select').nth(1).selectOption(GROUP);
   await panel.saved('PATCH', '/admin/users/', () => form.locator('button[type=submit]').click());
@@ -131,6 +131,8 @@ test('Расписание: урок из панели виден классу',
   await panel.page.getByRole('button', { name: new RegExp(`^${GROUP}`) }).first().click();
   await panel.page.getByRole('button', { name: /Добавить урок в этот день|Добавить первый урок/ }).first().click();
   const form = panel.page.locator('div.fixed form');
+  // Форма могла открыться до загрузки учителей: тогда выбор только выглядит сделанным (AW-27)
+  await form.locator('select').nth(1).selectOption({ index: 1 });
   await form.locator('input[type=time]').nth(0).fill('20:00');
   await form.locator('input[type=time]').nth(1).fill('20:40');
   await panel.field('Кабинет', form).fill(room);
@@ -230,9 +232,9 @@ test('Пансион: отметка и выезд доходят до пане�
   await service('Пансион');
   await app.shot('Пансион-экран');
   const check = app.page.waitForResponse((r) => r.url().endsWith('/boarding/check-in'));
-  await app.tap(/Я в корпусе/);
+  await app.tap(/Самоотметка/);
   expect((await check).status()).toBeLessThan(300);
-  route('STUDENT', 'Отметиться в пансионе', 'Сервисы → Пансион → Я в корпусе', app.taps);
+  route('STUDENT', 'Отметиться в пансионе', 'Сервисы → Пансион → Самоотметка', app.taps);
   await app.tap(app.button(/^Оформить$/));
   await app.shot('Пансион-выезд');
   const leave = app.page.waitForResponse((r) => r.url().endsWith('/boarding/leave-request'));
@@ -252,7 +254,7 @@ test('Пансион: отметка и выезд доходят до пане�
 test('Удаление: удалённый ученик теряет доступ', async () => {
   await enter();
   const row = await panel.userRow(student.email);
-  await panel.saved('DELETE', '/admin/users/', () => row.locator('button').filter({ hasText: 'delete' }).click());
+  await panel.saved('DELETE', '/admin/users/', () => row.getByTitle('Удалить').click());
   await app.tab('Расписание');
   await service('Объявления').catch(() => {});
   await app.shot('Удаление-экран');
