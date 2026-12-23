@@ -49,6 +49,7 @@ import {
 import type {
   User,
   DashboardMetrics,
+  MetricSources,
   ActivityPoint,
   ServiceRequest,
   TeacherRating,
@@ -96,6 +97,7 @@ function Workspace() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Dashboard Data (loaded from real backend)
+  const [metricSources, setMetricSources] = useState<MetricSources>();
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(() => isDemoMode ? MOCK_METRICS : null);
   const [weeklyActivity, setWeeklyActivity] = useState<ActivityPoint[]>(() => isDemoMode ? MOCK_WEEKLY_ACTIVITY : []);
   const [recentRequests, setRecentRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
@@ -201,6 +203,7 @@ function Workspace() {
       if (res.data?.status !== "success" || !res.data.data?.metrics) throw new Error("Missing metrics");
       if (res.data.status === "success") {
         setMetrics(res.data.data.metrics);
+        setMetricSources(res.data.data.sources);
         setWeeklyActivity(res.data.data.weeklyActivity || []);
         setRecentRequests(res.data.data.recentRequests || []);
         setRecentAnnouncements((res.data.data.recentAnnouncements ?? []).slice(0, 5));
@@ -881,6 +884,7 @@ function Workspace() {
               <DashboardView
                 demo={isDemoMode}
                 metrics={metrics}
+                sources={metricSources}
                 weeklyActivity={weeklyActivity}
                 recentRequests={recentRequests}
                 announcements={isDemoMode ? announcements.slice(0, 5) : recentAnnouncements}

@@ -230,7 +230,7 @@ test('U3 keyboard can close AddUser and return to the opener', async t => {
 
 test('W3 live dashboard distinguishes real zero and estimates',async t=>{
  const {page,visible}=await open(t);
- await visible('Расчёт');
+ await visible('Активных сегодня');
  assert.equal(await page.$eval('[data-metric="activeRequests"]',el=>el.textContent),'0');
 });
 test('W4 no stale menu on failure or late response',async t=>{
@@ -354,7 +354,7 @@ test('W7 forced change keeps temporary credentials out of storage',async t=>{
   assert.equal(reads.length,0);
   for(const field of ['#new-password','#confirm-password']) await page.type(field,'Fresh-0000-example');
   await page.click('button[type=submit]');
-  await visible('Расчёт');
+  await visible('Активных сегодня');
   assert.equal(await stored(),'renewed');
 });
 

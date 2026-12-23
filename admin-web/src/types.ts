@@ -48,26 +48,30 @@ export interface UserProfileDTO {
   todayLessons: LessonProfileDTO[];
 }
 
+/** null — данных нет, 0 — настоящий ноль (BE-250). */
 export interface DashboardMetrics {
   totalStudents: number;
   totalTeachers: number;
   totalAdmins: number;
   activeRequests: number;
-  csiIndex: number;
-  attendanceRate: number;
+  csiIndex: number | null;
+  attendanceRate: number | null;
   // Product Health & Operational Metrics
-  dauCount?: number;
-  dauPercentage?: number;
-  slaComplianceRate?: number;
+  dauCount?: number | null;
+  dauPercentage?: number | null;
+  slaComplianceRate?: number | null;
   urgentRequestsCount?: number;
-  meshSyncStatus?: "SYNCED" | "PENDING" | "ERROR";
-  meshLastSyncTime?: string;
-  apiLatencyMs?: number;
-  systemUptime?: string;
-  canteenOrdersToday?: number;
-  scheduleCoverageRate?: number;
-  boardingPresentRate?: number;
+  meshSyncStatus?: "SYNCED" | "PENDING" | "ERROR" | null;
+  meshLastSyncTime?: string | null;
+  apiLatencyMs?: number | null;
+  systemUptime?: string | null;
+  canteenOrdersToday?: number | null;
+  scheduleCoverageRate?: number | null;
+  boardingPresentRate?: number | null;
 }
+
+/** Откуда взят показатель; available: false — данные не собираются или их ещё нет. */
+export type MetricSources = Record<string, { available: boolean; source: string | null; period: string | null }>;
 
 export interface ActivityPoint {
   day: string;

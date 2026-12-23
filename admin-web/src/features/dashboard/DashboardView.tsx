@@ -1,12 +1,13 @@
-import { metric } from "./metrics";
+import { known, metric, unavailable } from "./metrics";
 import { Icon } from "../../components/ui/Icon";
 import React, { useState } from "react";
-import type { DashboardMetrics, ActivityPoint, ServiceRequest, Announcement } from "../../types";
+import type { DashboardMetrics, MetricSources, ActivityPoint, ServiceRequest, Announcement } from "../../types";
 import { useLanguage } from "../../context/LanguageContext";
 
 interface DashboardViewProps {
   demo: boolean;
   metrics: DashboardMetrics;
+  sources?: MetricSources;
   weeklyActivity: ActivityPoint[];
   recentRequests: ServiceRequest[];
   announcements: Announcement[];
@@ -48,7 +49,7 @@ export function DashboardView(props: DashboardViewProps) {
   return props.demo ? <DemoDashboard {...props} /> : <SchoolDashboard {...props} />;
 }
 
-function SchoolDashboard({ metrics, recentRequests, announcements, onNavigateTab }: DashboardViewProps) {
+function SchoolDashboard({ metrics, sources, recentRequests, announcements, onNavigateTab }: DashboardViewProps) {
   const { language, t } = useLanguage();
   const en = language === "en";
   const cards = [
@@ -57,6 +58,17 @@ function SchoolDashboard({ metrics, recentRequests, announcements, onNavigateTab
     ["activeRequests", en ? "Active requests" : "Активные заявки", "requests"],
     ["urgentRequestsCount", en ? "Urgent requests" : "Срочные заявки", "requests"],
   ] as const;
+  const active = known(metrics.dauCount, language);
+  const facts = [
+    ["dauCount", en ? "Active today" : "Активных сегодня", metrics.dauPercentage == null ? active
+      : `${active} (${known(metrics.dauPercentage, language, "%")})`],
+    ["slaComplianceRate", en ? "Requests handled within SLA" : "Заявки без нарушения срока", known(metrics.slaComplianceRate, language, "%")],
+    ["csiIndex", en ? "Average teacher rating" : "Средняя оценка учителей", known(metrics.csiIndex, language)],
+    ["boardingPresentRate", en ? "Boarders checked in tonight" : "Отметились в пансионе за ночь", known(metrics.boardingPresentRate, language, "%")],
+  ];
+  const missing = unavailable(sources, en
+    ? { attendanceRate: "attendance", canteenOrdersToday: "canteen orders", scheduleCoverageRate: "schedule coverage" }
+    : { attendanceRate: "посещаемость", canteenOrdersToday: "заказы столовой", scheduleCoverageRate: "заполненность расписания" });
   return <section className="space-y-6">
     <h1 className="text-3xl font-bold text-on-surface">{t("nav.dashboard")}</h1>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -82,11 +94,17 @@ function SchoolDashboard({ metrics, recentRequests, announcements, onNavigateTab
         </article>;
       })}
     </div>
-    <aside className="bg-surface-container rounded-2xl p-5 text-on-surface space-y-2">
-      <h2 className="font-bold">{en ? "Estimates" : "Расчётные показатели"}</h2>
-      <p>DAU · {metric(metrics.dauCount)} &nbsp; {en ? "Canteen orders" : "Заказы столовой"} · {metric(metrics.canteenOrdersToday)}</p>
-      <p className="text-sm">{en ? "Estimated at 88% and 74% of enrolment. Attendance and service health are unavailable."
-        : "Оценка по числу учеников — 88% и 74% соответственно. Данных о посещаемости и состоянии сервисов нет."}</p>
+    <aside className="bg-surface-container rounded-2xl p-5 text-on-surface space-y-3">
+      <h2 className="font-bold">{en ? "Indicators" : "Показатели"}</h2>
+      <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {facts.map(([key, title, value]) => (
+          <div key={key} className="flex flex-wrap justify-between gap-x-3">
+            <dt>{title}</dt>
+            <dd data-metric={key} className="font-bold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {missing.length > 0 && <p className="text-sm">{en ? "Not collected: " : "Не собираются: "}{missing.join(", ")}.</p>}
     </aside>
   </section>;
 }
