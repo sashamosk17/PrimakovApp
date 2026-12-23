@@ -80,7 +80,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ошибка: ${e.toString()}')),
+          SnackBar(content: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Could not save changes' : 'Не удалось сохранить изменения')),
         );
       }
     } finally {

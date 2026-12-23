@@ -1,4 +1,5 @@
 import 'dart:ui';
+import '../../config/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -180,7 +181,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        error.toString(),
+                        AppLocalizations.of(context).translate('error'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,

@@ -47,7 +47,7 @@ class AnnouncementService {
 
     } on DioException catch (e) {
       print('❌ Announcements error: ${e.message}');
-      throw Exception('Announcements service error: ${e.message}');
+      rethrow;
     }
   }
 
@@ -79,7 +79,7 @@ class AnnouncementService {
       
     } on DioException catch (e) {
       print('❌ Category error: ${e.message}');
-      throw Exception('Get announcement by category error: ${e.message}');
+      rethrow;
     }
   }
 }

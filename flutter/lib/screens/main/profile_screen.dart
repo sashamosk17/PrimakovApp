@@ -166,7 +166,7 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
           _showFloatingSnackBar('Сессия "$deviceName" успешно завершена');
         },
         onError: (err) {
-          _showFloatingSnackBar('Ошибка управления сессиями: $err', isError: true);
+          _showFloatingSnackBar('Ошибка управления сессиями', isError: true);
         },
       ),
     );
@@ -993,7 +993,7 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                           value ? loc.translate('twoFactorEnabledMsg') : loc.translate('twoFactorDisabledMsg'),
                         );
                       } catch (e) {
-                        _showFloatingSnackBar('${loc.translate('twoFactorErrorMsg')}: $e', isError: true);
+                        _showFloatingSnackBar('${loc.translate('twoFactorErrorMsg')}', isError: true);
                       }
                     },
                   ),

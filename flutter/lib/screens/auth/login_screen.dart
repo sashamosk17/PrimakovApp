@@ -42,14 +42,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _passwordController.text,
       );
     } catch (e) {
-      String message = e.toString();
-      if (message.startsWith('Exception: ')) {
-        message = message.substring(11);
-      }
       if (!mounted) return;
-      if (message.contains('Temporary password has expired')) {
-        message = AppLocalizations.of(context).temporaryPasswordExpired;
-      }
+      final english = loc.locale.languageCode == 'en';
+      final message = e.toString().contains('Temporary password has expired')
+          ? loc.temporaryPasswordExpired
+          : e.toString().contains('Too many requests')
+              ? (english ? 'Too many requests. Wait a minute.' : 'Слишком много запросов, подождите минуту')
+              : (english ? 'Sign-in failed. Check your credentials and connection.' : 'Не удалось войти. Проверьте данные и соединение.');
       setState(() {
         _error = message;
       });

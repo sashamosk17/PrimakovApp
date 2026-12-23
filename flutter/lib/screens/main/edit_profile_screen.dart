@@ -129,7 +129,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Ошибка: ${e.toString()}'),
+            content: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Could not save changes' : 'Не удалось сохранить изменения'),
             backgroundColor: Colors.red,
           ),
         );

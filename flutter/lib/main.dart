@@ -46,6 +46,7 @@ class PrimakovApp extends ConsumerWidget {
     final currentLocale = ref.watch(localeProvider);
 
     return MaterialApp(
+      key: ValueKey(isAuthenticated),
       title: 'PrimakovApp',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,

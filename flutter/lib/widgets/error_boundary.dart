@@ -79,7 +79,6 @@ class _GlobalErrorWidgetState extends State<GlobalErrorWidget> {
     final accentRed = isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed;
 
     final errString = widget.errorMessage ??
-        widget.details?.exceptionAsString() ??
         'Произошла непредвиденная ошибка интерфейса';
 
     return Center(
@@ -260,7 +259,7 @@ class _ErrorBoundaryState extends State<ErrorBoundary> {
         return widget.fallbackBuilder!(context, _error!, _resetError);
       }
       return GlobalErrorWidget(
-        errorMessage: _error.toString(),
+
         onRetry: _resetError,
       );
     }

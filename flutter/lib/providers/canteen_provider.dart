@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 import 'school_day_provider.dart';
 import '../config/school_time.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,7 +74,7 @@ class CanteenNotifier extends StateNotifier<CanteenState> {
       } on Exception {/* Keep confirmed menu. */}
     } on Exception catch (error) {
       if (mounted)
-        state = state.copyWith(isLoading: false, error: error.toString());
+        state = state.copyWith(isLoading: false, error: uiError(error));
     }
   }
 }
