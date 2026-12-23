@@ -19,7 +19,7 @@
 
 ### 2.1. Таблица `users` (Пользователи)
 Основная таблица учетных записей учащихся, преподавателей и администраторов гимназии.
-Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`.
+Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`, `051_RemoveExternalAvatars.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -35,7 +35,7 @@
 | `group_name` | `VARCHAR(50)` | Да | `NULL` | Название учебного класса (например, `10A`), только для учеников |
 | `is_active` | `BOOLEAN` | Нет | `DEFAULT true` | Флаг активности учетной записи |
 | `vk_id` | `VARCHAR(100)` | Да | `NULL` | Идентификатор профиля VK для будущей интеграции |
-| `avatar_url` | `TEXT` | Да | `NULL` | URL или путь к загруженному аватару профиля |
+| `avatar_url` | `TEXT` | Да | `NULL` | Фото профиля: `data:image/png\|jpeg\|webp\|gif;base64,…` до 200 000 символов, внешние ссылки запрещены (BE-184) |
 | `birth_date` | `DATE` | Да | `NULL` | Дата рождения пользователя (для именинников и возраста) |
 | `phone` | `VARCHAR(50)` | Да | `NULL` | Контактный номер телефона |
 | `telegram` | `VARCHAR(100)` | Да | `NULL` | Telegram username (@username) для быстрой связи |
@@ -538,4 +538,5 @@
 | `048` | `048_RemoveBodiesFromAuditLogs.sql` | BE-122: необратимо удаляет `details.body` из старых строк `audit_logs`, кроме меню столовой (`details.path` начинается с `/canteen/`; путь хранится без `/api/admin`). Записи без `path` тоже очищаются; строки без `body` и с `details` не объектом не обновляются. |
 | `049` | `049_AddCheckInCampusPresence.sql` | BE-137: колонка `boarding_checkins.campus_presence` (`ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN`); прежние отметки — `UNKNOWN`. |
 | `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
+| `051` | `051_RemoveExternalAvatars.sql` | BE-184: `users.avatar_url`, который не является `data:image` в base64 (png, jpeg, webp, gif, до 200 000 символов), → `NULL`; картинки сторис не меняются. Необратимо. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

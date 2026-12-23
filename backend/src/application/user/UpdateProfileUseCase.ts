@@ -1,5 +1,6 @@
 import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
+import { isAllowedAvatarUrl, MAX_AVATAR_URL_LENGTH } from "../../domain/validation/userSchemas";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 
@@ -56,8 +57,11 @@ export class UpdateProfileUseCase {
       if (typeof avatarUrl !== "string") {
         return Result.fail("Avatar URL must be a string");
       }
-      if (avatarUrl.length > 200000) {
+      if (avatarUrl.length > MAX_AVATAR_URL_LENGTH) {
         return Result.fail("Avatar URL / data too large");
+      }
+      if (!isAllowedAvatarUrl(avatarUrl)) {
+        return Result.fail("Avatar must be a base64 data:image (png, jpeg, webp, gif) URL");
       }
     }
 

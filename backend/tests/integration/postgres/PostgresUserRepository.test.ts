@@ -97,7 +97,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       user.phone = "+7 900 000-00-00";
       user.telegram = "@full";
       user.vkId = "vk42";
-      user.avatarUrl = "https://example.org/a.png";
+      user.avatarUrl = "data:image/png;base64,iVBORw0KGgo=";
       user.twoFactorEnabled = true;
       user.mustChangePassword = true;
       user.passwordChangedAt = new Date("2026-01-16T08:00:00.000Z");
@@ -111,7 +111,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(found.phone).toBe("+7 900 000-00-00");
       expect(found.telegram).toBe("@full");
       expect(found.vkId).toBe("vk42");
-      expect(found.avatarUrl).toBe("https://example.org/a.png");
+      expect(found.avatarUrl).toBe("data:image/png;base64,iVBORw0KGgo=");
       expect(found.twoFactorEnabled).toBe(true);
       expect(found.mustChangePassword).toBe(true);
       expect(found.passwordChangedAt?.toISOString()).toBe("2026-01-16T08:00:00.000Z");
@@ -524,7 +524,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       await saveAll(user);
       const fields = {
         firstName: "Имя2", lastName: "Фамилия2", groupName: "9-В", birthDate: "2010-02-03", phone: "+7 999", telegram: "@tg",
-        avatarUrl: "https://example.com/a.png", twoFactorEnabled: true, role: "STAFF" as const, isActive: false,
+        avatarUrl: "data:image/png;base64,iVBORw0KGgo=", twoFactorEnabled: true, role: "STAFF" as const, isActive: false,
       };
 
       const result = await repo.update(user.id, { email: "all2@primakov.school", ...fields });

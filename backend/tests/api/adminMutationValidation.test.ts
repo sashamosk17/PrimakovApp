@@ -168,3 +168,29 @@ describe("PATCH /api/admin/requests/:id — валидация (BE-30)", () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe("Фото профиля через админку не задаётся (BE-184)", () => {
+  const avatarUrl = "https://evil.example.com/a.png";
+  const row = { email: "new.user@primakov.school", firstName: "Анна", lastName: "Белова", role: "STUDENT", avatarUrl };
+
+  it("PATCH /admin/users/:id с avatarUrl → 400, фото не меняется", async () => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).patch(`/api/admin/users/${USER_ID}`).set(admin).send({ avatarUrl });
+
+    expect(res.status).toBe(400);
+    expect((await userRepo.findById(USER_ID)).value?.avatarUrl).toBeUndefined();
+  });
+
+  it.each([
+    ["создание", "/api/admin/users", row],
+    ["импорт", "/api/admin/users/import", { users: [row] }],
+  ])("%s учётки с avatarUrl не сохраняет ссылку", async (_name, path, body) => {
+    const { app, userRepo } = await createApp();
+    const res = await request(app).post(path).set(admin).send(body);
+
+    expect(res.status).toBeLessThan(300);
+    const created = (await userRepo.findByEmail(row.email)).value;
+    expect(created?.firstName).toBe("Анна");
+    expect(created?.avatarUrl).toBeUndefined();
+  });
+});

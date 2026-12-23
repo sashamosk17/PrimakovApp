@@ -51,7 +51,7 @@ export class MockUserRepository implements IUserRepository {
         undefined,
         true,
         undefined,
-        "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=250",
+        undefined,
         true,
         undefined,
         "10-А",

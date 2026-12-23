@@ -190,13 +190,13 @@ describe("Profile extensions: avatarUrl and twoFactorEnabled", () => {
       .put("/api/users/me")
       .set("Authorization", `Bearer ${makeToken(USER_1)}`)
       .send({
-        avatarUrl: "https://example.com/avatar.jpg",
+        avatarUrl: "data:image/jpeg;base64,/9j/4AAQ",
         twoFactorEnabled: true,
       });
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
-    expect(res.body.data.avatarUrl).toBe("https://example.com/avatar.jpg");
+    expect(res.body.data.avatarUrl).toBe("data:image/jpeg;base64,/9j/4AAQ");
     expect(res.body.data.twoFactorEnabled).toBe(true);
   });
 });
