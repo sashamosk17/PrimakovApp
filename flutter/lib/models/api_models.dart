@@ -933,9 +933,9 @@ class UserSession {
 /// User Academic Stats Model
 class UserStats {
   final String userId;
-  final double gpa;
-  final double attendanceRate;
-  final int totalLessons;
+  final double? gpa;
+  final double? attendanceRate;
+  final int? totalLessons;
   final int completedDeadlines;
   final int pendingDeadlines;
 
@@ -951,9 +951,9 @@ class UserStats {
   factory UserStats.fromJson(Map<String, dynamic> json) {
     return UserStats(
       userId: json['userId'] as String? ?? '',
-      gpa: (json['gpa'] as num?)?.toDouble() ?? 4.85,
-      attendanceRate: (json['attendanceRate'] as num?)?.toDouble() ?? 98.0,
-      totalLessons: (json['totalLessons'] as num?)?.toInt() ?? 32,
+      gpa: (json['gpa'] as num?)?.toDouble(),
+      attendanceRate: (json['attendanceRate'] as num?)?.toDouble(),
+      totalLessons: (json['totalLessons'] as num?)?.toInt(),
       completedDeadlines: (json['completedDeadlines'] as num?)?.toInt() ?? 0,
       pendingDeadlines: (json['pendingDeadlines'] as num?)?.toInt() ?? 0,
     );

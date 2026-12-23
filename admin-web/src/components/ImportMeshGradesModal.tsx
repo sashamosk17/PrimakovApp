@@ -27,9 +27,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
   const { t, language } = useLanguage();
   const [selectedClass, setSelectedClass] = useState<string>("ALL");
   const [selectedPeriod, setSelectedPeriod] = useState<string>("1 триместр");
-  const [csvText, setCsvText] = useState<string>(
-    `Класс, ФИО Ученика, Предмет, Оценки, Период\n10-А, Орлов Андрей, Алгебра, "5(1) 4(1) 5(2)", 1 триместр\n10-А, Орлов Андрей, Физика, "5(1.5) 4(1)", 1 триместр\n11-Б, Смирнов Даниил, Обществознание, "5(1) 5(2)", 1 триместр`
-  );
+  const [csvText, setCsvText] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resultAlert, setResultAlert] = useState<{
@@ -301,7 +299,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
                 {language === "en" ? "CSV Content (editable)" : "Содержимое CSV (редактируемое)"}
               </label>
               <span className="text-[11px] text-slate-400">
-                {language === "en" ? `Lines: ${csvText.trim().split("\n").length}` : `Строк: ${csvText.trim().split("\n").length}`}
+                {language === "en" ? `Lines: ${csvText.trim() ? csvText.trim().split("\n").length : 0}` : `Строк: ${csvText.trim() ? csvText.trim().split("\n").length : 0}`}
               </span>
             </div>
             <textarea

@@ -758,18 +758,11 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
             : (userRole == UserRole.STAFF ? loc.roleStaff : loc.roleTeacher));
 
     final rawBirth = currentUser?.birthDate;
-    final isStudent = userRole == UserRole.STUDENT;
-    final effectiveBirth = (rawBirth != null && rawBirth.isNotEmpty)
-        ? rawBirth.split('T')[0]
-        : (isStudent ? '2010-04-12' : '1982-05-18');
-    final effectivePhone = (currentUser?.phone != null && currentUser!.phone!.isNotEmpty)
-        ? currentUser.phone!
-        : '+7 (999) 123-45-67';
-    final effectiveTelegram = (currentUser?.telegram != null && currentUser!.telegram!.isNotEmpty)
-        ? currentUser.telegram!
-        : (currentUser != null && currentUser.email.isNotEmpty
-            ? '@${currentUser.email.split("@")[0]}'
-            : '@ivan.petrov');
+    final missing = loc.locale.languageCode == 'en' ? 'Not specified' : 'Не указано';
+    String contact(String? value) => value == null || value.trim().isEmpty ? missing : value;
+    final effectiveBirth = contact(rawBirth?.split('T').first);
+    final effectivePhone = contact(currentUser?.phone);
+    final effectiveTelegram = contact(currentUser?.telegram);
 
     String effectiveBirthDateStr = effectiveBirth;
     try {
@@ -871,9 +864,9 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                       child: _StatsCard(
                         label: loc.translate('studentGpa'),
                         value: statsAsync.when(
-                          data: (s) => s.gpa.toStringAsFixed(2),
+                          data: (s) => s.gpa?.toStringAsFixed(2) ?? '—',
                           loading: () => '...',
-                          error: (_, __) => '4.85',
+                          error: (_, __) => '—',
                         ),
                         isPrimary: true,
                       ),
@@ -883,9 +876,9 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                       child: _StatsCard(
                         label: loc.translate('attendance'),
                         value: statsAsync.when(
-                          data: (s) => '${s.attendanceRate.round()}%',
+                          data: (s) => s.attendanceRate == null ? '—' : '${s.attendanceRate!.round()}%',
                           loading: () => '...',
-                          error: (_, __) => '98%',
+                          error: (_, __) => '—',
                         ),
                         isPrimary: false,
                       ),
