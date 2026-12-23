@@ -7,6 +7,7 @@ import {
   Request as SupportRequest,
 } from "../../domain/repositories/IRequestRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { isRequestHandler } from "../../domain/services/requestAccessPolicy";
 import { AuthenticatedRequest } from "../types";
 import { CreateRequestInput, RequestListQuery, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
 import { CreateRequestUseCase } from "../../application/request/CreateRequestUseCase";
@@ -70,9 +71,9 @@ export class RequestController {
   };
 
   getUserRequests = async (req: Request, res: Response, next: NextFunction) => {
-    const userId = (req as AuthenticatedRequest).user?.userId;
+    const viewer = (req as AuthenticatedRequest).user;
 
-    if (!userId) {
+    if (!viewer?.userId) {
       return res.status(401).json({
         status: "error",
         error: { message: "Unauthorized" },
@@ -80,15 +81,17 @@ export class RequestController {
     }
 
     const useCase = new GetUserRequestsUseCase(this.repository);
-    const result = await useCase.execute(userId, req.query as unknown as RequestListQuery);
+    const result = await useCase.execute(viewer.userId, req.query as unknown as RequestListQuery);
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);
     }
 
+    // Автор без прав персонала исполнителя не видит (BE-252): undefined в JSON не попадает
+    const isHandler = isRequestHandler(viewer.role);
     return res.json({
       status: "success",
-      data: result.value,
+      data: isHandler ? result.value : result.value.map((own) => ({ ...own, assigneeId: undefined })),
     });
   };
 
