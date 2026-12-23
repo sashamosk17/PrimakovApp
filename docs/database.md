@@ -180,7 +180,7 @@
 | `image_url` | `TEXT` | Да | — | Иллюстрация |
 | `date` | `DATE` | Нет | `DEFAULT CURRENT_DATE` | Дата события |
 | `category` | `VARCHAR(100)`| Нет | — | Категория события (События, Кампус, Лига Домов и др.) |
-| `author_id` | `UUID` | Да | `REFERENCES users(id)` | Автор объявления |
+| `author_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`052`) | Автор объявления; `NULL` — учётка стёрта |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время публикации |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время обновления объявления |
 | `deleted_at` | `TIMESTAMPTZ` | Да | `NULL` | Мягкое удаление |
@@ -220,7 +220,7 @@
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'`, `requests_status_check`: `IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')` | Статус выполнения |
 | `priority` | `VARCHAR(20)` | Нет | `DEFAULT 'MEDIUM'`, `requests_priority_check`: `IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')` | Приоритет срочности |
-| `creator_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Пользователь, создавший заявку |
+| `creator_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`052`) | Пользователь, создавший заявку; `NULL` — учётка стёрта (в API `creatorId: ""`) |
 | `assignee_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Ответственный исполнитель |
 | `room_id` | `VARCHAR(100)` | Да | без FK (аудитория строкой) | Аудитория, где возникла проблема |
 | `notes` | `TEXT` | Да | — | Последняя заметка; вся история — в `request_comments` |
@@ -288,7 +288,7 @@
 ---
 
 ### 2.11. Таблица `audit_logs` (Журнал аудита действий администрации)
-Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`, `048_RemoveBodiesFromAuditLogs.sql`.
+Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`, `048_RemoveBodiesFromAuditLogs.sql`, `052_AnonymisePurgedUserRecords.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -302,6 +302,8 @@
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фиксации действия в аудит-логе |
 
 *Индексы*: `idx_audit_logs_created_at`, `idx_audit_logs_user_id`, `idx_audit_logs_action`, `idx_audit_logs_entity`.
+
+*Стирание учётки* (BE-68): в записях о человеке (`entity_id`) и о его действиях (`user_id`) `details` и `ip_address` → `NULL`; действие, время и сущность остаются.
 
 ---
 
@@ -405,7 +407,7 @@
 | `house` | `VARCHAR(10)` | Нет | `CHECK in ('NORTH', 'SOUTH', 'EAST', 'WEST')` | Дом гимназии |
 | `points` | `INTEGER` | Нет | `CHECK (points > 0)` | Количество начисленных баллов |
 | `category` | `VARCHAR(50)` | Нет | `CHECK in ('ACADEMIC', 'OLYMPIAD', 'SPORTS', 'CHARITY', 'CULTURE')` | Категория достижения |
-| `reason` | `TEXT` | Нет | — | Текстовое обоснование начисления |
+| `reason` | `TEXT` | Нет | — | Текстовое обоснование начисления; пустая строка — учётка ученика стёрта (BE-68) |
 | `awarded_by` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`034`) | Педагог или администратор; `NULL` — учётка стёрта окончательно (BE-13) |
 | `student_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`034`) | Ученик, лично принесший баллы |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время начисления |
@@ -462,7 +464,7 @@
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'` | Статус (`PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`) |
 | `priority` | `VARCHAR(20)` | Нет | `DEFAULT 'MEDIUM'` | Приоритет (`LOW`, `MEDIUM`, `HIGH`, `URGENT`) |
-| `creator_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Инициатор заявки (учитель, ученик, персонал) |
+| `creator_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`052`) | Инициатор заявки (учитель, ученик, персонал); `NULL` — учётка стёрта (в API `creatorId: ""`) |
 | `assignee_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Назначенный специалист-исполнитель |
 | `room_id` | `VARCHAR(100)` | Да | — | Локация/аудитория проблемы (`305-A`, `201-A`, `Атриум`) |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время регистрации заявки |
@@ -540,5 +542,6 @@
 | `049` | `049_AddCheckInCampusPresence.sql` | BE-137: колонка `boarding_checkins.campus_presence` (`ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN`); прежние отметки — `UNKNOWN`. |
 | `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
 | `051` | `051_RemoveExternalAvatars.sql` | BE-184: `users.avatar_url`, который не является `data:image` в base64 (png, jpeg, webp, gif, до 200 000 символов), → `NULL`; картинки сторис не меняются. Необратимо. |
+| `052` | `052_AnonymisePurgedUserRecords.sql` | BE-68: `announcements.author_id` и `requests.creator_id` — nullable, ключи на `users` пересозданы как `ON DELETE SET NULL` вместо `CASCADE` (старые находятся по столбцу). Из `audit_logs.details` записей `BOARDING_CURFEW_VIOLATION` и `SLA_BREACH_DETECTED` необратимо удалены `studentName`, `groupName`, `roomNumber`, `title`. |
 | `054` | `054_AddDeadlineSourceLesson.sql` | BE-153: колонка `deadlines.source_lesson_id` и уникальный частичный индекс «урок + ученик». Существующие дедлайны не меняются, по старым ДЗ дедлайны не создаются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

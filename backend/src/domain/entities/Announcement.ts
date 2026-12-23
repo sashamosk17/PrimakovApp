@@ -7,5 +7,6 @@ export interface Announcement {
   date: Date;
   category: "EVENT" | "NEWS" | "MAINTENANCE" | "IMPORTANT" | string;
   createdAt: Date;
-  authorId: string;
+  /** null — учётка автора стёрта (BE-68). */
+  authorId: string | null;
 }

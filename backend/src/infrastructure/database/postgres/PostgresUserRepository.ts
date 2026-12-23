@@ -22,6 +22,7 @@ import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 import { isUuid } from "./isUuid";
+import { anonymiseUserRecords } from "./anonymiseUserRecords";
 import { isUniqueViolation } from "./pgErrors";
 import { describeError } from "../../../shared/describeError";
 
@@ -418,17 +419,34 @@ export class PostgresUserRepository implements IUserRepository {
   }
 
   async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {
+    let client: PoolClient | undefined;
+    let releaseError: Error | undefined;
     try {
-      // Зависимые записи обрабатываются внешними ключами (ON DELETE CASCADE / SET NULL, миграция 034).
+      client = await this.pool.connect();
+      await client.query("BEGIN");
       // deleted_at — timestamp без зоны (пишется NOW() в зоне сессии): $1::timestamptz приводится к той же зоне.
-      const result = await this.pool.query(
-        "DELETE FROM users WHERE deleted_at IS NOT NULL AND deleted_at < $1::timestamptz",
+      const expired = await client.query<{ id: string }>(
+        `SELECT id FROM users
+         WHERE deleted_at IS NOT NULL AND deleted_at < $1::timestamptz
+         ORDER BY id FOR UPDATE`,
         [cutoff],
       );
-      return Result.ok(result.rowCount ?? 0);
+      const ids = expired.rows.map((row) => row.id);
+      if (ids.length > 0) {
+        await anonymiseUserRecords(client, ids);
+        // Остальное — внешними ключами: личные записи CASCADE, общие SET NULL (миграции 034 и 052).
+        await client.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [ids]);
+      }
+      await client.query("COMMIT");
+      return Result.ok(ids.length);
     } catch (error) {
+      await client?.query("ROLLBACK").catch((rollbackError: Error) => {
+        releaseError = rollbackError;
+      });
       console.error("Error purging deleted users:", describeError(error));
       return Result.fail("Failed to purge deleted users");
+    } finally {
+      client?.release(releaseError);
     }
   }
 

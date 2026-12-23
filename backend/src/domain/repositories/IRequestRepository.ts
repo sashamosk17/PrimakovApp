@@ -14,6 +14,7 @@ export interface Request {
   description: string;
   status: RequestStatus;
   priority: RequestPriority;
+  /** "" — учётка создателя стёрта (BE-68): установленные APK читают поле как обязательную строку. */
   creatorId: string;
   assigneeId?: string;
   roomId?: string;

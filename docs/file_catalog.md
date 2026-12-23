@@ -40,6 +40,8 @@
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/tests/api/storyPrivacy.test.ts | BE-97: состав полей сторис по ролям, нет id автора и чужих зрителей. | — |
 | backend/tests/integration/postgres/AuditBodyCleanup.test.ts | BE-122: миграция `048` стирает `details.body` старого аудита, кроме меню столовой. | — |
+| backend/tests/integration/postgres/AuditSystemRecordCleanup.test.ts | BE-68: миграция `052` убирает имя, класс, комнату и заголовок заявки из старых записей фоновых проверок. | — |
+| backend/tests/integration/DeletedUserPurge.test.ts | BE-13, BE-68: окончательное стирание учёток на Postgres — срок, обезличивание, повтор, откат. | — |
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
 | backend/src/infrastructure/config/LoginProbeStore.ts | Доверенные учётки с неудачным входом с одного IP за 5 минут, до 500 адресов (BE-248). | `LoginProbeStore` |
 | backend/tests/api/loginProbeLimits.test.ts, backend/tests/unit/LoginProbeStore.test.ts | BE-248: потолок входа на IP и предел проб доверенных учёток. | — |
@@ -125,7 +127,7 @@
 | `application/audit/PurgeExpiredAuditLogsUseCase.ts` | Retention (BE-12): удаляет записи `audit_logs` старше `AUDIT_RETENTION_DAYS` вместе с IP. | `class PurgeExpiredAuditLogsUseCase` |
 | `application/audit/DataRetentionWorker.ts` | Фоновый воркер сроков хранения: при старте и раз в сутки выполняет задачи очистки; ошибка одной не останавливает остальные. | `class DataRetentionWorker` |
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
-| `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней. | `class PurgeDeletedUsersUseCase` |
+| `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней; общие записи обезличиваются (BE-68). | `class PurgeDeletedUsersUseCase` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
 | `application/user/ChangePasswordUseCase.ts` | Смена пароля: проверка текущего, политика, снятие `mustChangePassword`, новый токен. | `class ChangePasswordUseCase` |
@@ -252,6 +254,7 @@
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | `postgres/inTransaction.ts` | Транзакция для репозиториев, возвращающих `Result`: успех — COMMIT, отказ или исключение — ROLLBACK. | `inTransaction()` |
+| `postgres/anonymiseUserRecords.ts` | Обезличивание заявок, комментариев, баллов Домов и аудита стираемых учёток в транзакции `purgeDeletedBefore` (BE-68). | `anonymiseUserRecords()` |
 | `postgres/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
 | `postgres/pgErrors.ts` | Разбор SQLSTATE: нарушение UNIQUE и внешнего ключа — ожидаемый отказ, а не сбой (BE-144). | `isUniqueViolation()`, `isForeignKeyViolation()` |
 | `gradePeriodFilter.ts` | Разбор периода из запроса оценок: номер триместра, итоговые или подстрока; одни правила для SQL и мока (BE-195). | `parseGradePeriod()`, `trimesterPattern()`, `matchesGradePeriod()` |

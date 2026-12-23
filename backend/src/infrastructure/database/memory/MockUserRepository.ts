@@ -322,6 +322,7 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
+  /** Только учётки: записи других модулей лежат в своих моках, обезличивание есть лишь в Postgres (BE-68). */
   async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {
     const before = this.users.length;
     this.users = this.users.filter((u) => !u.deletedAt || u.deletedAt >= cutoff);

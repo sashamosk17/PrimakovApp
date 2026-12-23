@@ -391,7 +391,7 @@ export class PostgresRequestRepository implements IRequestRepository {
       description: row.description,
       status: row.status as RequestStatus,
       priority: row.priority as RequestPriority,
-      creatorId: row.creator_id,
+      creatorId: row.creator_id ?? "",
       assigneeId: row.assignee_id,
       roomId: row.room_id,
       createdAt: new Date(row.created_at),

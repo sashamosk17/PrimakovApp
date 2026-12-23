@@ -445,7 +445,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 { "id": "uuid", "text": "Ждём деталь", "createdAt": "2026-12-20T09:00:00.000Z", "author": { "type": "STAFF", "id": "uuid", "name": "Олег Мастеров" } }
 ```
 
-`author.type` — `CREATOR` (автор заявки) или `STAFF` (сотрудник). `id` и `name` получают только STAFF/ADMIN/SUPERADMIN, создателю приходит один `type`. `author: null` — автор неизвестен: заметка записана до появления истории или учётка удалена окончательно.
+`author.type` — `CREATOR` (автор заявки) или `STAFF` (сотрудник). `id` и `name` получают только STAFF/ADMIN/SUPERADMIN, создателю приходит один `type`. `author: null` — автор неизвестен: заметка записана до появления истории или учётка удалена окончательно (тогда текст заменён на «Текст удалён», BE-68).
 
 ---
 
@@ -749,7 +749,7 @@ export interface IRatingRepository {
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.
 - `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `viewed`, `viewedBy` (только свой id), `viewCount` (TEACHER, ADMIN, SUPERADMIN), `linkUrl`, `linkText`.
 - `CanteenMenu`: Поля `id`, `date`, `mealType` (`MealType`), `List<CanteenMenuItem> items`.
-- `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `assigneeId`, `roomId`.
+- `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `assigneeId`, `roomId`. `creatorId: ""` — учётка создателя стёрта (BE-68): поле остаётся строкой ради установленных APK; `title` такой заявки — «Текст удалён», `description` пустое.
 
 ---
 

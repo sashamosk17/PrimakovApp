@@ -26,7 +26,9 @@ export class GetRequestCommentsUseCase {
     }
     const request = found.value;
     const isHandler = isRequestHandler(viewer.role);
-    if (!request || (!isHandler && request.creatorId !== viewer.id)) {
+    // У заявки стёртой учётки создателя нет: своей она не считается ни для кого (BE-68)
+    const isOwn = Boolean(request?.creatorId) && request?.creatorId === viewer.id;
+    if (!request || (!isHandler && !isOwn)) {
       return Result.fail(REQUEST_NOT_FOUND);
     }
 

@@ -393,7 +393,7 @@ erDiagram
         text image_url
         date date
         announcement_category category "ACADEMIC | EVENT | GENERAL | URGENT"
-        uuid author_id FK
+        uuid author_id FK "NULL — учётка стёрта"
         timestamptz created_at
         timestamptz deleted_at
     }
@@ -405,7 +405,7 @@ erDiagram
         text description
         request_status status "PENDING | IN_PROGRESS | COMPLETED | CANCELLED"
         request_priority priority "LOW | MEDIUM | HIGH | URGENT"
-        uuid creator_id FK
+        uuid creator_id FK "NULL — учётка стёрта"
         uuid assignee_id FK
         uuid room_id FK
         text notes

@@ -120,6 +120,24 @@ async function expectDeadlineSourceLesson(pool: Pool): Promise<void> {
   expect(rows[0].n).toBe(0);
 }
 
+/** BE-68: удаление автора обнуляет ссылку, а не стирает объявления, заявки и комментарии; ключ ровно один. */
+async function expectAuthorsSetNull(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT c.conrelid::regclass::text AS table_name, c.confdeltype, c.convalidated, a.attnotnull
+       FROM pg_constraint c
+       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+      WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass
+        AND (c.conrelid::regclass::text, a.attname) IN
+            (('announcements', 'author_id'), ('requests', 'creator_id'), ('request_comments', 'author_id'))
+      ORDER BY 1`
+  );
+  expect(rows).toEqual(
+    ["announcements", "request_comments", "requests"].map((table_name) => ({
+      table_name, confdeltype: "n", convalidated: true, attnotnull: false,
+    }))
+  );
+}
+
 let clockShift = 0;
 
 async function migrate(pool: Pool, lock?: MigrationLockOptions): Promise<void> {
@@ -389,6 +407,10 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(after.rows).toEqual(before.rows);
   });
 
+  it("BE-68: удаление автора обнуляет ссылку в объявлениях, заявках и комментариях", async () => {
+    await expectAuthorsSetNull(pool);
+  });
+
   it("BE-137: прежние отметки в пансионе получают помету UNKNOWN", async () => {
     const { rows } = await pool.query("SELECT DISTINCT campus_presence FROM boarding_checkins");
     expect(rows).toEqual([{ campus_presence: "UNKNOWN" }]);
@@ -521,6 +543,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
       ],
     );
     expect(rows).toHaveLength(3);
+  });
+
+  it("BE-68: удаление автора обнуляет ссылку и на прод-томе из init.sql", async () => {
+    await expectAuthorsSetNull(pool);
   });
 
   it("033 отключает демо-пароль и на прод-томе из init.sql", async () => {

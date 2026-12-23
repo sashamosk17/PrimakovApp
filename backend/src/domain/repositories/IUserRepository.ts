@@ -75,7 +75,10 @@ export interface IUserRepository {
   update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>>;
   /** Хеши паролей всех неудалённых учёток (в т.ч. заблокированных) — только для startup-guard BE-08. */
   findPasswordHashes(): Promise<Result<string[]>>;
-  /** Физически удаляет учётки, мягко удалённые раньше cutoff (deleted_at < cutoff). Возвращает число удалённых. */
+  /**
+   * Физически удаляет учётки, мягко удалённые раньше cutoff (deleted_at < cutoff), и одной операцией
+   * обезличивает остающиеся записи: заявки, объявления, баллы Домов, аудит (BE-68). Возвращает число удалённых.
+   */
   purgeDeletedBefore(cutoff: Date): Promise<Result<number>>;
   findAll?(filter?: UserFilter): Promise<Result<PaginatedUsers>>;
   /** Мягкое удаление. Последний активный SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
