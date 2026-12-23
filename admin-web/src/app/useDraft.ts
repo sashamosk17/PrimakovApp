@@ -12,7 +12,6 @@ export function useDraft() {
     ...draft,
     setTitle: change("title"),
     setCategory: change("category"),
-    setTargetAudience: change("targetAudience"),
     setContent: change("content"),
     resetDraft() {
       clearDraft();
