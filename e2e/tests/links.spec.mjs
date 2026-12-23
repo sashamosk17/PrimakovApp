@@ -131,8 +131,9 @@ test('Расписание: урок из панели виден классу',
   await panel.page.getByRole('button', { name: new RegExp(`^${GROUP}`) }).first().click();
   await panel.page.getByRole('button', { name: /Добавить урок в этот день|Добавить первый урок/ }).first().click();
   const form = panel.page.locator('div.fixed form');
-  // Форма могла открыться до загрузки учителей: тогда выбор только выглядит сделанным (AW-27)
-  await form.locator('select').nth(1).selectOption({ index: 1 });
+  // Предмет и учитель выбираются явно (AW-27)
+  for (const empty of ['Выберите предмет', 'Выберите учителя'])
+    await form.locator('select').filter({ hasText: empty }).selectOption({ index: 1 });
   await form.locator('input[type=time]').nth(0).fill('20:00');
   await form.locator('input[type=time]').nth(1).fill('20:40');
   await panel.field('Кабинет', form).fill(room);
@@ -147,7 +148,7 @@ test('Расписание: урок из панели виден классу',
 
 test('Оценки: импорт МЭШ виден ученику, повтор заменяет', async () => {
   const send = async (grades) => {
-    await panel.section('Пользователи');
+    await panel.section(/Расписание/);
     await panel.page.getByRole('button', { name: /Импорт МЭШ/ }).click();
     const form = panel.page.locator('div.fixed form');
     await form.locator('textarea').fill(
