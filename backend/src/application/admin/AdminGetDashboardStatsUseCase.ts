@@ -91,9 +91,9 @@ export class AdminGetDashboardStatsUseCase {
         slaComplianceRate = Math.round(((allRequestsList.length - breachedCount) / allRequestsList.length) * 1000) / 10;
       }
 
-      // 3. CSI Rating
+      // 3. CSI Rating: approved reviews only, as in GetTeacherRatingsUseCase (BE-116)
       let csiIndex = 4.88;
-      const ratings = unwrap(await this.ratingRepo.getAll());
+      const ratings = unwrap(await this.ratingRepo.getAll()).filter((r) => r.status === "APPROVED");
       if (ratings.length > 0) {
         const sum = ratings.reduce((acc, r) => acc + r.value, 0);
         csiIndex = Math.round((sum / ratings.length) * 100) / 100;

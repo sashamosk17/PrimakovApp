@@ -516,6 +516,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/boarding/admin/leave-requests`| Да (Staff/Teacher/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за 30 дней, до 100 (параметры — см. 2.14) |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status`| Да (Staff/Teacher/Admin) | Согласование/отклонение заявления на выезд (только `PENDING`, один раз — см. 2.14) |
 
+`csiIndex` — средний балл отзывов в статусе `APPROVED`; скрытые и ожидающие модерации не учитываются (BE-116).
+
 #### Пример ответа `/api/admin/dashboard`:
 ```json
 {

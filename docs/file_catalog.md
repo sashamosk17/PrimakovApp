@@ -155,7 +155,7 @@
 | `application/boarding/GetStudentBoardingStatusUseCase.ts` | Сценарий получения статуса пансиона гимназиста (сегодняшний чек-ин, активные заявления). | `class GetStudentBoardingStatusUseCase` |
 | `application/boarding/UpdateLeaveRequestStatusUseCase.ts` | Сценарий согласования или отклонения заявления на выезд: только `PENDING`, решение окончательное и пишется в аудит (BE-79); просроченную одобрить нельзя (BE-219). | `class UpdateLeaveRequestStatusUseCase` |
 | `application/boarding/LeaveRequestExpiryWorker.ts` | Фоновое отклонение нерешённых заявок на выезд с прошедшей датой возвращения (BE-219); заблокированные пропускаются до следующего тика и не прерывают текущий (BE-233). | `class LeaveRequestExpiryWorker` |
-| `application/admin/AdminGetDashboardStatsUseCase.ts` | Сценарий вычисления сводных метрик дашборда администратора. | `class AdminGetDashboardStatsUseCase` |
+| `application/admin/AdminGetDashboardStatsUseCase.ts` | Сценарий вычисления сводных метрик дашборда администратора; CSI — только по одобренным отзывам (BE-116). | `class AdminGetDashboardStatsUseCase` |
 | `application/admin/AdminGetUsersUseCase.ts` | Сценарий выборки пользователей с пагинацией, поиском и фильтром ролей. | `class AdminGetUsersUseCase` |
 | `application/admin/AdminCreateUserUseCase.ts` | Создание учётки администратором с временным паролем от сервера. | `class AdminCreateUserUseCase` |
 | `application/admin/AdminResetPasswordUseCase.ts` | Сброс пароля: новый временный пароль, завершение сессий. | `class AdminResetPasswordUseCase` |
