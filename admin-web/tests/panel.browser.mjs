@@ -161,3 +161,17 @@ test('AW-31 homework can be changed, cleared and retried when deadlines lag', as
   assert.deepEqual(patches().at(-1).body, { homeworkDescription: null });
   assert.match(await text(), /Добавить ДЗ/);
 });
+
+test('AW-34 after midnight in Moscow the schedule opens the new day', async t => {
+  const { page, click } = await openPanel(t, { section: 'schedule' });
+  await page.waitForSelector('input[type=date]');
+  await page.evaluate(() => {
+    const Real = Date, night = Real.UTC(2026, 8, 7, 23, 30); // 8 сентября, 02:30 по Москве
+    window.Date = class extends Real {
+      constructor(...args) { super(...(args.length ? args : [night])); }
+      static now() { return night; }
+    };
+  });
+  await click('Сегодня');
+  await page.waitForFunction(() => document.querySelector('input[type=date]').value === '2026-09-08', { timeout: 5000 });
+});

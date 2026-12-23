@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer-core';
 let launched;
 after(async () => (await launched)?.close());
 
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format();
 const user = (id, role, fields = {}) => ({
   id, role, firstName: 'Имя' + id, lastName: 'Фамилия' + id, email: id + '@example.org',
   isActive: true, createdAt: '2026-03-01', updatedAt: '2026-03-01', ...fields,
@@ -128,3 +128,16 @@ export async function openPanel(t, { role = 'ADMIN', lang = 'ru', width = 1440, 
   const text = () => page.evaluate(() => document.body.innerText);
   return { page, calls, errors, visible, click, text };
 }
+
+/** Ждёт конца анимаций после смены ширины: отступ меню меняется плавно, а под нагрузкой начинает позже. */
+export const settled = page => page.evaluate(async () => {
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const finite = () => document.getAnimations().filter(a =>
+    a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
+  for (let quiet = 0; quiet < 6;) {
+    await frame();
+    const running = finite();
+    quiet = running.length ? 0 : quiet + 1;
+    await Promise.allSettled(running.map(a => a.finished));
+  }
+});

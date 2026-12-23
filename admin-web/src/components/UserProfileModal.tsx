@@ -1,3 +1,4 @@
+import { schoolDate } from "../api/snapshot";
 import { Icon } from "./ui/Icon";
 import React, { useEffect, useState } from "react";
 import type { User, UserProfileDTO, LessonProfileDTO } from "../types";
@@ -24,7 +25,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [profile, setProfile] = useState<UserProfileDTO | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().slice(0, 10)
+    schoolDate()
   );
 
   useEffect(() => {

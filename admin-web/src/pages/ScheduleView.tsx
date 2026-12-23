@@ -1,3 +1,4 @@
+import { schoolDate } from "../api/snapshot";
 import { HomeworkModal } from "../components/HomeworkModal";
 import { Icon } from "../components/ui/Icon";
 import React, { useId, useState, useMemo, useCallback } from "react";
@@ -149,7 +150,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
   // Date filter (defaults to today)
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
+    return schoolDate();
   });
 
   // Search subjects
@@ -798,7 +799,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 />
                 <button
                   onClick={() => {
-                    const today = new Date().toISOString().split("T")[0];
+                    const today = schoolDate();
                     setSelectedDate(today);
                   }}
                   className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer transition-all"

@@ -1,3 +1,4 @@
+import { schoolDate } from "../../api/snapshot";
 import { csvRow } from "./contracts";
 import { UserAvatar } from "./UserAvatar";
 import { Icon } from "../../components/ui/Icon";
@@ -81,7 +82,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `primakov_users_page_${currentPage}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `primakov_users_page_${currentPage}_${schoolDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

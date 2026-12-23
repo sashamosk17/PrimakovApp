@@ -1,6 +1,7 @@
 // Run after npm run build with Chrome and the workspace puppeteer-core.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { settled } from './support/panel.mjs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
@@ -280,7 +281,7 @@ test('U1 U2 no remote fonts, scrollable login and accessible mobile navigation',
   for (const [width, height] of sizes) {
     await page.setViewport({ width, height });
     await page.emulateMediaFeatures([{name:'prefers-color-scheme',value: width === 390 ? 'dark' : 'light'}]);
-    await delay(350); // Wait for the desktop margin transition after resizing.
+    await settled(page);
     const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1).map(el => el.tagName + '.' + el.className).slice(0,6));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'dashboard ' + width + ' ' + overflow);
     const lightSurface = await page.$eval('header', el => {

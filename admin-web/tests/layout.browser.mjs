@@ -1,7 +1,7 @@
 // Run after npm run build. Ширина экранов, подписи полей, имена кнопок и размер целей.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openPanel } from './support/panel.mjs';
+import { openPanel, settled } from './support/panel.mjs';
 
 const NARROW = [320, 360, 390, 1024];
 
@@ -21,7 +21,7 @@ const overflow = page => page.evaluate(() => {
 async function fits(page, where, widths = NARROW) {
   for (const width of widths) {
     await page.setViewport({ width, height: 800 });
-    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 400))); // отступ меню анимируется
+    await settled(page);
     assert.deepEqual(await overflow(page), [], where + ' ' + width);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + ' ' + width + ' шире экрана');
   }
