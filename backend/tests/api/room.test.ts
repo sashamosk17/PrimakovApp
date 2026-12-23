@@ -77,7 +77,7 @@ describe("GET /api/rooms", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.status).toBe("error");
-    expect(res.body.error.message).toBe("Invalid floor number");
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 });
 

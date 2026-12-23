@@ -1,7 +1,7 @@
 /**
  * BE-24a (+ BE-72): служебные маршруты пансиона — реестр отметок (включая отсутствующих
- * после отбоя), заявки на выезд и смена их статуса. Доступ: STAFF, TEACHER, ADMIN, SUPERADMIN;
- * STUDENT → 403, без токена → 401.
+ * после отбоя), заявки на выезд и смена их статуса. Доступ: STAFF, ADMIN, SUPERADMIN;
+ * STUDENT и TEACHER (BE-83) → 403, без токена → 401.
  * BE-78: отметку и заявку на выезд подаёт только STUDENT — иначе сотрудник мог бы
  * подать заявку на себя и сам её одобрить.
  */
@@ -14,8 +14,13 @@ import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorH
 import { signToken } from "../../src/shared/utils/jwt";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
 import { Role } from "../../src/shared/types";
+import { freezeTime } from "../helpers/freezeTime";
 
 const LEAVE_ID = "11111111-1111-4111-8111-111111111111";
+
+// Даты заявок на выезд — в будущем относительно этих часов (BE-154)
+beforeEach(() => freezeTime("2026-10-20T09:00:00Z"));
+afterEach(() => jest.useRealTimers());
 
 async function createApp() {
   const repo = new MockBoardingRepository();
@@ -46,10 +51,11 @@ const auth = (role: Role) => ({
   })}`,
 });
 
-const STAFF_ROLES: Role[] = ["STAFF", "TEACHER", "ADMIN", "SUPERADMIN"];
+const BOARDING_STAFF_ROLES: Role[] = ["STAFF", "ADMIN", "SUPERADMIN"];
+const NON_STUDENT_ROLES: Role[] = [...BOARDING_STAFF_ROLES, "TEACHER"];
 
 describe("Пансион: служебные маршруты по ролям", () => {
-  describe.each(STAFF_ROLES)("%s", (role) => {
+  describe.each(BOARDING_STAFF_ROLES)("%s", (role) => {
     it("читает реестр отметок → 200", async () => {
       const { app } = await createApp();
       const res = await request(app).get("/api/boarding/admin/roster").set(auth(role));
@@ -76,25 +82,35 @@ describe("Пансион: служебные маршруты по ролям", 
     });
   });
 
-  describe("STUDENT", () => {
+  describe.each<Role>(["STUDENT", "TEACHER"])("%s", (role) => {
     it.each([
       ["get", "/api/boarding/admin/roster"],
       ["get", "/api/boarding/admin/leave-requests"],
       ["patch", `/api/boarding/admin/leave-requests/${LEAVE_ID}/status`],
     ] as const)("%s %s → 403", async (method, path) => {
       const { app } = await createApp();
-      const res = await request(app)[method](path).set(auth("STUDENT")).send({ status: "APPROVED" });
+      const res = await request(app)[method](path).set(auth(role)).send({ status: "APPROVED" });
       expect(res.status).toBe(403);
+      expect(res.body.data).toBeUndefined();
     });
 
     it("не меняет статус чужой заявки", async () => {
       const { app, repo } = await createApp();
       await request(app)
         .patch(`/api/boarding/admin/leave-requests/${LEAVE_ID}/status`)
-        .set(auth("STUDENT"))
+        .set(auth(role))
         .send({ status: "APPROVED" });
       const [stored] = await repo.getLeaveRequests({ limit: 100 });
       expect(stored.status).toBe("PENDING");
+    });
+
+    it("роль проверяется раньше :id и тела: 403, а не 400", async () => {
+      const { app } = await createApp();
+      const res = await request(app)
+        .patch("/api/boarding/admin/leave-requests/not-a-uuid/status")
+        .set(auth(role))
+        .send({});
+      expect(res.status).toBe(403);
     });
   });
 
@@ -119,7 +135,7 @@ describe("Пансион: отметка и заявка на выезд — т�
     guardianConfirmed: true,
   };
 
-  describe.each(STAFF_ROLES)("%s", (role) => {
+  describe.each(NON_STUDENT_ROLES)("%s", (role) => {
     it("не подаёт заявку на выезд → 403, запись не создаётся", async () => {
       const { app, repo } = await createApp();
       const before = (await repo.getLeaveRequests({ limit: 100 })).length;

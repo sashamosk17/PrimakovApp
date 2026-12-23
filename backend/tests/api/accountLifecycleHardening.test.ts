@@ -9,6 +9,7 @@ import { authRoutes } from "../../src/presentation/routes/authRoutes";
 import { userRoutes } from "../../src/presentation/routes/userRoutes";
 import { adminRoutes } from "../../src/presentation/routes/adminRoutes";
 import { sessionGuard } from "../../src/presentation/middleware/sessionGuardMiddleware";
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { MockRequestRepository } from "../../src/infrastructure/database/memory/MockRequestRepository";
@@ -25,9 +26,9 @@ const STUDENT = "ivan.petrov@primakov.school";
 function createApp(userRepo = new MockUserRepository()) {
   const app = express();
   app.use(express.json());
-  app.use("/api", sessionGuard(userRepo));
-  app.use("/api/auth", authRoutes(userRepo));
-  app.use("/api/users", userRoutes(userRepo));
+  app.use("/api", sessionGuard(userRepo, userRepo.sessions));
+  app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
+  app.use("/api/users", userRoutes(userRepo, { sessionRepository: userRepo.sessions }));
   app.use("/api/admin", adminRoutes({
     userRepository: userRepo,
     requestRepository: new MockRequestRepository(),
@@ -137,7 +138,7 @@ describe("POST /api/admin/users/import: построчная проверка и
 describe("Вход: одинаковая работа для существующего и несуществующего email", () => {
   it("для неизвестного email пароль всё равно сверяется с фиктивным хешем", async () => {
     const spy = jest.spyOn(Password.prototype, "compare");
-    const service = new AuthService(new MockUserRepository());
+    const service = new AuthService(new MockUserRepository(), new MockSessionRepository());
 
     const result = await service.login("nobody@primakov.school", "Whatever2026");
 

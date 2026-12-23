@@ -24,6 +24,8 @@ export interface AuthPayload {
   permissions: Permission[];
   /** Версия пароля (ms времени последней смены), см. sessionGuard. */
   pv?: number;
+  /** id сессии (user_sessions), см. sessionGuard. Нет у токенов, выданных до BE-164. */
+  jti?: string;
   /** Выставляется jsonwebtoken при подписи. */
   iat?: number;
 }

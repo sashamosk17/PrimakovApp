@@ -88,6 +88,7 @@ erDiagram
         integer floor "Этаж"
         boolean has_homework "Наличие ДЗ"
         text homework_description "Текст домашнего задания"
+        varchar substitution_comment "Комментарий к замене учителя"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -101,6 +102,7 @@ erDiagram
         varchar status "PENDING, COMPLETED"
         timestamptz due_date "Срок сдачи"
         timestamptz completed_at "Дата отметки выполнения"
+        uuid source_lesson_id FK "Урок, из ДЗ которого создан"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -110,6 +112,27 @@ erDiagram
         uuid deadline_id FK
         varchar notification_type "24h, 2h"
         timestamptz sent_at "Время отправки push-уведомления"
+    }
+
+    notifications {
+        uuid id PK
+        uuid user_id FK "Получатель"
+        varchar type "DEADLINE_ALERT, SCHEDULE_CHANGE, LEAVE_DECISION"
+        varchar title
+        text body
+        jsonb data
+        varchar dedupe_key "UNIQUE вместе с user_id"
+        timestamptz created_at
+        timestamptz read_at "NULL — не прочитано"
+    }
+
+    notification_preferences {
+        uuid user_id PK "FK users"
+        boolean push_enabled
+        boolean deadline_notifications
+        boolean schedule_notifications
+        boolean announcement_notifications
+        timestamptz updated_at
     }
 
     grades {
@@ -133,6 +156,7 @@ erDiagram
         uuid student_id FK "Воспитанник пансиона"
         varchar status "PRESENT, LATE, ABSENT, ON_LEAVE"
         timestamptz check_in_time "Время чекина"
+        varchar campus_presence "ON_CAMPUS, OFF_CAMPUS, UNKNOWN"
         text notes "Пояснение воспитателя"
         timestamptz created_at
     }
@@ -262,7 +286,10 @@ erDiagram
     users ||--o{ lessons : "teaches"
 
     users ||--o{ deadlines : "manages"
+    lessons ||--o{ deadlines : "homework"
     deadlines ||--o{ deadline_notifications : "sends"
+    users ||--o| notification_preferences : "configures"
+    users ||--o{ notifications : "receives"
 
     users ||--o{ grades : "receives"
 
@@ -292,9 +319,9 @@ erDiagram
 
 | Домен (Context) | Сущности (Таблицы) | Ключевые инварианты и связи |
 | :--- | :--- | :--- |
-| **Identity & Security** | `users`, `audit_logs`, `system_settings` | Единая ролевая модель (RBAC: `STUDENT`, `TEACHER`, `ADMIN`, `SUPERADMIN`), сквозной аудит мутирующих операций в `audit_logs`, поддержка 2FA и мягкого удаления `deleted_at`. |
+| **Identity & Security** | `users`, `notification_preferences`, `audit_logs`, `system_settings` | Единая ролевая модель (RBAC: `STUDENT`, `TEACHER`, `ADMIN`, `SUPERADMIN`), сквозной аудит мутирующих операций в `audit_logs`, поддержка 2FA и мягкого удаления `deleted_at`. |
 | **Academic Core** | `schedules`, `lessons`, `subjects`, `teacher_subjects`, `deadlines`, `deadline_notifications`, `grades` | Расписание связывает группу с уроками, контроль коллизий учителей/кабинетов (`ScheduleCollisionGuard`), автосинхронизация ДЗ в `deadlines` с Push-воркером уведомлений за 24 ч и 2 ч. |
-| **Campus Operations & Boarding** | `boarding_checkins`, `weekend_leave_requests`, `requests` (Helpdesk) | Учет пансиона (проверка геолокации при чекине, QR-пропуск на выезд), Helpdesk с контролем жестких сроков регламента (`sla_deadline_at`, `sla_breached`). |
+| **Campus Operations & Boarding** | `boarding_checkins`, `weekend_leave_requests`, `requests` (Helpdesk) | Учет пансиона (помета, сделан ли чекин на кампусе, QR-пропуск на выезд), Helpdesk с контролем жестких сроков регламента (`sla_deadline_at`, `sla_breached`). |
 | **Campus Life & Dining** | `canteen_menu`, `menu_items`, `house_point_transactions`, `ratings`, `announcements`, `stories`, `story_views` | Меню столовой с расчетом КБЖУ и аллергенов, турнирная таблица 4 Домов гимназии, анонимный сбор обратной связи о педагогах с защитой от спама через `ip_hash`. |
 
 ---

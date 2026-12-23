@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { BoardingController } from "../controllers/BoardingController";
+import { BoardingController, BoardingSettings } from "../controllers/BoardingController";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import { NotifyLeaveDecisionUseCase } from "../../application/notification/NotifyLeaveDecisionUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
@@ -12,40 +13,48 @@ import {
   leaveRequestsQuerySchema,
   updateLeaveRequestStatusSchema,
 } from "../../domain/validation/boardingSchemas";
+import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
+import { asyncHandler } from "../middleware/asyncHandler";
 
-export function boardingRoutes(boardingRepository: IBoardingRepository, auditRepository?: IAuditRepository): Router {
+export function boardingRoutes(
+  boardingRepository: IBoardingRepository,
+  auditRepository?: IAuditRepository,
+  settings?: BoardingSettings,
+  notifyLeaveDecision?: NotifyLeaveDecisionUseCase
+): Router {
   const router = Router();
-  const controller = new BoardingController(boardingRepository, auditRepository);
-  // Воспитатели и хаус-мастеры (STAFF) ведут пансион наравне с учителями и администрацией (BE-24a).
-  const boardingStaffOnly = requireRoles("STAFF", "TEACHER", "ADMIN", "SUPERADMIN");
+  const controller = new BoardingController(boardingRepository, auditRepository, settings, notifyLeaveDecision);
+  // Воспитатели и хаус-мастеры (STAFF) ведут пансион наравне с администрацией (BE-24a); учителям он закрыт (BE-83).
+  const boardingStaffOnly = requireRoles("STAFF", "ADMIN", "SUPERADMIN");
   // Отметка и заявка — только ученик: иначе сотрудник одобрил бы собственную заявку (BE-78).
   const studentOnly = requireRoles("STUDENT");
 
   router.use(authMiddleware);
 
   // POST /api/boarding/check-in — RBAC до валидации
-  router.post("/check-in", studentOnly, validate(boardingCheckInSchema), controller.checkIn);
+  router.post("/check-in", studentOnly, validate(boardingCheckInSchema), asyncHandler(controller.checkIn));
 
   // GET /api/boarding/my-status
-  router.get("/my-status", controller.getMyStatus);
+  router.get("/my-status", asyncHandler(controller.getMyStatus));
 
   // POST /api/boarding/leave-request
   router.post(
     "/leave-request",
     studentOnly,
+    writeRateLimiter,
     validate(createLeaveRequestSchema),
-    controller.createLeaveRequest
+    asyncHandler(controller.createLeaveRequest)
   );
 
   // GET /api/boarding/admin/roster — реестр отметок, в т.ч. отсутствующие после отбоя
-  router.get("/admin/roster", boardingStaffOnly, controller.getRoster);
+  router.get("/admin/roster", boardingStaffOnly, asyncHandler(controller.getRoster));
 
   // GET /api/boarding/admin/leave-requests?status=&days=&limit= — RBAC до валидации
   router.get(
     "/admin/leave-requests",
     boardingStaffOnly,
     validateQuery(leaveRequestsQuerySchema),
-    controller.getLeaveRequests
+    asyncHandler(controller.getLeaveRequests)
   );
 
   // PATCH /api/boarding/admin/leave-requests/:id/status — RBAC до валидации
@@ -54,7 +63,7 @@ export function boardingRoutes(boardingRepository: IBoardingRepository, auditRep
     boardingStaffOnly,
     validateParams(leaveRequestIdParamsSchema),
     validate(updateLeaveRequestStatusSchema),
-    controller.updateLeaveRequestStatus
+    asyncHandler(controller.updateLeaveRequestStatus)
   );
 
   return router;

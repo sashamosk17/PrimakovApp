@@ -3,7 +3,6 @@ import type { Role } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 
 interface AddUserModalProps {
-  isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: {
     firstName: string;
@@ -14,7 +13,6 @@ interface AddUserModalProps {
 }
 
 export const AddUserModal: React.FC<AddUserModalProps> = ({
-  isOpen,
   onClose,
   onSubmit,
 }) => {
@@ -26,8 +24,6 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!isOpen) return null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -35,9 +31,6 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
     try {
       await onSubmit({ firstName, lastName, email, role });
       onClose();
-      setFirstName("");
-      setLastName("");
-      setEmail("");
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || err?.message || (language === "en" ? "Creation error" : "Ошибка создания"));
     } finally {

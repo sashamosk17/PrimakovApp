@@ -4,7 +4,6 @@ import {
   importUsersSchema,
   updateUserSchema,
   updateUserStatusSchema,
-  userIdParamsSchema,
 } from "../../domain/validation/adminUserSchemas";
 import {
   addLessonSchema,
@@ -19,7 +18,20 @@ import {
   substituteTeacherSchema,
   updateAnnouncementSchema,
 } from "../../domain/validation/adminContentSchemas";
-import { adminUpdateRequestSchema, requestIdParamsSchema } from "../../domain/validation/requestSchemas";
+import {
+  announcementIdParamsSchema,
+  canteenItemIdParamsSchema,
+  lessonIdParamsSchema,
+  ratingIdParamsSchema,
+  scheduleLessonParamsSchema,
+  subjectIdParamsSchema,
+  teacherIdParamsSchema,
+  teacherSubjectParamsSchema,
+  userIdParamsSchema,
+} from "../../domain/validation/adminParamsSchemas";
+import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
+import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
+import { adminUpdateRequestSchema, requestIdParamsSchema, requestListQuerySchema } from "../../domain/validation/requestSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
@@ -29,14 +41,17 @@ import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { NotifySubstitutionUseCase } from "../../application/notification/NotifySubstitutionUseCase";
+import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { BoardingHours } from "../../application/boarding/curfewClock";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
-import { validate, validateParams } from "../middleware/validationMiddleware";
+import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 
 export interface AdminRoutesDependencies {
   userRepository: IUserRepository;
@@ -49,6 +64,9 @@ export interface AdminRoutesDependencies {
   gradeRepository?: IGradeRepository;
   boardingRepository?: IBoardingRepository;
   auditRepository?: IAuditRepository;
+  boardingHours?: BoardingHours;
+  deadlineRepository?: IDeadlineRepository;
+  notifySubstitution?: NotifySubstitutionUseCase;
 }
 
 export function adminRoutes(deps: AdminRoutesDependencies): Router {
@@ -63,7 +81,10 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     deps.canteenMenuRepository,
     deps.gradeRepository,
     deps.boardingRepository,
-    deps.auditRepository
+    deps.auditRepository,
+    deps.boardingHours,
+    deps.deadlineRepository,
+    deps.notifySubstitution
   );
 
   const audit: RequestHandler[] = deps.auditRepository
@@ -76,7 +97,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   // 2. Canteen Menu Management (Sprint 2 - ADM-01, BE-24c): единственное поддерево /admin, куда допущен STAFF.
   //    Маршруты объявлены до общей проверки ADMIN/SUPERADMIN; несовпавший /canteen/* уходит в неё → 403.
   const canteenAccess = [requireRoles("STAFF", "ADMIN", "SUPERADMIN"), ...audit];
-  router.get("/canteen/menu/:date", canteenAccess, controller.getCanteenMenuByDate);
+  router.get("/canteen/menu/:date", canteenAccess, validateParams(dateParamsSchema), controller.getCanteenMenuByDate);
   router.post(
     "/canteen/menu",
     canteenAccess,
@@ -92,10 +113,16 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.put(
     "/canteen/items/:id",
     canteenAccess,
+    validateParams(canteenItemIdParamsSchema),
     validate(canteenMenuItemSchema),
     controller.updateCanteenMenuItem
   );
-  router.delete("/canteen/items/:id", canteenAccess, controller.deleteCanteenMenuItem);
+  router.delete(
+    "/canteen/items/:id",
+    canteenAccess,
+    validateParams(canteenItemIdParamsSchema),
+    controller.deleteCanteenMenuItem
+  );
   router.post(
     "/canteen/copy-week",
     canteenAccess,
@@ -115,26 +142,46 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.get("/dashboard", controller.getDashboard);
 
   // Audit Logs (Security & Compliance)
-  router.get("/audit-logs", controller.getAuditLogs);
+  router.get("/audit-logs", validateQuery(auditLogsQuerySchema), controller.getAuditLogs);
 
   // Users Management
-  router.get("/users", controller.getUsers);
-  router.get("/users/:id/profile", controller.getUserProfile);
+  router.get("/users", validateQuery(adminUsersQuerySchema), controller.getUsers);
+  router.get(
+    "/users/:id/profile",
+    validateParams(userIdParamsSchema),
+    validateQuery(profileQuerySchema),
+    controller.getUserProfile
+  );
   router.post("/users", validate(createUserSchema), controller.createUser);
-  router.put("/users/:id", validate(updateUserSchema), controller.updateUser);
-  router.patch("/users/:id", validate(updateUserSchema), controller.updateUser);
+  router.put(
+    "/users/:id",
+    validateParams(userIdParamsSchema),
+    validate(updateUserSchema),
+    controller.updateUser
+  );
+  router.patch(
+    "/users/:id",
+    validateParams(userIdParamsSchema),
+    validate(updateUserSchema),
+    controller.updateUser
+  );
   router.patch(
     "/users/:id/status",
     validateParams(userIdParamsSchema),
     validate(updateUserStatusSchema),
     controller.updateUserStatus
   );
-  router.delete("/users/:id", controller.deleteUser);
+  router.delete("/users/:id", validateParams(userIdParamsSchema), controller.deleteUser);
   router.post("/users/import", validate(importUsersSchema), controller.importUsers);
-  router.post("/users/:id/reset-password", writeRateLimiter, controller.resetUserPassword);
+  router.post(
+    "/users/:id/reset-password",
+    writeRateLimiter,
+    validateParams(userIdParamsSchema),
+    controller.resetUserPassword
+  );
 
   // Service Requests
-  router.get("/requests", controller.getRequests);
+  router.get("/requests", validateQuery(requestListQuerySchema), controller.getRequests);
   router.patch(
     "/requests/:id",
     validateParams(requestIdParamsSchema),
@@ -144,22 +191,32 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
 
   // Ratings Moderation
   router.get("/ratings", controller.getRatings);
-  router.patch("/ratings/:id/status", validate(moderateRatingSchema), controller.moderateRating);
-  router.delete("/ratings/:id", controller.deleteRating);
+  router.patch(
+    "/ratings/:id/status",
+    validateParams(ratingIdParamsSchema),
+    validate(moderateRatingSchema),
+    controller.moderateRating
+  );
+  router.delete("/ratings/:id", validateParams(ratingIdParamsSchema), controller.deleteRating);
 
   // Subjects Management (Sprint 1 - Feature 3)
   router.get("/subjects", controller.getSubjects);
   router.post("/subjects", validate(createSubjectSchema), controller.createSubject);
-  router.delete("/subjects/:id", controller.deleteSubject);
+  router.delete("/subjects/:id", validateParams(subjectIdParamsSchema), controller.deleteSubject);
 
   // Teacher-Subject Assignments (Sprint 1 - Feature 3)
-  router.get("/teachers/:teacherId/subjects", controller.getTeacherSubjects);
+  router.get("/teachers/:teacherId/subjects", validateParams(teacherIdParamsSchema), controller.getTeacherSubjects);
   router.post(
     "/teachers/:teacherId/subjects",
+    validateParams(teacherIdParamsSchema),
     validate(assignTeacherSubjectSchema),
     controller.assignTeacherSubject
   );
-  router.delete("/teachers/:teacherId/subjects/:subjectId", controller.removeTeacherSubject);
+  router.delete(
+    "/teachers/:teacherId/subjects/:subjectId",
+    validateParams(teacherSubjectParamsSchema),
+    controller.removeTeacherSubject
+  );
   router.get("/teacher-assignments", controller.getAllTeacherAssignments);
 
   // Schedules & Substitutions Management (Sprint 1 - Feature 3)
@@ -167,11 +224,16 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.post("/schedules", validate(createScheduleSchema), controller.createSchedule);
   router.patch(
     "/schedules/lessons/:id/substitute",
+    validateParams(lessonIdParamsSchema),
     validate(substituteTeacherSchema),
     controller.substituteTeacher
   );
   router.post("/schedules/lessons", validate(addLessonSchema), controller.addLesson);
-  router.delete("/schedules/:scheduleId/lessons/:lessonId", controller.deleteLesson);
+  router.delete(
+    "/schedules/:scheduleId/lessons/:lessonId",
+    validateParams(scheduleLessonParamsSchema),
+    controller.deleteLesson
+  );
 
   // Announcements Management
   router.post(
@@ -179,8 +241,17 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     validate(createAnnouncementSchema),
     controller.createAnnouncement
   );
-  router.put("/announcements/:id", validate(updateAnnouncementSchema), controller.updateAnnouncement);
-  router.delete("/announcements/:id", controller.deleteAnnouncement);
+  router.put(
+    "/announcements/:id",
+    validateParams(announcementIdParamsSchema),
+    validate(updateAnnouncementSchema),
+    controller.updateAnnouncement
+  );
+  router.delete(
+    "/announcements/:id",
+    validateParams(announcementIdParamsSchema),
+    controller.deleteAnnouncement
+  );
 
   // Mesh Grades Import (Sprint 3 / Block 1)
   router.post("/grades/import", validate(importMeshGradesSchema), controller.importMeshGrades);

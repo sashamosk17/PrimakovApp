@@ -1,4 +1,7 @@
 import { isValidAppVersion } from './appVersion';
+import { errorMessage } from '../../shared/errorMessage';
+import { getBoardingHours, getCampusZone } from './boardingConfig';
+import { isAllowedOriginsRequired } from './nodeEnv';
 import { parseTrustProxyIps } from './trustProxy';
 
 export class ConfigurationError extends Error {
@@ -37,6 +40,13 @@ export const getDeletedUserRetentionDays = (): number =>
   parseRetentionDays(process.env.DELETED_USER_RETENTION_DAYS, DEFAULT_DELETED_USER_RETENTION_DAYS) ??
   DEFAULT_DELETED_USER_RETENTION_DAYS;
 
+const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
+
+// Срок хранения списка уведомлений в днях (BE-176). Корректность проверяет validateEnvironment.
+export const getNotificationRetentionDays = (): number =>
+  parseRetentionDays(process.env.NOTIFICATION_RETENTION_DAYS, DEFAULT_NOTIFICATION_RETENTION_DAYS) ??
+  DEFAULT_NOTIFICATION_RETENTION_DAYS;
+
 // Значения из репозитория (.env*.example, docs) известны всем: подписывать ими токены нельзя.
 const PUBLIC_JWT_SECRETS: ReadonlySet<string> = new Set([
   'your_jwt_secret_key_change_in_production',
@@ -72,9 +82,9 @@ export const validateEnvironment = (): void => {
     errors.push('DB_PASSWORD is required');
   }
 
-  // In production, validate ALLOWED_ORIGINS
-  if (process.env.NODE_ENV === 'production' && !process.env.ALLOWED_ORIGINS) {
-    errors.push('ALLOWED_ORIGINS is required in production');
+  // Same rule as in cors.ts
+  if (isAllowedOriginsRequired() && !process.env.ALLOWED_ORIGINS) {
+    errors.push('ALLOWED_ORIGINS is required in production (any NODE_ENV except development and test)');
   }
 
   const demoMode = process.env.DEMO_MODE;
@@ -98,9 +108,25 @@ export const validateEnvironment = (): void => {
     errors.push('DELETED_USER_RETENTION_DAYS must be a positive integer (days)');
   }
 
+  if (parseRetentionDays(process.env.NOTIFICATION_RETENTION_DAYS, DEFAULT_NOTIFICATION_RETENTION_DAYS) === null) {
+    errors.push('NOTIFICATION_RETENTION_DAYS must be a positive integer (days)');
+  }
+
   const minAppVersion = process.env.MIN_APP_VERSION;
   if (minAppVersion && !isValidAppVersion(minAppVersion)) {
     errors.push('MIN_APP_VERSION must be a version like 1.2.3 (or not set)');
+  }
+
+  try {
+    getBoardingHours();
+  } catch (error) {
+    errors.push(`BOARDING_EVENING_CHECK_IN_FROM: ${errorMessage(error)}`);
+  }
+
+  try {
+    getCampusZone();
+  } catch (error) {
+    errors.push(errorMessage(error) ?? 'CAMPUS_* is invalid');
   }
 
   if (errors.length > 0) {

@@ -1,5 +1,7 @@
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
+import { writeManagedAccount } from "./managedAccountWrite";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN, canManageAccount, isOwnAccount } from "./userManagementPolicy";
 
 export class AdminDeleteUserUseCase {
@@ -7,8 +9,11 @@ export class AdminDeleteUserUseCase {
 
   async execute(id: string, actor: Actor): Promise<Result<void>> {
     const userRes = await this.userRepo.findById(id);
-    if (userRes.isFailure || !userRes.value) {
-      return Result.fail("User not found");
+    if (userRes.isFailure) {
+      return storageFailure("Failed to load user", userRes.error);
+    }
+    if (!userRes.value) {
+      return Result.fail(USER_NOT_FOUND);
     }
 
     const user = userRes.value;
@@ -18,7 +23,9 @@ export class AdminDeleteUserUseCase {
     if (!canManageAccount(actor, user.role)) {
       return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
     }
-    return this.userRepo.delete(id);
+    return writeManagedAccount(this.userRepo, actor, user, "Failed to delete user", (role) =>
+      this.userRepo.delete(user.id, role)
+    );
   }
 }
 

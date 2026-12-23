@@ -4,6 +4,7 @@ import { boardingRoutes } from "../../src/presentation/routes/boardingRoutes";
 import { MockBoardingRepository } from "../../src/infrastructure/database/memory/MockBoardingRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
+import { freezeTime } from "../helpers/freezeTime";
 
 const VALID_LEAVE = {
   departureDate: "2026-10-30T17:00:00Z",
@@ -35,12 +36,8 @@ function createApp() {
   return { app, boardingRepo, studentToken, adminToken };
 }
 
-const freezeTime = (iso: string) =>
-  jest.useFakeTimers({
-    now: new Date(iso),
-    doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setTimeout", "clearTimeout",
-      "setInterval", "clearInterval", "queueMicrotask", "hrtime", "performance"],
-  });
+// Даты заявок на выезд — в будущем относительно этих часов (BE-154)
+beforeEach(() => freezeTime("2026-10-20T09:00:00Z"));
 afterEach(() => jest.useRealTimers());
 
 describe("Boarding mutations validation (BE-26)", () => {
@@ -68,7 +65,7 @@ describe("Boarding mutations validation (BE-26)", () => {
     });
 
     it("accepts nulls the mobile client sends for empty fields", async () => {
-      freezeTime("2026-11-02T20:00:00");
+      freezeTime("2026-11-02T20:00:00+03:00");
       const { req } = post({ notes: null, latitude: null, longitude: null });
       const res = await req;
 
@@ -77,7 +74,7 @@ describe("Boarding mutations validation (BE-26)", () => {
     });
 
     it("accepts empty body and valid coordinates", async () => {
-      freezeTime("2026-11-02T20:00:00");
+      freezeTime("2026-11-02T20:00:00+03:00");
       const empty = await post({}).req;
       const withCoords = await post({ notes: "Корпус 1", latitude: 55.7, longitude: 37.2 }).req;
 

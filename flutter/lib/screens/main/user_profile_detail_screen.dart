@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../widgets/profile_avatar.dart';
 import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
@@ -187,13 +188,10 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                       ],
                     ),
                     child: ClipOval(
-                      child: user.avatarUrl != null && user.avatarUrl!.isNotEmpty
-                          ? Image.network(
-                              user.avatarUrl!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => _buildAvatarFallback(),
-                            )
-                          : _buildAvatarFallback(),
+                      child: ProfileAvatar(
+                        avatarUrl: user.avatarUrl,
+                        fallback: _buildAvatarFallback(),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),

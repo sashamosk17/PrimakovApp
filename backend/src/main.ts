@@ -24,23 +24,32 @@ import { adminRoutes } from "./presentation/routes/adminRoutes";
 import { gradeRoutes } from "./presentation/routes/gradeRoutes";
 import { houseRoutes } from "./presentation/routes/houseRoutes";
 import { boardingRoutes } from "./presentation/routes/boardingRoutes";
+import { notificationRoutes } from "./presentation/routes/notificationRoutes";
+import { healthRoutes } from "./presentation/routes/healthRoutes";
 import { versionRoutes } from "./presentation/routes/versionRoutes";
 import { getAppVersion, getMinAppVersion } from "./infrastructure/config/appVersion";
+import { apiNotFound } from "./presentation/middleware/apiNotFound";
 import { errorHandlerMiddleware } from "./presentation/middleware/errorHandlerMiddleware";
+import { countPendingAudits, trackPendingMutations, waitForPendingAudits } from "./presentation/middleware/auditMiddleware";
+import { accessDeniedLogger } from "./presentation/middleware/accessDeniedLogger";
 import { jsonBodyParser } from "./presentation/middleware/jsonBodyParser";
 import { sessionGuard } from "./presentation/middleware/sessionGuardMiddleware";
+import { rejectMalformedUrl } from "./presentation/middleware/malformedUrlMiddleware";
 import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware";
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
-import { getAuditRetentionDays, getDeletedUserRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { getAuditRetentionDays, getDeletedUserRetentionDays, getNotificationRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { getBoardingHours, getCampusZone } from "./infrastructure/config/boardingConfig";
 import { getTrustProxySetting } from "./infrastructure/config/trustProxy";
 import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
 import { assertCorsConfig, corsConfig } from "./infrastructure/config/cors";
-import { generalRateLimiter } from "./infrastructure/config/rateLimiter";
+import { createGeneralRateLimiter, createUserRateLimiter } from "./presentation/middleware/generalRateLimiter";
+import { createGracefulShutdown } from "./infrastructure/config/gracefulShutdown";
 import { registerProcessErrorHandlers } from "./infrastructure/config/processErrorHandlers";
 import {
   PostgresUserRepository,
+  PostgresSessionRepository,
   PostgresScheduleRepository,
   PostgresDeadlineRepository,
   PostgresRatingRepository,
@@ -51,22 +60,29 @@ import {
   PostgresCanteenMenuRepository,
   PostgresSubjectRepository,
   PostgresDeadlineNotificationLogRepository,
+  PostgresNotificationPreferencesRepository,
+  PostgresUserNotificationRepository,
   PostgresGradeRepository,
   PostgresHouseRepository,
   PostgresBoardingRepository,
   PostgresAuditRepository,
 } from "./infrastructure/database/postgres";
-import { MockNotificationPreferencesRepository } from "./infrastructure/database/memory/MockNotificationPreferencesRepository";
 import { MockPushNotificationService } from "./infrastructure/external-services/MockPushNotificationService";
 import { ProcessDeadlineNotificationsUseCase } from "./application/deadline/ProcessDeadlineNotificationsUseCase";
 import { DeadlineNotificationWorker } from "./application/deadline/DeadlineNotificationWorker";
 import { ServiceDeskSLAWorker } from "./application/request/ServiceDeskSLAWorker";
 import { BoardingCurfewWorker } from "./application/boarding/BoardingCurfewWorker";
+import { LeaveRequestExpiryWorker } from "./application/boarding/LeaveRequestExpiryWorker";
 import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
 import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
 import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
+import { PurgeInactiveSessionsUseCase } from "./application/user/PurgeInactiveSessionsUseCase";
 import { PurgeDeletedUsersUseCase } from "./application/user/PurgeDeletedUsersUseCase";
-import { errorMessage } from "./shared/errorMessage";
+import { CreateNotificationsUseCase } from "./application/notification/CreateNotificationsUseCase";
+import { NotifyLeaveDecisionUseCase } from "./application/notification/NotifyLeaveDecisionUseCase";
+import { NotifySubstitutionUseCase } from "./application/notification/NotifySubstitutionUseCase";
+import { PurgeExpiredNotificationsUseCase } from "./application/notification/PurgeExpiredNotificationsUseCase";
+import { describeError } from "./shared/describeError";
 
 async function startServer() {
   try {
@@ -82,6 +98,7 @@ async function startServer() {
 
     console.log("Creating repository instances...");
     const userRepository = new PostgresUserRepository(pool);
+    const sessionRepository = new PostgresSessionRepository(pool);
 
     // BE-08: в production не стартуем, если у учёток остался демо-пароль
     const demoGuard = await checkNoDemoPasswords(userRepository, isDemoMode(), DEMO_PASSWORD);
@@ -106,14 +123,21 @@ async function startServer() {
     const houseRepository = new PostgresHouseRepository(pool);
     const boardingRepository = new PostgresBoardingRepository(pool);
     const auditRepository = new PostgresAuditRepository(pool);
-    const notificationPreferencesRepository = new MockNotificationPreferencesRepository();
+    const notificationPreferencesRepository = new PostgresNotificationPreferencesRepository(pool);
+    const userNotificationRepository = new PostgresUserNotificationRepository(pool);
     const pushNotificationService = new MockPushNotificationService();
+
+    // Список уведомлений на сервере (BE-176); отправка push — отдельно
+    const createNotifications = new CreateNotificationsUseCase(userNotificationRepository, notificationPreferencesRepository);
+    const notifySubstitution = new NotifySubstitutionUseCase(userRepository, createNotifications);
+    const notifyLeaveDecision = new NotifyLeaveDecisionUseCase(boardingRepository, createNotifications);
 
     const processDeadlineNotificationsUseCase = new ProcessDeadlineNotificationsUseCase(
       deadlineRepository,
       notificationPreferencesRepository,
       deadlineNotificationLogRepository,
-      pushNotificationService
+      pushNotificationService,
+      createNotifications
     );
 
     const deadlineNotificationWorker = new DeadlineNotificationWorker(processDeadlineNotificationsUseCase);
@@ -122,8 +146,17 @@ async function startServer() {
     const slaWorker = new ServiceDeskSLAWorker(requestRepository, auditRepository);
     slaWorker.start(60000);
 
-    const boardingCurfewWorker = new BoardingCurfewWorker(boardingRepository, auditRepository);
+    const boardingHours = getBoardingHours();
+    const boardingCurfewWorker = new BoardingCurfewWorker(boardingRepository, auditRepository, boardingHours);
     boardingCurfewWorker.start(300000); // Check every 5 minutes
+
+    const leaveRequestExpiryWorker = new LeaveRequestExpiryWorker(
+      boardingRepository,
+      auditRepository,
+      undefined,
+      notifyLeaveDecision
+    );
+    leaveRequestExpiryWorker.start(); // At startup, then every 15 minutes
 
     const purgeAuditLogs = new PurgeExpiredAuditLogsUseCase(auditRepository, {
       retentionDays: getAuditRetentionDays(),
@@ -134,10 +167,16 @@ async function startServer() {
     const purgeDeletedUsers = new PurgeDeletedUsersUseCase(userRepository, {
       retentionDays: getDeletedUserRetentionDays(),
     });
+    const purgeSessions = new PurgeInactiveSessionsUseCase(sessionRepository);
+    const purgeNotifications = new PurgeExpiredNotificationsUseCase(userNotificationRepository, {
+      retentionDays: getNotificationRetentionDays(),
+    });
     const dataRetentionWorker = new DataRetentionWorker([
       { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
       { name: "ratings", execute: () => purgeRatings.execute() },
       { name: "deleted_users", execute: () => purgeDeletedUsers.execute() },
+      { name: "user_sessions", execute: () => purgeSessions.execute() },
+      { name: "notifications", execute: () => purgeNotifications.execute() },
     ]);
     dataRetentionWorker.start(); // At startup, then once a day
 
@@ -153,8 +192,10 @@ async function startServer() {
     // CORS configuration
     app.use(cors(corsConfig));
 
-    // General rate limiting
-    app.use(generalRateLimiter);
+    // Общий лимит: по пользователю, без действительного токена — по IP (BE-240)
+    app.use(createGeneralRateLimiter());
+
+    app.use(rejectMalformedUrl);
 
     app.use(jsonBodyParser());
 
@@ -168,48 +209,47 @@ async function startServer() {
     });
 
     // Health check endpoint
-    const healthHandler = async (_req: express.Request, res: express.Response) => {
-      try {
-        await pool.query('SELECT 1');
-        res.status(200).json({
-          status: 'ok',
-          uptime: process.uptime(),
-          database: 'connected',
-          timestamp: new Date().toISOString(),
-          version: getAppVersion(),
-        });
-      } catch (err) {
-        res.status(503).json({
-          status: 'degraded',
-          database: 'disconnected',
-          error: errorMessage(err),
-          timestamp: new Date().toISOString(),
-        });
-      }
-    };
-    app.get('/health', healthHandler);
-    app.get('/api/health', healthHandler);
+    app.use(healthRoutes({ checkDatabase: () => pool.query("SELECT 1"), version: getAppVersion() }));
 
     // Версия сервера и минимальная версия приложения — публично, до проверки сессии (BE-40)
     app.use("/api/version", versionRoutes({ version: getAppVersion(), minAppVersion: getMinAppVersion() }));
 
-    // Проверка сессии по актуальному состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01)
-    app.use("/api", sessionGuard(userRepository));
+    // Отказы доступа (403) — в серверный лог; до sessionGuard, чтобы видеть и его отказы (BE-95)
+    app.use("/api", accessDeniedLogger);
+
+    // Остановка сервера ждёт начатые изменения и их записи в аудит (BE-226)
+    app.use("/api", trackPendingMutations);
+
+    // Проверка сессии по состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01), отзыв сессии (BE-164)
+    app.use("/api", sessionGuard(userRepository, sessionRepository));
+
+    // Лимит на пользователя — после проверки: отозванные сессии его не расходуют (BE-164)
+    app.use("/api", createUserRateLimiter());
 
     // Routes - using PostgreSQL repositories
-    app.use("/api/auth", authRoutes(userRepository));
-    app.use("/api/users", userRoutes(userRepository, undefined, undefined, scheduleRepository));
+    app.use("/api/auth", authRoutes(userRepository, sessionRepository));
+    app.use("/api/users", userRoutes(userRepository, {
+      sessionRepository,
+      notificationRepository: notificationPreferencesRepository,
+      scheduleRepository,
+      gradeRepository,
+      deadlineRepository,
+    }));
     app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
     app.use("/api/deadlines", deadlineRoutes(deadlineRepository, processDeadlineNotificationsUseCase));
+    app.use("/api/notifications", notificationRoutes(userNotificationRepository));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
-    app.use("/api/stories", storyRoutes(storyRepository));
+    app.use("/api/stories", storyRoutes(storyRepository, auditRepository));
     app.use("/api/announcements", announcementRoutes(announcementRepository));
     app.use("/api/rooms", roomRoutes(roomRepository));
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
-    app.use("/api/grades", gradeRoutes(gradeRepository, userRepository));
+    app.use("/api/grades", gradeRoutes(gradeRepository));
     app.use("/api/houses", houseRoutes(houseRepository));
-    app.use("/api/boarding", boardingRoutes(boardingRepository, auditRepository));
+    app.use(
+      "/api/boarding",
+      boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours, campus: getCampusZone() }, notifyLeaveDecision)
+    );
     app.use(
       "/api/admin",
       adminRoutes({
@@ -223,8 +263,14 @@ async function startServer() {
         gradeRepository,
         boardingRepository,
         auditRepository,
+        boardingHours,
+        deadlineRepository,
+        notifySubstitution,
       })
     );
+
+    // Неизвестный /api/* — 404 JSON; после всех роутов /api, до раздачи админки
+    app.use("/api", apiNotFound);
 
     // Serve static files from admin-web/dist if built
     const adminDistPath = path.join(__dirname, "..", "..", "admin-web", "dist");
@@ -248,25 +294,30 @@ async function startServer() {
     });
 
     // Graceful shutdown
-    const shutdown = (exitCode = 0): void => {
+    const shutdown = createGracefulShutdown({
+      workers: [
+        dataRetentionWorker,
+        leaveRequestExpiryWorker,
+        boardingCurfewWorker,
+        slaWorker,
+        deadlineNotificationWorker,
+      ],
+      server,
+      waitForPendingAudits,
+      countPendingAudits,
+      closePool: closeDatabasePool,
+    });
+    const onSignal = (): void => {
       console.log("\nShutting down gracefully...");
-      dataRetentionWorker.stop();
-      boardingCurfewWorker.stop();
-      slaWorker.stop();
-      deadlineNotificationWorker.stop();
-      server.close(() => {
-        closeDatabasePool()
-          .catch((error: unknown) => console.error("Failed to close database pool:", error))
-          .finally(() => process.exit(exitCode));
-      });
+      void shutdown();
     };
 
-    process.on("SIGTERM", () => shutdown(0));
-    process.on("SIGINT", () => shutdown(0));
+    process.on("SIGTERM", onSignal);
+    process.on("SIGINT", onSignal);
     registerProcessErrorHandlers(process, { shutdown });
 
   } catch (error) {
-    console.error("Failed to start server:", error);
+    console.error("Failed to start server:", describeError(error));
     process.exit(1);
   }
 }

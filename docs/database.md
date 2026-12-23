@@ -19,7 +19,7 @@
 
 ### 2.1. Таблица `users` (Пользователи)
 Основная таблица учетных записей учащихся, преподавателей и администраторов гимназии.
-Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`.
+Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`, `051_RemoveExternalAvatars.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -35,7 +35,7 @@
 | `group_name` | `VARCHAR(50)` | Да | `NULL` | Название учебного класса (например, `10A`), только для учеников |
 | `is_active` | `BOOLEAN` | Нет | `DEFAULT true` | Флаг активности учетной записи |
 | `vk_id` | `VARCHAR(100)` | Да | `NULL` | Идентификатор профиля VK для будущей интеграции |
-| `avatar_url` | `TEXT` | Да | `NULL` | URL или путь к загруженному аватару профиля |
+| `avatar_url` | `TEXT` | Да | `NULL` | Фото профиля: `data:image/png\|jpeg\|webp\|gif;base64,…` до 200 000 символов, внешние ссылки запрещены (BE-184) |
 | `birth_date` | `DATE` | Да | `NULL` | Дата рождения пользователя (для именинников и возраста) |
 | `phone` | `VARCHAR(50)` | Да | `NULL` | Контактный номер телефона |
 | `telegram` | `VARCHAR(100)` | Да | `NULL` | Telegram username (@username) для быстрой связи |
@@ -44,11 +44,27 @@
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время последнего обновления профиля |
 | `deleted_at` | `TIMESTAMPTZ` | Да | `NULL` | Метка мягкого удаления |
 
+#### Таблица `user_sessions` (Сессии входа, BE-164)
+Миграция: `053_CreateUserSessions.sql`. IP и сам `User-Agent` не хранятся.
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор сессии, он же `jti` токена |
+| `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Владелец |
+| `device` | `VARCHAR(100)` | Нет | — | Подпись из известных значений, например `Chrome, Windows` |
+| `platform` | `VARCHAR(20)` | Нет | — | `iOS`, `Android`, `Windows`, `macOS`, `Linux` или `unknown` |
+| `created_at` | `TIMESTAMPTZ` | Нет | — | Время входа |
+| `last_active` | `TIMESTAMPTZ` | Нет | — | Последняя активность, точность — 5 минут |
+| `expires_at` | `TIMESTAMPTZ` | Нет | — | Окончание, 7 дней от входа |
+| `revoked_at` | `TIMESTAMPTZ` | Да | `NULL` | Когда сессию закрыли |
+
+*Индексы*: `idx_user_sessions_user (user_id)`. Активных строк на пользователя не больше 20. Истёкшие и закрытые раз в сутки удаляет `DataRetentionWorker`.
+
 ---
 
 ### 2.2. Таблица `schedules` (Заголовки расписаний)
 Связывает расписание на конкретную дату с индивидуальным учеником или учебной группой.
-Миграции: `002_CreateSchedulesTable.sql`.
+Миграции: `002_CreateSchedulesTable.sql`, `045_AddScheduleAndMenuUniqueness.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -59,7 +75,7 @@
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата создания записи |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата модификации |
 
-*Индексы*: `CREATE INDEX idx_schedules_user_date ON schedules(user_id, date);`
+*Индексы*: `CREATE UNIQUE INDEX uq_schedules_group_date ON schedules(group_id, date);` — одно расписание класса на день (BE-171). `idx_schedules_user_date (user_id, date)` есть только на томе из старого `init.sql`.
 
 ---
 
@@ -79,13 +95,17 @@
 | `room_number` | `VARCHAR(20)` | Да | — | Строковый номер аудитории (денормализация для скорости) |
 | `has_homework`| `BOOLEAN` | Нет | `DEFAULT false` | Флаг наличия домашнего задания |
 | `homework_description` | `TEXT` | Да | `NULL` | Полная формулировка домашнего задания |
+| `substitution_comment` | `VARCHAR(1000)` | Да | `NULL` | Комментарий администратора к текущей замене учителя; виден только учителям и администрации (BE-213, миграция `046`) |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата фиксации урока |
+
+#### Таблица `lessons_archive`
+Уроки из дублей расписаний, которые при слиянии миграцией `045` пересеклись по времени с оставленными (или имели неразбираемое время). Приложение таблицу не читает. Столбцы: `id` (прежний id урока), `kept_schedule_id`, `group_id`, `date`, `lesson` (`JSONB`, строка `lessons`), `archived_at`.
 
 ---
 
 ### 2.4. Таблица `deadlines` (Дедлайны по заданиям)
 Индивидуальный трекер учебных задач учащегося.
-Миграции: `003_CreateDeadlinesTable.sql`.
+Миграции: `003_CreateDeadlinesTable.sql`, `054_AddDeadlineSourceLesson.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -97,10 +117,11 @@
 | `due_date` | `TIMESTAMPTZ` | Нет | — | Дедлайн (дата и время сдачи) |
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PENDING', 'COMPLETED', 'OVERDUE')` | Текущий статус выполнения |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Момент фактической отметки выполнения |
+| `source_lesson_id` | `UUID` | Да | `REFERENCES lessons(id) ON DELETE SET NULL` | Урок, из ДЗ которого создан дедлайн (BE-153); `NULL` — создан вручную или урок удалён |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата постановки |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата обновления |
 
-*Индексы*: `CREATE INDEX idx_deadlines_user_status ON deadlines(user_id, status);`
+*Индексы*: `CREATE INDEX idx_deadlines_user_status ON deadlines(user_id, status);`, `CREATE UNIQUE INDEX uq_deadlines_source_lesson_user ON deadlines(source_lesson_id, user_id) WHERE source_lesson_id IS NOT NULL;`
 
 ---
 
@@ -112,7 +133,7 @@
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор оценки |
 | `teacher_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Оцениваемый преподаватель |
-| `user_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | ID ученика (не отдается в API) |
+| `user_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | ID ученика; в API — только `SUPERADMIN` в `/api/admin/ratings` (BE-57) |
 | `value` | `INTEGER` | Нет | `CHECK (value BETWEEN 1 AND 5)` | Оценка по шкале от 1 до 5 |
 | `comment` | `TEXT` | Да | `NULL` | Текстовый отзыв об уроке |
 | `version` | `INTEGER` | Нет | `DEFAULT 1` | Поле версионирования для OCC |
@@ -155,6 +176,10 @@
 | `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Ссылка на просмотревшего пользователя |
 | `viewed_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время просмотра |
 
+Строки добавляет только отметка просмотра (`markAsViewed`); правка сторис просмотры не меняет (BE-160). Просмотр удалённой сторис не пишется, даже если её удалили между чтением и записью (BE-216). Чей это просмотр, API не раскрывает: клиент видит только свой, учителя и администрация — ещё и общее число (BE-97).
+
+Правка и мягкое удаление сторис выполняются только при `deleted_at IS NULL` (BE-161, BE-179).
+
 *Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`, `idx_stories_author_fk ON stories(author_id)` (`039`).
 
 ---
@@ -171,7 +196,7 @@
 | `image_url` | `TEXT` | Да | — | Иллюстрация |
 | `date` | `DATE` | Нет | `DEFAULT CURRENT_DATE` | Дата события |
 | `category` | `VARCHAR(100)`| Нет | — | Категория события (События, Кампус, Лига Домов и др.) |
-| `author_id` | `UUID` | Да | `REFERENCES users(id)` | Автор объявления |
+| `author_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`052`) | Автор объявления; `NULL` — учётка стёрта |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время публикации |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время обновления объявления |
 | `deleted_at` | `TIMESTAMPTZ` | Да | `NULL` | Мягкое удаление |
@@ -201,28 +226,47 @@
 ---
 
 ### 2.9. Таблица `requests` (Сервисные заявки)
-Внутренняя тикетная система гимназии (IT, хозяйственная часть, клининг).
+Внутренняя тикетная система гимназии (IT, хозяйственная часть, клининг). Миграции: `028_CreateServiceRequestsTable.sql` и `029_SeedComprehensiveSyntheticData.sql` (столбцы переведены из enum в `VARCHAR`, FK на `rooms` снят, добавлены `sla_*` и `notes`), `041_AddRequestEnumChecks.sql` (CHECK на `type`, `status`, `priority`, BE-105), `042_DropUnusedRequestViews.sql` (удаление view `active_requests` и `service_requests`, BE-106).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
-| `id` | `UUID` | Нет | `PRIMARY KEY` | Номер тикета |
-| `type` | `VARCHAR(50)` | Нет | `CHECK in ('IT', 'MAINTENANCE', 'CLEANING')` | Тип проблемы |
-| `title` | `VARCHAR(255)`| Нет | — | Краткая суть заявки |
+| `id` | `UUID` | Нет | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Номер тикета |
+| `type` | `VARCHAR(30)` | Нет | `requests_type_check`: `IN ('IT', 'MAINTENANCE', 'CLEANING')` | Тип проблемы |
+| `title` | `VARCHAR(255)` (на томе из `init.sql` — `VARCHAR(200)`) | Нет | — | Краткая суть заявки |
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
-| `status` | `VARCHAR(30)` | Нет | `CHECK in ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')` | Статус выполнения |
-| `priority` | `VARCHAR(20)` | Нет | `CHECK in ('LOW', 'MEDIUM', 'HIGH', 'URGENT')` | Приоритет срочности |
-| `creator_id` | `UUID` | Нет | `REFERENCES users(id)` | Пользователь, создавший заявку |
-| `assignee_id` | `UUID` | Да | `REFERENCES users(id)` | Ответственный исполнитель |
-| `room_id` | `UUID` | Да | `REFERENCES rooms(id)` | Аудитория, где возникла проблема |
-| `notes` | `TEXT` | Да | — | Служебные заметки исполнителя |
-| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявки |
-| `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время смены статуса |
+| `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'`, `requests_status_check`: `IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')` | Статус выполнения |
+| `priority` | `VARCHAR(20)` | Нет | `DEFAULT 'MEDIUM'`, `requests_priority_check`: `IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')` | Приоритет срочности |
+| `creator_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`052`) | Пользователь, создавший заявку; `NULL` — учётка стёрта (в API `creatorId: ""`) |
+| `assignee_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Ответственный исполнитель |
+| `room_id` | `VARCHAR(100)` | Да | без FK (аудитория строкой) | Аудитория, где возникла проблема |
+| `notes` | `TEXT` | Да | — | Последняя заметка; вся история — в `request_comments` |
+| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время подачи заявки |
+| `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время смены статуса |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Время закрытия заявки |
+| `sla_deadline_at` | `TIMESTAMPTZ` | Да | — | Срок SLA по приоритету |
+| `sla_breached` | `BOOLEAN` | Нет | `DEFAULT false` | SLA нарушен. После создания поля SLA меняются только у незакрытой заявки: SLA-воркер пишет оба (`updateSla`, если приоритет не сменили после чтения), смена приоритета пересчитывает `sla_deadline_at` от `created_at`, а `sla_breached` не снимает (BE-230) |
+
+*Индексы*: `idx_requests_room`, `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`; на томе из `init.sql` ещё `idx_requests_type`, `idx_requests_created`, `idx_requests_status_priority` и триггер `update_requests_updated_at`. Ограничения `ON DELETE` и значения по умолчанию на таком томе — из `init.sql`.
+
+*Представлений* у `requests` нет: `active_requests` (сортировал приоритет по алфавиту) и `service_requests` из 028/029 удалены миграцией `042` (BE-106), backend читает только таблицу.
+
+#### Таблица `request_comments` (История заметок заявки)
+Миграция: `050_CreateRequestComments.sql` (BE-131). Запись добавляется одним SQL-оператором с созданием или изменением заявки.
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `id` | `UUID` | Нет | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Идентификатор записи |
+| `request_id` | `UUID` | Нет | `REFERENCES requests(id) ON DELETE CASCADE` | Заявка |
+| `author_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Автор; `NULL` — перенесено из `requests.notes` или учётка удалена |
+| `text` | `TEXT` | Нет | — | Текст заметки |
+| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время записи (у перенесённых — `requests.updated_at`) |
+
+*Индексы*: `idx_request_comments_request (request_id, created_at, id)`, `idx_request_comments_author (author_id)`.
 
 ---
 
 ### 2.10. Таблицы `canteen_menu` и `menu_items` (Столовая)
-Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`.
+Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`, `045_AddScheduleAndMenuUniqueness.sql`.
 
 #### Таблица `canteen_menu`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -232,7 +276,10 @@
 | `meal_type` | `VARCHAR(30)` | Нет | `CHECK in ('BREAKFAST', 'LUNCH', 'DINNER', 'SNACK')` | Прием пищи |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время добавления меню |
 
-*Индексы*: `CREATE UNIQUE INDEX idx_canteen_date_meal ON canteen_menu(date, meal_type);`
+*Индексы*: `CREATE UNIQUE INDEX uq_canteen_menu_date_meal ON canteen_menu(date, meal_type);` — одно меню на день и приём пищи, скрытые (`is_active = false`) тоже считаются (BE-171).
+
+#### Таблица `canteen_menu_archive`
+Скрытые меню, у которых на ту же дату и приём пищи было видимое: миграция `045` убрала их сюда, чтобы блюда не стали видны ученикам. Приложение таблицу не читает. Столбцы: `id` (прежний id меню), `kept_menu_id`, `date`, `meal_type`, `items` (`JSONB`, строки `menu_items`), `archived_at`.
 
 #### Таблица `menu_items`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -257,7 +304,7 @@
 ---
 
 ### 2.11. Таблица `audit_logs` (Журнал аудита действий администрации)
-Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`.
+Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`, `048_RemoveBodiesFromAuditLogs.sql`, `052_AnonymisePurgedUserRecords.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -265,12 +312,14 @@
 | `user_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Администратор, выполнивший действие |
 | `action` | `VARCHAR(100)`| Нет | — | Тип операции (`CREATE_USER`, `DELETE_USER`, `SUBSTITUTE_TEACHER`...) |
 | `entity` | `VARCHAR(50)` | Нет | — | Затронутая сущность (`USER`, `SCHEDULE`, `SUBJECT`, `CANTEEN`...) |
-| `entity_id` | `VARCHAR(100)`| Да | — | ID затронутой сущности |
-| `details` | `JSONB` | Да | — | Дополнительный контекст операции в формате JSON: метод, путь, статус ответа, id из параметров; тело запроса — только для `/canteen/*`, остальные запросы пишутся без него (BE-64, `037`) |
+| `entity_id` | `VARCHAR(100)`| Да | — | ID затронутой сущности: из URL (при удалении урока — id урока, BE-218) или созданной записи; при неудачном создании пусто, `id` из тела запроса не используется (BE-181) |
+| `details` | `JSONB` | Да | — | Дополнительный контекст операции в формате JSON: метод, путь, статус ответа, id из параметров; тело запроса — только поля схемы меню для `/canteen/*`, остальные запросы пишутся без него (BE-64, `037`), из старых записей оно удалено (BE-122, `048`). `changes` — новые значения `role`, `isActive` (учётка), `status`, `priority` (заявка), `status` (отзыв), только допустимые схемой (BE-123). Из URL берутся только UUID: другой id пишется как `[invalid]` (`entity_id` пуст), путь несуществующего маршрута — `[unmatched]` (BE-124) |
 | `ip_address` | `VARCHAR(45)` | Да | — | IP-адрес инициатора запроса |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фиксации действия в аудит-логе |
 
 *Индексы*: `idx_audit_logs_created_at`, `idx_audit_logs_user_id`, `idx_audit_logs_action`, `idx_audit_logs_entity`.
+
+*Стирание учётки* (BE-68): в записях о человеке (`entity_id`) и о его действиях (`user_id`) `details` и `ip_address` → `NULL`; действие, время и сущность остаются.
 
 ---
 
@@ -326,7 +375,41 @@
 | `sent_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Момент фактической отправки уведомления |
 
 *Ограничение уникальности*: `CONSTRAINT uq_deadline_notification_type UNIQUE (deadline_id, notification_type)`.  
-*Индексы*: `idx_deadline_notifications_lookup ON (deadline_id, notification_type)`.
+*Индексы*: `idx_deadline_notifications_lookup ON (deadline_id, notification_type)`.  
+*Сбой чтения журнала*: `hasNotificationBeenSent` возвращает `Result.fail`, воркер пропускает дедлайн до следующего тика — повторного пуша нет (BE-107).
+
+#### Таблица `notification_preferences` (Настройки уведомлений)
+Миграция: `044_CreateNotificationPreferences.sql` (BE-166).
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `user_id` | `UUID` | Нет | `PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` | Владелец настроек |
+| `push_enabled` | `BOOLEAN` | Нет | `DEFAULT TRUE` | Push на устройство; на список уведомлений не влияет (BE-176) |
+| `deadline_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О дедлайнах: и push, и запись в список |
+| `schedule_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | О расписании: запись в список |
+| `announcement_notifications` | `BOOLEAN` | Нет | `DEFAULT TRUE` | Об объявлениях |
+| `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время изменения |
+
+Нет строки — всё включено. Воркер дедлайнов читает те же настройки; если их не прочитать, уведомление не отправляется до следующего тика.
+
+#### Таблица `notifications` (Список уведомлений пользователя)
+Миграция: `055_CreateNotifications.sql` (BE-176).
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор |
+| `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Получатель |
+| `type` | `VARCHAR(30)` | Нет | `CHECK in ('DEADLINE_ALERT', 'SCHEDULE_CHANGE', 'LEAVE_DECISION')` | Тип |
+| `title` | `VARCHAR(200)` | Нет | | Заголовок |
+| `body` | `TEXT` | Нет | | Текст; без контактов, причин и ФИО других людей |
+| `data` | `JSONB` | Нет | `DEFAULT '{}'` | Ссылка на сущность и поля для экрана |
+| `dedupe_key` | `VARCHAR(200)` | Да | `UNIQUE (user_id, dedupe_key)` | Ключ события: повтор не записывается; `NULL` — без проверки |
+| `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время создания, от него считается срок хранения |
+| `read_at` | `TIMESTAMPTZ` | Да | | Время первого прочтения |
+
+*Индексы*: `idx_notifications_user_created (user_id, created_at DESC, id DESC)` — страницы; `idx_notifications_user_unread (user_id) WHERE read_at IS NULL` — число непрочитанных; `idx_notifications_created (created_at)` — очистка.  
+*Ключи*: дедлайн — `deadline:<id>:<24h|2h>:<срок>` (перенос срока даёт новую запись), выезд — `leave:<id заявки>`; у замены ключа нет, повтор отсекает сравнение с прежним учителем.  
+*Срок хранения*: `NOTIFICATION_RETENTION_DAYS` (90 дней), `DataRetentionWorker`.
 
 ---
 
@@ -335,7 +418,7 @@
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
-| `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор оценки |
+| `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор оценки; при импорте МЭШ — хеш содержания (`importedGradeId.ts`), поэтому повторный импорт не создаёт дублей (BE-148); импорт удаляет оценки, которых больше нет в ведомости (BE-204) |
 | `student_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Гимназист |
 | `subject_id` | `UUID` | Да | `REFERENCES subjects(id) ON DELETE SET NULL` | Привязка к предмету из справочника |
 | `subject_name`| `VARCHAR(150)`| Нет | — | Название дисциплины (для отчетов МЭШ) |
@@ -359,7 +442,7 @@
 | `house` | `VARCHAR(10)` | Нет | `CHECK in ('NORTH', 'SOUTH', 'EAST', 'WEST')` | Дом гимназии |
 | `points` | `INTEGER` | Нет | `CHECK (points > 0)` | Количество начисленных баллов |
 | `category` | `VARCHAR(50)` | Нет | `CHECK in ('ACADEMIC', 'OLYMPIAD', 'SPORTS', 'CHARITY', 'CULTURE')` | Категория достижения |
-| `reason` | `TEXT` | Нет | — | Текстовое обоснование начисления |
+| `reason` | `TEXT` | Нет | — | Текстовое обоснование начисления; пустая строка — учётка ученика стёрта (BE-68) |
 | `awarded_by` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`034`) | Педагог или администратор; `NULL` — учётка стёрта окончательно (BE-13) |
 | `student_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`034`) | Ученик, лично принесший баллы |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время начисления |
@@ -369,7 +452,7 @@
 ---
 
 ### 2.17. Таблица `boarding_checkins` (Вечерняя перекличка в пансионе)
-Миграции: `027_CreateHouseAndBoardingTables.sql`.
+Миграции: `027_CreateHouseAndBoardingTables.sql`, `049_AddCheckInCampusPresence.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -378,8 +461,7 @@
 | `check_in_time`| `TIMESTAMPTZ`| Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фактического чекина |
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PRESENT', 'LATE', 'ABSENT')` | Статус присутствия |
 | `notes` | `TEXT` | Да | — | Заметки воспитателя или ученика |
-| `latitude` | `NUMERIC(10,7)`| Да | — | Координата широты (геочекин кампуса) |
-| `longitude`| `NUMERIC(10,7)`| Да | — | Координата долготы (геочекин кампуса) |
+| `campus_presence` | `VARCHAR(20)` | Нет | `DEFAULT 'UNKNOWN'`, `CHECK in ('ON_CAMPUS', 'OFF_CAMPUS', 'UNKNOWN')` | Сделана ли отметка на кампусе (BE-137); координаты не хранятся |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время создания записи |
 
 *Индексы*: `idx_boarding_checkins_student_date ON (student_id, check_in_time DESC)`.
@@ -387,7 +469,7 @@
 ---
 
 ### 2.18. Таблица `weekend_leave_requests` (Заявления на выезд из пансиона на выходные)
-Миграции: `027_CreateHouseAndBoardingTables.sql`.
+Миграции: `027_CreateHouseAndBoardingTables.sql`, `047_AddPendingLeaveIndex.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -400,7 +482,7 @@
 | `guardian_confirmed`| `BOOLEAN`| Нет | `DEFAULT false` | Подтверждение законного представителя |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявления |
 
-*Индексы*: `idx_leave_requests_student ON (student_id)`, `idx_leave_requests_status ON (status)`.
+*Индексы*: `idx_weekend_leave_student ON (student_id)`, частичный `idx_weekend_leave_pending_created ON (created_at DESC, id) WHERE status = 'PENDING'` (страницы нерешённых заявок, BE-233).
 
 ---
 
@@ -417,7 +499,7 @@
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'` | Статус (`PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`) |
 | `priority` | `VARCHAR(20)` | Нет | `DEFAULT 'MEDIUM'` | Приоритет (`LOW`, `MEDIUM`, `HIGH`, `URGENT`) |
-| `creator_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Инициатор заявки (учитель, ученик, персонал) |
+| `creator_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` (`052`) | Инициатор заявки (учитель, ученик, персонал); `NULL` — учётка стёрта (в API `creatorId: ""`) |
 | `assignee_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | Назначенный специалист-исполнитель |
 | `room_id` | `VARCHAR(100)` | Да | — | Локация/аудитория проблемы (`305-A`, `201-A`, `Атриум`) |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Время регистрации заявки |
@@ -425,7 +507,7 @@
 | `completed_at` | `TIMESTAMPTZ` | Да | `NULL` | Время фактического решения |
 | `sla_deadline_at` | `TIMESTAMPTZ` | Да | `NULL` | Расчетный предельный дедлайн регламента SLA |
 | `sla_breached` | `BOOLEAN` | Нет | `DEFAULT false` | Маркер нарушения SLA сторожевым таймером |
-| `notes` | `TEXT` | Да | `NULL` | Внутренние служебные примечания исполнителя |
+| `notes` | `TEXT` | Да | `NULL` | Последняя заметка (её видит и создатель заявки); история — в `request_comments` |
 
 *Индексы*: `idx_requests_status`, `idx_requests_priority`, `idx_requests_creator`, `idx_requests_assignee`, `idx_requests_created_at`, `idx_requests_room`.
 
@@ -435,9 +517,9 @@
 
 ## 3. Реестр миграций базы данных
 
-Расположение: [backend/src/infrastructure/database/migrations/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations)
+Расположение: [backend/src/infrastructure/database/migrations/](../backend/src/infrastructure/database/migrations)
 
-Миграции выполняются автоматически при старте сервера модулем [migrationRunner.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations/migrationRunner.ts) с контролем выполнения через таблицу служебных записей `migrations`. При сборке Docker-контейнера скрипт `scripts/copy-migrations.js` гарантированно копирует все `.sql` файлы в директорию `dist/`.
+Миграции выполняются автоматически при старте сервера модулем [migrationRunner.ts](../backend/src/infrastructure/database/migrations/migrationRunner.ts) с контролем выполнения через таблицу служебных записей `migrations`. Одновременно миграции выполняет один процесс (advisory lock `123456789`): второй экземпляр ждёт до 2 минут и затем применяет недостающие, а если блокировка не освободилась — не стартует (BE-119). Обрыв соединения, которое держит блокировку, останавливает миграции с ошибкой `Migration lock connection lost` (BE-198). Обрыв соединения самой миграции не роняет процесс: соединение уничтожается, миграция повторяется на новом (до 5 попыток). Перед выполнением файла транзакция блокирует таблицу `migrations` и ещё раз проверяет имя, поэтому миграция, которую другой процесс успел закоммитить, второй раз не выполняется. Таймаут 5 минут на запрос действует только внутри транзакции миграции (BE-225); у долгих запросов миграции клиентский предел — 5 минут 10 секунд вместо 2 минут у пула, поэтому слишком долгий запрос отменяет сам сервер БД (BE-236). При сборке Docker-контейнера скрипт `scripts/copy-migrations.js` гарантированно копирует все `.sql` файлы в директорию `dist/`.
 
 | № | Файл миграции | Назначение и SQL-изменения |
 | :---: | :--- | :--- |
@@ -484,4 +566,19 @@
 | `038` | `038_AddLessonTeacherForeignKey.sql` | BE-69: `lessons.teacher_id` теряет `NOT NULL`, ссылки на несуществующих пользователей обнуляются, ключ на `users` создаётся как `ON DELETE SET NULL` (старые находятся по столбцу), индекс `idx_lessons_teacher`. |
 | `039` | `039_AddUserForeignKeyIndexes.sql` | BE-70: полные индексы на все столбцы внешних ключей на `users`, у которых их не было (`announcements.author_id`, `stories.author_id`, `house_point_transactions.awarded_by` и `student_id`, `ratings.user_id`, `system_settings.updated_by`). |
 | `040` | `040_ValidateUserForeignKeys.sql` | BE-71: в `house_point_transactions.awarded_by/student_id` и `stories.author_id` ссылки на несуществующих пользователей обнуляются (строки остаются), затем три ограничения из `034` проверяются (`VALIDATE CONSTRAINT`). |
+| `041` | `041_AddRequestEnumChecks.sql` | BE-105: значения `requests.type/status/priority` приводятся к верхнему регистру без пробелов, неизвестные заменяются (`MAINTENANCE`; `COMPLETED` при заполненном `completed_at`, иначе `PENDING`; `MEDIUM`), затем добавляются CHECK `requests_type_check`, `requests_status_check`, `requests_priority_check`. |
+| `042` | `042_DropUnusedRequestViews.sql` | BE-106: удаляются неиспользуемые view `active_requests` (сортировал `priority` по алфавиту: URGENT, MEDIUM, LOW, HIGH) и `service_requests` (`SELECT * FROM requests`). Без `CASCADE`, данные не затрагиваются. |
+| `043` | `043_DropLegacyAuthorIndexes.sql` | BE-128: на томе из старого `init.sql` удаляются частичные `idx_stories_author` и `idx_announcements_author`, дублирующие полные индексы из `039`. На чистой БД ничего не меняет. |
+| `044` | `044_CreateNotificationPreferences.sql` | BE-166: таблица `notification_preferences` — настройки уведомлений пользователя (раньше хранились в памяти процесса). |
+| `045` | `045_AddScheduleAndMenuUniqueness.sql` | BE-171: объединяет дубли расписаний (класс + день) и меню (день + приём пищи), перенося уроки (только на свободное время, остальные — в `lessons_archive`) и блюда; полностью одинаковые не задваиваются, скрытые меню рядом с видимым уходят в `canteen_menu_archive`. Уникальные индексы `uq_schedules_group_date` и `uq_canteen_menu_date_meal` заменяют `idx_schedules_group_date` и `idx_canteen_menu_date`. |
+| `046` | `046_AddLessonSubstitutionComment.sql` | BE-213: колонка `lessons.substitution_comment`; пометки `[Замена: …]` из конца `homework_description` переносятся в неё (из нескольких — последняя), текст ДЗ сохраняется. |
+| `047` | `047_AddPendingLeaveIndex.sql` | BE-233: частичный индекс `idx_weekend_leave_pending_created` на `weekend_leave_requests (created_at DESC, id) WHERE status = 'PENDING'`: страницы нерешённых заявок читаются по индексу, а не просмотром всей таблицы. Данные не меняются. |
+| `048` | `048_RemoveBodiesFromAuditLogs.sql` | BE-122: необратимо удаляет `details.body` из старых строк `audit_logs`, кроме меню столовой (`details.path` начинается с `/canteen/`; путь хранится без `/api/admin`). Записи без `path` тоже очищаются; строки без `body` и с `details` не объектом не обновляются. |
+| `049` | `049_AddCheckInCampusPresence.sql` | BE-137: колонка `boarding_checkins.campus_presence` (`ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN`); прежние отметки — `UNKNOWN`. |
+| `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
+| `051` | `051_RemoveExternalAvatars.sql` | BE-184: `users.avatar_url`, который не является `data:image` в base64 (png, jpeg, webp, gif, до 200 000 символов), → `NULL`; картинки сторис не меняются. Необратимо. |
+| `052` | `052_AnonymisePurgedUserRecords.sql` | BE-68: `announcements.author_id` и `requests.creator_id` — nullable, ключи на `users` пересозданы как `ON DELETE SET NULL` вместо `CASCADE` (старые находятся по столбцу). Из `audit_logs.details` записей `BOARDING_CURFEW_VIOLATION` и `SLA_BREACH_DETECTED` необратимо удалены `studentName`, `groupName`, `roomNumber`, `title`. |
+| `053` | `053_CreateUserSessions.sql` | BE-164: таблица `user_sessions` — сессии входа, которые можно отозвать; существующие данные не меняются. |
+| `054` | `054_AddDeadlineSourceLesson.sql` | BE-153: колонка `deadlines.source_lesson_id` и уникальный частичный индекс «урок + ученик». Существующие дедлайны не меняются, по старым ДЗ дедлайны не создаются. |
+| `055` | `055_CreateNotifications.sql` | BE-176: таблица `notifications` — список уведомлений пользователя на сервере. Прошлые события в неё не переносятся. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

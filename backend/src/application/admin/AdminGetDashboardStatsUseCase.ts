@@ -1,4 +1,5 @@
-import { rosterCheckInCutoff } from "../boarding/curfewClock";
+import { BoardingHours, rosterCheckInCutoff } from "../boarding/curfewClock";
+import { isOnCampus } from "../../domain/entities/BoardingCheckIn";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
@@ -7,7 +8,7 @@ import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncement
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
-import { errorMessage } from "../../shared/errorMessage";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface DashboardStatsOutput {
   metrics: {
@@ -34,6 +35,12 @@ export interface DashboardStatsOutput {
   recentAnnouncements: Announcement[];
 }
 
+/** Сбой любого чтения — отказ всей сводки: нули и значения по умолчанию выглядели бы как настоящие данные. */
+function unwrap<T>(result: Result<T>): T {
+  if (result.isFailure) throw new Error(result.error);
+  return result.value;
+}
+
 export class AdminGetDashboardStatsUseCase {
   constructor(
     private readonly userRepo: IUserRepository,
@@ -41,7 +48,8 @@ export class AdminGetDashboardStatsUseCase {
     private readonly ratingRepo: IRatingRepository,
     private readonly announcementRepo?: IAnnouncementRepository,
     private readonly scheduleRepo?: IScheduleRepository,
-    private readonly boardingRepo?: IBoardingRepository
+    private readonly boardingRepo?: IBoardingRepository,
+    private readonly boardingHours?: BoardingHours
   ) {}
 
   async execute(): Promise<Result<DashboardStatsOutput>> {
@@ -52,19 +60,14 @@ export class AdminGetDashboardStatsUseCase {
       let totalAdmins = 0;
 
       if (this.userRepo.countByRole) {
-        const countsRes = await this.userRepo.countByRole();
-        if (countsRes.isSuccess && countsRes.value) {
-          totalStudents = countsRes.value.STUDENT || 0;
-          totalTeachers = countsRes.value.TEACHER || 0;
-          totalAdmins = (countsRes.value.ADMIN || 0) + (countsRes.value.SUPERADMIN || 0);
-        }
+        const counts = unwrap(await this.userRepo.countByRole());
+        totalStudents = counts.STUDENT || 0;
+        totalTeachers = counts.TEACHER || 0;
+        totalAdmins = (counts.ADMIN || 0) + (counts.SUPERADMIN || 0);
       } else {
-        const students = await this.userRepo.findByRole("STUDENT");
-        const teachers = await this.userRepo.findByRole("TEACHER");
-        const admins = await this.userRepo.findByRole("ADMIN");
-        totalStudents = students.isSuccess && students.value ? students.value.length : 0;
-        totalTeachers = teachers.isSuccess && teachers.value ? teachers.value.length : 0;
-        totalAdmins = admins.isSuccess && admins.value ? admins.value.length : 0;
+        totalStudents = unwrap(await this.userRepo.findByRole("STUDENT")).length;
+        totalTeachers = unwrap(await this.userRepo.findByRole("TEACHER")).length;
+        totalAdmins = unwrap(await this.userRepo.findByRole("ADMIN")).length;
       }
 
       // 2. Active requests, urgent count, and SLA compliance
@@ -73,18 +76,9 @@ export class AdminGetDashboardStatsUseCase {
       let slaComplianceRate = 96.5;
       let recentRequests: Request[] = [];
 
-      let allRequestsList: Request[] = [];
-      if (this.requestRepo.getAll) {
-        const allRes = await this.requestRepo.getAll();
-        if (allRes.isSuccess && allRes.value) {
-          allRequestsList = allRes.value;
-        }
-      } else {
-        const activeRes = await this.requestRepo.getActive();
-        if (activeRes.isSuccess && activeRes.value) {
-          allRequestsList = activeRes.value;
-        }
-      }
+      const allRequestsList = unwrap(
+        this.requestRepo.getAll ? await this.requestRepo.getAll() : await this.requestRepo.getActive()
+      );
 
       const activeList = allRequestsList.filter(
         (r) => r.status === "PENDING" || r.status === "IN_PROGRESS"
@@ -98,51 +92,35 @@ export class AdminGetDashboardStatsUseCase {
         slaComplianceRate = Math.round(((allRequestsList.length - breachedCount) / allRequestsList.length) * 1000) / 10;
       }
 
-      // 3. CSI Rating
+      // 3. CSI Rating: approved reviews only, as in GetTeacherRatingsUseCase (BE-116)
       let csiIndex = 4.88;
-      if (this.ratingRepo.getAll) {
-        const ratingsRes = await this.ratingRepo.getAll();
-        if (ratingsRes.isSuccess && ratingsRes.value && ratingsRes.value.length > 0) {
-          const sum = ratingsRes.value.reduce((acc, r) => acc + r.value, 0);
-          csiIndex = Math.round((sum / ratingsRes.value.length) * 100) / 100;
-        }
+      const ratings = unwrap(await this.ratingRepo.getAll()).filter((r) => r.status === "APPROVED");
+      if (ratings.length > 0) {
+        const sum = ratings.reduce((acc, r) => acc + r.value, 0);
+        csiIndex = Math.round((sum / ratings.length) * 100) / 100;
       }
 
       // 4. Boarding presence rate
       let boardingPresentRate = 98.6;
       if (this.boardingRepo) {
-        try {
-          const now = new Date();
-          const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(now), now);
-          if (roster && roster.length > 0) {
-            const presentCount = roster.filter((r) => r.status?.toUpperCase() === "PRESENT").length;
-            boardingPresentRate = Math.round((presentCount / roster.length) * 1000) / 10;
-          }
-        } catch {
-          // Keep default if roster fails
+        const now = new Date();
+        const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(now, this.boardingHours), now);
+        if (roster.length > 0) {
+          const presentCount = roster.filter((r) => isOnCampus(r.status)).length;
+          boardingPresentRate = Math.round((presentCount / roster.length) * 1000) / 10;
         }
       }
 
       // 5. Schedule coverage rate
-      let scheduleCoverageRate = 100;
+      const scheduleCoverageRate = 100;
       if (this.scheduleRepo) {
-        try {
-          const allSchedules = await this.scheduleRepo.getAll();
-          if (allSchedules.isSuccess && allSchedules.value && allSchedules.value.length > 0) {
-            scheduleCoverageRate = 100;
-          }
-        } catch {
-          scheduleCoverageRate = 95;
-        }
+        unwrap(await this.scheduleRepo.getAll());
       }
 
       // 6. Announcements
       let recentAnnouncements: Announcement[] = [];
       if (this.announcementRepo) {
-        const annRes = await this.announcementRepo.getAll();
-        if (annRes.isSuccess && annRes.value) {
-          recentAnnouncements = annRes.value.slice(0, 5);
-        }
+        recentAnnouncements = unwrap(await this.announcementRepo.getAll()).slice(0, 5);
       }
 
       // 7. Weekly Activity data (realistic distribution)
@@ -184,7 +162,7 @@ export class AdminGetDashboardStatsUseCase {
         recentAnnouncements,
       });
     } catch (error) {
-      return Result.fail(errorMessage(error) || "Failed to get dashboard stats");
+      return storageFailure("Failed to get dashboard stats", error);
     }
   }
 }

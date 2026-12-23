@@ -1,10 +1,10 @@
 import { CorsOptions } from 'cors';
+import { AuthorizationError } from '../../shared/errors/AuthorizationError';
+import { getNodeEnv, isAllowedOriginsRequired } from './nodeEnv';
 
 const getAllowedOrigins = (): { strings: string[], patterns: RegExp[] } => {
-  // Unset or empty NODE_ENV means production: the lax localhost rules must be asked for explicitly
-  const env = process.env.NODE_ENV || 'production';
-
-  if (env === 'development') {
+  // The lax localhost rules must be asked for explicitly
+  if (getNodeEnv() === 'development') {
     return {
       strings: [
         'http://localhost:3000',
@@ -22,10 +22,13 @@ const getAllowedOrigins = (): { strings: string[], patterns: RegExp[] } => {
     };
   }
 
-  // Production: read from environment variable
+  // Everything else: read from environment variable
   const origins = process.env.ALLOWED_ORIGINS;
   if (!origins) {
-    throw new Error('ALLOWED_ORIGINS must be set in production');
+    if (isAllowedOriginsRequired()) {
+      throw new Error('ALLOWED_ORIGINS must be set in production');
+    }
+    return { strings: [], patterns: [] };
   }
 
   const strings = origins.split(',').map(o => o.trim());
@@ -68,7 +71,7 @@ export const corsConfig: CorsOptions = {
       callback(null, true);
     } else {
       console.log('CORS blocked origin:', origin);
-      callback(new Error('Not allowed by CORS'));
+      callback(new AuthorizationError('Not allowed by CORS', 'CORS_FORBIDDEN'));
     }
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

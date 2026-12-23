@@ -234,7 +234,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
 
                   <div className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md text-white text-[11px] font-semibold">
                     <span className="material-symbols-outlined text-xs">visibility</span>
-                    <span>{s.viewedBy?.length || 0}</span>
+                    <span>{s.viewCount ?? 0}</span>
                   </div>
                 </div>
 

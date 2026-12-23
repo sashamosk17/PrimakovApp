@@ -47,6 +47,14 @@
 | `POST /api/deadlines/check-alerts` | ADMIN, SA | BE-107, BE-152 |
 | `PATCH /api/deadlines/:deadlineId/complete` | все вошедшие | BE-151 |
 
+## /api/notifications
+
+| Эндпоинт | Роли | Задачи |
+| --- | --- | --- |
+| `GET /api/notifications` | все вошедшие, только свои | BE-176 |
+| `PATCH /api/notifications/read-all` | все вошедшие, только свои | BE-176 |
+| `PATCH /api/notifications/:notificationId/read` | все вошедшие, только свои | BE-176 |
+
 ## /api/ratings
 
 | Эндпоинт | Роли | Задачи |
@@ -86,8 +94,8 @@
 | --- | --- | --- |
 | `POST /api/requests` | все вошедшие | BE-77, BE-105, BE-141 |
 | `GET /api/requests` | все вошедшие | BE-141, BE-157 |
-| `GET /api/requests/assigned` | все вошедшие | BE-141 |
-| `PATCH /api/requests/:id/status` | STAFF, ADMIN, SA или назначенный исполнитель | BE-89, BE-130, BE-131, BE-145 |
+| `GET /api/requests/assigned` | STAFF, ADMIN, SA | BE-141, BE-187, BE-209 |
+| `PATCH /api/requests/:id/status` | STAFF, ADMIN, SA | BE-89, BE-130, BE-131, BE-145, BE-187, BE-220 |
 | `GET /api/requests/active` | STAFF, ADMIN, SA | BE-141 |
 | `GET /api/requests/type/:type` | STAFF, ADMIN, SA | BE-157, BE-175 |
 
@@ -104,7 +112,7 @@
 | Эндпоинт | Роли | Задачи |
 | --- | --- | --- |
 | `GET /api/grades/my` | все вошедшие | BE-103, BE-142 |
-| `POST /api/grades/admin/import` | ADMIN, SA | BE-88, BE-148, BE-149 |
+| `POST /api/grades/admin/import` | — | удалён (BE-149) |
 
 ## /api/houses
 
@@ -119,10 +127,10 @@
 | --- | --- | --- |
 | `POST /api/boarding/check-in` | STUDENT | BE-120, BE-137, BE-141 |
 | `GET /api/boarding/my-status` | все вошедшие | BE-141 |
-| `POST /api/boarding/leave-request` | STUDENT | BE-141, BE-154 |
-| `GET /api/boarding/admin/roster` | TEACHER, STAFF, ADMIN, SA | BE-83, BE-120, BE-137 |
-| `GET /api/boarding/admin/leave-requests` | TEACHER, STAFF, ADMIN, SA | BE-83 |
-| `PATCH /api/boarding/admin/leave-requests/:id/status` | TEACHER, STAFF, ADMIN, SA | BE-141, BE-182 |
+| `POST /api/boarding/leave-request` | STUDENT | BE-141, BE-154, BE-206 |
+| `GET /api/boarding/admin/roster` | STAFF, ADMIN, SA | BE-83, BE-120, BE-137 |
+| `GET /api/boarding/admin/leave-requests` | STAFF, ADMIN, SA | BE-83 |
+| `PATCH /api/boarding/admin/leave-requests/:id/status` | STAFF, ADMIN, SA | BE-141, BE-182 |
 
 ## /api/admin
 
@@ -130,7 +138,7 @@
 | --- | --- | --- |
 | `GET /api/admin/canteen/menu/:date` | STAFF, ADMIN, SA | BE-175 |
 | `POST /api/admin/canteen/menu` | STAFF, ADMIN, SA | BE-171 |
-| `POST /api/admin/canteen/items` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
+| `POST /api/admin/canteen/items` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173, BE-217 |
 | `PUT /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `DELETE /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `POST /api/admin/canteen/copy-week` | STAFF, ADMIN, SA | BE-94 |
@@ -141,11 +149,11 @@
 | `POST /api/admin/users` | ADMIN, SA | BE-101, BE-146, BE-172 |
 | `PUT /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172, BE-175 |
 | `PATCH /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172 |
-| `PATCH /api/admin/users/:id/status` | ADMIN, SA | BE-136 |
-| `DELETE /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172 |
+| `PATCH /api/admin/users/:id/status` | ADMIN, SA | BE-136, BE-180 |
+| `DELETE /api/admin/users/:id` | ADMIN, SA | BE-90, BE-93, BE-136, BE-139, BE-147, BE-172, BE-180 |
 | `POST /api/admin/users/import` | ADMIN, SA | BE-174 |
-| `POST /api/admin/users/:id/reset-password` | ADMIN, SA | BE-90 |
-| `GET /api/admin/requests` | ADMIN, SA | BE-89, BE-130, BE-144 |
+| `POST /api/admin/users/:id/reset-password` | ADMIN, SA | BE-90, BE-180 |
+| `GET /api/admin/requests` | ADMIN, SA | BE-89, BE-130, BE-144, BE-209 |
 | `PATCH /api/admin/requests/:id` | ADMIN, SA | BE-89, BE-130, BE-144 |
 | `GET /api/admin/ratings` | ADMIN, SA | BE-57, BE-117, BE-144 |
 | `PATCH /api/admin/ratings/:id/status` | ADMIN, SA | BE-57, BE-117, BE-144 |
@@ -176,8 +184,8 @@
 
 ## Недостающие эндпоинты
 
-- Лента уведомлений для центра уведомлений Flutter — BE-176.
-- Отзыв сессии и статистика профиля есть, но работают на моках — BE-164, BE-165.
+- Лента уведомлений для центра уведомлений Flutter — добавлена в BE-176 (`/api/notifications`).
+- Отзыв сессии и статистика профиля работали на моках — исправлено в BE-164, BE-165.
 
 ## Что не проверялось
 

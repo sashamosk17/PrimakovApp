@@ -1,16 +1,76 @@
-import { Pool, QueryResultRow } from "pg";
+import { Pool, PoolClient, QueryResultRow } from "pg";
 import { HousePointTransaction, HouseName, HouseCategory } from "../../../domain/entities/HousePointTransaction";
-import { IHouseRepository, HouseStanding } from "../../../domain/repositories/IHouseRepository";
+import {
+  HOUSE_AWARD_REPEAT_WINDOW_MS,
+  HouseAwardOutcome,
+  HouseStanding,
+  IHouseRepository,
+} from "../../../domain/repositories/IHouseRepository";
 
 export class PostgresHouseRepository implements IHouseRepository {
   constructor(private readonly pool: Pool) {}
 
-  async addPoints(transaction: HousePointTransaction): Promise<void> {
+  /** Блокировка строки начислившего выстраивает его параллельные начисления в очередь (BE-156). */
+  async addPoints(transaction: HousePointTransaction): Promise<HouseAwardOutcome> {
+    const client = await this.pool.connect();
+    let releaseError: Error | undefined;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", [transaction.awardedBy]);
+      const rejection = await this.findRejection(client, transaction);
+      if (rejection) {
+        await client.query("ROLLBACK");
+        return rejection;
+      }
+      await this.insertTransaction(client, transaction);
+      await client.query("COMMIT");
+      return "CREATED";
+    } catch (error) {
+      // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
+      await client.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
+      throw error;
+    } finally {
+      client.release(releaseError);
+    }
+  }
+
+  private async findRejection(
+    client: PoolClient,
+    transaction: HousePointTransaction
+  ): Promise<Exclude<HouseAwardOutcome, "CREATED"> | null> {
+    if (transaction.studentId) {
+      const student = await client.query(
+        `SELECT 1 FROM users
+         WHERE id = $1 AND house = $2 AND role = 'STUDENT' AND is_active AND deleted_at IS NULL`,
+        [transaction.studentId, transaction.house]
+      );
+      if (student.rowCount === 0) return "INVALID_STUDENT";
+    }
+    const repeat = await client.query(
+      `SELECT 1 FROM house_point_transactions
+       WHERE awarded_by = $1 AND house = $2 AND points = $3 AND category = $4 AND reason = $5
+         AND student_id IS NOT DISTINCT FROM $6::uuid AND created_at > $7 AND created_at < $8
+       LIMIT 1`,
+      [
+        transaction.awardedBy,
+        transaction.house,
+        transaction.points,
+        transaction.category,
+        transaction.reason,
+        transaction.studentId || null,
+        new Date(transaction.createdAt.getTime() - HOUSE_AWARD_REPEAT_WINDOW_MS),
+        new Date(transaction.createdAt.getTime() + HOUSE_AWARD_REPEAT_WINDOW_MS),
+      ]
+    );
+    return repeat.rowCount === 0 ? null : "DUPLICATE";
+  }
+
+  private async insertTransaction(client: PoolClient, transaction: HousePointTransaction): Promise<void> {
     const query = `
       INSERT INTO house_point_transactions (id, house, points, category, reason, awarded_by, student_id, created_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
     `;
-    await this.pool.query(query, [
+    await client.query(query, [
       transaction.id,
       transaction.house,
       transaction.points,

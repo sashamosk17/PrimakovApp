@@ -30,6 +30,8 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
   }
 
   void _openGpaSimulator([SubjectGradeSummary? initialSubject]) {
+    final summaries = ref.read(gradesProvider).asData?.value;
+    if (summaries == null || summaries.isEmpty) return;
     HapticFeedback.lightImpact();
     showModalBottomSheet(
       context: context,
@@ -37,7 +39,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => _GpaSimulatorSheet(
         initialSubject: initialSubject,
-        allSummaries: ref.read(gradesProvider).value ?? [],
+        allSummaries: summaries,
       ),
     );
   }
@@ -95,7 +97,8 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: IconButton(
-              onPressed: () => _openGpaSimulator(),
+              onPressed: gradesAsync.asData?.value.isNotEmpty == true
+                  ? () => _openGpaSimulator() : null,
               tooltip: 'GPA Simulator',
               icon: Container(
                 padding: const EdgeInsets.all(7),
@@ -215,7 +218,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(32),
                         child: Text(
-                          'По запросу ничего не найдено',
+                          summaries.isEmpty ? 'Пока нет оценок' : 'По запросу ничего не найдено',
                           style: TextStyle(fontFamily: 'Manrope', color: textSecondary),
                         ),
                       ),
@@ -237,7 +240,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
   }
 
   Widget _buildOverallGpaCard(bool isDark, double gpa) {
-    String status = 'Хорошист';
+    String status = gpa > 0 ? 'Хорошист' : 'Нет данных';
     Color badgeColor = const Color(0xFF1E88E5);
     if (gpa >= 4.75) {
       status = 'Претендент на медаль';
@@ -339,50 +342,20 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        gpa > 0 ? gpa.toStringAsFixed(2) : '—',
-                        style: const TextStyle(
-                          fontFamily: 'Manrope',
-                          color: Colors.white,
-                          fontSize: 38,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(LucideIcons.trendingUp, color: Colors.white, size: 12),
-                            SizedBox(width: 3),
-                            Text(
-                              '+0.14 нед.',
-                              style: TextStyle(
-                                fontFamily: 'Manrope',
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  Text(
+                    gpa > 0 ? gpa.toStringAsFixed(2) : '—',
+                    style: const TextStyle(
+                      fontFamily: 'Manrope',
+                      color: Colors.white,
+                      fontSize: 38,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1,
+                    ),
                   ),
                 ],
               ),
               InkWell(
-                onTap: () => _openGpaSimulator(),
+                onTap: gpa > 0 ? () => _openGpaSimulator() : null,
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -592,7 +565,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      mark > 0 ? mark.toString() : (avg > 0 ? (avg >= 4.5 ? '5' : (avg >= 3.5 ? '4' : '3')) : '—'),
+                      mark > 0 ? mark.toString() : '—',
                       style: const TextStyle(
                         fontFamily: 'Manrope',
                         fontSize: 15,
@@ -721,10 +694,7 @@ class _GpaSimulatorSheetState extends State<_GpaSimulatorSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedSubject = widget.initialSubject ??
-        (widget.allSummaries.isNotEmpty
-            ? widget.allSummaries.first
-            : SubjectGradeSummary(subjectName: 'Алгебра', grades: [], averageScore: 4.42));
+    _selectedSubject = widget.initialSubject ?? widget.allSummaries.first;
     _simulator = GpaSimulator(summary: _selectedSubject);
   }
 

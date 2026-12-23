@@ -1,13 +1,18 @@
 import { Story } from "../../domain/entities/Story";
 import { Role } from "../../shared/types";
 
-export const STORY_NOT_FOUND = "Story not found";
+export { STORY_NOT_FOUND } from "../../domain/repositories/IStoryRepository";
 export const STORY_FORBIDDEN = "You can only manage your own stories";
 
 /** Кто меняет сторис (из JWT). */
 export interface StoryActor {
   userId: string;
   role: Role;
+}
+
+/** Истёкшая сторис нигде не показывается — для клиента её нет, как и удалённой (BE-161). */
+export function isAvailable(story: Story | null, now = new Date()): story is Story {
+  return story !== null && story.expiresAt.getTime() > now.getTime();
 }
 
 /** Администрация управляет любыми сторис, остальные — только своими (BE-135). */

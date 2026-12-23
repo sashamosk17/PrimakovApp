@@ -40,7 +40,7 @@ describe("POST /api/stories/:storyId/view", () => {
     });
 
     const res = await request(app)
-      .post("/api/stories/story-3/view")
+      .post("/api/stories/5a000000-0000-4000-8000-000000000003/view")
       .set("Authorization", `Bearer ${token}`);
 
     expect(res.status).toBe(200);
@@ -99,7 +99,7 @@ describe("Admin Story Management (POST, PUT, DELETE)", () => {
   it("admin can update story", async () => {
     const { app } = createApp();
     const res = await request(app)
-      .put("/api/stories/story-1")
+      .put("/api/stories/5a000000-0000-4000-8000-000000000001")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
         title: "Обновленный День открытых дверей",
@@ -113,7 +113,7 @@ describe("Admin Story Management (POST, PUT, DELETE)", () => {
   it("admin can delete story", async () => {
     const { app } = createApp();
     const res = await request(app)
-      .delete("/api/stories/story-1")
+      .delete("/api/stories/5a000000-0000-4000-8000-000000000001")
       .set("Authorization", `Bearer ${adminToken}`);
 
     expect(res.status).toBe(200);
@@ -127,8 +127,8 @@ describe("Story management: матрица ролей", () => {
 
   const mutations = [
     { name: "POST /", send: (app: express.Express) => request(app).post("/api/stories").send({ title: "T", description: "D" }) },
-    { name: "PUT /:id", send: (app: express.Express) => request(app).put("/api/stories/story-1").send({ title: "Изменено" }) },
-    { name: "DELETE /:id", send: (app: express.Express) => request(app).delete("/api/stories/story-1") },
+    { name: "PUT /:id", send: (app: express.Express) => request(app).put("/api/stories/5a000000-0000-4000-8000-000000000001").send({ title: "Изменено" }) },
+    { name: "DELETE /:id", send: (app: express.Express) => request(app).delete("/api/stories/5a000000-0000-4000-8000-000000000001") },
   ];
 
   it.each(mutations)("$name без токена → 401, сторис не меняются", async ({ send }) => {
@@ -156,8 +156,8 @@ describe("Story management: матрица ролей", () => {
     const auth = `Bearer ${tokenFor(role)}`;
 
     const created = await request(app).post("/api/stories").set("Authorization", auth).send({ title: "T", description: "D" });
-    const updated = await request(app).put("/api/stories/story-1").set("Authorization", auth).send({ title: "Изменено" });
-    const deleted = await request(app).delete("/api/stories/story-1").set("Authorization", auth);
+    const updated = await request(app).put("/api/stories/5a000000-0000-4000-8000-000000000001").set("Authorization", auth).send({ title: "Изменено" });
+    const deleted = await request(app).delete("/api/stories/5a000000-0000-4000-8000-000000000001").set("Authorization", auth);
 
     expect(created.status).toBe(201);
     expect(updated.status).toBe(200);
@@ -173,47 +173,61 @@ describe("Story management: TEACHER — только свои сторис (BE-1
 
   it("PUT чужой сторис (автор — администрация) → 403, сторис не изменилась", async () => {
     const { app, repo } = createApp();
-    const before = await snapshot(repo, "story-1");
+    const before = await snapshot(repo, "5a000000-0000-4000-8000-000000000001");
 
     const res = await request(app)
-      .put("/api/stories/story-1")
+      .put("/api/stories/5a000000-0000-4000-8000-000000000001")
       .set("Authorization", `Bearer ${teacher1}`)
       .send({ title: "Подмена", linkUrl: "https://evil.example" });
 
     expect(res.status).toBe(403);
-    expect(await snapshot(repo, "story-1")).toEqual(before);
+    expect(await snapshot(repo, "5a000000-0000-4000-8000-000000000001")).toEqual(before);
   });
 
   it("PUT сторис другого учителя → 403, сторис не изменилась", async () => {
     const { app, repo } = createApp();
-    const before = await snapshot(repo, "story-3");
+    const before = await snapshot(repo, "5a000000-0000-4000-8000-000000000003");
 
-    const res = await request(app).put("/api/stories/story-3").set("Authorization", `Bearer ${teacher1}`).send({ title: "X" });
+    const res = await request(app).put("/api/stories/5a000000-0000-4000-8000-000000000003").set("Authorization", `Bearer ${teacher1}`).send({ title: "X" });
 
     expect(res.status).toBe(403);
-    expect(await snapshot(repo, "story-3")).toEqual(before);
+    expect(await snapshot(repo, "5a000000-0000-4000-8000-000000000003")).toEqual(before);
   });
 
   it("DELETE чужой сторис → 403, сторис осталась", async () => {
     const { app, repo } = createApp();
 
-    const res = await request(app).delete("/api/stories/story-1").set("Authorization", `Bearer ${teacher1}`);
+    const res = await request(app).delete("/api/stories/5a000000-0000-4000-8000-000000000001").set("Authorization", `Bearer ${teacher1}`);
 
     expect(res.status).toBe(403);
-    expect((await repo.getById("story-1")).value).not.toBeNull();
+    expect((await repo.getById("5a000000-0000-4000-8000-000000000001")).value).not.toBeNull();
   });
 
   it("PUT и DELETE своей сторис → 200", async () => {
     const { app, repo } = createApp();
     const auth = `Bearer ${teacher1}`;
 
-    const updated = await request(app).put("/api/stories/story-2").set("Authorization", auth).send({ title: "Моя, изменено" });
+    const updated = await request(app).put("/api/stories/5a000000-0000-4000-8000-000000000002").set("Authorization", auth).send({ title: "Моя, изменено" });
     expect(updated.status).toBe(200);
-    expect((await repo.getById("story-2")).value?.title).toBe("Моя, изменено");
+    expect((await repo.getById("5a000000-0000-4000-8000-000000000002")).value?.title).toBe("Моя, изменено");
 
-    const deleted = await request(app).delete("/api/stories/story-2").set("Authorization", auth);
+    const deleted = await request(app).delete("/api/stories/5a000000-0000-4000-8000-000000000002").set("Authorization", auth);
     expect(deleted.status).toBe(200);
-    expect((await repo.getById("story-2")).value).toBeNull();
+    expect((await repo.getById("5a000000-0000-4000-8000-000000000002")).value).toBeNull();
+  });
+
+  it("автор созданной сторис — владелец токена, author в теле отклоняется (BE-98, BE-159)", async () => {
+    const { app, repo } = createApp();
+
+    const send = (body: object) =>
+      request(app).post("/api/stories").set("Authorization", `Bearer ${teacher1}`).send(body);
+
+    const forged = await send({ title: "T", description: "D", author: "forged-author" });
+    const created = await send({ title: "T", description: "D" });
+
+    expect(forged.status).toBe(400);
+    expect(created.status).toBe(201);
+    expect((await repo.getById(created.body.data.id)).value?.author).toBe("teacher-1");
   });
 
   it("созданную собой сторис можно изменить и удалить", async () => {
@@ -234,8 +248,8 @@ describe("Story management: TEACHER — только свои сторис (BE-1
     const { app } = createApp();
     const auth = `Bearer ${signToken({ userId: `${role}-x`, email: "a@primakov.school", role, permissions: [] })}`;
 
-    const updated = await request(app).put("/api/stories/story-2").set("Authorization", auth).send({ title: "Админ" });
-    const deleted = await request(app).delete("/api/stories/story-2").set("Authorization", auth);
+    const updated = await request(app).put("/api/stories/5a000000-0000-4000-8000-000000000002").set("Authorization", auth).send({ title: "Админ" });
+    const deleted = await request(app).delete("/api/stories/5a000000-0000-4000-8000-000000000002").set("Authorization", auth);
 
     expect(updated.status).toBe(200);
     expect(deleted.status).toBe(200);
@@ -245,8 +259,8 @@ describe("Story management: TEACHER — только свои сторис (BE-1
     const { app } = createApp();
     const auth = `Bearer ${teacher1}`;
 
-    const put = await request(app).put("/api/stories/missing").set("Authorization", auth).send({ title: "X" });
-    const del = await request(app).delete("/api/stories/missing").set("Authorization", auth);
+    const put = await request(app).put("/api/stories/5a000000-0000-4000-8000-000000000000").set("Authorization", auth).send({ title: "X" });
+    const del = await request(app).delete("/api/stories/5a000000-0000-4000-8000-000000000000").set("Authorization", auth);
 
     expect(put.status).toBe(404);
     expect(del.status).toBe(404);

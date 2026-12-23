@@ -2,8 +2,23 @@
 
 const CURFEW_TIME_ZONE = "Europe/Moscow";
 
-export const DEFAULT_CURFEW_TIME = "21:30";
-export const DEFAULT_WAKE_UP_TIME = "07:00";
+/** Boarding day schedule, "HH:MM" in Europe/Moscow. */
+export interface BoardingHours {
+  curfewTime: string;
+  wakeUpTime: string;
+  /** During curfew only check-ins made since this time of the evening count (BE-137). */
+  eveningCheckInFrom: string;
+}
+
+export const DEFAULT_BOARDING_HOURS: Readonly<BoardingHours> = {
+  curfewTime: "21:30",
+  wakeUpTime: "07:00",
+  eveningCheckInFrom: "20:00",
+};
+
+/** Check-ins in [22:00, 06:00) by Moscow time are LATE. */
+const LATE_CHECK_IN_FROM = "22:00";
+const LATE_CHECK_IN_UNTIL = "06:00";
 
 const moscowClockFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: CURFEW_TIME_ZONE,
@@ -18,6 +33,17 @@ export function parseMinutes(hhmm: string): number {
     throw new Error(`Invalid time "${hhmm}", expected HH:MM`);
   }
   return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** Throws when a time is malformed or the evening window starts outside [wake-up, curfew]. */
+export function assertBoardingHours({ curfewTime, wakeUpTime, eveningCheckInFrom }: BoardingHours): void {
+  const wakeUp = parseMinutes(wakeUpTime);
+  const sinceWakeUp = (hhmm: string) => (parseMinutes(hhmm) - wakeUp + 1440) % 1440;
+  if (sinceWakeUp(eveningCheckInFrom) > sinceWakeUp(curfewTime)) {
+    throw new Error(
+      `Evening check-in start "${eveningCheckInFrom}" must be between wake-up (${wakeUpTime}) and curfew (${curfewTime})`
+    );
+  }
 }
 
 function moscowMinutesOfDay(now: Date): number {
@@ -58,10 +84,15 @@ export function isWithinCurfewWindow(now: Date, curfewTime: string, wakeUpTime: 
     : current >= start || current < end;
 }
 
+export function isLateCheckIn(at: Date): boolean {
+  return isWithinCurfewWindow(at, LATE_CHECK_IN_FROM, LATE_CHECK_IN_UNTIL);
+}
+
 /**
- * Oldest check-in that still counts in the roster: the latest wake-up time at or before `now`.
- * Not the curfew start — students who check in earlier in the evening are on campus.
+ * Oldest check-in that still counts in the roster. During curfew it is the start of the evening window:
+ * a morning check-in does not prove the student is in at night (BE-137). By day it is the latest wake-up time.
  */
-export function rosterCheckInCutoff(now: Date, wakeUpTime: string = DEFAULT_WAKE_UP_TIME): Date {
-  return latestOccurrence(now, wakeUpTime);
+export function rosterCheckInCutoff(now: Date, hours: BoardingHours = DEFAULT_BOARDING_HOURS): Date {
+  const { curfewTime, wakeUpTime, eveningCheckInFrom } = hours;
+  return latestOccurrence(now, isWithinCurfewWindow(now, curfewTime, wakeUpTime) ? eveningCheckInFrom : wakeUpTime);
 }

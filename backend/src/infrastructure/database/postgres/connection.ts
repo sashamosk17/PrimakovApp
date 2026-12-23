@@ -6,6 +6,7 @@
  */
 
 import { Pool, PoolConfig } from "pg";
+import { describeError } from "../../../shared/describeError";
 
 // Database configuration from environment variables
 const config: PoolConfig = {
@@ -38,7 +39,7 @@ export function getPool(): Pool {
 
     // Handle pool errors
     pool.on("error", (err) => {
-      console.error("Unexpected error on idle client", err);
+      console.error("Unexpected error on idle client", describeError(err));
       process.exit(-1);
     });
 
@@ -72,7 +73,7 @@ export async function testConnection(): Promise<boolean> {
     console.log("✓ Database connection test successful:", result.rows[0].now);
     return true;
   } catch (error) {
-    console.error("✗ Database connection test failed:", error);
+    console.error("✗ Database connection test failed:", describeError(error));
     return false;
   }
 }

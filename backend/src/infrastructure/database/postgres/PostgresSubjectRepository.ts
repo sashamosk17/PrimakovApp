@@ -1,8 +1,20 @@
-import { Pool } from "pg";
-import { ISubjectRepository, TeacherAssignment } from "../../../domain/repositories/ISubjectRepository";
+import { Pool, QueryResultRow } from "pg";
+import {
+  ASSIGNMENT_TARGET_NOT_FOUND,
+  ISubjectRepository,
+  SUBJECT_EXISTS,
+  SUBJECT_NOT_FOUND,
+  TEACHER_ASSIGNMENT_NOT_FOUND,
+  TeacherAssignment,
+} from "../../../domain/repositories/ISubjectRepository";
 import { Subject } from "../../../domain/entities/Subject";
 import { Result } from "../../../shared/Result";
-import { errorMessage } from "../../../shared/errorMessage";
+import { isUuid } from "./isUuid";
+import { isForeignKeyViolation, isUniqueViolation } from "./pgErrors";
+import { describeError } from "../../../shared/describeError";
+
+const toSubject = (row: QueryResultRow): Subject =>
+  new Subject(row.id, row.name, row.description, new Date(row.created_at), new Date(row.updated_at));
 
 export class PostgresSubjectRepository implements ISubjectRepository {
   constructor(private readonly pool: Pool) {}
@@ -15,75 +27,39 @@ export class PostgresSubjectRepository implements ISubjectRepository {
         ORDER BY name ASC
       `;
       const res = await this.pool.query(query);
-      const subjects = res.rows.map(
-        (r) =>
-          new Subject(
-            r.id,
-            r.name,
-            r.description,
-            new Date(r.created_at),
-            new Date(r.updated_at)
-          )
-      );
+      const subjects = res.rows.map(toSubject);
       return Result.ok(subjects);
     } catch (error) {
-      console.error("Error finding all subjects:", error);
+      console.error("Error finding all subjects:", describeError(error));
       return Result.fail("Failed to fetch subjects");
     }
   }
 
   async findById(id: string): Promise<Subject | undefined> {
-    try {
-      const query = `
-        SELECT id, name, description, created_at, updated_at
-        FROM subjects
-        WHERE id = $1
-      `;
-      const res = await this.pool.query(query, [id]);
-      if (res.rows.length === 0) return undefined;
-      const r = res.rows[0];
-      return new Subject(
-        r.id,
-        r.name,
-        r.description,
-        new Date(r.created_at),
-        new Date(r.updated_at)
-      );
-    } catch (error) {
-      console.error("Error finding subject by id:", error);
-      return undefined;
-    }
+    if (!isUuid(id)) return undefined;
+    const res = await this.pool.query(
+      "SELECT id, name, description, created_at, updated_at FROM subjects WHERE id = $1",
+      [id]
+    );
+    return res.rows.length === 0 ? undefined : toSubject(res.rows[0]);
   }
 
   async findByName(name: string): Promise<Subject | undefined> {
-    try {
-      const query = `
-        SELECT id, name, description, created_at, updated_at
-        FROM subjects
-        WHERE LOWER(name) = LOWER($1)
-        LIMIT 1
-      `;
-      const res = await this.pool.query(query, [name.trim()]);
-      if (res.rows.length === 0) return undefined;
-      const r = res.rows[0];
-      return new Subject(
-        r.id,
-        r.name,
-        r.description,
-        new Date(r.created_at),
-        new Date(r.updated_at)
-      );
-    } catch (error) {
-      console.error("Error finding subject by name:", error);
-      return undefined;
-    }
+    const res = await this.pool.query(
+      `SELECT id, name, description, created_at, updated_at
+       FROM subjects
+       WHERE LOWER(name) = LOWER($1)
+       LIMIT 1`,
+      [name.trim()]
+    );
+    return res.rows.length === 0 ? undefined : toSubject(res.rows[0]);
   }
 
   async create(subject: Subject): Promise<Result<Subject>> {
     try {
       const existing = await this.findByName(subject.name);
       if (existing) {
-        return Result.fail(`Subject with name '${subject.name}' already exists`);
+        return Result.fail(SUBJECT_EXISTS);
       }
 
       const query = `
@@ -100,35 +76,30 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       ]);
       const r = res.rows[0];
       return Result.ok(
-        new Subject(
-          r.id,
-          r.name,
-          r.description,
-          new Date(r.created_at),
-          new Date(r.updated_at)
-        )
+        toSubject(r)
       );
     } catch (error) {
-      console.error("Error creating subject:", error);
-      return Result.fail(errorMessage(error) || "Failed to create subject");
+      if (isUniqueViolation(error)) return Result.fail(SUBJECT_EXISTS);
+      console.error("Error creating subject:", describeError(error));
+      return Result.fail("Failed to create subject");
     }
   }
 
   async delete(id: string): Promise<Result<void>> {
+    if (!isUuid(id)) return Result.fail(SUBJECT_NOT_FOUND);
     try {
       const query = `DELETE FROM subjects WHERE id = $1`;
-      await this.pool.query(query, [id]);
-      return Result.ok();
+      const { rowCount } = await this.pool.query(query, [id]);
+      return rowCount ? Result.ok() : Result.fail(SUBJECT_NOT_FOUND);
     } catch (error) {
-      console.error("Error deleting subject:", error);
-      return Result.fail(errorMessage(error) || "Failed to delete subject");
+      console.error("Error deleting subject:", describeError(error));
+      return Result.fail("Failed to delete subject");
     }
   }
 
   async getTeacherSubjects(teacherId: string): Promise<Result<Subject[]>> {
     try {
-      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(teacherId);
-      if (!isUUID) {
+      if (!isUuid(teacherId)) {
         return Result.ok([]);
       }
 
@@ -140,28 +111,18 @@ export class PostgresSubjectRepository implements ISubjectRepository {
         ORDER BY s.name ASC
       `;
       const res = await this.pool.query(query, [teacherId]);
-      const subjects = res.rows.map(
-        (r) =>
-          new Subject(
-            r.id,
-            r.name,
-            r.description,
-            new Date(r.created_at),
-            new Date(r.updated_at)
-          )
-      );
+      const subjects = res.rows.map(toSubject);
       return Result.ok(subjects);
     } catch (error) {
-      console.error("Error getting teacher subjects:", error);
+      console.error("Error getting teacher subjects:", describeError(error));
       return Result.fail("Failed to get teacher subjects");
     }
   }
 
   async assignTeacherSubject(teacherId: string, subjectId: string): Promise<Result<void>> {
     try {
-      const isUUID = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      if (!isUUID(teacherId) || !isUUID(subjectId)) {
-        return Result.fail("Invalid UUID format for teacher or subject ID");
+      if (!isUuid(teacherId) || !isUuid(subjectId)) {
+        return Result.fail(ASSIGNMENT_TARGET_NOT_FOUND);
       }
 
       const query = `
@@ -172,27 +133,27 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       await this.pool.query(query, [teacherId, subjectId]);
       return Result.ok();
     } catch (error) {
-      console.error("Error assigning teacher subject:", error);
-      return Result.fail(errorMessage(error) || "Failed to assign teacher subject");
+      if (isForeignKeyViolation(error)) return Result.fail(ASSIGNMENT_TARGET_NOT_FOUND);
+      console.error("Error assigning teacher subject:", describeError(error));
+      return Result.fail("Failed to assign teacher subject");
     }
   }
 
   async removeTeacherSubject(teacherId: string, subjectId: string): Promise<Result<void>> {
     try {
-      const isUUID = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      if (!isUUID(teacherId) || !isUUID(subjectId)) {
-        return Result.ok();
+      if (!isUuid(teacherId) || !isUuid(subjectId)) {
+        return Result.fail(TEACHER_ASSIGNMENT_NOT_FOUND);
       }
 
       const query = `
         DELETE FROM teacher_subjects
         WHERE teacher_id = $1 AND subject_id = $2
       `;
-      await this.pool.query(query, [teacherId, subjectId]);
-      return Result.ok();
+      const { rowCount } = await this.pool.query(query, [teacherId, subjectId]);
+      return rowCount ? Result.ok() : Result.fail(TEACHER_ASSIGNMENT_NOT_FOUND);
     } catch (error) {
-      console.error("Error removing teacher subject:", error);
-      return Result.fail(errorMessage(error) || "Failed to remove teacher subject");
+      console.error("Error removing teacher subject:", describeError(error));
+      return Result.fail("Failed to remove teacher subject");
     }
   }
 
@@ -217,7 +178,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       }));
       return Result.ok(assignments);
     } catch (error) {
-      console.error("Error getting all assignments:", error);
+      console.error("Error getting all assignments:", describeError(error));
       return Result.fail("Failed to get teacher assignments");
     }
   }

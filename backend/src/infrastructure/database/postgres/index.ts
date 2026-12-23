@@ -5,6 +5,7 @@
  */
 
 export { PostgresUserRepository } from "./PostgresUserRepository";
+export { PostgresSessionRepository } from "./PostgresSessionRepository";
 export { PostgresScheduleRepository } from "./PostgresScheduleRepository";
 export { PostgresDeadlineRepository } from "./PostgresDeadlineRepository";
 export { PostgresRatingRepository } from "./PostgresRatingRepository";
@@ -15,6 +16,8 @@ export { PostgresRequestRepository } from "./PostgresRequestRepository";
 export { PostgresCanteenMenuRepository } from "./PostgresCanteenMenuRepository";
 export { PostgresSubjectRepository } from "./PostgresSubjectRepository";
 export { PostgresDeadlineNotificationLogRepository } from "./PostgresDeadlineNotificationLogRepository";
+export { PostgresNotificationPreferencesRepository } from "./PostgresNotificationPreferencesRepository";
+export { PostgresUserNotificationRepository } from "./PostgresUserNotificationRepository";
 export { PostgresGradeRepository } from "./PostgresGradeRepository";
 export { PostgresHouseRepository } from "./PostgresHouseRepository";
 export { PostgresBoardingRepository } from "./PostgresBoardingRepository";

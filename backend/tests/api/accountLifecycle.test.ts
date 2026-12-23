@@ -22,20 +22,24 @@ import { passwordPolicySchema } from "../../src/domain/validation/passwordPolicy
 import { Role } from "../../src/shared/types";
 
 const SEED_PASSWORD = "password123";
+const STUDENT_ID = "5a1c7e90-3b2d-4f6a-8c1e-2d3f4a5b6c01";
+const OTHER_ADMIN_ID = "7c3e90b2-5d4f-4b8c-8e3a-4f5b6c7d8e03";
+const UNKNOWN_ID = "8d4fa1c3-6e5a-4c9d-9f4b-5a6c7d8e9f04";
 
 async function createApp() {
   const userRepo = new MockUserRepository();
   const fixtureHash = hashSync(SEED_PASSWORD, 4);
   const add = (id: string, email: string, role: Role) =>
     userRepo.save(new User(id, Email.create(email).value!, Password.fromHash(fixtureHash), "Имя", "Фамилия", role, new Date()));
-  await add("admin-2", "admin2@primakov.school", "ADMIN");
+  await add(STUDENT_ID, "student@primakov.school", "STUDENT");
+  await add(OTHER_ADMIN_ID, "admin2@primakov.school", "ADMIN");
   await add("root-1", "root@primakov.school", "SUPERADMIN");
 
   const app = express();
   app.use(express.json());
-  app.use("/api", sessionGuard(userRepo));
-  app.use("/api/auth", authRoutes(userRepo));
-  app.use("/api/users", userRoutes(userRepo));
+  app.use("/api", sessionGuard(userRepo, userRepo.sessions));
+  app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
+  app.use("/api/users", userRoutes(userRepo, { sessionRepository: userRepo.sessions }));
   app.use("/api/admin", adminRoutes({
     userRepository: userRepo,
     requestRepository: new MockRequestRepository(),
@@ -60,7 +64,7 @@ async function tokenOf(app: App, email: string, password = SEED_PASSWORD): Promi
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 const ADMIN = "admin@primakov.school";
 const SUPERADMIN = "root@primakov.school";
-const STUDENT = "ivan.petrov@primakov.school";
+const STUDENT = "student@primakov.school";
 
 const newStudent = (email = "new.student@primakov.school") => ({
   email, firstName: "Пётр", lastName: "Новиков", role: "STUDENT",
@@ -157,7 +161,7 @@ describe("POST /api/admin/users/:id/reset-password", () => {
     const admin = await tokenOf(app, ADMIN);
     const studentToken = await tokenOf(app, STUDENT);
 
-    const res = await request(app).post("/api/admin/users/user-1/reset-password").set(bearer(admin));
+    const res = await request(app).post(`/api/admin/users/${STUDENT_ID}/reset-password`).set(bearer(admin));
 
     expect(res.status).toBe(200);
     expect(passwordPolicySchema.safeParse(res.body.data.temporaryPassword).success).toBe(true);
@@ -174,7 +178,7 @@ describe("POST /api/admin/users/:id/reset-password", () => {
     const { app } = await createApp();
     const admin = await tokenOf(app, ADMIN);
 
-    const res = await request(app).post("/api/admin/users/admin-2/reset-password").set(bearer(admin));
+    const res = await request(app).post(`/api/admin/users/${OTHER_ADMIN_ID}/reset-password`).set(bearer(admin));
 
     expect(res.status).toBe(403);
     expect((await login(app, "admin2@primakov.school", SEED_PASSWORD)).status).toBe(200);
@@ -184,7 +188,7 @@ describe("POST /api/admin/users/:id/reset-password", () => {
     const { app } = await createApp();
     const root = await tokenOf(app, SUPERADMIN);
 
-    const res = await request(app).post("/api/admin/users/admin-2/reset-password").set(bearer(root));
+    const res = await request(app).post(`/api/admin/users/${OTHER_ADMIN_ID}/reset-password`).set(bearer(root));
 
     expect(res.status).toBe(200);
   });
@@ -193,7 +197,7 @@ describe("POST /api/admin/users/:id/reset-password", () => {
     const { app } = await createApp();
     const admin = await tokenOf(app, ADMIN);
 
-    const res = await request(app).post("/api/admin/users/nope/reset-password").set(bearer(admin));
+    const res = await request(app).post(`/api/admin/users/${UNKNOWN_ID}/reset-password`).set(bearer(admin));
 
     expect(res.status).toBe(404);
   });
@@ -202,7 +206,7 @@ describe("POST /api/admin/users/:id/reset-password", () => {
     const { app } = await createApp();
     const student = await tokenOf(app, STUDENT);
 
-    const res = await request(app).post("/api/admin/users/user-2/reset-password").set(bearer(student));
+    const res = await request(app).post(`/api/admin/users/${STUDENT_ID}/reset-password`).set(bearer(student));
 
     expect(res.status).toBe(403);
   });
@@ -211,7 +215,7 @@ describe("POST /api/admin/users/:id/reset-password", () => {
     const { app } = await createApp();
     const admin = await tokenOf(app, ADMIN);
 
-    await request(app).patch("/api/admin/users/user-1").set(bearer(admin)).send({ newPassword: "AdminChosen2026" });
+    await request(app).patch(`/api/admin/users/${STUDENT_ID}`).set(bearer(admin)).send({ newPassword: "AdminChosen2026" });
 
     expect((await login(app, STUDENT, "AdminChosen2026")).status).toBe(401);
     expect((await login(app, STUDENT, SEED_PASSWORD)).status).toBe(200);
@@ -222,7 +226,7 @@ describe("Обязательная смена пароля при первом �
   async function firstLogin() {
     const { app, userRepo } = await createApp();
     const admin = await tokenOf(app, ADMIN);
-    const reset = await request(app).post("/api/admin/users/user-1/reset-password").set(bearer(admin));
+    const reset = await request(app).post(`/api/admin/users/${STUDENT_ID}/reset-password`).set(bearer(admin));
     const temporaryPassword: string = reset.body.data.temporaryPassword;
     const token = await tokenOf(app, STUDENT, temporaryPassword);
     return { app, userRepo, token, temporaryPassword };
@@ -280,7 +284,7 @@ describe("Обязательная смена пароля при первом �
 
   it("истёкший временный пароль не даёт войти", async () => {
     const { app, userRepo } = await createApp();
-    const user = (await userRepo.findById("user-1")).value!;
+    const user = (await userRepo.findById(STUDENT_ID)).value!;
     const past = new Date(Date.now() - 60_000);
     user.issueTemporaryPassword(await Password.create("TempPass2026"), past, new Date(Date.now() - 120_000));
 
@@ -314,7 +318,7 @@ describe("Разбор заголовка Authorization (регрессия: о�
     const { app } = await createApp();
     const admin = await tokenOf(app, ADMIN);
     const studentToken = await tokenOf(app, STUDENT);
-    await request(app).post("/api/admin/users/user-1/reset-password").set(bearer(admin));
+    await request(app).post(`/api/admin/users/${STUDENT_ID}/reset-password`).set(bearer(admin));
 
     const res = await request(app).get("/api/users/me").set("Authorization", `${scheme} ${studentToken}`);
 
@@ -324,7 +328,7 @@ describe("Разбор заголовка Authorization (регрессия: о�
   it("403: до смены пароля схема в нижнем регистре не обходит ограничение", async () => {
     const { app } = await createApp();
     const admin = await tokenOf(app, ADMIN);
-    const reset = await request(app).post("/api/admin/users/user-1/reset-password").set(bearer(admin));
+    const reset = await request(app).post(`/api/admin/users/${STUDENT_ID}/reset-password`).set(bearer(admin));
     const token = await tokenOf(app, STUDENT, reset.body.data.temporaryPassword);
 
     const res = await request(app).get("/api/users/directory").set("Authorization", `bearer ${token}`);

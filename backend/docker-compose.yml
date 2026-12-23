@@ -11,6 +11,10 @@ services:
       - "3000:3000"
     env_file:
       - .env
+    # environment перекрывает env_file: NODE_ENV=development из скопированного .env.example
+    # не должен включать в контейнере режим разработки (BE-113)
+    environment:
+      NODE_ENV: production
     network_mode: host
     depends_on: []
 

@@ -7,6 +7,7 @@ import {
 
 export class MockAuditRepository implements IAuditRepository {
   private logs: AuditLogEntry[] = [];
+  private sequence = 0;
 
   constructor(initialLogs: AuditLogEntry[] = [], private readonly now: () => Date = () => new Date()) {
     this.logs = [...initialLogs];
@@ -15,30 +16,34 @@ export class MockAuditRepository implements IAuditRepository {
   async record(entry: Omit<AuditLogEntry, "id" | "createdAt">): Promise<Result<AuditLogEntry>> {
     const newEntry: AuditLogEntry = {
       ...entry,
-      id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      // Возрастающий id: при равном времени новая запись идёт первой (id DESC).
+      id: `audit-${String(++this.sequence).padStart(10, "0")}`,
       createdAt: this.now(),
     };
     this.logs.unshift(newEntry);
     return Result.ok(newEntry);
   }
 
+  /** Фильтры и порядок как в PostgresAuditRepository: created_at DESC, id DESC; границы дат включены. */
+  private filter(options: AuditQueryOptions): AuditLogEntry[] {
+    const { entity, action, userId, fromDate, toDate } = options;
+    return this.logs
+      .filter(
+        (l) =>
+          (!entity || l.entity === entity) &&
+          (!action || l.action === action) &&
+          (!userId || l.userId === userId) &&
+          (!fromDate || l.createdAt.getTime() >= fromDate.getTime()) &&
+          (!toDate || l.createdAt.getTime() <= toDate.getTime()),
+      )
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  }
+
   async getRecent(options: AuditQueryOptions = {}): Promise<Result<AuditLogEntry[]>> {
-    let filtered = [...this.logs];
+    const limit = Math.min(Math.max(options.limit || 50, 1), 200);
+    const offset = Math.max(options.offset || 0, 0);
 
-    if (options.entity) {
-      filtered = filtered.filter((l) => l.entity === options.entity);
-    }
-    if (options.action) {
-      filtered = filtered.filter((l) => l.action === options.action);
-    }
-    if (options.userId) {
-      filtered = filtered.filter((l) => l.userId === options.userId);
-    }
-
-    const offset = options.offset || 0;
-    const limit = options.limit || 50;
-
-    return Result.ok(filtered.slice(offset, offset + limit));
+    return Result.ok(this.filter(options).slice(offset, offset + limit));
   }
 
   async getEntityIdsSince(action: string, since: Date): Promise<Result<string[]>> {
@@ -55,8 +60,7 @@ export class MockAuditRepository implements IAuditRepository {
   }
 
   async count(options: AuditQueryOptions = {}): Promise<Result<number>> {
-    const res = await this.getRecent(options);
-    return Result.ok(res.isSuccess && res.value ? res.value.length : 0);
+    return Result.ok(this.filter(options).length);
   }
 }
 

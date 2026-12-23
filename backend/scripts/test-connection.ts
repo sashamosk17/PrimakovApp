@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import path from "path";
+import { describeError } from "../src/shared/describeError";
 import { Pool } from "pg";
 
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -16,43 +17,53 @@ async function testConnection() {
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
   });
+  pool.on("error", (error) => {
+    console.error("Database connection error:", describeError(error));
+    process.exitCode = 1;
+  });
 
   try {
     const client = await pool.connect();
-    console.log("✓ Connected");
+    client.on("error", (error) => {
+      console.error("Database connection error:", describeError(error));
+      process.exitCode = 1;
+    });
 
-    // Test 1: Simple query
-    console.log("\nTest 1: Simple query...");
-    await client.query("SELECT NOW()");
-    console.log("✓ Simple query works");
+    try {
+      console.log("✓ Connected");
 
-    // Test 2: Wait 30 seconds
-    console.log("\nTest 2: Waiting 30 seconds...");
-    await new Promise(resolve => setTimeout(resolve, 30000));
-    await client.query("SELECT NOW()");
-    console.log("✓ Connection alive after 30s");
+      // Test 1: Simple query
+      console.log("\nTest 1: Simple query...");
+      await client.query("SELECT NOW()");
+      console.log("✓ Simple query works");
 
-    // Test 3: Create and drop test table
-    console.log("\nTest 3: Creating test table...");
-    await client.query("BEGIN");
-    await client.query(`
+      // Test 2: Wait 30 seconds
+      console.log("\nTest 2: Waiting 30 seconds...");
+      await new Promise(resolve => setTimeout(resolve, 30000));
+      await client.query("SELECT NOW()");
+      console.log("✓ Connection alive after 30s");
+
+      // Test 3: Create and drop test table
+      console.log("\nTest 3: Creating test table...");
+      await client.query("BEGIN");
+      await client.query(`
       CREATE TABLE IF NOT EXISTS test_connection (
         id SERIAL PRIMARY KEY,
         data TEXT
       )
-    `);
-    await client.query("ROLLBACK");
-    console.log("✓ Table creation works");
-
-    client.release();
+      `);
+      await client.query("ROLLBACK");
+      console.log("✓ Table creation works");
+    } finally {
+      client.release();
+    }
     console.log("\n✓ All tests passed!");
-
-  } catch (error) {
-    console.error("\n✗ Test failed:", error);
-    process.exit(1);
   } finally {
     await pool.end();
   }
 }
 
-testConnection();
+testConnection().catch((error: unknown) => {
+  console.error("✗ Test failed:", describeError(error));
+  process.exitCode = 1;
+});

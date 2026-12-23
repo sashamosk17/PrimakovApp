@@ -14,7 +14,7 @@ import { GetAnnouncementByCategoryUseCase } from "../../src/application/announce
 import { MockAnnouncementRepository } from "../../src/infrastructure/database/mock/MockAnnouncementRepository";
 
 // Проверка учителя покрыта в tests/api/rating.test.ts
-const anyTeacher = { findById: async () => Result.ok({ role: "TEACHER" } as User) };
+const anyTeacher = { findById: async () => Result.ok({ role: "TEACHER", isActive: true } as User) };
 
 function makeRatingSetup() {
   const repo = new MockRatingRepository();

@@ -2,6 +2,7 @@
 /// Apple Human Interface • Bento Grid 2.0 • Fluid Motion
 
 import 'dart:ui';
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,27 +28,14 @@ class ScheduleScreen extends ConsumerStatefulWidget {
 }
 
 class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
-  DateTime _selectedDate = DateTime.now();
-  final List<DateTime> _weekDates = [];
+  DateTime _selectedDate = DateUtils.dateOnly(clock.now());
 
   @override
   void initState() {
     super.initState();
-    _generateWeekDates();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadData();
     });
-  }
-
-  void _generateWeekDates() {
-    _weekDates.clear();
-    final today = DateTime.now();
-    final currentWeekday = today.weekday;
-    final monday = today.subtract(Duration(days: currentWeekday - 1));
-
-    for (int i = 0; i < 6; i++) {
-      _weekDates.add(monday.add(Duration(days: i)));
-    }
   }
 
   Future<void> _loadData() async {
@@ -63,11 +51,15 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   Future<void> _pickDate() async {
     HapticFeedback.selectionClick();
+    final today = clock.now();
+    final first = DateTime(today.year - 1);
+    final last = DateTime(today.year + 1, 12, 31);
     final picked = await showDatePicker(
       context: context,
+      currentDate: today,
       initialDate: _selectedDate,
-      firstDate: DateTime(2025),
-      lastDate: DateTime(2027),
+      firstDate: _selectedDate.isBefore(first) ? _selectedDate : first,
+      lastDate: _selectedDate.isAfter(last) ? _selectedDate : last,
       locale: const Locale('ru', 'RU'),
       builder: (context, child) {
         final isDarkLocal = Theme.of(context).brightness == Brightness.dark;
@@ -100,6 +92,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final monday = DateUtils.addDaysToDate(
+      _selectedDate, DateTime.monday - _selectedDate.weekday,
+    );
+    final today = clock.now();
     final scheduleState = ref.watch(scheduleProvider);
     final schedule = scheduleState.currentSchedule;
     final scheduleLoading = scheduleState.isLoading;
@@ -207,15 +203,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
-                  itemCount: _weekDates.length,
+                  itemCount: 6,
                   itemBuilder: (context, index) {
-                    final date = _weekDates[index];
-                    final isSelected = date.day == _selectedDate.day &&
-                        date.month == _selectedDate.month &&
-                        date.year == _selectedDate.year;
-                    final isToday = date.day == DateTime.now().day &&
-                        date.month == DateTime.now().month &&
-                        date.year == DateTime.now().year;
+                    final date = DateUtils.addDaysToDate(monday, index);
+                    final isSelected = DateUtils.isSameDay(date, _selectedDate);
+                    final isToday = DateUtils.isSameDay(date, today);
 
                     return GestureDetector(
                       onTap: () {

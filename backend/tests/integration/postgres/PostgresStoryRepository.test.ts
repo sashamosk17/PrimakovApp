@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import { Pool } from "pg";
 import { PostgresStoryRepository } from "../../../src/infrastructure/database/postgres/PostgresStoryRepository";
 import { Story } from "../../../src/domain/entities/Story";
+import { STORY_NOT_FOUND } from "../../../src/domain/repositories/IStoryRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 async function insertUser(pool: Pool): Promise<string> {
@@ -50,7 +51,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     authorId = await insertUser(db.pool);
   });
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const save = async (story: Story): Promise<Story> => {
     expect((await repo.save(story)).isSuccess).toBe(true);
@@ -84,16 +85,20 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await repo.getById(expired.id)).value?.id).toBe(expired.id);
   });
 
-  it("save существующей сторис обновляет поля и список просмотров", async () => {
+  it("save существующей сторис обновляет поля и не трогает просмотры, даже сделанные после чтения (BE-160)", async () => {
     const [first, second] = [await insertUser(db.pool), await insertUser(db.pool)];
     const story = await save(makeStory({ viewedBy: [first] }));
+    const views = () => db.pool.query("SELECT user_id, viewed_at FROM story_views ORDER BY user_id");
 
-    await save({ ...story, title: "Итоги", viewedBy: [second] });
+    const snapshot = (await repo.getById(story.id)).value!;
+    await repo.markAsViewed(story.id, second);
+    const before = (await views()).rows;
+    await save({ ...snapshot, title: "Итоги" });
 
-    expect((await repo.getById(story.id)).value).toMatchObject({
-      title: "Итоги",
-      viewedBy: [second],
-    });
+    const updated = (await repo.getById(story.id)).value;
+    expect(updated?.title).toBe("Итоги");
+    expect([...updated!.viewedBy].sort()).toEqual([first, second].sort());
+    expect((await views()).rows).toEqual(before);
   });
 
   it("markAsViewed добавляет просмотр один раз", async () => {
@@ -103,6 +108,16 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await repo.markAsViewed(story.id, authorId)).isSuccess).toBe(true);
 
     expect((await repo.getById(story.id)).value?.viewedBy).toEqual([authorId]);
+  });
+
+  it("markAsViewed удалённой и неизвестной → STORY_NOT_FOUND, просмотр не пишется (BE-216)", async () => {
+    const story = await save(makeStory());
+    await repo.delete(story.id);
+
+    expect((await repo.markAsViewed(story.id, authorId)).error).toBe(STORY_NOT_FOUND);
+    expect((await repo.markAsViewed(randomUUID(), authorId)).error).toBe(STORY_NOT_FOUND);
+
+    expect((await rawState(story.id)).views).toEqual([]);
   });
 
   it("delete скрывает сторис, не стирая строку", async () => {
@@ -115,6 +130,74 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     const { rows } = await db.pool.query("SELECT deleted_at FROM stories");
     expect(rows[0].deleted_at).toBeInstanceOf(Date);
   });
+
+  it("delete повторно и неизвестной → false, deleted_at не меняется (BE-161)", async () => {
+    const story = await save(makeStory());
+    const deletedAt = async () => (await db.pool.query("SELECT deleted_at FROM stories")).rows[0].deleted_at;
+
+    expect((await repo.delete(story.id)).value).toBe(true);
+    const first = await deletedAt();
+
+    expect((await repo.delete(story.id)).value).toBe(false);
+    expect((await repo.delete(randomUUID())).value).toBe(false);
+    expect(await deletedAt()).toEqual(first);
+  });
+
+  /** Строка сторис целиком и её просмотры. */
+  const rawState = async (id: string) => ({
+    story: (await db.pool.query("SELECT * FROM stories WHERE id = $1", [id])).rows,
+    views: (await db.pool.query("SELECT * FROM story_views WHERE story_id = $1 ORDER BY user_id", [id])).rows,
+  });
+
+  it("save удалённой сторис → STORY_NOT_FOUND, строка и просмотры не меняются (BE-179)", async () => {
+    const [viewer, late] = [await insertUser(db.pool), await insertUser(db.pool)];
+    const story = await save(makeStory({ viewedBy: [viewer] }));
+    await repo.delete(story.id);
+    const before = await rawState(story.id);
+
+    const result = await repo.save({ ...story, title: "Правка", expiresAt: PAST, viewedBy: [viewer, late] });
+
+    expect(result.error).toBe(STORY_NOT_FOUND);
+    expect(await rawState(story.id)).toEqual(before);
+    expect(db.pool.idleCount).toBe(db.pool.totalCount);
+  });
+
+  it.each([
+    ["save", async (story: Story) => (await repo.save({ ...story, title: "Правка" })).error, STORY_NOT_FOUND],
+    ["delete", async (story: Story) => (await repo.delete(story.id)).value, false],
+    ["markAsViewed", async (story: Story) => (await repo.markAsViewed(story.id, authorId)).error, STORY_NOT_FOUND],
+  ] as const)("%s ждёт параллельное удаление и не меняет удалённую сторис (BE-179, BE-216)", async (_name, act, expected) => {
+    const story = await save(makeStory());
+    const rival = await db.pool.connect();
+    try {
+      await rival.query("BEGIN");
+      await rival.query("UPDATE stories SET deleted_at = '2026-10-02T09:00:00Z' WHERE id = $1", [story.id]);
+      const pending = act(story);
+      await waitForLock();
+      await rival.query("COMMIT");
+
+      expect(await pending).toBe(expected);
+    } finally {
+      rival.release();
+    }
+    const state = await rawState(story.id);
+    expect(state.views).toEqual([]);
+    const [row] = state.story;
+    expect(row.title).toBe(story.title);
+    expect(row.deleted_at).toEqual(new Date("2026-10-02T09:00:00Z"));
+  });
+
+  /** Ждёт, пока другой запрос этой БД упрётся в блокировку строки. */
+  async function waitForLock(): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const { rows } = await db.pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+      );
+      if (rows.length > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error("Запрос не дождался блокировки");
+  }
 
   it("save откатывается целиком при неизвестном зрителе и возвращает соединение", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
@@ -129,13 +212,14 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
   it("ошибки БД возвращаются как fail", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
-    expect((await repo.getById("abc")).isFailure).toBe(true);
+    expect((await repo.getById("abc")).value).toBeNull(); // не-UUID — «не найдено», а не сбой (BE-143)
     expect((await repo.delete("abc")).isFailure).toBe(true);
-    expect((await repo.markAsViewed(randomUUID(), authorId)).isFailure).toBe(true);
+    expect((await repo.markAsViewed("abc", authorId)).isFailure).toBe(true);
 
     jest.spyOn(db.pool, "query").mockImplementation(() => {
       throw new Error("db down");
     });
     expect((await repo.getAll()).isFailure).toBe(true);
+    expect((await repo.getById(randomUUID())).isFailure).toBe(true);
   });
 });

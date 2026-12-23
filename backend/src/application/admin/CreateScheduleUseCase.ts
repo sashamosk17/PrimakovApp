@@ -2,12 +2,14 @@ import { randomUUID } from "crypto";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import { Schedule } from "../../domain/entities/Schedule";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface CreateScheduleInput {
   groupId: string;
   date: string;
 }
 
+/** Повторный запрос на тот же класс и день возвращает уже созданное расписание (BE-171). */
 export class CreateScheduleUseCase {
   constructor(private readonly scheduleRepo: IScheduleRepository) {}
 
@@ -17,11 +19,6 @@ export class CreateScheduleUseCase {
     }
 
     const targetDate = new Date(input.date);
-    const existing = await this.scheduleRepo.getScheduleByDate(input.groupId, targetDate);
-    if (existing.isSuccess && existing.value) {
-      return Result.ok(existing.value);
-    }
-
     const schedule = new Schedule(
       randomUUID(),
       input.groupId,
@@ -31,12 +28,8 @@ export class CreateScheduleUseCase {
       new Date()
     );
 
-    const saveRes = await this.scheduleRepo.save(schedule);
-    if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to create schedule");
-    }
-
-    return Result.ok(schedule);
+    const created = await this.scheduleRepo.createIfAbsent(schedule);
+    return created.isFailure ? storageFailure("Failed to create schedule", created.error) : created;
   }
 }
 

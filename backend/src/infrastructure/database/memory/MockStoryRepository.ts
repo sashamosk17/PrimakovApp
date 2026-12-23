@@ -1,9 +1,11 @@
 import { Story } from "../../../domain/entities/Story";
-import { IStoryRepository } from "../../../domain/repositories/IStoryRepository";
+import { IStoryRepository, STORY_NOT_FOUND } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
 
 export class MockStoryRepository implements IStoryRepository {
   private stories: Story[] = [];
+  /** Мягко удалённые: save не создаёт их заново, как и в Postgres (BE-179). */
+  private readonly deletedIds = new Set<string>();
 
   constructor() {
     this.initializeTestData();
@@ -14,7 +16,7 @@ export class MockStoryRepository implements IStoryRepository {
 
     this.stories = [
       {
-        id: "story-1",
+        id: "5a000000-0000-4000-8000-000000000001",
         title: "День открытых дверей",
         description: "Посетите наше школьное мероприятие",
         imageUrl: "https://via.placeholder.com/400x300?text=Open+Day",
@@ -24,7 +26,7 @@ export class MockStoryRepository implements IStoryRepository {
         viewedBy: ["user-1", "user-2"],
       },
       {
-        id: "story-2",
+        id: "5a000000-0000-4000-8000-000000000002",
         title: "Научная конференция",
         description: "Ученики представляют свои проекты",
         imageUrl: "https://via.placeholder.com/400x300?text=Science+Fair",
@@ -34,7 +36,7 @@ export class MockStoryRepository implements IStoryRepository {
         viewedBy: ["user-1"],
       },
       {
-        id: "story-3",
+        id: "5a000000-0000-4000-8000-000000000003",
         title: "Спортивный турнир",
         description: "Соревнования по волейболу и баскетболу",
         imageUrl: "https://via.placeholder.com/400x300?text=Sports",
@@ -44,7 +46,7 @@ export class MockStoryRepository implements IStoryRepository {
         viewedBy: [],
       },
       {
-        id: "story-4",
+        id: "5a000000-0000-4000-8000-000000000004",
         title: "Концерт музыки",
         description: "Выступление школьного оркестра",
         videoUrl: "https://example.com/video.mp4",
@@ -54,7 +56,7 @@ export class MockStoryRepository implements IStoryRepository {
         viewedBy: ["user-2", "user-3"],
       },
       {
-        id: "story-5",
+        id: "5a000000-0000-4000-8000-000000000005",
         title: "Благоустройство кампуса",
         description: "Помощь в озеленении школьного двора",
         imageUrl: "https://via.placeholder.com/400x300?text=Cleanup",
@@ -64,7 +66,7 @@ export class MockStoryRepository implements IStoryRepository {
         viewedBy: ["user-1", "user-2", "user-3"],
       },
       {
-        id: "story-6",
+        id: "5a000000-0000-4000-8000-000000000006",
         title: "30-я юбилейная конференция «Санкт-Петербургская Модель ООН»",
         description: "Торжественное мероприятие, посвященное 30-летию конференции",
         imageUrl: "assets/images/primakov_stories.jpeg",
@@ -76,7 +78,7 @@ export class MockStoryRepository implements IStoryRepository {
         linkText: "30-я юбилейная конференция «Санкт-Петербургская Модель ООН»",
       },
       {
-        id: "story-7",
+        id: "5a000000-0000-4000-8000-000000000007",
         title: "Встреча, после которой космос уже не кажется далёким",
         description: "Уникальная встреча с представителями космической отрасли",
         imageUrl: "assets/images/primakov_strories2.jpeg",
@@ -102,23 +104,27 @@ export class MockStoryRepository implements IStoryRepository {
   }
 
   async save(story: Story): Promise<Result<void>> {
+    if (this.deletedIds.has(story.id)) return Result.fail(STORY_NOT_FOUND);
     const index = this.stories.findIndex((s) => s.id === story.id);
     if (index >= 0) {
-      this.stories[index] = story;
+      this.stories[index] = { ...story, viewedBy: this.stories[index].viewedBy };
     } else {
       this.stories.push(story);
     }
     return Result.ok();
   }
 
-  async delete(id: string): Promise<Result<void>> {
+  async delete(id: string): Promise<Result<boolean>> {
+    if (!this.stories.some((s) => s.id === id)) return Result.ok(false);
     this.stories = this.stories.filter((s) => s.id !== id);
-    return Result.ok();
+    this.deletedIds.add(id);
+    return Result.ok(true);
   }
 
   async markAsViewed(storyId: string, userId: string): Promise<Result<void>> {
     const story = this.stories.find((s) => s.id === storyId);
-    if (story && !story.viewedBy.includes(userId)) {
+    if (!story) return Result.fail(STORY_NOT_FOUND);
+    if (!story.viewedBy.includes(userId)) {
       story.viewedBy.push(userId);
     }
     return Result.ok();

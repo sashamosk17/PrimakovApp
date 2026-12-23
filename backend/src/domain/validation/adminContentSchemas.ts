@@ -1,15 +1,24 @@
 import { z } from "zod";
+import { calendarDate } from "./calendarDate";
 
 /**
  * Схемы контента админки (BE-31): у каждой строки и массива есть верхний предел.
  * Для VARCHAR предел равен длине колонки в миграциях, для TEXT — разумный потолок.
+ * Числа неотрицательны и помещаются в тип колонки (BE-92).
  */
 
-const ID_MAX = 100;
 const URL_MAX = 2048;
+const INTEGER_MAX = 2147483647;
+const DECIMAL_5_2_MAX = 999.99;
+const DECIMAL_10_2_MAX = 99999999.99;
+
+/** Колонка INTEGER. */
+const integerColumn = z.number().int().min(0).max(INTEGER_MAX);
+/** Граммы БЖУ — колонка DECIMAL(5,2). */
+const nutrientGrams = z.number().min(0).max(DECIMAL_5_2_MAX);
 
 /** Ссылки на изображения — только https (никаких javascript:, data:, http:). */
-const httpsUrl = z
+export const httpsUrl = z
   .string()
   .max(URL_MAX)
   .url()
@@ -27,7 +36,11 @@ export const createAnnouncementSchema = z.object({
   imageUrl: httpsUrl.optional(),
 });
 
-export const updateAnnouncementSchema = createAnnouncementSchema.partial();
+/** Лишние поля и пустое тело → 400 (BE-93). */
+export const updateAnnouncementSchema = createAnnouncementSchema
+  .partial()
+  .strict()
+  .refine((body) => Object.keys(body).length > 0, { message: "Nothing to update" });
 
 export const createSubjectSchema = z.object({
   name: z.string().min(1).max(150),
@@ -39,56 +52,67 @@ export const assignTeacherSubjectSchema = z.object({
 });
 
 export const substituteTeacherSchema = z.object({
-  newTeacherId: z.string().min(1).max(ID_MAX),
+  newTeacherId: z.guid(),
   comment: z.string().max(1000).optional(),
-  scheduleId: z.string().max(ID_MAX).optional(),
+  // пустая строка — «найти расписание по уроку» (админка может прислать её)
+  scheduleId: z.union([z.guid(), z.literal("")]).optional(),
 });
 
 export const createScheduleSchema = z.object({
   groupId: z.string().min(1).max(50),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: calendarDate,
 });
 
 export const addLessonSchema = z.object({
-  scheduleId: z.string().min(1).max(ID_MAX),
+  scheduleId: z.guid(),
   subject: z.string().min(1).max(255),
-  teacherId: z.string().min(1).max(ID_MAX),
+  teacherId: z.guid(),
   startTime: z.string().min(3).max(10),
   endTime: z.string().min(3).max(10),
   roomNumber: z.string().min(1).max(50),
   building: z.string().max(100).optional(),
-  floor: z.number().optional(),
+  floor: integerColumn.optional(),
   hasHomework: z.boolean().optional(),
   homeworkDescription: z.string().max(5000).optional(),
 });
 
 export const createCanteenMenuSchema = z.object({
-  id: z.string().max(ID_MAX).optional(),
-  date: z.string().min(1).max(50),
+  id: z.guid().optional(),
+  date: calendarDate,
   mealType: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
   isActive: z.boolean().optional(),
 });
 
 /** Пункт меню: одна схема для создания и изменения (раньше были две одинаковые копии). */
 export const canteenMenuItemSchema = z.object({
-  menuId: z.string().min(1).max(ID_MAX),
+  menuId: z.guid(),
   name: z.string().min(1).max(255),
   description: z.string().max(2000).optional(),
   category: z.string().max(50).optional(),
-  calories: z.number().optional(),
-  protein: z.number().optional(),
-  carbs: z.number().optional(),
-  fat: z.number().optional(),
-  weight: z.number().optional(),
-  price: z.number().optional(),
+  calories: integerColumn.optional(),
+  protein: nutrientGrams.optional(),
+  carbs: nutrientGrams.optional(),
+  fat: nutrientGrams.optional(),
+  weight: integerColumn.optional(),
+  price: z.number().min(0).max(DECIMAL_10_2_MAX).optional(),
   imageUrl: httpsUrl.optional(),
   isVegetarian: z.boolean().optional(),
   isVegan: z.boolean().optional(),
   allergens: z.array(z.string().max(100)).max(30).optional(),
-  displayOrder: z.number().optional(),
+  displayOrder: integerColumn.optional(),
 });
 
-export const copyWeekMenuSchema = z.object({
-  fromWeekStart: z.string().min(1).max(50),
-  toWeekStart: z.string().min(1).max(50),
-});
+/** `YYYY-MM-DD`, существующая дата и понедельник; `new Date` от такой строки — UTC-полночь. */
+const weekStartDate = z.iso
+  .date("Week start must be a valid date in YYYY-MM-DD format")
+  .refine((value) => new Date(value).getUTCDay() === 1, "Week start must be a Monday");
+
+export const copyWeekMenuSchema = z
+  .object({
+    fromWeekStart: weekStartDate,
+    toWeekStart: weekStartDate,
+  })
+  .refine((body) => body.fromWeekStart !== body.toWeekStart, {
+    message: "Source and target weeks must differ",
+    path: ["toWeekStart"],
+  });

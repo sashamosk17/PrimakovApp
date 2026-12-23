@@ -5,6 +5,7 @@
 import { Request, Response, NextFunction } from "express";
 import { GetAnnouncementsUseCase } from "../../application/announcement/GetAnnouncementsUseCase";
 import { GetAnnouncementByCategoryUseCase } from "../../application/announcement/GetAnnouncementByCategoryUseCase";
+import { respondWithError } from "./respondWithError";
 
 export class AnnouncementController {
   constructor(
@@ -16,7 +17,7 @@ export class AnnouncementController {
     try {
       const result = await this.getAnnouncementsUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       // Map to Flutter-compatible format (keep full content so client can display and expand without truncation)
@@ -49,7 +50,7 @@ export class AnnouncementController {
 
       const result = await this.getAnnouncementByCategoryUseCase.execute(category);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       // Map to Flutter-compatible format (keep full content so client can display and expand without truncation)

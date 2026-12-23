@@ -2,6 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { versionRoutes } from '../../src/presentation/routes/versionRoutes';
 import { sessionGuard } from '../../src/presentation/middleware/sessionGuardMiddleware';
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
 import { MockUserRepository } from '../../src/infrastructure/database/mock/MockUserRepository';
 
 describe('GET /api/version', () => {
@@ -9,7 +10,7 @@ describe('GET /api/version', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/version', versionRoutes({ version: '3.1.4', minAppVersion: '2.0.0' }));
-    app.use('/api', sessionGuard(new MockUserRepository()));
+    app.use('/api', sessionGuard(new MockUserRepository(), new MockSessionRepository()));
     return app;
   };
 

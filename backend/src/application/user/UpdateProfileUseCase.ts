@@ -1,6 +1,8 @@
-import { IUserRepository } from "../../domain/repositories/IUserRepository";
+import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
+import { isAllowedAvatarUrl, MAX_AVATAR_URL_LENGTH } from "../../domain/validation/userSchemas";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface UpdateProfileInput {
   userId: string;
@@ -55,39 +57,27 @@ export class UpdateProfileUseCase {
       if (typeof avatarUrl !== "string") {
         return Result.fail("Avatar URL must be a string");
       }
-      if (avatarUrl.length > 200000) {
+      if (avatarUrl.length > MAX_AVATAR_URL_LENGTH) {
         return Result.fail("Avatar URL / data too large");
+      }
+      if (!isAllowedAvatarUrl(avatarUrl)) {
+        return Result.fail("Avatar must be a base64 data:image (png, jpeg, webp, gif) URL");
       }
     }
 
-    // Загружаем пользователя
-    const userResult = await this.userRepository.findById(userId);
-    if (userResult.isFailure) {
-      return Result.fail(userResult.error as string);
-    }
-    if (!userResult.value) {
-      return Result.fail("User not found");
-    }
-
-    const user = userResult.value;
-
-    // Domain-метод выполняет обновление
-    user.updateProfile(
-      firstName?.trim(),
-      lastName?.trim(),
+    // Пишутся только переданные поля: параллельная смена email, класса или роли не откатывается (BE-139)
+    const updated = await this.userRepository.update(userId, {
+      firstName: firstName?.trim(),
+      lastName: lastName?.trim(),
       avatarUrl,
       twoFactorEnabled,
-      clearedIfEmpty(birthDate),
-      clearedIfEmpty(phone),
-      clearedIfEmpty(telegram)
-    );
-
-    // Сохраняем через существующий upsert-метод
-    const saveResult = await this.userRepository.save(user);
-    if (saveResult.isFailure) {
-      return Result.fail(saveResult.error as string);
+      birthDate: clearedIfEmpty(birthDate),
+      phone: clearedIfEmpty(phone),
+      telegram: clearedIfEmpty(telegram),
+    });
+    if (updated.isFailure && updated.error !== USER_NOT_FOUND) {
+      return storageFailure("Failed to update profile", updated.error);
     }
-
-    return Result.ok(user);
+    return updated;
   }
 }

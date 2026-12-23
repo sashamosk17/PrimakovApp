@@ -6,31 +6,66 @@
 
 ## 1. Серверная часть (Backend)
 
-Корень каталога: [backend/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend)
+Корень каталога: [backend/](../backend)
 
 ### 1.1. Точка входа и конфигурация
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
-| [backend/src/main.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/main.ts) | Точка входа сервера: валидация env, инициализация пула PostgreSQL, запуск SQL-миграций, сборка DI-контейнера репозиториев, подключение роутов и middleware, graceful shutdown. | `startServer()` |
-| [backend/src/infrastructure/config/validateEnv.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS в production, DEMO_MODE, MIN_APP_VERSION). | `validateEnvironment()`, `isDemoMode()` |
+| [backend/src/main.ts](../backend/src/main.ts) | Точка входа сервера: валидация env, инициализация пула PostgreSQL, запуск SQL-миграций, сборка DI-контейнера репозиториев, подключение роутов и middleware, graceful shutdown. | `startServer()` |
+| [backend/src/infrastructure/config/validateEnv.ts](../backend/src/infrastructure/config/validateEnv.ts) | Проверка переменных окружения при старте (JWT_SECRET, DB_*, ALLOWED_ORIGINS при любом NODE_ENV, кроме development и test, — BE-196, DEMO_MODE, MIN_APP_VERSION, BOARDING_EVENING_CHECK_IN_FROM, CAMPUS_*). | `validateEnvironment()`, `isDemoMode()` |
+| backend/src/infrastructure/config/nodeEnv.ts | Общее для `validateEnv.ts` и `cors.ts` правило: незаданный или пустой `NODE_ENV` — production, `ALLOWED_ORIGINS` не обязателен только в development и test (BE-196). | `getNodeEnv()`, `isAllowedOriginsRequired()` |
+| backend/src/infrastructure/config/boardingConfig.ts | Настройки пансиона из окружения: начало вечернего окна `BOARDING_EVENING_CHECK_IN_FROM` и зона кампуса `CAMPUS_*` (BE-137). | `getBoardingHours()`, `getCampusZone()` |
 | backend/src/infrastructure/config/appVersion.ts | Версия сервера из `package.json` и минимальная версия приложения из `MIN_APP_VERSION` (BE-40). | `getAppVersion()`, `getMinAppVersion()`, `isValidAppVersion()` |
-| [backend/src/infrastructure/config/processErrorHandlers.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/processErrorHandlers.ts) | Обработчики `uncaughtException`/`unhandledRejection`: лог с типом события и стеком, graceful shutdown с кодом 1, принудительный выход по таймауту. | `registerProcessErrorHandlers()`, `createProcessErrorHandlers()` |
-| [backend/src/infrastructure/database/demo/seedDemo.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/demo/seedDemo.ts) | Демо-учётки (BE-07a): только при DEMO_MODE=true, миграции + upsert учёток из 007 + восстановление отключённых 033. Идемпотентен. | `seedDemo()`, `DEMO_ACCOUNTS`, `DEMO_PASSWORD_HASH` |
+| [backend/src/infrastructure/config/processErrorHandlers.ts](../backend/src/infrastructure/config/processErrorHandlers.ts) | Обработчики `uncaughtException`/`unhandledRejection`: лог с типом события и стеком, graceful shutdown с кодом 1, принудительный выход по таймауту. | `registerProcessErrorHandlers()`, `createProcessErrorHandlers()` |
+| `backend/src/infrastructure/config/gracefulShutdown.ts` | Штатная остановка: воркеры и HTTP-сервер → записи аудита → пул БД, общий предел 8 секунд (BE-226). | `createGracefulShutdown()` |
+| [backend/src/infrastructure/database/demo/seedDemo.ts](../backend/src/infrastructure/database/demo/seedDemo.ts) | Демо-учётки (BE-07a): только при DEMO_MODE=true, миграции + upsert учёток из 007 + восстановление отключённых 033. Идемпотентен. | `seedDemo()`, `DEMO_ACCOUNTS`, `DEMO_PASSWORD_HASH` |
 | backend/src/infrastructure/database/demo/demoContent.ts | Демо-меню, расписание и сторис (BE-07b); не трогает даты, на которые данные уже есть. | `seedDemoContent()` |
 | backend/src/infrastructure/database/demo/demoDates.ts | Даты демо-данных по Москве. | `moscowDate()`, `addDays()` |
-| [backend/src/cli/seedDemo.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/cli/seedDemo.ts) | CLI `npm run seed:demo` (из `dist`, работает в прод-контейнере). | — |
+| [backend/src/cli/seedDemo.ts](../backend/src/cli/seedDemo.ts) | CLI `npm run seed:demo` (из `dist`, работает в прод-контейнере). | — |
 | backend/eslint.config.js | ESLint (BE-15): typescript-eslint recommended + `no-floating-promises` (type-aware через `tsconfig.test.json`) для `src/` и `tests/`; разовые скрипты и `dist` игнорируются. С BE-65 все правила — `error` (проверяет `tests/unit/lintConfig.test.ts`). Запуск: `npm run lint`. | — |
+| backend/src/shared/storageFailure.ts | Сбой хранилища в use case: причина — в лог через `describeError()`, наружу — `Result.fail(STORAGE_FAILURE)` (BE-140). | `STORAGE_FAILURE`, `storageFailure()`, `repositoryFailure()` — пропускает ожидаемые ошибки репозитория (BE-144) |
+| backend/src/shared/describeError.ts | Пойманная ошибка для серверного лога: стек, `code`, `constraint`, `table`, вложенные `cause`/`errors`; без `detail` и `where` с ПДн (BE-205, BE-231). У ошибок pg класса `22` значение в кавычках заменено на `"…"` в тексте и в стеке (BE-239). Передавать ошибку в `console` напрямую запрещает ESLint. | `describeError()`, `describeMessage()` — только текст, без стека |
 | backend/src/shared/errorMessage.ts | Текст пойманной ошибки из `unknown` в `catch`; `undefined`, если текста нет (BE-65). | `errorMessage()` |
 | backend/tests/integration/helpers/pg.ts | Харнесс тестов Postgres-репозиториев (BE-19): временная БД из `MIGRATION_TEST_DATABASE_URL` с миграциями, очистка таблиц между тестами (кроме `migrations`), удаление БД. Без переменной наборы пропускаются. Запуск: `npm run test:pg`; тесты репозиториев — в `tests/integration/postgres/` (BE-43): `PostgresUserRepository.test.ts` (BE-43a), `PostgresGradeRepository.test.ts` — оценки и предметы (BE-43b), `PostgresScheduleRepository.test.ts` — расписание и уроки (BE-43c), `PostgresBoardingRepository.test.ts` — чекины, заявки на выезд и реестр пансиона (BE-43d), `PostgresRequestRepository.test.ts` — сервисные заявки (BE-43e), `PostgresDeadlineRepository.test.ts` — дедлайны и журнал уведомлений (BE-43f), `PostgresHouseRepository.test.ts` и `PostgresRatingRepository.test.ts` — баллы Домов и отзывы (BE-43g), `PostgresCanteenMenuRepository.test.ts`, `PostgresRoomRepository.test.ts`, `PostgresStoryRepository.test.ts` — меню столовой, аудитории и сторис (BE-43h), `PostgresAuditRepository.test.ts` и `PostgresAnnouncementRepository.test.ts` — журнал аудита и объявления (BE-43i). Наличие индексов на внешних ключах на `users` (BE-70) проверяет `UserForeignKeyIndexes.test.ts` через `helpers/userForeignKeys.ts`. | `createTestDatabase()`, `describeWithDb`, `PgTestDatabase` |
+| backend/tests/helpers/freezeTime.ts | Фиксирует `Date`, не трогая таймеры: проверки, зависящие от «сегодня», в API-тестах (BE-150). | `freezeTime()` |
+| backend/tests/helpers/uuidIds.ts | UUID вместо коротких id моков для маршрутов, проверяющих id в пути (BE-145). | `withUuidIds()`, `USER_1`, `REQ_1` … |
+| backend/tests/api/adminImportTakenEmail.test.ts | BE-172: занятый email при импорте — понятная ошибка в `errors[]`. | — |
+| backend/tests/integration/postgres/AdminImportTakenEmail.test.ts | BE-172: то же на Postgres — регистр, удалённая учётка, параллельный импорт. | — |
+| backend/tests/api/adminUserContacts.test.ts | BE-185: формат телефона и telegram при правке учётки администратором. | — |
+| backend/tests/api/auditCreatedEntityId.test.ts | BE-181: `entityId` в аудите — id созданной сущности, а не `id` из тела. BE-218: при удалении урока — id урока из URL. | — |
+| backend/tests/api/userRoleRace.test.ts | BE-180: роль цели сменилась во время блокировки, удаления или сброса пароля. | — |
+| backend/tests/integration/postgres/AdminUserRoleRace.test.ts | BE-180: та же гонка на Postgres. | — |
+| backend/tests/integration/postgres/ManualScriptsPrivacy.test.ts | BE-244: `check-db` и `force-migrate` не печатают email, хеш и `detail` ошибки pg. | — |
+| backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
+| backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
+| backend/tests/api/storyPrivacy.test.ts | BE-97: состав полей сторис по ролям, нет id автора и чужих зрителей. | — |
+| backend/tests/integration/postgres/AuditBodyCleanup.test.ts | BE-122: миграция `048` стирает `details.body` старого аудита, кроме меню столовой. | — |
+| backend/tests/integration/postgres/AuditSystemRecordCleanup.test.ts | BE-68: миграция `052` убирает имя, класс, комнату и заголовок заявки из старых записей фоновых проверок. | — |
+| backend/tests/integration/DeletedUserPurge.test.ts | BE-13, BE-68: окончательное стирание учёток на Postgres — срок, обезличивание, повтор, откат. | — |
+| backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
+| backend/src/infrastructure/config/LoginProbeStore.ts | Доверенные учётки с неудачным входом с одного IP за 5 минут, до 500 адресов (BE-248). | `LoginProbeStore` |
+| backend/tests/api/loginProbeLimits.test.ts, backend/tests/unit/LoginProbeStore.test.ts | BE-248: потолок входа на IP и предел проб доверенных учёток. | — |
+| backend/tests/api/loginTrustedAddress.test.ts, backend/tests/unit/TrustedLoginStore.test.ts | BE-202, BE-245: подбор с чужих адресов и исчерпанный лимит по IP не закрывают вход с доверенного. | — |
+| backend/tests/api/authStorageFailure.test.ts | BE-201: сбой БД при входе — 500 без текста, лимит попыток не расходуется. | — |
+| backend/tests/api/authAbortedLogin.test.ts | BE-229: обрыв соединения до ответа не отменяет неудачную попытку входа (лимиты учётки и IP). | — |
+| backend/tests/api/requestPartialUpdate.test.ts | BE-200: параллельные правки заявки не затирают друг друга. | — |
+| backend/tests/api/requestComments.test.ts | BE-131: запись истории заметок заявки, доступ к ней и состав ответа по ролям. | — |
+| backend/tests/unit/RequestPrioritySla.test.ts | BE-230: смена приоритета пересчитывает срок SLA, воркер не возвращает старый. | — |
+| backend/tests/api/adminNotFound.test.ts | BE-173: 404 на неизвестный id предмета, назначения и блюда. | — |
+| backend/tests/api/adminAuditSubjectsImport.test.ts | BE-174: аудит предметов и каждой импортированной учётки, без ПДн; BE-243: неизвестный исход создания. | — |
+| backend/tests/integration/SeedDemo.test.ts | BE-07, BE-178, BE-235: демо-сид на Postgres; у каждого теста своя копия БД, данные миграций не дублируются; базы создаются и удаляются только в хуках. | — |
+| backend/tests/unit/demoDates.test.ts | BE-178: границы суток по Москве, конец месяца и года. | — |
+| backend/tests/integration/postgres/ScheduleMenuUniqueness.test.ts | BE-171: слияние дублей миграцией 045, параллельное создание расписаний и меню. | — |
+| backend/tests/integration/postgres/RequestComments.test.ts | BE-131: атомарность записи истории, конфликт и гонка, внешние ключи, перенос notes миграцией 050. | — |
 | backend/tests/integration/fixtures/legacy-init.sql | Бывший `backend/init.sql` (BE-46): старая схема прод-тома Postgres. Только для `MigrationsCleanDatabase.test.ts`, который накатывает миграции поверх неё; схему задают только миграции. Отсутствие `init.sql` и его монтирования в compose проверяет `tests/unit/SingleSchemaSource.test.ts`. | — |
-| [backend/src/infrastructure/config/database.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
-| [backend/src/infrastructure/config/cors.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing. | `corsConfig` |
-| [backend/src/infrastructure/config/rateLimiter.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/config/rateLimiter.ts) | Ограничители частоты запросов: general (100/мин), auth (5/мин), write (20/мин). | `generalRateLimiter`, `authRateLimiter`, `writeRateLimiter` |
-| [backend/src/shared/types.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/shared/types.ts) | Глобальные типы данных: роли пользователей (`Role`), системные привилегии (`Permission`), payload токена (`AuthPayload`). | `Role`, `Permission`, `AuthPayload` |
-| [backend/src/shared/constants.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/shared/constants.ts) | Ролевая матрица доступа: словарь разрешений для каждой роли (RBAC). | `ROLE_PERMISSIONS` |
+| [backend/src/infrastructure/config/database.ts](../backend/src/infrastructure/config/database.ts) | Конфигурация и управление пулом соединений `pg.Pool`, обработка дисконнектов. | `createDatabasePool()`, `closeDatabasePool()`, `getDatabasePool()` |
+| [backend/src/infrastructure/config/cors.ts](../backend/src/infrastructure/config/cors.ts) | Конфигурация Cross-Origin Resource Sharing; запрещённый `Origin` — 403 `CORS_FORBIDDEN` (BE-223). | `corsConfig` |
+| [backend/src/infrastructure/config/rateLimiter.ts](../backend/src/infrastructure/config/rateLimiter.ts) | Ограничители частоты запросов: запись (30/мин на пользователя, BE-232), неудачные входы по IP и по email, неудачная смена пароля (BE-138). | `createLoginLimiters`, `createPasswordChangeLimiter`, `writeRateLimiter` |
+| [backend/src/shared/types.ts](../backend/src/shared/types.ts) | Глобальные типы данных: роли пользователей (`Role`), системные привилегии (`Permission`), payload токена (`AuthPayload`). | `Role`, `Permission`, `AuthPayload` |
+| [backend/src/shared/constants.ts](../backend/src/shared/constants.ts) | Ролевая матрица доступа: словарь разрешений для каждой роли (RBAC). | `ROLE_PERMISSIONS` |
 
 ### 1.2. Слой домена (Domain Layer)
-Каталог: [backend/src/domain/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain)
+Каталог: [backend/src/domain/](../backend/src/domain)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
@@ -43,38 +78,51 @@
 | `domain/entities/Announcement.ts` | Сущность официального объявления с категоризацией. | `class Announcement` |
 | `domain/entities/Grade.ts` | Сущность академической оценки (значение 2-5, вес 1 / 1.5 / 2, триместр, дата, тема). | `class Grade`, `interface SubjectGradeSummary` |
 | `domain/entities/HousePointTransaction.ts` | Сущность транзакции баллов Лиги Домов (`NORTH`, `SOUTH`, `EAST`, `WEST`). | `class HousePointTransaction` |
-| `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (геолокация, статус, комната). | `class BoardingCheckIn` |
-| `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED); `isActiveAt()` — действует ли отъезд в заданный момент (BE-82). | `class WeekendLeaveRequest` |
+| `domain/entities/BoardingCheckIn.ts` | Сущность вечерней переклички воспитанника пансиона (время, статус, помета о кампусе); `PRESENT` и `LATE` — ученик на месте. | `class BoardingCheckIn`, `isOnCampus()` |
+| `domain/value-objects/CampusZone.ts` | Зона кампуса: расстояние до центра и помета отметки `ON_CAMPUS` / `OFF_CAMPUS` / `UNKNOWN` (BE-137). | `distanceMeters()`, `campusPresence()` |
+| `domain/entities/WeekendLeaveRequest.ts` | Сущность заявления на выезд из пансиона на выходные (статусы PENDING/APPROVED/REJECTED); `isActiveAt()` — действует ли отъезд в заданный момент (BE-82), `conflictsWith()` — пересечение с другой заявкой (BE-154). | `class WeekendLeaveRequest`, `leavePeriod()` |
+| `domain/entities/UserNotification.ts` | Уведомление в списке пользователя и его типы (BE-176). | `interface UserNotification`, `NewUserNotification`, `type NotificationType` |
 | `domain/value-objects/Email.ts` | Value Object валидного адреса электронной почты с нормализацией. | `class Email` |
 | `domain/value-objects/Password.ts` | Value Object пароля: асинхронное хеширование и сравнение bcrypt (10 раундов). | `class Password` |
 | `domain/validation/passwordPolicy.ts` | Политика паролей ACC-01: 10–72 символа, заглавная, строчная, цифра. | `passwordPolicySchema` |
 | `domain/repositories/IUserRepository.ts` | Контракт интерфейса репозитория пользователей. | `interface IUserRepository` |
-| `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний. | `interface IScheduleRepository` |
-| `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов. | `interface IDeadlineRepository` |
+| `domain/repositories/IScheduleRepository.ts` | Контракт интерфейса репозитория расписаний; `getLessonsByTeacher` — уроки учителя за день (BE-167). Правки одного урока (BE-169) принимают доменную проверку, которая получает свежие расписания даты. | `interface IScheduleRepository`, `LessonCheck`, `LessonSubstitution` |
+| `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов; `syncLessonHomework` приводит дедлайны класса к ДЗ урока (BE-153). | `interface IDeadlineRepository`, `LessonHomework`, `HomeworkPlan` |
 | `domain/repositories/IRatingRepository.ts` | Контракт интерфейса репозитория оценок и отзывов. | `interface IRatingRepository` |
 | `domain/repositories/IStoryRepository.ts` | Контракт интерфейса репозитория историй гимназии. | `interface IStoryRepository` |
 | `domain/repositories/IAnnouncementRepository.ts` | Контракт интерфейса репозитория объявлений. | `interface IAnnouncementRepository` |
 | `domain/repositories/IGradeRepository.ts` | Контракт интерфейса репозитория успеваемости (сохранение пачкой, средневзвешенный балл). | `interface IGradeRepository` |
 | `domain/repositories/IHouseRepository.ts` | Контракт интерфейса репозитория Лиги Домов (турнирная таблица, запись транзакций). | `interface IHouseRepository` |
 | `domain/repositories/IBoardingRepository.ts` | Контракт интерфейса репозитория пансиона (вечерние чек-ины, заявления на выезд, ростер). | `interface IBoardingRepository` |
+| `domain/repositories/IUserNotificationRepository.ts` | Контракт списка уведомлений: пачка без дублей, страница с числом непрочитанных, отметка, очистка (BE-176). | `interface IUserNotificationRepository` |
 | `domain/services/AuthService.ts` | Доменный сервис аутентификации: сверка bcrypt-паролей, генерация JWT токенов. | `class AuthService` |
+| `domain/services/describeDevice.ts` | Подпись устройства и платформа из `User-Agent` (только известные значения). | `describeDevice` |
 | `domain/services/ScheduleService.ts` | Доменный сервис выборки расписания с fallback логикой. | `class ScheduleService` |
 | `domain/services/DeadlineService.ts` | Доменный сервис управления жизненным циклом дедлайнов. | `class DeadlineService` |
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
 | `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`), изменения заявки администратором и UUID в `:id`. | `createRequestSchema`, `updateRequestStatusSchema`, `adminUpdateRequestSchema`, `requestIdParamsSchema` |
+| `domain/services/gradeReplacement.ts` | Какие оценки добавить и удалить при повторном импорте ведомости (BE-204); нормализация предмета и периода. | `planGradeReplacement()`, `gradeScopeKey()`, `normalizeGradeText()` |
 | `domain/services/requestStatusPolicy.ts` | Правила переходов статусов заявки: `COMPLETED` и `CANCELLED` окончательные. | `isStatusTransitionAllowed` |
-| `domain/validation/adminUserSchemas.ts` | Zod-схемы учёток в админке: создание, пакетный импорт (≤ 200 строк), изменение (email ≤ 254, имя/фамилия ≤ 100, класс ≤ 50), статус `{ isActive }`, UUID в `:id`. | `createUserSchema`, `importUsersSchema`, `updateUserSchema`, `updateUserStatusSchema`, `userIdParamsSchema` |
-| `domain/validation/adminContentSchemas.ts` | Zod-схемы контента админки (BE-31): объявления, предметы, расписание и замены, меню столовой, модерация отзывов. У каждой строки и массива есть `.max()` — по VARCHAR в миграциях, для TEXT потолок (контент объявления ≤ 20 000, URL ≤ 2048, аллергенов ≤ 30 по ≤ 100). | `createAnnouncementSchema`, `updateAnnouncementSchema`, `createSubjectSchema`, `addLessonSchema`, `canteenMenuItemSchema` и др. |
+| `domain/services/requestAccessPolicy.ts` | Кто обрабатывает заявки: STAFF, ADMIN, SUPERADMIN. | `REQUEST_HANDLERS`, `isRequestHandler` |
+| `domain/validation/adminUserSchemas.ts` | Zod-схемы учёток в админке: создание, пакетный импорт (≤ 200 строк), изменение (email ≤ 254, имя/фамилия ≤ 100, класс ≤ 50; лишние поля и пустое тело → 400), статус `{ isActive }`. | `createUserSchema`, `importUsersSchema`, `updateUserSchema`, `updateUserStatusSchema` |
+| `domain/validation/adminParamsSchemas.ts` | Zod-схемы параметров пути админки (BE-90): все id — UUID (`z.guid`), иначе 400. | `userIdParamsSchema`, `ratingIdParamsSchema`, `teacherSubjectParamsSchema`, `scheduleLessonParamsSchema` и др. |
+| `domain/validation/paginationSchemas.ts` | Общие части Zod-схем постраничных списков: целое из строки query, предел `offset` (BE-157). | `integerParam`, `OFFSET_MAX` |
+| `domain/validation/adminQuerySchemas.ts` | Zod-схемы query списков пользователей и аудита (BE-146). | `adminUsersQuerySchema`, `auditLogsQuerySchema` |
+| `domain/validation/calendarDate.ts` | Zod-тип «календарный день»: строгая существующая `YYYY-MM-DD` (BE-144). | `calendarDate` |
+| `domain/validation/readParamsSchemas.ts` | Zod-схемы параметров чтений: дата, id профиля и расписания, этаж (BE-145). | `dateParamsSchema`, `userScheduleParamsSchema`, `profileParamsSchema`, `profileQuerySchema`, `floorParamsSchema` |
+| `domain/validation/adminContentSchemas.ts` | Zod-схемы контента админки (BE-31): объявления, предметы, расписание и замены, меню столовой, модерация отзывов. У каждой строки и массива есть `.max()` — по VARCHAR в миграциях, для TEXT потолок (контент объявления ≤ 20 000, URL ≤ 2048, аллергенов ≤ 30 по ≤ 100). Числа — от 0 до предела колонки, для INTEGER только целые (BE-92). Id в телах — UUID (BE-189). | `createAnnouncementSchema`, `updateAnnouncementSchema`, `createSubjectSchema`, `addLessonSchema`, `canteenMenuItemSchema` и др. |
+| `domain/validation/storySchemas.ts` | Zod-схемы тела сторис: границы полей, только https в ссылках, лишние поля отклоняются (BE-99, BE-159); `:storyId` — UUID (BE-161). | `createStorySchema`, `updateStorySchema`, `storyIdParamsSchema` |
 | `domain/validation/ratingSchemas.ts` | Zod-схема `POST /ratings`: `.strict()`, оценка — целое 1–5, `teacherId` до 100, `comment` до 2000 символов. | `rateTeacherSchema`, `RATING_MIN`, `RATING_MAX` |
-| `domain/validation/gradeSchemas.ts` | Zod-схема импорта оценок МЭШ (`POST /grades/admin/import`, `POST /admin/grades/import`, `.strict()`): CSV до 100 000 символов и 1000 строк, период непустой до 100, фильтр класса до 50; лимиты строк для use case — длины колонок `grades`, вес, оценок в строке и в импорте, длина ФИО. | `importMeshGradesSchema`, `IMPORT_MAX_ROWS`, `MAX_GRADE_*`, `MAX_GRADES_PER_ROW`, `MAX_GRADES_PER_IMPORT`, `MIN_STUDENT_NAME_LENGTH` |
+| `domain/validation/gradeSchemas.ts` | Zod-схема импорта оценок МЭШ (`POST /admin/grades/import`, `.strict()`): CSV до 100 000 символов и 1000 строк, период непустой до 100, фильтр класса до 50; лимиты строк для use case — длины колонок `grades`, вес, оценок в строке и в импорте, длина ФИО. | `importMeshGradesSchema`, `IMPORT_MAX_ROWS`, `MAX_GRADE_*`, `MIN_GRADE_WEIGHT`, `MAX_GRADES_PER_ROW`, `MAX_GRADES_PER_IMPORT`, `MIN_STUDENT_NAME_LENGTH` |
 | `domain/validation/houseSchemas.ts` | Zod-схема `POST /houses/award` (`.strict()`): Дом и категория — как CHECK в БД, баллы — целое 1–500, причина непустая до 500 символов, `studentId` — UUID или `null`. | `awardHousePointsSchema`, `MAX_HOUSE_POINTS` |
-| `domain/validation/userSchemas.ts` | Zod-схемы `PUT /users/me` и `PUT /users/me/notifications` (`.strict()` против mass assignment): имя до 50, дата `YYYY-MM-DD` с 1900 года, телефон до 50 (7–15 цифр), telegram до 100 (ник, не ссылка), `""`/`null` очищает контакт, фото до 200 000 символов и только `http(s)`/`data:image/*`; настройки — только четыре boolean. | `updateProfileSchema`, `updateNotificationSettingsSchema`, `MAX_AVATAR_URL_LENGTH` |
-| `domain/validation/boardingSchemas.ts` | Zod-схемы пансиона; мутации — `.strict()`: отметка (заметка до 500, координаты в диапазоне, `null` допустим), заявление на выезд (даты до 50 символов, разбираемые, возврат не раньше выезда), смена статуса (`APPROVED`/`REJECTED`), `:id` — UUID; query списка заявлений (`status`, `days`, `limit` ≤ 100; BE-81). | `boardingCheckInSchema`, `createLeaveRequestSchema`, `updateLeaveRequestStatusSchema`, `leaveRequestIdParamsSchema`, `leaveRequestsQuerySchema` |
-| `domain/validation/deadlineSchemas.ts` | Zod-схема валидации создания дедлайна. | `createDeadlineSchema` |
+| `domain/validation/userSchemas.ts` | Zod-схемы `PUT /users/me` и `PUT /users/me/notifications` (`.strict()` против mass assignment): имя до 50, дата `YYYY-MM-DD` с 1900 года, телефон до 50 (7–15 цифр), telegram до 100 (ник, не ссылка), `""`/`null` очищает контакт, фото до 200 000 символов и только `data:image` в base64 — png, jpeg, webp, gif (BE-184); настройки — только четыре boolean. Роль и query `GET /users/directory` (BE-125). | `roleSchema`, `directoryQuerySchema`, `updateProfileSchema`, `updateNotificationSettingsSchema`, `MAX_AVATAR_URL_LENGTH` |
+| `domain/validation/boardingSchemas.ts` | Zod-схемы пансиона; мутации — `.strict()`: отметка (заметка до 500, координаты в диапазоне, `null` допустим), заявление на выезд (даты — строгий ISO до 50 символов, возврат позже выезда), смена статуса (`APPROVED`/`REJECTED`), `:id` — UUID; query списка заявлений (`status`, `days`, `limit` ≤ 100; BE-81). | `boardingCheckInSchema`, `createLeaveRequestSchema`, `updateLeaveRequestStatusSchema`, `leaveRequestIdParamsSchema`, `leaveRequestsQuerySchema` |
+| `domain/validation/notificationSchemas.ts` | Zod-схемы списка уведомлений: `limit` 1–100 (по умолчанию 50), `offset`, UUID в пути (BE-176). | `notificationListQuerySchema`, `notificationIdParamsSchema` |
+| `domain/validation/deadlineSchemas.ts` | Zod-схемы создания дедлайна (срок без смещения — МСК, границы дат), статуса выполнения и `:deadlineId`. | `createDeadlineSchema`, `completeDeadlineSchema`, `deadlineIdParamsSchema` |
 
 ### 1.3. Слой сценариев (Application Layer / Use Cases)
-Каталог: [backend/src/application/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application)
+Каталог: [backend/src/application/](../backend/src/application)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
@@ -83,22 +131,33 @@
 | `application/audit/PurgeExpiredAuditLogsUseCase.ts` | Retention (BE-12): удаляет записи `audit_logs` старше `AUDIT_RETENTION_DAYS` вместе с IP. | `class PurgeExpiredAuditLogsUseCase` |
 | `application/audit/DataRetentionWorker.ts` | Фоновый воркер сроков хранения: при старте и раз в сутки выполняет задачи очистки; ошибка одной не останавливает остальные. | `class DataRetentionWorker` |
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
-| `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней. | `class PurgeDeletedUsersUseCase` |
+| `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней; общие записи обезличиваются (BE-68). | `class PurgeDeletedUsersUseCase` |
+| `application/user/PurgeInactiveSessionsUseCase.ts` | Retention (BE-164): удаляет истёкшие и закрытые сессии. | `class PurgeInactiveSessionsUseCase` |
+| `application/notification/CreateNotificationsUseCase.ts` | Пишет пачку уведомлений в списки пользователей с учётом настроек; не бросает, сбой — в лог (BE-176). | `class CreateNotificationsUseCase` |
+| `application/notification/NotifySubstitutionUseCase.ts` | Замена учителя → ученикам класса, новому и снятому учителю; прошедшие уроки пропускаются (BE-176). | `class NotifySubstitutionUseCase` |
+| `application/notification/NotifyLeaveDecisionUseCase.ts` | Решение по заявке на выезд → ученику, в том числе автоматическое (BE-176). | `class NotifyLeaveDecisionUseCase` |
+| `application/notification/GetNotificationsUseCase.ts` | Страница своих уведомлений и число непрочитанных (BE-176). | `class GetNotificationsUseCase` |
+| `application/notification/MarkNotificationsReadUseCase.ts` | Отметка одного или всех своих уведомлений прочитанными (BE-176). | `class MarkNotificationsReadUseCase` |
+| `application/notification/PurgeExpiredNotificationsUseCase.ts` | Retention (BE-176): удаляет уведомления старше `NOTIFICATION_RETENTION_DAYS` дней. | `class PurgeExpiredNotificationsUseCase` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
 | `application/user/ChangePasswordUseCase.ts` | Смена пароля: проверка текущего, политика, снятие `mustChangePassword`, новый токен. | `class ChangePasswordUseCase` |
 | `application/user/GetTeachersUseCase.ts` | Сценарий выборки всех преподавателей для рейтинга. | `class GetTeachersUseCase` |
 | `application/schedule/GetScheduleByUserIdUseCase.ts` | Сценарий выборки персонального расписания ученика на дату (с проверкой доступа). | `class GetScheduleByUserIdUseCase` |
-| `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к персональному расписанию (VIS-01): своё и учителей — всем; расписание ученика — ему, учителям и администрации. | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `SCHEDULE_FORBIDDEN` |
+| `application/schedule/scheduleAccessPolicy.ts` | Правила доступа к персональному расписанию (VIS-01): своё и учителей — всем; расписание ученика — ему, учителям, STAFF и администрации. ДЗ урока — всем, кроме STAFF (BE-96). | `class ScheduleAccessPolicy`, `canViewAnyScheduleOf`, `canViewHomework`, `SCHEDULE_FORBIDDEN` |
+| `application/schedule/AutoHomeworkSyncUseCase.ts` | Дедлайны учеников класса по ДЗ урока (BE-153): текст, срок по МСК; сбой — в лог. Вызывается из `AddLessonToScheduleUseCase`. | `class AutoHomeworkSyncUseCase` |
 | `application/schedule/GetScheduleUseCase.ts` | Сценарий выборки расписания группы. | `class GetScheduleUseCase` |
 | `application/schedule/GetScheduleByDateUseCase.ts` | Сценарий выборки расписания группы на конкретный день. | `class GetScheduleByDateUseCase` |
+| `application/request/GetRequestCommentsUseCase.ts` | История заметок заявки: создателю — без имён, обработчикам — с автором, остальным — как несуществующая (BE-131). | `class GetRequestCommentsUseCase` |
 | `application/deadline/CreateDeadlineUseCase.ts` | Сценарий создания нового дедлайна. | `class CreateDeadlineUseCase` |
 | `application/deadline/GetUserDeadlinesUseCase.ts` | Сценарий выборки списка задач конкретного пользователя. | `class GetUserDeadlinesUseCase` |
-| `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным. | `class CompleteDeadlineUseCase` |
+| `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным и снятия отметки (повтор не меняет результат). | `class CompleteDeadlineUseCase` |
 | `application/rating/RateTeacherUseCase.ts` | Сценарий отправки анонимной оценки преподавателю. | `class RateTeacherUseCase` |
 | `application/rating/GetTeacherRatingsUseCase.ts` | Отзывы по учителю; отдаёт только опубликованные (`APPROVED`). | `class GetTeacherRatingsUseCase` |
+| `application/rating/ratingAuthorPolicy.ts` | Отзыв для админки: `userId` автора — только `SUPERADMIN`, остальным подпись «Аноним» (BE-57). | `toModeratedRating()` |
 | `application/rating/PurgeExpiredRatingsUseCase.ts` | Retention (BE-14): удаляет отзывы `ratings`, созданные раньше `REVIEW_RETENTION_DAYS` дней. | `class PurgeExpiredRatingsUseCase` |
 | `application/story/GetStoriesUseCase.ts` | Сценарий выборки актуальных историй гимназии. | `class GetStoriesUseCase` |
+| `application/story/storyView.ts` | Состав сторис в ответах API: свой просмотр, счётчик для учителей и администрации, без автора и чужих id (BE-97). | `toStoryView()`, `StoryView` |
 | `application/story/MarkStoryAsViewedUseCase.ts` | Сценарий фиксации факта просмотра истории пользователем. | `class MarkStoryAsViewedUseCase` |
 | `application/story/CreateStoryUseCase.ts` | Сценарий создания новой истории гимназии с ссылкой и таймером. | `class CreateStoryUseCase` |
 | `application/story/UpdateStoryUseCase.ts` | Сценарий обновления параметров истории гимназии. | `class UpdateStoryUseCase` |
@@ -106,61 +165,71 @@
 | `application/announcement/GetAnnouncementsUseCase.ts` | Сценарий выборки объявлений гимназии. | `class GetAnnouncementsUseCase` |
 | `application/announcement/GetAnnouncementByCategoryUseCase.ts` | Сценарий выборки объявлений по категории. | `class GetAnnouncementByCategoryUseCase` |
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
-| `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и пакетного сохранения оценок с весами. | `class AdminImportMeshGradesUseCase` |
-| `application/grades/studentNameMatcher.ts` | Поиск ученика для импорта МЭШ по классу и полному имени (с отчеством или без); тёзки в классе — неоднозначность. | `class StudentNameMatcher`, `normalizeGroup` |
+| `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и замены оценок троек «ученик, предмет, период» из файла (BE-204). | `class AdminImportMeshGradesUseCase` |
+| `application/grades/meshCsv.ts` | Чтение CSV ведомости: разделитель файла, колонки, ячейка оценок целиком, признаки сдвига колонок (BE-204). | `detectDelimiter()`, `parseCsvLine()`, `parseGradeTokens()`, `hasShiftedColumns()` |
+| `application/grades/importedGradeId.ts` | Постоянный id импортированной оценки по её содержанию и учебному году: повторный импорт не создаёт дублей (BE-148); границы учебного года. | `createGradeIdGenerator()`, `schoolYear()`, `schoolYearRange()` |
+| `application/grades/studentNameMatcher.ts` | Поиск ученика для импорта МЭШ по классу и полному имени (с отчеством или без); тёзки в классе — неоднозначность; `10А` и `10-А` — один класс (BE-186). | `class StudentNameMatcher`, `normalizeGroup`, `normalizeName` |
 | `application/grades/GetStudentGradesUseCase.ts` | Сценарий выборки полной ведомости оценок и расчета средневзвешенного балла ученика. | `class GetStudentGradesUseCase` |
 | `application/house/AwardHousePointsUseCase.ts` | Сценарий начисления баллов Дому («Север», «Юг», «Восток», «Запад») по категориям; сбой БД — общий текст в `Result`, причина в серверном логе (BE-84). | `class AwardHousePointsUseCase` |
 | `application/house/GetHouseCupStandingsUseCase.ts` | Сценарий расчета турнирной таблицы Кубка Лиги Домов и получения последних транзакций. | `class GetHouseCupStandingsUseCase` |
-| `application/boarding/BoardingCheckInUseCase.ts` | Сценарий вечерней переклички воспитанника пансиона с валидацией геолокации. | `class BoardingCheckInUseCase` |
-| `application/boarding/CreateWeekendLeaveRequestUseCase.ts` | Сценарий подачи заявления на выезд из пансиона на выходные. | `class CreateWeekendLeaveRequestUseCase` |
-| `application/boarding/curfewClock.ts` | Расчёты по московскому времени: окно комендантского часа, начало ночи, граница отметок реестра (последний подъём). | `isWithinCurfewWindow()`, `curfewNightStart()`, `rosterCheckInCutoff()` |
+| `application/boarding/BoardingCheckInUseCase.ts` | Сценарий отметки воспитанника пансиона: статус по времени и помета о кампусе; координаты не сохраняются (BE-137). | `class BoardingCheckInUseCase` |
+| `application/boarding/CreateWeekendLeaveRequestUseCase.ts` | Сценарий подачи заявления на выезд: не раньше сегодняшнего дня по МСК, без пересечений с `PENDING`/`APPROVED` ученика (BE-154), от часа до 100 дней (BE-206, BE-232). | `class CreateWeekendLeaveRequestUseCase` |
+| `application/boarding/curfewClock.ts` | Расчёты по московскому времени: окно комендантского часа, начало ночи, граница отметок реестра (днём — последний подъём, в комендантский час — начало вечернего окна, BE-137), поздняя отметка (22:00–06:00). | `isWithinCurfewWindow()`, `curfewNightStart()`, `rosterCheckInCutoff()`, `assertBoardingHours()`, `isLateCheckIn()` |
 | `application/boarding/GetBoardingRosterUseCase.ts` | Сценарий выборки суточного ростера переклички воспитанников пансиона. | `class GetBoardingRosterUseCase` |
-| `application/boarding/GetLeaveRequestsUseCase.ts` | Сценарий чтения заявлений на выезд: все `PENDING` и решённые за `days` дней, с лимитом (BE-81); сбой БД — общий текст в `Result`, причина в серверном логе (BE-80). | `class GetLeaveRequestsUseCase` |
+| `application/boarding/GetLeaveRequestsUseCase.ts` | Сценарий чтения заявлений на выезд: `PENDING` с непрошедшим возвращением (BE-183) и решённые за `days` дней, с лимитом (BE-81); сбой БД — общий текст в `Result`, причина в серверном логе (BE-80). | `class GetLeaveRequestsUseCase` |
 | `application/boarding/GetStudentBoardingStatusUseCase.ts` | Сценарий получения статуса пансиона гимназиста (сегодняшний чек-ин, активные заявления). | `class GetStudentBoardingStatusUseCase` |
-| `application/boarding/UpdateLeaveRequestStatusUseCase.ts` | Сценарий согласования или отклонения заявления на выезд: только `PENDING`, решение окончательное и пишется в аудит (BE-79). | `class UpdateLeaveRequestStatusUseCase` |
-| `application/admin/AdminGetDashboardStatsUseCase.ts` | Сценарий вычисления сводных метрик дашборда администратора. | `class AdminGetDashboardStatsUseCase` |
+| `application/boarding/UpdateLeaveRequestStatusUseCase.ts` | Сценарий согласования или отклонения заявления на выезд: только `PENDING`, решение окончательное и пишется в аудит (BE-79); просроченную одобрить нельзя (BE-219). | `class UpdateLeaveRequestStatusUseCase` |
+| `application/boarding/LeaveRequestExpiryWorker.ts` | Фоновое отклонение нерешённых заявок на выезд с прошедшей датой возвращения (BE-219); заблокированные пропускаются до следующего тика и не прерывают текущий (BE-233). | `class LeaveRequestExpiryWorker` |
+| `application/admin/AdminGetDashboardStatsUseCase.ts` | Сценарий вычисления сводных метрик дашборда администратора; CSI — только по одобренным отзывам (BE-116). | `class AdminGetDashboardStatsUseCase` |
 | `application/admin/AdminGetUsersUseCase.ts` | Сценарий выборки пользователей с пагинацией, поиском и фильтром ролей. | `class AdminGetUsersUseCase` |
 | `application/admin/AdminCreateUserUseCase.ts` | Создание учётки администратором с временным паролем от сервера. | `class AdminCreateUserUseCase` |
 | `application/admin/AdminResetPasswordUseCase.ts` | Сброс пароля: новый временный пароль, завершение сессий. | `class AdminResetPasswordUseCase` |
 | `application/admin/temporaryCredentials.ts` | Выдача временного пароля (TTL 7 дней). | `assignTemporaryPassword` |
 | `application/admin/AdminUpdateUserStatusUseCase.ts` | Сценарий активации/деактивации учетной записи пользователя. | `class AdminUpdateUserStatusUseCase` |
+| `application/admin/managedAccountWrite.ts` | Запись в чужую учётку со сверкой роли под блокировкой; при смене роли права проверяются заново (BE-180). | — |
 | `application/admin/AdminDeleteUserUseCase.ts` | Сценарий мягкого удаления пользователя (`softDelete`). | `class AdminDeleteUserUseCase` |
-| `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel. | `class AdminBatchImportUsersUseCase` |
-| `application/admin/CreateScheduleUseCase.ts` | Сценарий инициализации дня расписания для класса гимназии. | `class CreateScheduleUseCase` |
+| `application/admin/AdminBatchImportUsersUseCase.ts` | Сценарий пакетного создания пользователей из CSV/Excel; `onUserCreated` вызывается после создания каждой учётки (BE-238), `onUnconfirmed` — если БД не подтвердила создание (BE-243); оба — для аудита. | `class AdminBatchImportUsersUseCase` |
+| `application/admin/CreateScheduleUseCase.ts` | Сценарий инициализации дня расписания для класса гимназии; повторный запрос возвращает существующее (BE-171). | `class CreateScheduleUseCase` |
 | `application/admin/GetSubjectsUseCase.ts` | Сценарий получения справочника всех учебных дисциплин. | `class GetSubjectsUseCase` |
 | `application/admin/CreateSubjectUseCase.ts` | Сценарий создания новой учебной дисциплины. | `class CreateSubjectUseCase` |
 | `application/admin/DeleteSubjectUseCase.ts` | Сценарий удаления дисциплины из общешкольного реестра. | `class DeleteSubjectUseCase` |
 | `application/admin/AssignTeacherSubjectUseCase.ts` | Сценарий закрепления дисциплины за педагогом (аккредитация). | `class AssignTeacherSubjectUseCase` |
+| `application/admin/teacherExists.ts` | Общая проверка: предмет, урок и замену можно назначить только активному `TEACHER` (BE-127, BE-170). | `ensureActiveTeacher()` |
 | `application/admin/RemoveTeacherSubjectUseCase.ts` | Сценарий отзыва закрепления дисциплины у педагога. | `class RemoveTeacherSubjectUseCase` |
 | `application/admin/GetTeacherSubjectsUseCase.ts` | Сценарий выборки дисциплин конкретного преподавателя. | `class GetTeacherSubjectsUseCase` |
-| `application/admin/canteen/AdminCreateOrUpdateMenuUseCase.ts` | Сценарий создания или обновления меню столовой на день. | `class AdminCreateOrUpdateMenuUseCase` |
+| `application/admin/canteen/AdminCreateOrUpdateMenuUseCase.ts` | Сценарий создания или обновления меню столовой на день; блюда не трогает, занятые дата и приём пищи — `MENU_SLOT_TAKEN` (BE-171). | `class AdminCreateOrUpdateMenuUseCase` |
 | `application/admin/canteen/AdminAddMenuItemUseCase.ts` | Сценарий добавления блюда в меню с расчетом КБЖУ и аллергенов. | `class AdminAddMenuItemUseCase` |
 | `application/admin/canteen/AdminUpdateMenuItemUseCase.ts` | Сценарий изменения параметров блюда столовой. | `class AdminUpdateMenuItemUseCase` |
 | `application/admin/canteen/AdminDeleteMenuItemUseCase.ts` | Сценарий удаления позиции блюда из меню. | `class AdminDeleteMenuItemUseCase` |
-| `application/admin/canteen/AdminCopyWeekMenuUseCase.ts` | Сценарий копирования недельного рациона питания. | `class AdminCopyWeekMenuUseCase` |
+| `application/admin/canteen/AdminCopyWeekMenuUseCase.ts` | Сценарий копирования недельного рациона питания; уже заведённые приёмы пищи пропускаются (BE-94). | `class AdminCopyWeekMenuUseCase` |
+| `scripts/check-db.ts`, `scripts/check-db.js` | Ручная проверка БД: список миграций, число учёток по ролям, наличие демо-учётки; без email и хешей (BE-244). | Node.js script |
+| `scripts/force-migrate.ts`, `scripts/force-migrate.js` | Ручной запуск миграций; ошибка — через `describeError()`, код выхода 1 (BE-244). | Node.js script |
 | `scripts/copy-migrations.js` | Скрипт копирования всех SQL-файлов миграций в директорию `dist/` для продакшн сборки Docker. | Node.js script |
 
 ### 1.4. Слой представления (Presentation Layer: Routes, Controllers, Middleware)
-Каталог: [backend/src/presentation/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation)
+Каталог: [backend/src/presentation/](../backend/src/presentation)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
 | `presentation/routes/authRoutes.ts` | Роуты аутентификации (`/api/auth/login`; `/register` всегда отвечает `403 REGISTRATION_DISABLED`). | `authRoutes()` |
+| `presentation/routes/healthRoutes.ts` | Публичные `GET /health` и `GET /api/health`; при сбое БД — 503 без текста ошибки (BE-168). | `healthRoutes()` |
 | `presentation/routes/versionRoutes.ts` | Публичный `GET /api/version` → `{ version, minAppVersion }` (BE-40). | `versionRoutes()` |
 | `presentation/routes/userRoutes.ts` | Роуты профиля и учителей (`/api/users/me`, `/teachers`). | `userRoutes()` |
 | `presentation/routes/scheduleRoutes.ts` | Роуты расписания (`/api/schedule/user/:userId/:date`, `/:groupId`). | `scheduleRoutes()` |
 | `presentation/routes/deadlineRoutes.ts` | Роуты дедлайнов (`/api/deadlines`, `/:id/complete`). | `deadlineRoutes()` |
 | `presentation/routes/ratingRoutes.ts` | Роуты рейтингов учителей (`/api/ratings`). | `ratingRoutes()` |
-| `presentation/routes/storyRoutes.ts` | Роуты историй гимназии (`/api/stories`, `/:id/view`). | `storyRoutes()` |
+| `presentation/routes/storyRoutes.ts` | Роуты историй гимназии (`/api/stories`, `/:id/view`); создание, правка и удаление пишутся в аудит (BE-162). | `storyRoutes()` |
 | `presentation/routes/announcementRoutes.ts`| Роуты объявлений (`/api/announcements`). | `announcementRoutes()` |
 | `presentation/routes/roomRoutes.ts` | Роуты справочника аудиторий (`/api/rooms`, `/:number`). | `roomRoutes()` |
-| `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`). | `requestRoutes()` |
+| `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`, `/:id/comments`). | `requestRoutes()` |
 | `presentation/routes/canteenRoutes.ts` | Роуты меню столовой (`/api/canteen/menu/today`, `/:date`). | `canteenRoutes()` |
 | `presentation/routes/gradeRoutes.ts` | Роуты успеваемости (`/api/grades/my`). | `gradeRoutes()` |
 | `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`). | `houseRoutes()` |
-| `presentation/routes/boardingRoutes.ts`| Роуты пансиона (`/api/boarding/my-status`; `/check-in`, `/leave-request` — только STUDENT, BE-78); служебные `/admin/roster`, `/admin/leave-requests*` — `requireRoles` STAFF/TEACHER/ADMIN/SUPERADMIN (BE-24a). | `boardingRoutes()` |
+| `presentation/routes/boardingRoutes.ts`| Роуты пансиона (`/api/boarding/my-status`; `/check-in`, `/leave-request` — только STUDENT, BE-78; у `/leave-request` — `writeRateLimiter`, BE-206); служебные `/admin/roster`, `/admin/leave-requests*` — `requireRoles` STAFF/ADMIN/SUPERADMIN (BE-24a, BE-83). | `boardingRoutes()` |
+| `presentation/routes/notificationRoutes.ts` | Роуты списка уведомлений (`/api/notifications`), все роли, только свои; запись — с `writeRateLimiter` (BE-176). | `notificationRoutes` |
 | `presentation/routes/adminRoutes.ts` | Маршруты административной панели (`/api/admin/*`, RBAC guard, CSV импорт ведомостей, модерация анонсов). | `adminRoutes()` |
 | `presentation/controllers/AuthController.ts` | Контроллер обработки HTTP-запросов авторизации. | `class AuthController` |
+| `presentation/controllers/respondWithError.ts` | Ответ на неудачу use case: `STORAGE_FAILURE` → 500 без текста, иначе заданный статус и текст ошибки (BE-140). | `respondWithError()` |
 | `presentation/controllers/UserController.ts` | Контроллер профиля и управления пользователями. | `class UserController` |
 | `presentation/controllers/ScheduleController.ts` | Контроллер выдачи индивидуального/группового расписания. | `class ScheduleController` |
 | `presentation/controllers/DeadlineController.ts` | Контроллер управления задачами и статусами. | `class DeadlineController` |
@@ -170,62 +239,79 @@
 | `presentation/controllers/RoomController.ts` | Контроллер каталога аудиторий, корпусов и этажей. | `class RoomController` |
 | `presentation/controllers/RequestController.ts` | Контроллер создания и модерации сервисных заявок. | `class RequestController` |
 | `presentation/controllers/CanteenController.ts` | Контроллер столовой: меню на даты и приемы пищи. | `class CanteenController` |
-| `presentation/controllers/GradeController.ts` | Контроллер успеваемости ученика и импорта ведомостей МЭШ. | `class GradeController` |
+| `presentation/controllers/GradeController.ts` | Контроллер успеваемости ученика (импорт МЭШ — в `AdminController`). | `class GradeController` |
 | `presentation/controllers/HouseController.ts` | Контроллер лидерборда Домов и начисления очков. | `class HouseController` |
 | `presentation/controllers/BoardingController.ts` | Контроллер вечерних чек-инов, заявок на выезд и ростера пансиона. | `class BoardingController` |
+| `presentation/controllers/NotificationController.ts` | Контроллер списка уведомлений; поля ответа — как у `FormattedNotification` во Flutter (BE-176). | `class NotificationController` |
 | `presentation/controllers/AdminController.ts` | Контроллер админ-панели (дашборд, пользователи, CSV-импорт, тикеты). | `class AdminController` |
 | `presentation/middleware/authMiddleware.ts` | Проверка валидности Bearer JWT токена в заголовке запроса. | `authMiddleware` |
+| `presentation/middleware/generalRateLimiter.ts` | Общий лимит запросов: 100/мин на сессию и на пользователя с действительным токеном, иначе 300/мин на IP (BE-240); вход считают свои лимиты (BE-245), здесь для него потолок 3000/мин на IP (BE-248). | `createGeneralRateLimiter`, `createUserRateLimiter` |
 | `presentation/middleware/bearerToken.ts` | Единый разбор заголовка `Authorization` (только схема Bearer). | `extractBearerToken` |
-| `presentation/middleware/sessionGuardMiddleware.ts` | Проверка сессии по учётке: блокировка, версия пароля, обязательная смена. | `sessionGuard` |
+| `presentation/middleware/sessionGuardMiddleware.ts` | Проверка сессии: блокировка, версия пароля, обязательная смена, отзыв и срок сессии по `jti`. | `sessionGuard` |
 | `shared/utils/temporaryPassword.ts` | Криптостойкий генератор временных паролей без похожих символов. | `generateTemporaryPassword` |
+| `shared/utils/moscowTime.ts` | Календарный день и время по часам Europe/Moscow независимо от TZ процесса; DATE домена — UTC-полночь дня. | `moscowDateKey`, `utcDateKey`, `addDaysToDateKey`, `moscowWallTime`, `parseSchoolMoment` |
 | `presentation/middleware/rbacMiddleware.ts` | Проверка прав доступа пользователя по списку `Permission`. | `requirePermission`, `requireRoles` |
+| `presentation/middleware/accessDeniedLogger.ts` | Строка `[ACCESS_DENIED]` в серверном логе на каждый ответ 403: `userId`, роль, метод, путь (BE-95); пишется один раз — при завершении ответа или по `close`, поэтому виден и отказ после раннего обрыва (BE-191, BE-227). | `accessDeniedLogger` |
+| `presentation/middleware/onResponseEnded.ts` | Вызов функции один раз, когда обработчик завершил ответ, даже если клиент оборвал соединение (BE-199); используют аудит и лог отказов. | `onResponseEnded` |
+| `presentation/middleware/asyncHandler.ts` | Передаёт исключение async-обработчика в `errorHandlerMiddleware`: без него в Express 4 запрос зависает, а процесс получает `unhandledRejection` (BE-141). | `asyncHandler()` |
 | `presentation/middleware/validationMiddleware.ts` | Валидация тела (`validate`), параметров пути (`validateParams`) и query (`validateQuery`) против схемы Zod; ошибка — 400 `VALIDATION_ERROR`. `validate` кладёт в `req.body` результат разбора: `.trim()`/`.default()` применены, поля вне схемы отброшены; `validateQuery` так же заменяет `req.query`; `req.params` не меняется. | `validate`, `validateParams`, `validateQuery` |
 | `presentation/middleware/securityHeaders.ts` | Заголовки безопасности helmet и Content-Security-Policy для API и раздаваемой админки (BE-41). | `securityHeaders` |
-| `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций). | `sanitizeInput` |
+| `presentation/middleware/sanitizationMiddleware.ts` | Санитайзинг строк тела запроса (защита от XSS/инъекций); ключ `__proto__` отбрасывается на любой вложенности (BE-193); тело глубже 20 уровней — 400 `BODY_TOO_DEEP` (BE-222). | `sanitizeInput`, `MAX_BODY_DEPTH` |
+| `presentation/middleware/malformedUrlMiddleware.ts` | NUL-байт и битая кодировка в адресе → 400 `INVALID_URL` (BE-145). | `rejectMalformedUrl` |
+| `presentation/middleware/apiNotFound.ts` | Неизвестный `/api/*` → 404 JSON `NOT_FOUND` (BE-168). | `apiNotFound` |
 | `presentation/middleware/errorHandlerMiddleware.ts` | Глобальный перехватчик исключений с форматированием в envelope. | `errorHandlerMiddleware` |
 
 ### 1.5. Слой инфраструктуры (Infrastructure Layer: PostgreSQL & Migrations)
-Каталог: [backend/src/infrastructure/database/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database)
+Каталог: [backend/src/infrastructure/database/](../backend/src/infrastructure/database)
 
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
+| `postgres/inTransaction.ts` | Транзакция для репозиториев, возвращающих `Result`: успех — COMMIT, отказ или исключение — ROLLBACK. | `inTransaction()` |
+| `postgres/anonymiseUserRecords.ts` | Обезличивание заявок, комментариев, баллов Домов и аудита стираемых учёток в транзакции `purgeDeletedBefore` (BE-68). | `anonymiseUserRecords()` |
+| `postgres/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
+| `postgres/pgErrors.ts` | Разбор SQLSTATE: нарушение UNIQUE и внешнего ключа — ожидаемый отказ, а не сбой (BE-144). | `isUniqueViolation()`, `isForeignKeyViolation()` |
+| `gradePeriodFilter.ts` | Разбор периода из запроса оценок: номер триместра, итоговые или подстрока; одни правила для SQL и мока (BE-195). | `parseGradePeriod()`, `trimesterPattern()`, `matchesGradePeriod()` |
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |
-| `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. | `class PostgresScheduleRepository` |
-| `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). | `class PostgresDeadlineRepository` |
+| `postgres/PostgresSessionRepository.ts` | Реализация `ISessionRepository`: создание, список, отзыв и очистка сессий (BE-164). | `class PostgresSessionRepository` |
+| `postgres/PostgresScheduleRepository.ts`| Реализация `IScheduleRepository` (уроки из `lessons`, имя учителя из `users`). DATE расписания читается как UTC-полночь дня (`toUtcDay`), как `new Date("YYYY-MM-DD")` в контроллере. `addLesson`, `substituteTeacher`, `deleteLesson` меняют одну строку `lessons` в транзакции; добавление и замена берут `pg_advisory_xact_lock` по дате (BE-169). | `class PostgresScheduleRepository` |
+| `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). `syncLessonHomework` блокирует урок и пишет дедлайны класса одним `INSERT … ON CONFLICT` (BE-153). | `class PostgresDeadlineRepository` |
 | `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC, статусом модерации и удалением по id (BE-55). | `class PostgresRatingRepository` |
 | `postgres/PostgresStoryRepository.ts` | Реализация `IStoryRepository` с отсечением `deleted_at IS NULL`. | `class PostgresStoryRepository` |
-| `postgres/PostgresAnnouncementRepository.ts`| Реализация `IAnnouncementRepository` с фильтрами по категориям. | `class PostgresAnnouncementRepository` |
+| `postgres/PostgresAnnouncementRepository.ts`| Реализация `IAnnouncementRepository` с фильтрами по категориям; `delete` — мягкое удаление (`deleted_at`), чтения удалённые не отдают (BE-110). | `class PostgresAnnouncementRepository` |
 | `postgres/PostgresRoomRepository.ts` | Реализация репозитория аудиторий (фильтры по корпусу/этажу). | `class PostgresRoomRepository` |
 | `postgres/PostgresRequestRepository.ts`| Реализация репозитория сервисных тикетов. | `class PostgresRequestRepository` |
-| `postgres/PostgresCanteenMenuRepository.ts`| Реализация репозитория столовой (джойн `canteen_menu` и `menu_items`). | `class PostgresCanteenMenuRepository` |
-| `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, расчет средневзвешенного балла). | `class PostgresGradeRepository` |
-| `postgres/PostgresHouseRepository.ts` | Реализация `IHouseRepository` (агрегация очков по домам, запись истории транзакций). | `class PostgresHouseRepository` |
+| `postgres/PostgresCanteenMenuRepository.ts`| Реализация репозитория столовой (джойн `canteen_menu` и `menu_items`); «меню на сегодня» — по московскому календарю (BE-109, тест `tests/unit/CanteenTodaysMenuMoscow.test.ts` для мока). | `class PostgresCanteenMenuRepository` |
+| `postgres/PostgresNotificationPreferencesRepository.ts` | Реализация `INotificationRepository`: настройки уведомлений пользователя, общие для профиля и воркера дедлайнов (BE-166); `update` атомарно меняет только переданные поля (BE-210). | `class PostgresNotificationPreferencesRepository` |
+| `postgres/PostgresUserNotificationRepository.ts` | Реализация `IUserNotificationRepository`: таблица `notifications` (BE-176). | `class PostgresUserNotificationRepository` |
+| `normalizedName.ts` | Сравнение имён классов и предметов без регистра и знаков — для SQL и моков. | `normalizedNameSql`, `normalizeName` |
+| `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, замена оценок ведомости одной транзакцией, BE-204; расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103; разбор — в `gradePeriodFilter.ts`). | `class PostgresGradeRepository` |
+| `postgres/PostgresHouseRepository.ts` | Реализация `IHouseRepository` (агрегация очков по домам, запись истории транзакций с проверкой ученика и повторной отправки в одной транзакции, BE-156). | `class PostgresHouseRepository` |
 | `postgres/PostgresBoardingRepository.ts`| Реализация `IBoardingRepository` (чек-ины переклички, заявления на выезд, ростер). | `class PostgresBoardingRepository` |
-| `migrations/migrationRunner.ts` | Автоматический загрузчик и исполнитель SQL-миграций из файлов 001-040. | `runMigrations()` |
+| `migrations/migrationRunner.ts` | Автоматический загрузчик и исполнитель SQL-миграций из файлов 001-045. | `runMigrations()` |
 
 ---
 
 ## 2. Клиентская часть (Flutter Frontend)
 
-Корень каталога: [flutter/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter)
+Корень каталога: [flutter/](../flutter)
 
 ### 2.1. Конфигурация и точка входа
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
-| [flutter/lib/main.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/main.dart) | Главная точка входа Flutter: инициализация локализации (ru_RU), `ProviderScope`, переключение `AuthNavigator`/`MainNavigator`, 4 таба `BottomNavigationBar`. | `main()`, `class PrimakovApp`, `class MainNavigator` |
-| [flutter/lib/config/api_config.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/api_config.dart) | Синглтон Dio, baseUrl из `API_BASE_URL`, инъекция Bearer-токена, логирование, обработка 401. | `class ApiConfig` |
-| [flutter/lib/config/app_colors.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_colors.dart) | Палитра цветов: геральдический красный гимназии (`primaryRed`), светлая и темная темы. | `class AppColors` |
-| [flutter/lib/config/app_theme.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_theme.dart) | Конфигурация тем `ThemeData.light` и `ThemeData.dark` по Material 3. | `class AppTheme` |
-| [flutter/lib/config/app_typography.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_typography.dart) | Типографические стили для семейств шрифтов Manrope и Inter. | `class AppTypography` |
-| [flutter/lib/config/app_spacing.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/config/app_spacing.dart) | Константы отступов (xs..xxl) и радиусов скруглений (radiusSm..radiusPill). | `class AppSpacing` |
+| [flutter/lib/main.dart](../flutter/lib/main.dart) | Главная точка входа Flutter: инициализация локализации (ru_RU), `ProviderScope`, переключение `AuthNavigator`/`MainNavigator`, 4 таба `BottomNavigationBar`. | `main()`, `class PrimakovApp`, `class MainNavigator` |
+| [flutter/lib/config/api_config.dart](../flutter/lib/config/api_config.dart) | Синглтон Dio, baseUrl из `API_BASE_URL`, инъекция Bearer-токена, логирование, обработка 401. | `class ApiConfig` |
+| [flutter/lib/config/app_colors.dart](../flutter/lib/config/app_colors.dart) | Палитра цветов: геральдический красный гимназии (`primaryRed`), светлая и темная темы. | `class AppColors` |
+| [flutter/lib/config/app_theme.dart](../flutter/lib/config/app_theme.dart) | Конфигурация тем `ThemeData.light` и `ThemeData.dark` по Material 3. | `class AppTheme` |
+| [flutter/lib/config/app_typography.dart](../flutter/lib/config/app_typography.dart) | Типографические стили для семейств шрифтов Manrope и Inter. | `class AppTypography` |
+| [flutter/lib/config/app_spacing.dart](../flutter/lib/config/app_spacing.dart) | Константы отступов (xs..xxl) и радиусов скруглений (radiusSm..radiusPill). | `class AppSpacing` |
 
 ### 2.2. Модели данных (DTO)
 | Файл | Описание и ответственность | Экспорты / Символы |
 | :--- | :--- | :--- |
-| [flutter/lib/models/api_models.dart](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/models/api_models.dart) | Единый файл всех DTO с `fromJson`, `toJson` и `copyWith`: `User`, `UserRole`, `Lesson`, `Schedule`, `Deadline`, `DeadlineStatus`, `Rating`, `Story`, `Announcement`, `Room`, `SupportRequest`, `RequestType`, `RequestPriority`, `RequestStatus`, `CanteenMenu`, `CanteenMenuItem`, `MealType`, `NotificationSettings`, `GradeItem`, `SubjectGradeSummary`, `HouseStanding`, `HouseCupInfo`, `BoardingStatus`, `BoardingCheckInItem`, `WeekendLeaveRequestItem`. | `class User`, `class Lesson`, `class Schedule`, `class Deadline`, `class GradeItem`, `class HouseCupInfo`, `class BoardingStatus` и др. |
+| [flutter/lib/models/api_models.dart](../flutter/lib/models/api_models.dart) | Единый файл всех DTO с `fromJson`, `toJson` и `copyWith`: `User`, `UserRole`, `Lesson`, `Schedule`, `Deadline`, `DeadlineStatus`, `Rating`, `Story`, `Announcement`, `Room`, `SupportRequest`, `RequestType`, `RequestPriority`, `RequestStatus`, `CanteenMenu`, `CanteenMenuItem`, `MealType`, `NotificationSettings`, `GradeItem`, `SubjectGradeSummary`, `HouseStanding`, `HouseCupInfo`, `BoardingStatus`, `BoardingCheckInItem`, `WeekendLeaveRequestItem`. | `class User`, `class Lesson`, `class Schedule`, `class Deadline`, `class GradeItem`, `class HouseCupInfo`, `class BoardingStatus` и др. |
 
 ### 2.3. Сетевой слой (API Services)
-Каталог: [flutter/lib/services/api/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/services/api)
+Каталог: [flutter/lib/services/api/](../flutter/lib/services/api)
 
 | Файл | Описание и ответственность |
 | :--- | :--- |
@@ -244,7 +330,7 @@
 | `user_service.dart` | HTTP-клиент для работы с профилем (`/api/users/me`) и списком преподавателей. |
 
 ### 2.4. Провайдеры состояния (Riverpod)
-Каталог: [flutter/lib/providers/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/providers)
+Каталог: [flutter/lib/providers/](../flutter/lib/providers)
 
 | Файл | Описание и ответственность | Ключевые провайдеры |
 | :--- | :--- | :--- |
@@ -264,7 +350,7 @@
 | `ui_provider.dart` | Управление темой оформления и настройками push-уведомлений. | `isDarkModeProvider`, `uiProvider` |
 
 ### 2.5. Пользовательский интерфейс: Экраны (Screens)
-Каталог: [flutter/lib/screens/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/screens)
+Каталог: [flutter/lib/screens/](../flutter/lib/screens)
 
 | Файл | Описание и ответственность |
 | :--- | :--- |
@@ -292,7 +378,7 @@
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 
 ### 2.6. Переиспользуемые виджеты (Widgets)
-Каталог: [flutter/lib/widgets/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/flutter/lib/widgets)
+Каталог: [flutter/lib/widgets/](../flutter/lib/widgets)
 
 | Файл | Описание и визуальная роль |
 | :--- | :--- |
@@ -313,7 +399,7 @@
 
 ## 3. Административная веб-панель (admin-web)
 
-Корень каталога: [admin-web/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/admin-web)
+Корень каталога: [admin-web/](../admin-web)
 
 | Файл | Описание и ответственность | Ключевые символы |
 | :--- | :--- | :--- |
@@ -341,7 +427,7 @@
 | `src/pages/ScheduleView.tsx` | Расписание всех 24 параллелей гимназии (1–11), поддержка ИУП, поиск любого ученика по фамилии, карточки-аккордеоны, «Раскрыть для всех», замена учителей, справочник предметов и матрица закрепления. | `ScheduleView` |
 | `src/pages/CanteenView.tsx` | Управление столовой: меню дней, рационы (Завтрак/Обед/Полдник/Ужин), КБЖУ, аллергены, копирование недель. | `CanteenView` |
 | `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
-| `src/pages/RatingsView.tsx` | Модерация рейтингов учителей с просмотром авторов отзывов для администрации. | `RatingsView` |
+| `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
 | `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, редактирование, удаление. | `StoriesView` |
 | `src/pages/HousesView.tsx` | Управление Лигой Домов: турнирная таблица 4 Домов, начисление баллов по категориям, лог транзакций. | `HousesView` |
@@ -351,7 +437,7 @@
 
 ## 4. Документация проекта (docs/)
 
-Корень каталога: [docs/](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs)
+Корень каталога: [docs/](../docs)
 
 | Файл | Описание и назначение документа |
 | :--- | :--- |
@@ -359,7 +445,7 @@
 | `features.md` | Матрица функциональности: текущее состояние (100% Ready), backlog, матрицы MoSCoW и RICE, релизный Roadmap. |
 | `architecture.md` | Системный дизайн, C4-диаграммы, диаграммы последовательностей, правила зависимостей Clean Architecture, 13 Bounded Contexts. |
 | `frontend.md` | Полное описание архитектуры Flutter и Web Admin: экраны, Riverpod-провайдеры, React-представления, дизайн-код. |
-| `database.md` | Спецификация PostgreSQL: 19 таблиц, типы, индексы, мягкое удаление, OCC, реестр 27 миграций. |
+| `database.md` | Спецификация PostgreSQL: 27 таблиц, типы, индексы, мягкое удаление, OCC, реестр 59 миграций. |
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |

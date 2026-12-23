@@ -100,6 +100,8 @@ describe('CORS blocked origin logging', () => {
 describe.each([
   ['not set', undefined],
   ['empty', ''],
+  ['staging', 'staging'],
+  ['Production', 'Production'],
 ])('CORS config when NODE_ENV is %s', (_label, nodeEnv) => {
   const originalEnv = { ...process.env };
 
@@ -130,5 +132,31 @@ describe.each([
     delete process.env.ALLOWED_ORIGINS;
 
     expect(() => assertCorsConfig()).toThrow('ALLOWED_ORIGINS must be set in production');
+  });
+});
+
+describe('CORS config when NODE_ENV is test', () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env.NODE_ENV = 'test';
+    delete process.env.ALLOWED_ORIGINS;
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
+  });
+
+  it('starts without ALLOWED_ORIGINS, as validateEnvironment does', () => {
+    expect(() => assertCorsConfig()).not.toThrow();
+  });
+
+  it('still rejects browser origins that are not listed', () => {
+    const result = checkOrigin('http://localhost:5173');
+
+    expect(result.err?.message).toBe('Not allowed by CORS');
+    expect(result.allow).toBeUndefined();
   });
 });

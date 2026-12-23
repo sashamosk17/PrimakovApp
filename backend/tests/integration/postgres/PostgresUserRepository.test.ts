@@ -9,7 +9,7 @@ import { User } from "../../../src/domain/entities/User";
 import { Email } from "../../../src/domain/value-objects/Email";
 import { Password } from "../../../src/domain/value-objects/Password";
 import { Role } from "../../../src/shared/types";
-import { LAST_SUPERADMIN } from "../../../src/domain/repositories/IUserRepository";
+import { LAST_SUPERADMIN, USER_EMAIL_TAKEN, USER_ROLE_CHANGED } from "../../../src/domain/repositories/IUserRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 /** Готовые bcrypt-хеши: хешировать в каждом тесте незачем. */
@@ -57,7 +57,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   async function saveAll(...users: User[]): Promise<void> {
     for (const user of users) {
@@ -97,7 +97,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       user.phone = "+7 900 000-00-00";
       user.telegram = "@full";
       user.vkId = "vk42";
-      user.avatarUrl = "https://example.org/a.png";
+      user.avatarUrl = "data:image/png;base64,iVBORw0KGgo=";
       user.twoFactorEnabled = true;
       user.mustChangePassword = true;
       user.passwordChangedAt = new Date("2026-01-16T08:00:00.000Z");
@@ -111,7 +111,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(found.phone).toBe("+7 900 000-00-00");
       expect(found.telegram).toBe("@full");
       expect(found.vkId).toBe("vk42");
-      expect(found.avatarUrl).toBe("https://example.org/a.png");
+      expect(found.avatarUrl).toBe("data:image/png;base64,iVBORw0KGgo=");
       expect(found.twoFactorEnabled).toBe(true);
       expect(found.mustChangePassword).toBe(true);
       expect(found.passwordChangedAt?.toISOString()).toBe("2026-01-16T08:00:00.000Z");
@@ -185,13 +185,14 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
 
       const result = await repo.save(makeUser("dup@primakov.school"));
 
-      expect(result.isFailure).toBe(true);
+      expect(result.error).toBe(USER_EMAIL_TAKEN);
     });
 
-    it("findById с не-UUID — Result.fail, а не исключение", async () => {
+    it("findById с не-UUID — «не найдено», а не сбой хранилища (BE-140)", async () => {
       const result = await repo.findById("not-a-uuid");
 
-      expect(result.isFailure).toBe(true);
+      expect(result.isSuccess).toBe(true);
+      expect(result.value).toBeNull();
     });
   });
 
@@ -216,6 +217,39 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
 
       expect((await repo.findById(user.id)).value).toBeNull();
       expect((await repo.findByEmail("hidden@primakov.school")).value).toBeNull();
+    });
+
+    it("повторное удаление — Result.fail, срок удаления не сдвигается (BE-101)", async () => {
+      const user = makeUser("twice@primakov.school");
+      await saveAll(user);
+      await repo.delete(user.id);
+      await db.pool.query("UPDATE users SET deleted_at = '2026-01-01T00:00:00' WHERE id = $1", [user.id]);
+
+      const again = await repo.delete(user.id);
+      const { rows } = await db.pool.query("SELECT deleted_at FROM users WHERE id = $1", [user.id]);
+
+      expect(again.isFailure).toBe(true);
+      expect(rows[0].deleted_at).toEqual(new Date(2026, 0, 1));
+    });
+
+    it("удаление несуществующего id — Result.fail", async () => {
+      const result = await repo.delete(randomUUID());
+
+      expect(result.isFailure).toBe(true);
+    });
+
+    it("save удалённого пользователя — Result.fail, строка не меняется (BE-101)", async () => {
+      const user = makeUser("ghost@primakov.school");
+      await saveAll(user);
+      await repo.delete(user.id);
+      user.firstName = "Призрак";
+
+      const result = await repo.save(user);
+      const { rows } = await db.pool.query("SELECT first_name, deleted_at FROM users WHERE id = $1", [user.id]);
+
+      expect(result.isFailure).toBe(true);
+      expect(rows[0].first_name).toBe("Иван");
+      expect(rows[0].deleted_at).not.toBeNull();
     });
   });
 
@@ -420,6 +454,19 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(page3.value!.users.map((u) => u.id)).toEqual([users[0].id]);
     });
 
+    it("при одинаковом created_at страницы не повторяют и не теряют строки (BE-101)", async () => {
+      const users = Array.from({ length: 7 }, (_, i) => makeUser(`same${i}@primakov.school`));
+      await saveAll(...users);
+
+      const seen: string[] = [];
+      for (let page = 1; page <= 4; page++) {
+        const result = await repo.findAll({ page, limit: 2 });
+        seen.push(...result.value!.users.map((u) => u.id));
+      }
+
+      expect(seen).toEqual(users.map((u) => u.id).sort());
+    });
+
     it("некорректные page и limit приводятся к минимуму 1", async () => {
       await saveAll(makeUser("min@primakov.school"));
 
@@ -455,23 +502,80 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
     });
   });
 
-  describe("setRole", () => {
-    it("меняет роль; save роль не пишет", async () => {
-      const user = makeUser("role@primakov.school");
+  describe("update (BE-139)", () => {
+    it("пишет только переданные столбцы и возвращает свежую строку", async () => {
+      const user = makeUser("part@primakov.school", { groupName: "10-А" });
+      user.phone = "+7 999 000-00-00";
+      await saveAll(user);
+      await repo.update(user.id, { email: "moved@primakov.school", groupName: "11-Б" });
+
+      const result = await repo.update(user.id, { firstName: "Пётр", phone: null });
+
+      expect(result.isSuccess).toBe(true);
+      expect(result.value.email.value).toBe("moved@primakov.school");
+      const stored = (await repo.findById(user.id)).value!;
+      expect(stored).toMatchObject({ firstName: "Пётр", lastName: "Петров", groupName: "11-Б", role: "STUDENT", isActive: true });
+      expect(stored.phone).toBeUndefined();
+      expect(stored.password.hash).toBe(PASSWORD_HASH);
+    });
+
+    it("пишет каждое поле в свой столбец, пустая строка очищает поле", async () => {
+      const user = makeUser("all@primakov.school");
+      await saveAll(user);
+      const fields = {
+        firstName: "Имя2", lastName: "Фамилия2", groupName: "9-В", birthDate: "2010-02-03", phone: "+7 999", telegram: "@tg",
+        avatarUrl: "data:image/png;base64,iVBORw0KGgo=", twoFactorEnabled: true, role: "STAFF" as const, isActive: false,
+      };
+
+      const result = await repo.update(user.id, { email: "all2@primakov.school", ...fields });
+      const stored = (await repo.findById(user.id)).value!;
+      const cleared = await repo.update(user.id, { groupName: "", birthDate: "", phone: "", telegram: "", avatarUrl: "" });
+
+      expect(result.isSuccess).toBe(true);
+      expect(stored.email.value).toBe("all2@primakov.school");
+      expect(stored).toMatchObject(fields);
+      const { groupName, birthDate, phone, telegram, avatarUrl } = cleared.value;
+      expect([groupName, birthDate, phone, telegram, avatarUrl].every((value) => !value)).toBe(true);
+    });
+
+    it("роль не совпала с ожидаемой — USER_ROLE_CHANGED, строка не меняется", async () => {
+      const user = makeUser("stale@primakov.school", { role: "ADMIN" });
       await saveAll(user);
 
-      const result = await repo.setRole(user.id, "TEACHER");
+      const result = await repo.update(user.id, { firstName: "Пётр", role: "TEACHER" }, "STUDENT");
+
+      expect(result.error).toBe(USER_ROLE_CHANGED);
+      expect((await repo.findById(user.id)).value).toMatchObject({ firstName: "Иван", role: "ADMIN" });
+    });
+
+    it("занятый email — Result.fail без частичных изменений", async () => {
+      const user = makeUser("first@primakov.school");
+      await saveAll(user, makeUser("taken@primakov.school"));
+
+      const result = await repo.update(user.id, { email: "taken@primakov.school", role: "TEACHER", isActive: false });
+
+      expect(result.error).toBe(USER_EMAIL_TAKEN);
+      expect((await repo.findById(user.id)).value).toMatchObject({ role: "STUDENT", isActive: true });
+    });
+
+    it("save роль не пишет", async () => {
+      const user = makeUser("role@primakov.school");
+      await saveAll(user);
       user.role = "ADMIN";
       await saveAll(user);
 
-      expect(result.isSuccess).toBe(true);
-      expect((await repo.findById(user.id)).value?.role).toBe("TEACHER");
+      expect((await repo.findById(user.id)).value?.role).toBe("STUDENT");
     });
 
-    it("несуществующий пользователь — Result.fail", async () => {
-      const result = await repo.setRole(randomUUID(), "TEACHER");
+    it("удалённый или несуществующий пользователь — Result.fail, строка не меняется", async () => {
+      const user = makeUser("gone@primakov.school");
+      await saveAll(user);
+      await repo.delete(user.id);
 
-      expect(result.isFailure).toBe(true);
+      expect((await repo.update(user.id, { firstName: "Пётр" })).error).toBe("User not found");
+      expect((await repo.update(randomUUID(), { firstName: "Пётр" })).error).toBe("User not found");
+      const { rows } = await db.pool.query("SELECT first_name FROM users WHERE id = $1", [user.id]);
+      expect(rows[0].first_name).toBe("Иван");
     });
   });
 
@@ -491,7 +595,7 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       const results = [
         await repo.delete(root.id),
         await repo.setActive(root.id, false),
-        await repo.setRole(root.id, "ADMIN"),
+        await repo.update(root.id, { role: "ADMIN" }),
       ];
 
       for (const result of results) {
@@ -508,21 +612,21 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
 
       expect((await repo.delete(a.id)).isSuccess).toBe(true);
       expect((await repo.setActive(b.id, false)).isSuccess).toBe(true);
-      expect((await repo.setRole(c.id, "ADMIN")).isSuccess).toBe(true);
+      expect((await repo.update(c.id, { role: "ADMIN" })).isSuccess).toBe(true);
       expect(await activeSuperadmins()).toBe(1);
     });
 
     it("две параллельные операции над двумя последними: одна проходит, один SUPERADMIN остаётся", async () => {
       for (const [first, second] of [
         ["delete", "delete"],
-        ["setActive", "setRole"],
+        ["setActive", "update"],
       ] as const) {
         await db.truncateAll();
         const a = makeUser("a-root@primakov.school", { role: "SUPERADMIN" });
         const b = makeUser("b-root@primakov.school", { role: "SUPERADMIN" });
         await saveAll(a, b);
-        const run = (op: "delete" | "setActive" | "setRole", id: string) =>
-          op === "delete" ? repo.delete(id) : op === "setActive" ? repo.setActive(id, false) : repo.setRole(id, "ADMIN");
+        const run = (op: "delete" | "setActive" | "update", id: string) =>
+          op === "delete" ? repo.delete(id) : op === "setActive" ? repo.setActive(id, false) : repo.update(id, { role: "ADMIN" });
 
         const results = await Promise.all([run(first, a.id), run(second, b.id)]);
 

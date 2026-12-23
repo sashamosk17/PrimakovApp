@@ -44,7 +44,7 @@ describeWithDb("PostgresAnnouncementRepository (Postgres)", () => {
     );
   });
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   const save = async (announcement: Announcement): Promise<Announcement> => {
     expect((await repo.save(announcement)).isSuccess).toBe(true);
@@ -100,6 +100,31 @@ describeWithDb("PostgresAnnouncementRepository (Postgres)", () => {
     expect((await repo.getByCategory("MAINTENANCE")).value).toEqual([]);
   });
 
+  it("delete скрывает объявление из всех чтений, строка остаётся с deleted_at (BE-110)", async () => {
+    const kept = await save(makeAnnouncement());
+    const removed = await save(makeAnnouncement({ date: day(2) }));
+
+    expect((await repo.delete(removed.id)).isSuccess).toBe(true);
+
+    expect((await repo.getById(removed.id)).value).toBeNull();
+    expect((await repo.getAll()).value!.map((a) => a.id)).toEqual([kept.id]);
+    expect((await repo.getByCategory("NEWS")).value!.map((a) => a.id)).toEqual([kept.id]);
+    const { rows } = await db.pool.query("SELECT deleted_at FROM announcements WHERE id = $1", [removed.id]);
+    expect(rows[0].deleted_at).toBeInstanceOf(Date);
+  });
+
+  it("повторный delete и delete несуществующего — успех, дата удаления не меняется", async () => {
+    const removed = await save(makeAnnouncement());
+    await repo.delete(removed.id);
+    const before = await db.pool.query("SELECT deleted_at FROM announcements WHERE id = $1", [removed.id]);
+
+    expect((await repo.delete(removed.id)).isSuccess).toBe(true);
+    expect((await repo.delete(randomUUID())).isSuccess).toBe(true);
+
+    const after = await db.pool.query("SELECT deleted_at FROM announcements WHERE id = $1", [removed.id]);
+    expect(after.rows[0].deleted_at).toEqual(before.rows[0].deleted_at);
+  });
+
   it("ошибки БД возвращаются как fail", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -113,5 +138,6 @@ describeWithDb("PostgresAnnouncementRepository (Postgres)", () => {
     jest.spyOn(db.pool, "connect").mockImplementation(fail);
     expect((await repo.getAll()).isFailure).toBe(true);
     expect((await repo.getByCategory("NEWS")).isFailure).toBe(true);
+    expect((await repo.delete(randomUUID())).isFailure).toBe(true);
   });
 });

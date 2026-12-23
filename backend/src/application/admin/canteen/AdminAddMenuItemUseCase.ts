@@ -1,9 +1,11 @@
 import { randomUUID } from "crypto";
 import {
   ICanteenMenuRepository,
+  MENU_NOT_FOUND,
   MenuItem,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
+import { storageFailure } from "../../../shared/storageFailure";
 
 export interface AddMenuItemDTO {
   menuId: string;
@@ -33,8 +35,11 @@ export class AdminAddMenuItemUseCase {
       }
 
       const menuRes = await this.canteenRepository.findById(dto.menuId);
-      if (menuRes.isFailure || !menuRes.value) {
-        return Result.fail("Menu not found");
+      if (menuRes.isFailure) {
+        return storageFailure("Failed to load menu", menuRes.error);
+      }
+      if (!menuRes.value) {
+        return Result.fail(MENU_NOT_FOUND);
       }
 
       const newItem: MenuItem = {
@@ -58,13 +63,15 @@ export class AdminAddMenuItemUseCase {
       };
 
       const addRes = await this.canteenRepository.addMenuItem(newItem);
+      // Меню удалили между чтением и записью
+      if (addRes.error === MENU_NOT_FOUND) return Result.fail(MENU_NOT_FOUND);
       if (addRes.isFailure) {
-        return Result.fail(addRes.error || "Failed to add menu item");
+        return storageFailure("Failed to add menu item", addRes.error);
       }
 
       return Result.ok(newItem);
     } catch (error) {
-      return Result.fail(`Failed to add menu item: ${error}`);
+      return storageFailure("Failed to add menu item", error);
     }
   }
 }

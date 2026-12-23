@@ -1,12 +1,12 @@
 import { Subject } from "../../src/domain/entities/Subject";
 import { MockSubjectRepository } from "../../src/infrastructure/database/memory/MockSubjectRepository";
+import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { CreateSubjectUseCase } from "../../src/application/admin/CreateSubjectUseCase";
 import { GetSubjectsUseCase } from "../../src/application/admin/GetSubjectsUseCase";
 import { DeleteSubjectUseCase } from "../../src/application/admin/DeleteSubjectUseCase";
 import { AssignTeacherSubjectUseCase } from "../../src/application/admin/AssignTeacherSubjectUseCase";
 import { RemoveTeacherSubjectUseCase } from "../../src/application/admin/RemoveTeacherSubjectUseCase";
 import { GetTeacherSubjectsUseCase } from "../../src/application/admin/GetTeacherSubjectsUseCase";
-import { randomUUID } from "crypto";
 
 describe("Subject & Teacher Assignment Use Cases", () => {
   let subjectRepo: MockSubjectRepository;
@@ -22,7 +22,7 @@ describe("Subject & Teacher Assignment Use Cases", () => {
     createSubjectUseCase = new CreateSubjectUseCase(subjectRepo);
     getSubjectsUseCase = new GetSubjectsUseCase(subjectRepo);
     deleteSubjectUseCase = new DeleteSubjectUseCase(subjectRepo);
-    assignTeacherSubjectUseCase = new AssignTeacherSubjectUseCase(subjectRepo);
+    assignTeacherSubjectUseCase = new AssignTeacherSubjectUseCase(subjectRepo, new MockUserRepository());
     removeTeacherSubjectUseCase = new RemoveTeacherSubjectUseCase(subjectRepo);
     getTeacherSubjectsUseCase = new GetTeacherSubjectsUseCase(subjectRepo);
   });
@@ -73,7 +73,7 @@ describe("Subject & Teacher Assignment Use Cases", () => {
 
   describe("Teacher-Subject Assignments (020 migration)", () => {
     it("assigns teacher to subject and retrieves assignments", async () => {
-      const teacherId = randomUUID();
+      const teacherId = "teacher-1";
       const subject = (await createSubjectUseCase.execute({ name: "Органическая химия" })).value;
 
       const assignResult = await assignTeacherSubjectUseCase.execute({
@@ -90,7 +90,7 @@ describe("Subject & Teacher Assignment Use Cases", () => {
     });
 
     it("removes teacher-subject assignment", async () => {
-      const teacherId = randomUUID();
+      const teacherId = "teacher-1";
       const subject = (await createSubjectUseCase.execute({ name: "Молекулярная биология" })).value;
 
       await assignTeacherSubjectUseCase.execute({ teacherId, subjectId: subject.id });

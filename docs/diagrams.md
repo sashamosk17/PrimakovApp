@@ -52,7 +52,7 @@ flowchart TD
     end
 
     subgraph Storage["Уровень постоянного хранения (Storage)"]
-        Postgres[("PostgreSQL 14+<br/>(30 миграций, VIEWs, Индексы)")]
+        Postgres[("PostgreSQL 14+<br/>(59 миграций, VIEWs, Индексы)")]
         LocalCache[("Офлайн-хранилище Hive<br/>(Mobile Local Storage)")]
     end
 
@@ -143,7 +143,7 @@ flowchart TD
     AutoSync --> EveningStep{"Проживает ли ученик в пансионе?"}
     
     EveningStep -->|Да (Boarder)| CurfewCheck["21:00 • Комендантский час"]
-    CurfewCheck --> GeoCheckin["Чекин в один тап (проверка геопозиции)"]
+    CurfewCheck --> GeoCheckin["Чекин в один тап"]
     GeoCheckin --> Sleep([22:00 • Отбой])
     
     EveningStep -->|Нет| WeekendPlan["Планирование недели и просмотр историй"]
@@ -167,18 +167,19 @@ sequenceDiagram
     actor S as Ученик (Flutter App)
 
     T->>API: Добавление урока / назначение ДЗ (предмет: Физика, группа: 10-А)
-    API->>UC: execute(lessonData, homeworkPayload)
-    UC->>DB: Поиск следующего урока физики для 10-А (ScheduleCollisionGuard)
+    API->>DB: Урок сохранён (ScheduleCollisionGuard)
+    API->>UC: execute(lessonId)
+    UC->>DB: ДЗ урока под блокировкой и следующий урок физики для 10-А
     DB-->>UC: Дата следующего урока: 07.11 09:30
-    UC->>UC: Расчет срока сдачи (дедлайн = 06.11 21:00)
-    UC->>DB: INSERT INTO deadlines (user_id, subject, due_date, status='PENDING')
+    UC->>UC: Расчет срока сдачи (дедлайн = 07.11 09:30, начало урока)
+    UC->>DB: INSERT INTO deadlines (user_id, source_lesson_id, due_date, status='PENDING') ON CONFLICT DO UPDATE
     DB-->>API: 201 Created (ученикам сформированы задачи)
     API-->>T: Успешное сохранение в расписании
 
     Note over Worker,DB: Автономный фоновый процесс (каждые 15 минут)
     Worker->>DB: SELECT deadlines WHERE due_date <= NOW() + 24h AND NOT notified
     DB-->>Worker: Список задач с истекающим сроком
-    Worker->>S: Push-уведомление: «Напоминание: ДЗ по Физике до завтра 21:00!»
+    Worker->>S: Push-уведомление: «Напоминание: ДЗ по Физике до завтра 09:30!»
     Worker->>DB: INSERT INTO deadline_notifications (deadline_id, '24h')
 
     S->>S: Открытие приложения -> Выполнение ДЗ -> Чекбокс
@@ -191,7 +192,7 @@ sequenceDiagram
 
 ## 5. Сценарий: Вечерний чекин в пансионе и контроль комендантского часа (Sequence Diagram)
 
-Показывает работу геолокационного подтверждения присутствия и сторожевого таймера `BoardingCurfewWorker`.
+Показывает отметку присутствия с пометой о кампусе (BE-137) и работу сторожевого таймера `BoardingCurfewWorker`.
 
 ```mermaid
 sequenceDiagram
@@ -205,14 +206,14 @@ sequenceDiagram
 
     Note over B,App: 21:00 • Начало вечерней переклички
     B->>App: Нажатие кнопки «Я в спальном корпусе»
-    App->>App: Локальная проверка GPS (Радиус кампуса <= 150м)
-    App->>API: POST /api/boarding/checkin {status: 'PRESENT', coords}
-    API->>DB: INSERT INTO boarding_checkins (student_id, 'PRESENT', NOW())
+    App->>API: POST /api/boarding/check-in {notes, координаты — если приложение их шлёт}
+    API->>API: Сравнение с зоной кампуса: ON_CAMPUS / OFF_CAMPUS / UNKNOWN (отметка не запрещается)
+    API->>DB: INSERT INTO boarding_checkins (статус и помета, без координат)
     DB-->>API: 200 OK
     API-->>App: Статус подтвержден (зеленый бейдж)
 
     Note over Worker,DB: 21:30 • Срабатывание комендантского часа
-    Worker->>DB: SELECT students WHERE is_boarding = true AND NOT checked_in_today
+    Worker->>DB: SELECT students WHERE is_boarding = true AND NOT checked_in_since_20_00
     DB-->>Worker: Список отсутствующих воспитанников (status = 'ABSENT')
     Worker->>DB: Массовая фиксация статуса ABSENT
     Worker->>Master: Срочный системный алерт в Web Admin Dashboard!

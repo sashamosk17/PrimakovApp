@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { describeError } from "../../shared/describeError";
 
 export const databaseConfig = {
   host: process.env.DB_HOST || "localhost",
@@ -31,14 +32,14 @@ export async function createDatabasePool(): Promise<Pool> {
   });
 
   pool.on("error", (err) => {
-    console.error("Unexpected database error:", err);
+    console.error("Unexpected database error:", describeError(err));
   });
 
   try {
     await pool.query("SELECT NOW()");
     console.log("✓ Database connection established");
   } catch (error) {
-    console.error("✗ Failed to connect to database:", error);
+    console.error("✗ Failed to connect to database:", describeError(error));
     throw error;
   }
 

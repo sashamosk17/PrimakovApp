@@ -2,6 +2,7 @@ import { MockAuditRepository } from "../../src/infrastructure/database/memory/Mo
 import { GetAuditLogsUseCase } from "../../src/application/admin/GetAuditLogsUseCase";
 import { createAuditMiddleware } from "../../src/presentation/middleware/auditMiddleware";
 import { EventEmitter } from "events";
+import { Result } from "../../src/shared/Result";
 import { Response } from "express";
 import { AuthenticatedRequest } from "../../src/presentation/types";
 
@@ -109,6 +110,8 @@ describe("Audit Logging & Control System", () => {
 
 
 describe("Аудит сброса пароля и IP-адреса (ACC-01, ревью безопасности)", () => {
+  const USER_ID = "3f2b9c1a-8d4e-4f6a-9b2c-1a2b3c4d5e6f";
+
   async function recordOf(req: Record<string, unknown>, statusCode = 200) {
     const auditRepo = new MockAuditRepository();
     const res = Object.assign(new EventEmitter(), { statusCode }) as unknown as Response;
@@ -121,8 +124,8 @@ describe("Аудит сброса пароля и IP-адреса (ACC-01, ре�
   it("сброс пароля пишется отдельным действием с id пользователя, а не как создание", async () => {
     const log = await recordOf({
       method: "POST",
-      path: "/users/user-42/reset-password",
-      params: {},
+      path: `/users/${USER_ID}/reset-password`,
+      route: { path: "/users/:id/reset-password" },
       body: {},
       ip: "203.0.113.7",
       headers: {},
@@ -130,14 +133,14 @@ describe("Аудит сброса пароля и IP-адреса (ACC-01, ре�
     });
 
     expect(log.action).toBe("RESET_USER_PASSWORD");
-    expect(log.entityId).toBe("user-42");
+    expect(log.entityId).toBe(USER_ID);
   });
 
   it("IP берётся из req.ip (с учётом trust proxy), а не из подделываемого X-Forwarded-For", async () => {
     const log = await recordOf({
       method: "PATCH",
-      path: "/users/user-42/status",
-      params: {},
+      path: `/users/${USER_ID}/status`,
+      route: { path: "/users/:id/status" },
       body: { isActive: false },
       ip: "203.0.113.7",
       headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.7" },
@@ -145,5 +148,72 @@ describe("Аудит сброса пароля и IP-адреса (ACC-01, ре�
     });
 
     expect(log.ipAddress).toBe("203.0.113.7");
+  });
+});
+
+describe("Лог о сбое записи в журнал (BE-246)", () => {
+  const USER_ID = "3f2b9c1a-8d4e-4f6a-9b2c-1a2b3c4d5e6f";
+  const EMAIL = "admin@primakov.school";
+  const IP = "203.0.113.7";
+  const failures: [string, () => ReturnType<MockAuditRepository["record"]>][] = [
+    ["вернул ошибку", () => Promise.resolve(Result.fail<never>("audit down"))],
+    ["бросил исключение", () => Promise.reject(new Error("audit down"))],
+  ];
+
+  afterEach(() => jest.restoreAllMocks());
+
+  async function failedLogOf(failure: () => ReturnType<MockAuditRepository["record"]>, req: Record<string, unknown>) {
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const auditRepo = new MockAuditRepository();
+    jest.spyOn(auditRepo, "record").mockImplementation(failure);
+    const res = Object.assign(new EventEmitter(), { statusCode: 200 }) as unknown as Response;
+    createAuditMiddleware(auditRepo)(req as unknown as AuthenticatedRequest, res, jest.fn());
+    res.emit("finish");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    return errorSpy.mock.calls[0].join(" ");
+  }
+
+  const request = (path: string, pattern: string) => ({
+    method: "PATCH",
+    path,
+    route: { path: pattern },
+    body: { isActive: false },
+    ip: IP,
+    user: { userId: "admin-1", email: EMAIL },
+  });
+
+  it.each(failures)("репозиторий %s: в строке есть действие и id, но нет ПДн", async (_name, failure) => {
+    const line = await failedLogOf(failure, request(`/users/${USER_ID}/status`, "/users/:id/status"));
+
+    expect(line).toContain("Failed to write audit record");
+    expect(line).toContain("action=UPDATE_USER");
+    expect(line).toContain(`entityId=${USER_ID}`);
+    expect(line).toContain("audit down");
+    expect(line).not.toContain(EMAIL);
+    expect(line).not.toContain(IP);
+    expect(line).not.toContain("isActive");
+  });
+
+  it.each(failures)("репозиторий %s, id нет: в строке только действие", async (_name, failure) => {
+    const line = await failedLogOf(failure, request("/users", "/users"));
+
+    expect(line).toContain("action=UPDATE_USER");
+    expect(line).not.toContain("entityId=");
+  });
+
+  it("запись не удалось даже собрать: сбой всё равно в логе, функция не бросает", async () => {
+    const req = request("/users", "/users");
+    Object.defineProperty(req, "user", {
+      get: () => {
+        throw new Error("broken request");
+      },
+    });
+
+    const line = await failedLogOf(failures[0][1], req);
+
+    expect(line).toContain("Failed to write audit record");
+    expect(line).toContain("broken request");
+    expect(line).not.toContain("action=");
   });
 });

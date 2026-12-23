@@ -8,8 +8,10 @@
 
 import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Story } from "../../../domain/entities/Story";
-import { IStoryRepository } from "../../../domain/repositories/IStoryRepository";
+import { IStoryRepository, STORY_NOT_FOUND } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
+import { isUuid } from "./isUuid";
+import { describeError } from "../../../shared/describeError";
 
 export class PostgresStoryRepository implements IStoryRepository {
   constructor(private readonly pool: Pool) {}
@@ -35,12 +37,13 @@ export class PostgresStoryRepository implements IStoryRepository {
 
       return Result.ok(stories);
     } catch (error) {
-      console.error("Error getting all stories:", error);
+      console.error("Error getting all stories:", describeError(error));
       return Result.fail("Failed to get stories");
     }
   }
 
   async getById(id: string): Promise<Result<Story | null>> {
+    if (!isUuid(id)) return Result.ok(null);
     try {
       const query = `
         SELECT s.id, s.title, s.description, s.image_url, s.video_url,
@@ -64,7 +67,7 @@ export class PostgresStoryRepository implements IStoryRepository {
       const story = this.mapRowToStory(result.rows[0]);
       return Result.ok(story);
     } catch (error) {
-      console.error("Error getting story by id:", error);
+      console.error("Error getting story by id:", describeError(error));
       return Result.fail("Failed to get story");
     }
   }
@@ -91,10 +94,10 @@ export class PostgresStoryRepository implements IStoryRepository {
               expires_at = $7,
               link_url = $8,
               link_text = $9
-          WHERE id = $1
+          WHERE id = $1 AND deleted_at IS NULL
         `;
 
-        await client.query(updateQuery, [
+        const updated = await client.query(updateQuery, [
           story.id,
           story.title,
           story.description,
@@ -106,8 +109,11 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.linkText || null,
         ]);
 
-        // Delete existing views
-        await client.query("DELETE FROM story_views WHERE story_id = $1", [story.id]);
+        // Удалена раньше или параллельным запросом: правка не должна её менять (BE-179)
+        if (updated.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return Result.fail(STORY_NOT_FOUND);
+        }
       } else {
         // Insert new story
         const insertQuery = `
@@ -127,18 +133,18 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.linkUrl || null,
           story.linkText || null,
         ]);
-      }
 
-      // Insert story views
-      for (const userId of story.viewedBy) {
-        await this.saveStoryView(client, story.id, userId);
+        // Только для новой: у существующей viewedBy — снимок, просмотры пишет markAsViewed (BE-160)
+        for (const userId of story.viewedBy) {
+          await this.saveStoryView(client, story.id, userId);
+        }
       }
 
       await client.query("COMMIT");
       return Result.ok();
     } catch (error) {
       await client.query("ROLLBACK");
-      console.error("Error saving story:", error);
+      console.error("Error saving story:", describeError(error));
       return Result.fail("Failed to save story");
     } finally {
       client.release();
@@ -147,26 +153,35 @@ export class PostgresStoryRepository implements IStoryRepository {
 
   async markAsViewed(storyId: string, userId: string): Promise<Result<void>> {
     try {
+      // FOR SHARE ждёт параллельное удаление: просмотр удалённой сторис не пишется (BE-216)
       const query = `
-        INSERT INTO story_views (story_id, user_id, viewed_at)
-        VALUES ($1, $2, NOW())
-        ON CONFLICT (story_id, user_id) DO NOTHING
+        WITH story AS (
+          SELECT id FROM stories WHERE id = $1 AND deleted_at IS NULL FOR SHARE
+        ), viewed AS (
+          INSERT INTO story_views (story_id, user_id, viewed_at)
+          SELECT id, $2::uuid, NOW() FROM story
+          ON CONFLICT (story_id, user_id) DO NOTHING
+        )
+        SELECT id FROM story
       `;
 
-      await this.pool.query(query, [storyId, userId]);
-      return Result.ok();
+      const result = await this.pool.query(query, [storyId, userId]);
+      return result.rows.length > 0 ? Result.ok() : Result.fail(STORY_NOT_FOUND);
     } catch (error) {
-      console.error("Error marking story as viewed:", error);
+      console.error("Error marking story as viewed:", describeError(error));
       return Result.fail("Failed to mark story as viewed");
     }
   }
 
-  async delete(id: string): Promise<Result<void>> {
+  async delete(id: string): Promise<Result<boolean>> {
     try {
-      await this.pool.query("UPDATE stories SET deleted_at = NOW() WHERE id = $1", [id]);
-      return Result.ok();
+      const result = await this.pool.query(
+        "UPDATE stories SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
+        [id],
+      );
+      return Result.ok((result.rowCount ?? 0) > 0);
     } catch (error) {
-      console.error("Error deleting story:", error);
+      console.error("Error deleting story:", describeError(error));
       return Result.fail("Failed to delete story");
     }
   }

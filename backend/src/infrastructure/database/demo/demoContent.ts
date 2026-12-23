@@ -76,8 +76,8 @@ async function seedMenus(client: PoolClient, today: string): Promise<number> {
     for (const [mealType, dishes] of Object.entries(MENU)) {
       const menu = await client.query(
         `INSERT INTO canteen_menu (id, date, meal_type, is_active)
-         SELECT gen_random_uuid(), $1::date, $2::varchar, true
-         WHERE NOT EXISTS (SELECT 1 FROM canteen_menu WHERE date = $1::date AND meal_type = $2::varchar)
+         VALUES (gen_random_uuid(), $1, $2, true)
+         ON CONFLICT (date, meal_type) DO NOTHING
          RETURNING id`,
         [date, mealType]
       );
@@ -116,8 +116,8 @@ async function seedSchedules(client: PoolClient, today: string, groups: readonly
     for (const group of groups) {
       const schedule = await client.query(
         `INSERT INTO schedules (id, group_id, date)
-         SELECT gen_random_uuid(), $1::varchar, $2::date
-         WHERE NOT EXISTS (SELECT 1 FROM schedules WHERE group_id = $1::varchar AND date = $2::date)
+         VALUES (gen_random_uuid(), $1, $2)
+         ON CONFLICT (group_id, date) DO NOTHING
          RETURNING id`,
         [group, date]
       );

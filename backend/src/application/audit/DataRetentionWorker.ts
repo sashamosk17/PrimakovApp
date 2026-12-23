@@ -1,4 +1,5 @@
 import { Result } from "../../shared/Result";
+import { describeError, describeMessage } from "../../shared/describeError";
 
 export interface RetentionJob {
   name: string;
@@ -20,7 +21,7 @@ export class DataRetentionWorker {
   public start(intervalMs = DEFAULT_INTERVAL_MS): void {
     if (this.timer) return;
     const run = () => {
-      this.tick().catch((err) => console.error("DataRetentionWorker tick error:", err));
+      this.tick().catch((err) => console.error("DataRetentionWorker tick error:", describeError(err)));
     };
     this.timer = setInterval(run, intervalMs);
     if (typeof this.timer.unref === "function") {
@@ -62,7 +63,7 @@ export class DataRetentionWorker {
       }
       return result.value;
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = describeMessage(err);
       console.error(`[DataRetentionWorker] ${job.name} failed: ${message}`);
       return message;
     }

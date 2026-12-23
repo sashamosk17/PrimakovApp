@@ -68,9 +68,9 @@ MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres
 MIGRATION_TEST_DATABASE_URL=postgres://primakov:primakov@localhost:5433/postgres npm run test:pg  # все тесты на Postgres (tests/integration), как job backend-db в CI
 ```
 
-- Скрипта `npm run migrate` нет, хотя корневой README его упоминает. Миграции накатываются при старте сервера.
+- Отдельного npm-скрипта для миграций нет. Миграции накатываются при старте сервера.
 - Креды БД в `docker-compose.dev.yml` (`primakov` / `primakov`, база `primakovapp`, порт `5433`) не совпадают с `.env.example` — поправь `.env`.
-- Jest ищет тесты только в `backend/tests/{unit,integration,api}`. ESLint (`backend/eslint.config.js`) проверяет только `src/` и `tests/`; старые нарушения (`any`, неиспользуемые переменные, `require`) пока warning.
+- Jest ищет тесты только в `backend/tests/{unit,integration,api}`. ESLint (`backend/eslint.config.js`) проверяет только `src/` и `tests/`; `any`, `require`, неиспользуемые переменные (кроме имён с `_`) и необработанные промисы — error, warnings нет.
 
 ### Flutter (`flutter/`)
 
@@ -102,7 +102,7 @@ npm run lint    # oxlint
 - Путь фичи: интерфейс в `domain/repositories` → use case в `application/<модуль>` (возвращает `Result` из `shared/Result.ts`) → контроллер и роут в `presentation` → реализация в `infrastructure/database/postgres` и in-memory мок.
 - RBAC: `authMiddleware` плюс проверки ролей в роутах; ошибки передаются через `next(...)` в `errorHandlerMiddleware`.
 - Фоновые воркеры (дедлайны, SLA заявок, комендантский час пансиона) запускаются из `main.ts` и останавливаются там же в `shutdown`.
-- Уведомления пока на моках: `MockPushNotificationService`, `MockNotificationPreferencesRepository`.
+- Отправка уведомлений пока на моке (`MockPushNotificationService`); настройки уведомлений — в БД (`PostgresNotificationPreferencesRepository`).
 - Если есть `admin-web/dist`, бэкенд сам раздаёт панель на том же порту.
 
 ### Миграции

@@ -9,11 +9,11 @@ import { AuthenticatedRequest } from "../../src/presentation/types";
 
 const ID = "3f2b9c1a-8d4e-4f6a-9b2c-1a2b3c4d5e6f";
 
-async function recordOf(req: Record<string, unknown>, statusCode = 200) {
+async function recordOf(req: { path: string } & Record<string, unknown>, statusCode = 200) {
   const auditRepo = new MockAuditRepository();
   const res = Object.assign(new EventEmitter(), { statusCode }) as unknown as Response;
   createAuditMiddleware(auditRepo)(
-    { params: {}, ip: "203.0.113.7", user: { userId: "admin-1" }, ...req } as unknown as AuthenticatedRequest,
+    { route: { path: req.path.replace(ID, ":id") }, ip: "203.0.113.7", user: { userId: "admin-1" }, ...req } as unknown as AuthenticatedRequest,
     res,
     jest.fn()
   );
@@ -31,7 +31,8 @@ describe("Аудит без тела запроса с ПДн (BE-64)", () => {
     ["импорт оценок", "POST", "/grades/import", "GRADE"],
     ["замена учителя", "PATCH", `/schedules/lessons/${ID}/substitute`, "SCHEDULE"],
     ["объявление", "POST", "/announcements", "ANNOUNCEMENT"],
-    ["прочее", "POST", "/subjects", "SYSTEM"],
+    ["предмет", "POST", "/subjects", "SUBJECT"],
+    ["прочее", "POST", "/unknown", "SYSTEM"],
     ["путь со словом canteen вне столовой", "PATCH", "/requests/canteen", "CANTEEN"],
   ])("%s: сохраняются только действие, сущность и id", async (_name, method, path, entity) => {
     const log = await recordOf({
@@ -41,7 +42,7 @@ describe("Аудит без тела запроса с ПДн (BE-64)", () => {
     });
 
     expect(log.entity).toBe(entity);
-    expect(log.details).toEqual({ method, path, statusCode: 200, params: {} });
+    expect(log.details).toEqual({ method, path, statusCode: 200, params: path.includes(ID) ? { id: ID } : {} });
     expect(JSON.stringify(log)).not.toContain("Иванов");
   });
 
@@ -52,21 +53,20 @@ describe("Аудит без тела запроса с ПДн (BE-64)", () => {
     expect(log.details).not.toHaveProperty("body");
   });
 
-  it("id из тела берётся, только если это UUID, а не произвольный текст", async () => {
-    const withUuid = await recordOf({ method: "POST", path: "/ratings", body: { id: ID } });
-    const withText = await recordOf({ method: "POST", path: "/ratings", body: { id: "Иванов Пётр" } });
+  it.each([200, 400])("id из тела запроса не становится entityId, даже если это UUID: ответ %i (BE-181)", async (statusCode) => {
+    const log = await recordOf({ method: "POST", path: "/users", body: { id: ID } }, statusCode);
 
-    expect(withUuid.entityId).toBe(ID);
-    expect(withText.entityId).toBeUndefined();
+    expect(log.entityId).toBeUndefined();
+    expect(JSON.stringify(log)).not.toContain(ID);
   });
 
-  it("меню столовой не содержит ПДн: тело сохраняется, секреты замаскированы", async () => {
+  it("меню столовой не содержит ПДн: тело сохраняется, поля вне схемы отброшены", async () => {
     const log = await recordOf({
       method: "POST",
       path: "/canteen/items",
       body: { name: "Суп", token: "abc" },
     });
 
-    expect(log.details?.body).toEqual({ name: "Суп", token: "********" });
+    expect(log.details?.body).toEqual({ name: "Суп" });
   });
 });

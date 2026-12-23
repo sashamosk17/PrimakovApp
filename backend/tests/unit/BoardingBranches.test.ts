@@ -8,15 +8,18 @@ import { BoardingRosterItem, IBoardingRepository } from "../../src/domain/reposi
 import { IAuditRepository } from "../../src/domain/repositories/IAuditRepository";
 import { LeaveTransportType } from "../../src/domain/entities/WeekendLeaveRequest";
 import { Result } from "../../src/shared/Result";
+import { STORAGE_FAILURE } from "../../src/shared/storageFailure";
 
 // Branch coverage for application/boarding (BE-42): validation, error and edge paths.
 
 const stubRepo = (overrides: Partial<IBoardingRepository> = {}): IBoardingRepository => ({
   checkIn: jest.fn().mockResolvedValue(undefined),
   getStudentStatus: jest.fn().mockResolvedValue({}),
-  createLeaveRequest: jest.fn().mockResolvedValue(undefined),
+  createLeaveRequest: jest.fn().mockResolvedValue("CREATED"),
   getLeaveRequests: jest.fn().mockResolvedValue([]),
+  findLeaveRequestsByIds: jest.fn().mockResolvedValue([]),
   updateLeaveRequestStatus: jest.fn().mockResolvedValue("UPDATED"),
+  closeEndedPendingLeaves: jest.fn().mockResolvedValue({ closedIds: [], skippedIds: [] }),
   getBoardingRoster: jest.fn().mockResolvedValue([]),
   ...overrides,
 });
@@ -49,6 +52,10 @@ const IN_CURFEW = new Date("2026-12-08T20:00:00Z");
 // 12:00 MSK
 const OUT_OF_CURFEW = new Date("2026-12-08T09:00:00Z");
 
+/** В лог идёт текст ошибки, а не сам объект (BE-205, BE-231). */
+const loggedCause = (error: unknown): unknown =>
+  expect.stringContaining(error instanceof Error ? error.message : error === null ? "null" : "Non-Error object thrown");
+
 describe("BoardingCheckInUseCase branches", () => {
   afterEach(() => jest.useRealTimers());
 
@@ -63,11 +70,11 @@ describe("BoardingCheckInUseCase branches", () => {
   });
 
   it.each([
-    [new Date(2026, 11, 8, 20, 0), "PRESENT"],
-    [new Date(2026, 11, 8, 22, 0), "LATE"],
-    [new Date(2026, 11, 9, 5, 59), "LATE"],
-    [new Date(2026, 11, 9, 6, 0), "PRESENT"],
-  ])("check-in at %s (server local time) gets status %s", async (at, expected) => {
+    [new Date("2026-12-08T20:00:00+03:00"), "PRESENT"],
+    [new Date("2026-12-08T22:00:00+03:00"), "LATE"],
+    [new Date("2026-12-09T05:59:00+03:00"), "LATE"],
+    [new Date("2026-12-09T06:00:00+03:00"), "PRESENT"],
+  ])("check-in at %s (Moscow time) gets status %s", async (at, expected) => {
     jest.useFakeTimers().setSystemTime(at);
 
     const result = await new BoardingCheckInUseCase(stubRepo()).execute({ studentId: "s1" });
@@ -85,24 +92,20 @@ describe("BoardingCheckInUseCase branches", () => {
     expect(withNotes.value?.notes).toBe("Корпус 2");
   });
 
-  it("returns the repository error message as a failure", async () => {
-    const repo = stubRepo({ checkIn: rejectWith(new Error("db down")) });
+  it.each([new Error("db down"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const repo = stubRepo({ checkIn: rejectWith(error) });
 
     const result = await new BoardingCheckInUseCase(repo).execute({ studentId: "s1" });
 
-    expect(result.error).toBe("db down");
-  });
-
-  it("falls back to a generic message when the error has none", async () => {
-    const repo = stubRepo({ checkIn: rejectWith({}) });
-
-    const result = await new BoardingCheckInUseCase(repo).execute({ studentId: "s1" });
-
-    expect(result.error).toBe("Failed to record boarding check-in");
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
+    consoleError.mockRestore();
   });
 });
 
 describe("CreateWeekendLeaveRequestUseCase branches", () => {
+  const leaveNow = () => new Date("2026-12-01T09:00:00Z");
   const valid = {
     studentId: "s1",
     departureDate: "2026-12-12",
@@ -118,7 +121,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
   ])("rejects invalid input %#", async (dto, message) => {
     const repo = stubRepo();
 
-    const result = await new CreateWeekendLeaveRequestUseCase(repo).execute(dto);
+    const result = await new CreateWeekendLeaveRequestUseCase(repo, leaveNow).execute(dto);
 
     expect(result.error).toBe(message);
     expect(repo.createLeaveRequest).not.toHaveBeenCalled();
@@ -127,7 +130,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
   it("creates a PENDING request with guardianConfirmed=false by default", async () => {
     const repo = stubRepo();
 
-    const result = await new CreateWeekendLeaveRequestUseCase(repo).execute(valid);
+    const result = await new CreateWeekendLeaveRequestUseCase(repo, leaveNow).execute(valid);
 
     expect(result.value?.status).toBe("PENDING");
     expect(result.value?.guardianConfirmed).toBe(false);
@@ -135,7 +138,7 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
   });
 
   it("keeps guardianConfirmed=true when given", async () => {
-    const result = await new CreateWeekendLeaveRequestUseCase(stubRepo()).execute({
+    const result = await new CreateWeekendLeaveRequestUseCase(stubRepo(), leaveNow).execute({
       ...valid,
       guardianConfirmed: true,
     });
@@ -143,26 +146,26 @@ describe("CreateWeekendLeaveRequestUseCase branches", () => {
     expect(result.value?.guardianConfirmed).toBe(true);
   });
 
-  it.each([
-    [new Error("insert failed"), "insert failed"],
-    [{}, "Failed to create leave request"],
-  ])("maps a repository error to a failure %#", async (error, message) => {
+  it.each([new Error("insert failed"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ createLeaveRequest: rejectWith(error) });
 
-    const result = await new CreateWeekendLeaveRequestUseCase(repo).execute(valid);
+    const result = await new CreateWeekendLeaveRequestUseCase(repo, leaveNow).execute(valid);
 
-    expect(result.error).toBe(message);
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
+    consoleError.mockRestore();
   });
 });
 
 describe("GetBoardingRosterUseCase branches", () => {
-  it("asks for check-ins since the last wake-up and returns the roster", async () => {
+  it("during curfew asks for check-ins since 20:00 Moscow time and returns the roster", async () => {
     const roster = [rosterItem("s1", "PRESENT")];
     const repo = stubRepo({ getBoardingRoster: jest.fn().mockResolvedValue(roster) });
 
     const result = await new GetBoardingRosterUseCase(repo, () => IN_CURFEW).execute();
 
-    expect(repo.getBoardingRoster).toHaveBeenCalledWith(new Date("2026-12-08T04:00:00Z"), IN_CURFEW);
+    expect(repo.getBoardingRoster).toHaveBeenCalledWith(new Date("2026-12-08T17:00:00Z"), IN_CURFEW);
     expect(result.value).toEqual(roster);
   });
 
@@ -174,7 +177,7 @@ describe("GetBoardingRosterUseCase branches", () => {
     const result = await new GetBoardingRosterUseCase(repo).execute();
 
     expect(result.error).toBe("Failed to retrieve boarding roster");
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
     consoleError.mockRestore();
   });
 });
@@ -189,15 +192,15 @@ describe("GetStudentBoardingStatusUseCase branches", () => {
     expect(repo.getStudentStatus).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [new Error("status failed"), "status failed"],
-    [{}, "Failed to retrieve student boarding status"],
-  ])("maps a repository error to a failure %#", async (error, message) => {
+  it.each([new Error("status failed"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ getStudentStatus: rejectWith(error) });
 
     const result = await new GetStudentBoardingStatusUseCase(repo).execute({ studentId: "s1" });
 
-    expect(result.error).toBe(message);
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
+    consoleError.mockRestore();
   });
 });
 
@@ -217,10 +220,8 @@ describe("UpdateLeaveRequestStatusUseCase branches", () => {
     expect(repo.updateLeaveRequestStatus).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [new Error("update failed"), "update failed"],
-    [{}, "Failed to update leave request status"],
-  ])("maps a repository error to a failure %#", async (error, message) => {
+  it.each([new Error("update failed"), {}])("hides the repository error and logs it %#", async (error) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = stubRepo({ updateLeaveRequestStatus: rejectWith(error) });
 
     const result = await new UpdateLeaveRequestStatusUseCase(repo).execute({
@@ -229,7 +230,9 @@ describe("UpdateLeaveRequestStatusUseCase branches", () => {
       actorId: "staff-1",
     });
 
-    expect(result.error).toBe(message);
+    expect(result.error).toBe(STORAGE_FAILURE);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), loggedCause(error));
+    consoleError.mockRestore();
   });
 });
 
@@ -303,7 +306,7 @@ describe("BoardingCurfewWorker branches", () => {
     const result = await worker.tick();
 
     expect(result.error).toBe(message);
-    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker error:", error);
+    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker error:", loggedCause(error));
   });
 
   it("skips a tick while the previous one is still running", async () => {
@@ -329,8 +332,8 @@ describe("BoardingCurfewWorker branches", () => {
     worker.start(1000);
     worker.start(1000);
     await jest.advanceTimersByTimeAsync(1000);
-    worker.stop();
-    worker.stop();
+    await worker.stop();
+    await worker.stop();
     await jest.advanceTimersByTimeAsync(5000);
 
     expect(repo.getBoardingRoster).toHaveBeenCalledTimes(1);
@@ -344,8 +347,8 @@ describe("BoardingCurfewWorker branches", () => {
 
     worker.start(1000);
     await jest.advanceTimersByTimeAsync(1000);
-    worker.stop();
+    await worker.stop();
 
-    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker tick error:", failure);
+    expect(errorSpy).toHaveBeenCalledWith("BoardingCurfewWorker tick error:", loggedCause(failure));
   });
 });

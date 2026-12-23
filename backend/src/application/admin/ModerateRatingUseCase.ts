@@ -1,4 +1,4 @@
-import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
+import { IRatingRepository, RATING_NOT_FOUND } from "../../domain/repositories/IRatingRepository";
 import { Rating, RatingStatus } from "../../domain/entities/Rating";
 import { Result } from "../../shared/Result";
 
@@ -18,7 +18,7 @@ export class ModerateRatingUseCase {
 
     const rating = found.value;
     if (!rating) {
-      return Result.fail("Rating not found");
+      return Result.fail(RATING_NOT_FOUND);
     }
 
     rating.moderate(input.status);

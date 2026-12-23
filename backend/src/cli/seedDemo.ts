@@ -11,6 +11,7 @@ dotenv.config({ path: path.join(__dirname, "..", "..", ".env") });
 import { closeDatabasePool, createDatabasePool } from "../infrastructure/config/database";
 import { isDemoMode } from "../infrastructure/config/validateEnv";
 import { DEMO_MODE_REQUIRED, seedDemo } from "../infrastructure/database/demo/seedDemo";
+import { describeError } from "../shared/describeError";
 
 async function main(): Promise<void> {
   // Проверяем до подключения: без DEMO_MODE скрипт не трогает БД
@@ -26,7 +27,7 @@ async function main(): Promise<void> {
     console.log(`✓ Демо-учёток: ${summary.accounts}, восстановлено после 033: ${summary.restored}`);
     console.log(`✓ Создано меню: ${summary.menus}, расписаний: ${summary.schedules}; сторис обновлено: ${summary.stories}`);
   } catch (error) {
-    console.error("✗ Демо-данные не созданы:", error);
+    console.error("✗ Демо-данные не созданы:", describeError(error));
     process.exitCode = 1;
   } finally {
     await closeDatabasePool();

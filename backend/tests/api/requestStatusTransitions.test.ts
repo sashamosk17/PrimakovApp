@@ -132,13 +132,38 @@ describe.each(ROUTES)("$name — переходы статусов (BE-75)", ({ 
     expect(await statusAudit()).toHaveLength(0);
   });
 
-  it("сбой сохранения: 400 и в аудите нет смены статуса", async () => {
+  it("409, если заявку закрыли после чтения: статус и заметка не меняются, аудита нет (BE-130)", async () => {
+    const { app, requestRepo, stored, statusAudit, completedAt } = await createApp("COMPLETED");
+    const stale = { ...(await stored()), status: "IN_PROGRESS" as const, completedAt: undefined };
+    jest.spyOn(requestRepo, "getById").mockResolvedValueOnce(Result.ok(stale));
+
+    const res = await patch(app, { status: "PENDING", notes: "устаревшая заметка" });
+
+    expect(res.status).toBe(409);
+    const after = await stored();
+    expect(after).toMatchObject({ status: "COMPLETED", completedAt });
+    expect(after.notes).toBeUndefined();
+    expect(await statusAudit()).toHaveLength(0);
+  });
+
+  it("409 и без смены статуса: заметка по устаревшей копии не переоткрывает закрытую заявку (BE-130)", async () => {
+    const { app, requestRepo, stored } = await createApp("COMPLETED");
+    const stale = { ...(await stored()), status: "IN_PROGRESS" as const };
+    jest.spyOn(requestRepo, "getById").mockResolvedValueOnce(Result.ok(stale));
+
+    const res = await patch(app, { status: "IN_PROGRESS", notes: "ещё работаю" });
+
+    expect(res.status).toBe(409);
+    expect((await stored()).status).toBe("COMPLETED");
+  });
+
+  it("сбой сохранения: 500 и в аудите нет смены статуса", async () => {
     const { app, requestRepo, statusAudit } = await createApp("PENDING");
     jest.spyOn(requestRepo, "update").mockResolvedValueOnce(Result.fail("Failed to update request"));
 
     const res = await patch(app, { status: "IN_PROGRESS" });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(500);
     expect(await statusAudit()).toHaveLength(0);
   });
 

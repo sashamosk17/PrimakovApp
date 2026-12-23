@@ -7,12 +7,19 @@
  */
 import fs from "fs";
 import path from "path";
-import { Pool } from "pg";
-import { runMigrations } from "../../src/infrastructure/database/migrations/migrationRunner";
+import { Pool, PoolClient, QueryConfig, QueryResult } from "pg";
+import {
+  MIGRATION_LOCK_ID,
+  MigrationLockOptions,
+  runMigrations,
+} from "../../src/infrastructure/database/migrations/migrationRunner";
 import { PostgresRoomRepository } from "../../src/infrastructure/database/postgres/PostgresRoomRepository";
 import { PostgresScheduleRepository } from "../../src/infrastructure/database/postgres/PostgresScheduleRepository";
+import { PostgresDeadlineRepository } from "../../src/infrastructure/database/postgres/PostgresDeadlineRepository";
+import { AutoHomeworkSyncUseCase } from "../../src/application/schedule/AutoHomeworkSyncUseCase";
 import { Schedule } from "../../src/domain/entities/Schedule";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
+import { PostgresSessionRepository } from "../../src/infrastructure/database/postgres/PostgresSessionRepository";
 import { AuthService, INVALID_CREDENTIALS } from "../../src/domain/services/AuthService";
 import { Password } from "../../src/domain/value-objects/Password";
 import { listUserForeignKeys } from "./helpers/userForeignKeys";
@@ -47,13 +54,131 @@ async function expectStaffRoleAccepted(pool: Pool): Promise<void> {
   await expect(insert("parent.be23@primakov.school", "PARENT")).rejects.toThrow();
 }
 
+/** BE-105: допустимые значения заявки проходят, неизвестные `type`/`status`/`priority` БД отклоняет. */
+async function expectRequestEnumsChecked(pool: Pool): Promise<void> {
+  const { rows } = await pool.query("SELECT id FROM users ORDER BY created_at LIMIT 1");
+  const insert = (type: string, status: string, priority: string) =>
+    pool.query(
+      `INSERT INTO requests (type, title, description, status, priority, creator_id)
+       VALUES ($1, 'BE-105', 'проверка', $2, $3, $4)`,
+      [type, status, priority, rows[0].id]
+    );
+
+  await expect(insert("IT", "PENDING", "URGENT")).resolves.toBeDefined();
+  await expect(insert("PLUMBING", "PENDING", "LOW")).rejects.toThrow(/requests_type_check/);
+  await expect(insert("IT", "DONE", "LOW")).rejects.toThrow(/requests_status_check/);
+  await expect(insert("IT", "PENDING", "CRITICAL")).rejects.toThrow(/requests_priority_check/);
+}
+
+/** BE-106: неиспользуемые view заявок удалены (`active_requests` сортировал приоритет по алфавиту). */
+async function expectRequestViewsDropped(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    "SELECT viewname FROM pg_views WHERE schemaname = 'public' AND viewname IN ('active_requests', 'service_requests')"
+  );
+  expect(rows).toEqual([]);
+}
+
+/** BE-171: одно расписание на класс и день, одно меню на день и приём пищи. */
+async function expectScheduleAndMenuUnique(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT indexname FROM pg_indexes
+      WHERE indexname IN ('uq_schedules_group_date', 'uq_canteen_menu_date_meal') AND indexdef LIKE 'CREATE UNIQUE%'
+      ORDER BY indexname`
+  );
+  expect(rows.map((r) => r.indexname)).toEqual(["uq_canteen_menu_date_meal", "uq_schedules_group_date"]);
+}
+
+/** BE-153: один дедлайн на ученика и урок; удаление урока оставляет дедлайн без ссылки; ручные не ограничены. */
+async function expectDeadlineSourceLesson(pool: Pool): Promise<void> {
+  const { rows: users } = await pool.query("SELECT id FROM users WHERE role = 'STUDENT' LIMIT 1");
+  const { rows: schedules } = await pool.query(
+    "INSERT INTO schedules (id, group_id, date, created_at, updated_at) VALUES (gen_random_uuid(), 'BE-153', '2031-01-09', NOW(), NOW()) RETURNING id"
+  );
+  const { rows: lessons } = await pool.query(
+    `INSERT INTO lessons (id, schedule_id, subject, start_time, end_time, room_number, room_building, floor)
+     VALUES (gen_random_uuid(), $1, 'Алгебра', '09:00', '09:45', '301', 'A', 3) RETURNING id`,
+    [schedules[0].id]
+  );
+  const insert = (lessonId: string | null) =>
+    pool.query(
+      `INSERT INTO deadlines (id, user_id, title, description, due_date, status, source_lesson_id)
+       VALUES (gen_random_uuid(), $1, 'BE-153', '', NOW(), 'PENDING', $2)`,
+      [users[0].id, lessonId]
+    );
+
+  await insert(null);
+  await insert(null);
+  await insert(lessons[0].id);
+  await expect(insert(lessons[0].id)).rejects.toThrow(/uq_deadlines_source_lesson_user/);
+  // Запрос синхронизации должен работать и на типах старой схемы (enum, TIME)
+  await pool.query("UPDATE lessons SET homework_description = 'Параграф 1' WHERE id = $1", [lessons[0].id]);
+  await pool.query("UPDATE schedules SET group_id = COALESCE((SELECT group_name FROM users WHERE id = $2), group_id) WHERE id = $1", [schedules[0].id, users[0].id]);
+  const synced = await new AutoHomeworkSyncUseCase(new PostgresDeadlineRepository(pool)).execute(lessons[0].id);
+  expect(synced.isSuccess).toBe(true);
+
+  await pool.query("DELETE FROM schedules WHERE id = $1", [schedules[0].id]);
+  const { rows } = await pool.query("SELECT count(*)::int AS n FROM deadlines WHERE title = 'BE-153' AND source_lesson_id IS NOT NULL");
+  expect(rows[0].n).toBe(0);
+}
+
+/** BE-68: удаление автора обнуляет ссылку, а не стирает объявления, заявки и комментарии; ключ ровно один. */
+async function expectAuthorsSetNull(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT c.conrelid::regclass::text AS table_name, c.confdeltype, c.convalidated, a.attnotnull
+       FROM pg_constraint c
+       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+      WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass
+        AND (c.conrelid::regclass::text, a.attname) IN
+            (('announcements', 'author_id'), ('requests', 'creator_id'), ('request_comments', 'author_id'))
+      ORDER BY 1`
+  );
+  expect(rows).toEqual(
+    ["announcements", "request_comments", "requests"].map((table_name) => ({
+      table_name, confdeltype: "n", convalidated: true, attnotnull: false,
+    }))
+  );
+}
+
+/** BE-164: таблица сессий без IP; миграция повторяется без ошибок. */
+async function expectUserSessions(pool: Pool): Promise<void> {
+  await pool.query(fs.readFileSync(path.join(migrationsDir, "053_CreateUserSessions.sql"), "utf-8"));
+  const { rows } = await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_name = 'user_sessions' ORDER BY ordinal_position"
+  );
+  expect(rows.map((r) => r.column_name)).toEqual([
+    "id", "user_id", "device", "platform", "created_at", "last_active", "expires_at", "revoked_at",
+  ]);
+}
+
+/** BE-176: список уведомлений — допустимые типы, защита от дублей, удаление вместе с пользователем, повтор миграции. */
+async function expectNotificationsTable(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+     VALUES (gen_random_uuid(), 'be176@primakov.school', 'x', 'Имя', 'Фамилия', 'STUDENT', NOW(), NOW()) RETURNING id`
+  );
+  const insert = (type: string, key: string | null) =>
+    pool.query("INSERT INTO notifications (user_id, type, title, body, dedupe_key) VALUES ($1, $2, 't', 'b', $3)", [rows[0].id, type, key]);
+
+  await insert("DEADLINE_ALERT", null);
+  await insert("SCHEDULE_CHANGE", null);
+  await insert("LEAVE_DECISION", "k");
+  await expect(insert("LEAVE_DECISION", "k")).rejects.toThrow(/uq_notifications_user_dedupe/);
+  await expect(insert("SPAM", null)).rejects.toThrow(/notifications_type_check/);
+  await pool.query(fs.readFileSync(path.join(migrationsDir, "055_CreateNotifications.sql"), "utf-8"));
+  const count = async () => (await pool.query("SELECT count(*)::int AS n FROM notifications")).rows[0].n;
+  expect(await count()).toBe(3);
+
+  await pool.query("DELETE FROM users WHERE id = $1", [rows[0].id]);
+  expect(await count()).toBe(0);
+}
+
 let clockShift = 0;
 
-async function migrate(pool: Pool): Promise<void> {
+async function migrate(pool: Pool, lock?: MigrationLockOptions): Promise<void> {
   // раннер пропускает повторный запуск в течение 5 с в том же процессе
   const now = jest.spyOn(Date, "now").mockReturnValue(Date.now() + (clockShift += 3_600_000));
   try {
-    await runMigrations(pool);
+    await runMigrations(pool, lock);
   } finally {
     now.mockRestore();
   }
@@ -72,9 +197,9 @@ describeWithDb("Миграции на чистой БД", () => {
 
   afterAll(async () => {
     await pool?.end();
-    await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin?.query(`DROP DATABASE IF EXISTS ${dbName}`);
     await admin?.end();
-  });
+  }, 180_000);
 
   it("применяет все файлы миграций", async () => {
     const { rows } = await pool.query("SELECT name FROM migrations ORDER BY name");
@@ -86,8 +211,202 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(names).toContain("035_AddStaffRole.sql");
   });
 
+  it("BE-119: ждёт блокировку другого процесса, по таймауту — ошибка", async () => {
+    const other = await pool.connect();
+    try {
+      await other.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
+      await expect(migrate(pool, { timeoutMs: 100, retryMs: 20 })).rejects.toThrow(/migration lock/i);
+
+      let finished = false;
+      const waiting = migrate(pool, { timeoutMs: 30_000, retryMs: 20 }).then(() => {
+        finished = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(finished).toBe(false);
+
+      await other.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]);
+      await waiting;
+      expect(finished).toBe(true);
+    } finally {
+      other.release(true);
+    }
+  });
+
+  describe("BE-225: соединение миграции", () => {
+    // 046 написана идемпотентно, её можно выполнить повторно
+    const file = "046_AddLessonSubstitutionComment.sql";
+    const countApplied = async () =>
+      (await pool.query("SELECT count(*)::int AS count FROM migrations WHERE name = $1", [file])).rows[0].count;
+    let runnerPool: Pool;
+
+    beforeEach(async () => {
+      const url = new URL(adminUrl!);
+      url.pathname = `/${dbName}`;
+      runnerPool = new Pool({ connectionString: url.toString(), max: 2 });
+      runnerPool.on("error", () => undefined);
+      await pool.query("DELETE FROM migrations WHERE name = $1", [file]);
+    });
+
+    afterEach(async () => {
+      await runnerPool.end();
+      await pool.query("INSERT INTO migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING", [file]);
+    });
+
+    it("обрыв соединения не роняет процесс, миграция повторяется, таймаут не остаётся в пуле", async () => {
+      const connect = runnerPool.connect.bind(runnerPool) as () => Promise<PoolClient>;
+      let connections = 0;
+      jest.spyOn(runnerPool, "connect").mockImplementation(async () => {
+        const client = await connect();
+        // первое соединение держит блокировку, второе выполняет миграцию
+        if (++connections === 2) {
+          const query = client.query.bind(client) as (
+            sql: string | QueryConfig,
+            params?: unknown[]
+          ) => Promise<QueryResult>;
+          const { rows } = await query("SELECT pg_backend_pid() AS pid");
+          const queryWithDrop = async (sql: string | QueryConfig, params?: unknown[]) => {
+            if (typeof sql === "string" && sql.startsWith("INSERT INTO migrations")) {
+              const ended = new Promise((resolve) => client.once("end", resolve));
+              await pool.query("SELECT pg_terminate_backend($1)", [rows[0].pid]);
+              await ended;
+            }
+            return query(sql, params);
+          };
+          client.query = queryWithDrop as unknown as PoolClient["query"];
+        }
+        return client;
+      });
+
+      await migrate(runnerPool);
+      jest.restoreAllMocks();
+
+      expect(connections).toBe(3);
+      expect(await countApplied()).toBe(1);
+      const clients = [await runnerPool.connect(), await runnerPool.connect()];
+      try {
+        for (const client of clients) {
+          expect((await client.query("SHOW statement_timeout")).rows[0].statement_timeout).toBe("0");
+        }
+      } finally {
+        clients.forEach((client) => client.release());
+      }
+    }, 30_000);
+
+    it("ждёт незавершённый COMMIT другого процесса и не выполняет миграцию второй раз", async () => {
+      // другой процесс потерял блокировку, но его транзакция ещё открыта
+      const other = await pool.connect();
+      try {
+        await other.query("BEGIN");
+        await other.query("INSERT INTO migrations (name) VALUES ($1)", [file]);
+
+        let finished = false;
+        const waiting = migrate(runnerPool).then(() => {
+          finished = true;
+        });
+        // раннер дошёл до LOCK TABLE и ждёт чужую транзакцию
+        const isRunnerWaiting = async () =>
+          (await pool.query("SELECT 1 FROM pg_locks WHERE relation = 'migrations'::regclass AND NOT granted")).rows
+            .length > 0;
+        for (let attempt = 0; attempt < 200 && !(await isRunnerWaiting()); attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        expect(await isRunnerWaiting()).toBe(true);
+        expect(finished).toBe(false);
+
+        await other.query("COMMIT");
+        await waiting;
+        expect(await countApplied()).toBe(1);
+      } finally {
+        other.release(true);
+      }
+    }, 30_000);
+
+    it("BE-236: оператор миграции может идти дольше таймаутов пула", async () => {
+      const url = new URL(adminUrl!);
+      url.pathname = `/${dbName}`;
+      const shortPool = new Pool({
+        connectionString: url.toString(),
+        max: 2,
+        statement_timeout: 2_000,
+        query_timeout: 2_000,
+      });
+      const readFile = fs.readFileSync.bind(fs) as (...args: unknown[]) => string;
+      const readFileSpy = jest
+        .spyOn(fs, "readFileSync")
+        .mockImplementation((...args: unknown[]) =>
+          String(args[0]).endsWith(file) ? "SELECT pg_sleep(3);" : readFile(...args)
+        );
+
+      try {
+        await migrate(shortPool);
+        expect(readFileSpy.mock.calls.some(([name]) => String(name).endsWith(file))).toBe(true);
+        expect(await countApplied()).toBe(1);
+        // остальным запросам пула предел не поднят
+        await expect(shortPool.query("SELECT pg_sleep(3)")).rejects.toThrow(/timeout/);
+      } finally {
+        readFileSpy.mockRestore();
+        await shortPool.end();
+      }
+    }, 30_000);
+  });
+
   it("BE-23: роль STAFF принимается БД и читается репозиторием, неизвестная роль — нет", async () => {
     await expectStaffRoleAccepted(pool);
+  });
+
+  it("BE-105: БД отклоняет неизвестные type, status и priority заявки", async () => {
+    await expectRequestEnumsChecked(pool);
+  });
+
+  it("BE-171: уникальные индексы расписаний и меню созданы", async () => {
+    await expectScheduleAndMenuUnique(pool);
+  });
+
+  it("BE-153: deadlines.source_lesson_id — ссылка на урок и уникальность «урок + ученик»", async () => {
+    await expectDeadlineSourceLesson(pool);
+  });
+
+  it("BE-176: таблица notifications", async () => {
+    await expectNotificationsTable(pool);
+  });
+
+  it("BE-106: view active_requests и service_requests удалены", async () => {
+    await expectRequestViewsDropped(pool);
+  });
+
+  it("BE-164: таблица user_sessions создана", async () => {
+    await expectUserSessions(pool);
+  });
+
+  it("BE-105: миграция 041 приводит старые значения заявок к допустимым и повторно не падает", async () => {
+    await pool.query(
+      `ALTER TABLE requests DROP CONSTRAINT requests_type_check,
+         DROP CONSTRAINT requests_status_check, DROP CONSTRAINT requests_priority_check`
+    );
+    const { rows: users } = await pool.query("SELECT id FROM users ORDER BY created_at LIMIT 1");
+    const { rows: inserted } = await pool.query(
+      `INSERT INTO requests (type, title, description, status, priority, creator_id, completed_at)
+       VALUES (' it ', 'be105-a', 'a', 'in_progress', 'high', $1, NULL),
+              ('PLUMBING', 'be105-b', 'b', 'WAITING', 'CRITICAL', $1, NULL),
+              ('IT', 'be105-c', 'c', 'DONE', 'LOW', $1, NOW())
+       RETURNING id`,
+      [users[0].id]
+    );
+    const sql = fs.readFileSync(path.join(migrationsDir, "041_AddRequestEnumChecks.sql"), "utf-8");
+
+    await pool.query(sql);
+    await pool.query(sql);
+
+    const { rows } = await pool.query(
+      "SELECT type, status, priority FROM requests WHERE id = ANY ($1) ORDER BY title",
+      [inserted.map((r) => r.id)]
+    );
+    expect(rows).toEqual([
+      { type: "IT", status: "IN_PROGRESS", priority: "HIGH" },
+      { type: "MAINTENANCE", status: "PENDING", priority: "MEDIUM" },
+      { type: "IT", status: "COMPLETED", priority: "LOW" },
+    ]);
+    await expectRequestEnumsChecked(pool);
   });
 
   it("сиды не оставляют некорректных email (иначе падает список пользователей в админке)", async () => {
@@ -96,7 +415,7 @@ describeWithDb("Миграции на чистой БД", () => {
   });
 
   it("вход admin@primakov.school / password123 после всех миграций невозможен", async () => {
-    const auth = new AuthService(new PostgresUserRepository(pool));
+    const auth = new AuthService(new PostgresUserRepository(pool), new PostgresSessionRepository(pool));
 
     const result = await auth.login("admin@primakov.school", "password123");
 
@@ -128,6 +447,15 @@ describeWithDb("Миграции на чистой БД", () => {
 
     const after = await pool.query("SELECT email, password_hash, password_changed_at FROM users ORDER BY email");
     expect(after.rows).toEqual(before.rows);
+  });
+
+  it("BE-68: удаление автора обнуляет ссылку в объявлениях, заявках и комментариях", async () => {
+    await expectAuthorsSetNull(pool);
+  });
+
+  it("BE-137: прежние отметки в пансионе получают помету UNKNOWN", async () => {
+    const { rows } = await pool.query("SELECT DISTINCT campus_presence FROM boarding_checkins");
+    expect(rows).toEqual([{ campus_presence: "UNKNOWN" }]);
   });
 
   it("таблица rooms существует и заполнена базовыми аудиториями", async () => {
@@ -199,9 +527,9 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   afterAll(async () => {
     await pool?.end();
-    await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin?.query(`DROP DATABASE IF EXISTS ${dbName}`);
     await admin?.end();
-  });
+  }, 180_000);
 
   it("применяет все миграции, включая 031 и 032", async () => {
     const { rows } = await pool.query(
@@ -214,9 +542,42 @@ describeWithDb("Миграции поверх БД из старого init.sql 
     await expectStaffRoleAccepted(pool);
   });
 
+  it("BE-105: CHECK на type, status и priority заявки есть и на прод-томе из init.sql", async () => {
+    await expectRequestEnumsChecked(pool);
+  });
+
+  it("BE-171: уникальные индексы расписаний и меню созданы и на прод-томе из init.sql", async () => {
+    await expectScheduleAndMenuUnique(pool);
+  });
+
+  it("BE-153: deadlines.source_lesson_id работает и на прод-томе из init.sql", async () => {
+    await expectDeadlineSourceLesson(pool);
+  });
+
+  it("BE-176: таблица notifications работает и на прод-томе из init.sql", async () => {
+    await expectNotificationsTable(pool);
+  });
+
+  it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {
+    await expectRequestViewsDropped(pool);
+  });
+
+  it("BE-164: таблица user_sessions создана и на прод-томе из init.sql", async () => {
+    await expectUserSessions(pool);
+  });
+
   it("BE-70: частичные индексы из init.sql не мешают проиндексировать ключи на users", async () => {
     const unindexed = (await listUserForeignKeys(pool)).filter((key) => !key.indexed).map((key) => key.fk);
     expect(unindexed).toEqual([]);
+  });
+
+  it("BE-128: частичные индексы автора из init.sql удалены, полные из 039 остались", async () => {
+    const { rows } = await pool.query(
+      `SELECT indexname FROM pg_indexes
+        WHERE schemaname = 'public' AND indexname LIKE ANY (ARRAY['idx_stories_author%', 'idx_announcements_author%'])
+        ORDER BY indexname`,
+    );
+    expect(rows.map((r) => r.indexname)).toEqual(["idx_announcements_author_fk", "idx_stories_author_fk"]);
   });
 
   it("BE-71: ключи из 034 проверены и на прод-томе из init.sql", async () => {
@@ -232,6 +593,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
       ],
     );
     expect(rows).toHaveLength(3);
+  });
+
+  it("BE-68: удаление автора обнуляет ссылку и на прод-томе из init.sql", async () => {
+    await expectAuthorsSetNull(pool);
   });
 
   it("033 отключает демо-пароль и на прод-томе из init.sql", async () => {

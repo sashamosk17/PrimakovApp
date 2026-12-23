@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import dotenv from "dotenv";
 import path from "path";
 import { runMigrations } from "../src/infrastructure/database/migrations/migrationRunner";
+import { describeError } from "../src/shared/describeError";
 
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
 
@@ -12,6 +13,10 @@ async function forceMigrate() {
     database: process.env.DB_NAME,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
+  });
+  pool.on("error", (error) => {
+    console.error("Database connection error:", describeError(error));
+    process.exitCode = 1;
   });
 
   try {
@@ -28,12 +33,12 @@ async function forceMigrate() {
     await runMigrations(pool);
 
     console.log("\n✓ Migration complete!");
-  } catch (error: any) {
-    console.error("Migration failed:", error.message);
-    throw error;
   } finally {
     await pool.end();
   }
 }
 
-forceMigrate().catch(console.error);
+forceMigrate().catch((error: unknown) => {
+  console.error("Migration failed:", describeError(error));
+  process.exitCode = 1;
+});

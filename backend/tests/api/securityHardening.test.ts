@@ -31,16 +31,16 @@ describe("POST /api/stories/:id/view — только от своего имен
 
   it("401 без токена", async () => {
     const { app } = createApp();
-    const res = await request(app).post("/api/stories/story-3/view").send({ userId: "user-9" });
+    const res = await request(app).post("/api/stories/5a000000-0000-4000-8000-000000000003/view").send({ userId: "user-9" });
     expect(res.status).toBe(401);
   });
 
   it("userId из тела игнорируется: просмотр записывается на владельца токена", async () => {
     const { app, repo } = createApp();
-    const res = await request(app).post("/api/stories/story-3/view").set("Authorization", bearer("user-5")).send({ userId: "user-9" });
+    const res = await request(app).post("/api/stories/5a000000-0000-4000-8000-000000000003/view").set("Authorization", bearer("user-5")).send({ userId: "user-9" });
 
     expect(res.status).toBe(200);
-    const story = (await repo.getAll()).value!.find((s) => s.id === "story-3")!;
+    const story = (await repo.getAll()).value!.find((s) => s.id === "5a000000-0000-4000-8000-000000000003")!;
     expect(story.viewedBy).toContain("user-5");
     expect(story.viewedBy).not.toContain("user-9");
   });
@@ -88,7 +88,7 @@ describe("POST /api/auth/login — заблокированная учётка",
     user.toggleActive(false);
     const app = express();
     app.use(express.json());
-    app.use("/api/auth", authRoutes(userRepo));
+    app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
     app.use(errorHandlerMiddleware);
 
     const res = await request(app).post("/api/auth/login").send({ email: "ivan.petrov@primakov.school", password: "password123" });

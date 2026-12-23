@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { LoginUseCase } from "../../application/auth/LoginUseCase";
 import { ACCOUNT_DISABLED, TEMPORARY_PASSWORD_EXPIRED } from "../../domain/services/AuthService";
+import { STORAGE_FAILURE } from "../../shared/storageFailure";
+import { respondWithError } from "./respondWithError";
 
 /** Машиночитаемые коды ошибок входа — клиенты показывают по ним понятный текст. */
 const LOGIN_ERROR_CODES: Record<string, string> = {
@@ -14,8 +16,9 @@ export class AuthController {
   public login = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { email, password } = req.body;
-      const result = await this.loginUseCase.execute(email, password);
+      const result = await this.loginUseCase.execute(email, password, req.headers["user-agent"]);
       if (result.isFailure) {
+        if (result.error === STORAGE_FAILURE) return respondWithError(res, next, result.error);
         const code = LOGIN_ERROR_CODES[result.error as string] ?? "INVALID_CREDENTIALS";
         return res.status(401).json({ status: "error", error: { code, message: result.error } });
       }

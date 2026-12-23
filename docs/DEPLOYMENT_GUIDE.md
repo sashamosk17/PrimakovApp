@@ -20,7 +20,7 @@
 
 ## 🏗️ Архитектура развертывания (Docker Compose)
 
-Файл конфигурации: [`backend/docker-compose.prod.yml`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/docker-compose.prod.yml)
+Файл конфигурации: [`backend/docker-compose.prod.yml`](../backend/docker-compose.prod.yml)
 
 ```mermaid
 flowchart TD
@@ -58,7 +58,10 @@ flowchart TD
    - Процесс в контейнере работает от непривилегированного пользователя `node` (uid 1000), не от root; файлы приложения доступны ему только на чтение (backend на диск не пишет).
    - Подключается к `postgres` по внутреннему имени хоста.
    - Запускается только после успешного прохождения проверки здоровья базы данных (`condition: service_healthy`).
-   - Наружу проброшен порт `3000:3000`.
+   - Наружу проброшен порт `0.0.0.0:3000:3000`. Все порты прод-compose публикуются только на IPv4 (BE-177): IPv6-клиенты видны за docker как один адрес шлюза и делили бы общий лимит запросов. Не добавляйте домену AAAA-запись, пока IPv6 не настроен в docker.
+
+### Логи контейнеров
+У всех четырёх сервисов (`postgres`, `backend`, `nginx`, `certbot`) драйвер `json-file` с ротацией: до 5 файлов по 10 МБ, то есть до 50 МБ на контейнер (BE-39). Более старые строки удаляются: если лог нужен для разбора, сохраните его заранее (`docker compose -f docker-compose.prod.yml logs backend > backend.log`). Настройка действует только на пересозданные контейнеры; `up -d` сам пересоздаёт их при первой выкладке, накопленные до этого логи при этом удаляются.
 
 ---
 
@@ -82,7 +85,7 @@ cd ~/Primakov_App/backend
 ./scripts/server/deploy.sh
 ```
 
-Что делает скрипт [`deploy.sh`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/scripts/server/deploy.sh):
+Что делает скрипт [`deploy.sh`](../backend/scripts/server/deploy.sh):
 1. Выполняет `git pull origin main`.
 2. Пересобирает Docker-образ бэкенда (`docker compose build backend`). Скрипт сборки `scripts/copy-migrations.js` автоматически переносит все `.sql` файлы миграций в директорию `dist/`, поэтому контейнер гарантированно накатывает актуальные схемы БД.
 3. Бесшовно перезапускает контейнер (`docker compose up -d`).
@@ -184,7 +187,7 @@ npm run build && npm run seed:demo                                        # ло
 
 ## 💾 Резервное копирование и сохранность данных (Бэкапы)
 
-В репозитории подготовлен скрипт горячего резервного копирования [`backend/scripts/server/backup-db.sh`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/scripts/server/backup-db.sh).
+В репозитории подготовлен скрипт горячего резервного копирования [`backend/scripts/server/backup-db.sh`](../backend/scripts/server/backup-db.sh).
 
 ### Ручной запуск бэкапа:
 ```bash
@@ -217,7 +220,7 @@ npm run build && npm run seed:demo                                        # ло
    - Создана миграция `018_AddAvatarAndTwoFactorToUsers.sql`, колонки успешно добавлены в базу.
 4. **CORS и веб-клиент**:
    - В `backend/src/infrastructure/config/cors.ts` добавлена поддержка wildcard `*` в `ALLOWED_ORIGINS` для работы Flutter Web при локальной разработке.
-   - **Отменено (BE-02, 2026-12-07):** `*` вместе с `credentials: true` разрешал любому сайту запросы от имени пользователя. Теперь `*` в `ALLOWED_ORIGINS` при `NODE_ENV≠development` — ошибка конфигурации, сервер не стартует. Указывайте адреса явно через запятую. Для локальной разработки (`NODE_ENV=development`) любой `localhost:<порт>` разрешён и так. Запросы без заголовка `Origin` (мобильное приложение) не затрагиваются. Незаданный или пустой `NODE_ENV` считается production (BE-51): локально задавайте `NODE_ENV=development` в `.env`, иначе сервер потребует `ALLOWED_ORIGINS`. Для отклонённого запроса в лог пишется только его origin, без списка разрешённых.
+   - **Отменено (BE-02, 2026-12-07):** `*` вместе с `credentials: true` разрешал любому сайту запросы от имени пользователя. Теперь `*` в `ALLOWED_ORIGINS` при `NODE_ENV≠development` — ошибка конфигурации, сервер не стартует. Указывайте адреса явно через запятую. Для локальной разработки (`NODE_ENV=development`) любой `localhost:<порт>` разрешён и так. Запросы без заголовка `Origin` (мобильное приложение) не затрагиваются. Незаданный или пустой `NODE_ENV` считается production (BE-51): локально задавайте `NODE_ENV=development` в `.env`, иначе сервер потребует `ALLOWED_ORIGINS`. То же для любого другого значения, кроме `development` и `test` (`staging`, `Production`): без `ALLOWED_ORIGINS` проверка переменных остановит старт (BE-196). `backend/docker-compose.yml` и `docker-compose.prod.yml` задают `NODE_ENV: production` в `environment`, поэтому `NODE_ENV=development` из скопированного `.env.example` в контейнере не действует (BE-113). При запуске образа без compose (`docker run --env-file`, `-e`) не переопределяйте `NODE_ENV`. Для отклонённого запроса в лог пишется только его origin, без списка разрешённых.
 5. **Healthcheck мониторинг**:
    - Добавлены эндпоинты `/health` и `/api/health`, возвращающие статус подключения к базе данных и uptime.
 6. **Блокировка DDL представлений PostgreSQL и ошибка `string_to_uuid` в миграциях 028/029**:

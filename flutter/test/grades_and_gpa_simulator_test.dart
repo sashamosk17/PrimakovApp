@@ -1,4 +1,10 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:primakov_app/providers/auth_provider.dart';
+import 'package:primakov_app/screens/main/grades_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:primakov_app/models/api_models.dart';
@@ -20,6 +26,18 @@ class MockFailingGradesService extends GradesService {
   @override
   Future<List<SubjectGradeSummary>> getMyGrades({String? period}) async {
     throw Exception('No internet connection');
+  }
+}
+
+class SessionGrades extends GradesService {
+  final lateA = Completer<List<SubjectGradeSummary>>();
+  int calls = 0;
+  bool emptyOnRetry = false;
+  @override
+  Future<List<SubjectGradeSummary>> getMyGrades({String? period}) async {
+    if (++calls == 1) return lateA.future;
+    if (emptyOnRetry) return [];
+    throw Exception('offline');
   }
 }
 
@@ -85,10 +103,13 @@ void main() {
   setUp(() async {
     cacheService = OfflineCacheService();
     await cacheService.init();
+    await cacheService.clearAll();
   });
 
   group('Grades Models & Calculations', () {
-    test('SubjectGradeSummary correctly computes weighted average and formats properly', () {
+    test(
+        'SubjectGradeSummary correctly computes weighted average and formats properly',
+        () {
       expect(sampleSummary.averageScore, 4.75);
       expect(sampleSummary.periodMark, 5);
       expect(sampleSummary.grades.length, 3);
@@ -119,7 +140,9 @@ void main() {
   });
 
   group('GPA Simulator Calculation Logic', () {
-    test('Simulating additional grades correctly computes projected weighted GPA', () {
+    test(
+        'Simulating additional grades correctly computes projected weighted GPA',
+        () {
       // Current: 5(w1), 4(w1), 5(w2) -> total points = 5 + 4 + 10 = 19, total weight = 4, avg = 4.75
       // Suppose student adds hypothetical 4 (w2, exam):
       // new points = 19 + 8 = 27, new weight = 4 + 2 = 6, new avg = 27 / 6 = 4.50
@@ -146,7 +169,7 @@ void main() {
   group('GradesNotifier with Offline Hive Cache', () {
     test('Fetches from network and saves to Hive cache', () async {
       final mockService = MockSuccessGradesService([sampleSummary]);
-      final notifier = GradesNotifier(mockService, cacheService);
+      final notifier = GradesNotifier(mockService, cacheService, 'A');
 
       await notifier.loadGrades(period: '1 триместр');
 
@@ -154,8 +177,10 @@ void main() {
       expect(notifier.state.value?.length, 1);
       expect(notifier.state.value?[0].subjectName, 'Алгебра');
 
+      expect(notifier.overallGpa, 4.75);
+
       // Check Hive cache was populated
-      final cached = await cacheService.getCachedGrades('1 триместр');
+      final cached = await cacheService.getCachedGrades('A', '1 триместр');
       expect(cached, isNotNull);
       expect(cached?.length, 1);
       expect(cached?[0].subjectName, 'Алгебра');
@@ -163,10 +188,10 @@ void main() {
 
     test('Loads from Hive cache when network fails', () async {
       // First save to cache
-      await cacheService.saveCachedGrades('1 триместр', [sampleSummary]);
+      await cacheService.saveCachedGrades('A', '1 триместр', [sampleSummary]);
 
       final mockService = MockFailingGradesService();
-      final notifier = GradesNotifier(mockService, cacheService);
+      final notifier = GradesNotifier(mockService, cacheService, 'A');
 
       await notifier.loadGrades(period: '1 триместр');
 
@@ -176,35 +201,86 @@ void main() {
       expect(notifier.isServedFromCache, isTrue);
     });
 
-    test('Populates synthetic data when server returns empty list or has no data', () async {
-      final mockEmptyService = MockSuccessGradesService([]);
-      final notifier = GradesNotifier(mockEmptyService, cacheService);
-
-      await notifier.loadGrades(period: '1 триместр');
-
-      expect(notifier.state.hasValue, isTrue);
-      final summaries = notifier.state.value!;
-      expect(summaries.length, greaterThanOrEqualTo(10));
-      expect(notifier.overallGpa, greaterThan(4.5));
-      expect(summaries.any((s) => s.subjectName == 'Алгебра'), isTrue);
-      expect(summaries.any((s) => s.subjectName == 'Геометрия'), isTrue);
-      expect(summaries.any((s) => s.subjectName == 'Русский язык'), isTrue);
-      expect(summaries.any((s) => s.subjectName == 'Физика'), isTrue);
-      expect(summaries.any((s) => s.subjectName == 'Информатика'), isTrue);
+    test('G1 empty response replaces earlier grades in every period', () async {
+      final notifier =
+          GradesNotifier(MockSuccessGradesService([]), cacheService, 'A');
+      for (final period in ['1 триместр', '2 триместр', '3 триместр', 'Итог']) {
+        await cacheService.saveCachedGrades('A', period, [sampleSummary]);
+        await notifier.loadGrades(period: period);
+        expect(notifier.state.requireValue, isEmpty);
+        expect(notifier.overallGpa, 0);
+        expect(await cacheService.getCachedGrades('A', period), isEmpty);
+      }
     });
 
-    test('Populates synthetic data for other periods as well (2 триместр, 3 триместр, Итог)', () async {
-      final mockEmptyService = MockSuccessGradesService([]);
-      final notifier = GradesNotifier(mockEmptyService, cacheService);
+    test('G1 offline ignores legacy records', () async {
+      await Hive.box(OfflineCacheService.gradesBoxName)
+          .put('1 триместр', jsonEncode([sampleSummary.toJson()]));
+      final notifier =
+          GradesNotifier(MockFailingGradesService(), cacheService, 'A');
+      await notifier.loadGrades();
+      expect(notifier.state.hasError, isTrue);
+      expect(notifier.isServedFromCache, isFalse);
+    });
 
-      for (final period in ['2 триместр', '3 триместр', 'Итог']) {
-        await notifier.loadGrades(period: period);
-        expect(notifier.state.hasValue, isTrue);
-        final summaries = notifier.state.value!;
-        expect(summaries.isNotEmpty, isTrue);
-        expect(notifier.overallGpa, greaterThan(4.0));
-      }
+    testWidgets('G1 offline retry leads to an empty journal', (tester) async {
+      final service = SessionGrades()..emptyOnRetry = true;
+      await tester.pumpWidget(ProviderScope(overrides: [
+        gradesProvider.overrideWith(
+          (ref) => GradesNotifier(service, null, 'A')..loadGrades(),
+        ),
+      ], child: const MaterialApp(home: GradesScreen())));
+      await tester.pump();
+      service.lateA.completeError(Exception('offline'));
+      await tester.pumpAndSettle();
+      final retry = find.text('Повторить попытку');
+      expect(retry, findsOneWidget);
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(service.calls, 2);
+      expect(find.text('Пока нет оценок'), findsOneWidget);
+      expect(find.text('Хорошист'), findsNothing);
+      expect(find.text('+0.14 нед.'), findsNothing);
+      expect(tester.widget<IconButton>(find.byType(IconButton).first).onPressed,
+          isNull);
+    });
+
+    testWidgets('G2 logout, B offline, delayed A response', (tester) async {
+      final owner = StateProvider<String?>((ref) => 'A');
+      final service = SessionGrades();
+      await tester.runAsync(() async {
+        await cacheService.saveCachedGrades('A', '1 триместр', [sampleSummary]);
+        await cacheService.saveCachedGrades('B', '1 триместр', [
+          SubjectGradeSummary(
+              subjectName: 'Геометрия', grades: [], averageScore: 3.5),
+        ]);
+      });
+      final container = ProviderContainer(overrides: [
+        userIdProvider.overrideWith((ref) => ref.watch(owner)),
+        tokenProvider.overrideWithValue('test'),
+        gradesServiceProvider.overrideWithValue(service),
+        offlineCacheServiceProvider.overrideWithValue(cacheService),
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: GradesScreen())));
+      await tester.pumpAndSettle();
+      expect(find.text('Алгебра'), findsOneWidget);
+      container.read(owner.notifier).state = null;
+      await tester.pump();
+      expect(find.text('Алгебра'), findsNothing);
+      container.read(owner.notifier).state = 'B';
+      await tester.pump();
+      expect(find.text('Алгебра'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Геометрия'), findsOneWidget);
+      expect(service.calls, 2);
+      service.lateA.complete([sampleSummary]);
+      await tester.pumpAndSettle();
+      expect(find.text('Алгебра'), findsNothing);
+      expect(find.text('Геометрия'), findsOneWidget);
     });
   });
 }
-

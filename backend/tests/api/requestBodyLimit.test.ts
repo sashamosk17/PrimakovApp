@@ -88,7 +88,7 @@ describe("Фото профиля и лимит тела (BE-85)", () => {
     const repo = new MockUserRepository();
     const app = express();
     app.use(jsonBodyParser());
-    app.use("/api/users", userRoutes(repo));
+    app.use("/api/users", userRoutes(repo, { sessionRepository: repo.sessions }));
     app.use(errorHandlerMiddleware);
     return { app, repo };
   }
@@ -104,7 +104,8 @@ describe("Фото профиля и лимит тела (BE-85)", () => {
 
   it("фото предельного размера вместе с остальными полями → 200 и сохраняется", async () => {
     const { app, repo } = createProfileApp();
-    const avatarUrl = photoOfLength(MAX_AVATAR_URL_LENGTH);
+    // Самый длинный целый base64 (кратен 4) в пределах лимита
+    const avatarUrl = photoOfLength(MAX_AVATAR_URL_LENGTH - 1);
 
     const res = await putProfile(app, {
       firstName: "И".repeat(50),
@@ -120,10 +121,10 @@ describe("Фото профиля и лимит тела (BE-85)", () => {
     expect((await repo.findById(USER_ID)).value!.toJSON().avatarUrl).toBe(avatarUrl);
   });
 
-  it("фото на символ больше предела → 400 от схемы, а не 413 от парсера", async () => {
+  it("фото больше предела → 400 от схемы, а не 413 от парсера", async () => {
     const { app } = createProfileApp();
 
-    const res = await putProfile(app, { avatarUrl: photoOfLength(MAX_AVATAR_URL_LENGTH + 1) });
+    const res = await putProfile(app, { avatarUrl: photoOfLength(MAX_AVATAR_URL_LENGTH + 3) });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");

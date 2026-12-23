@@ -18,6 +18,7 @@ import { Result } from "../../src/shared/Result";
 
 const TEACHER_ID = "d820f4b1-8b83-4929-a1b7-a3cfcf5c09e3";
 const STUDENT_ID = "7b0f3a52-1c9d-4f0e-9a44-2f6d1f0c8a11";
+const BLOCKED_TEACHER_ID = "3c1e9b7a-5d24-4f86-8b0e-6a7d2c9f4e15";
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 
 const makeUser = (id: string, role: "STUDENT" | "TEACHER"): User =>
@@ -31,13 +32,14 @@ const makeUser = (id: string, role: "STUDENT" | "TEACHER"): User =>
     new Date("2024-01-01"),
   );
 
-function createApp(userRepo = new MockUserRepository()) {
-  const ratingRepo = new MockRatingRepository();
+afterEach(() => jest.restoreAllMocks());
+
+function createApp(userRepo = new MockUserRepository(), ratingRepo = new MockRatingRepository()) {
   void userRepo.save(makeUser(TEACHER_ID, "TEACHER"));
   void userRepo.save(makeUser(STUDENT_ID, "STUDENT"));
   const app = express();
   app.use(express.json());
-  app.use("/api/auth", authRoutes(userRepo));
+  app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
   app.use("/api/ratings", ratingRoutes(ratingRepo, userRepo));
   app.use(errorHandlerMiddleware);
   return app;
@@ -204,6 +206,24 @@ describe("POST /api/ratings", () => {
       .send({ teacherId: TEACHER_ID, rate: 1 });
 
     expect(res.status).toBe(201);
+  });
+
+  it("повторная оценка возвращает id и createdAt сохранённой, а не новые (BE-163)", async () => {
+    const app = createApp();
+    const send = (body: object) =>
+      request(app).post("/api/ratings").set("Authorization", `Bearer ${studentToken()}`).send({ teacherId: TEACHER_ID, ...body });
+
+    const first = await send({ rate: 2, comment: "Сначала" });
+    await new Promise((resolve) => setTimeout(resolve, 5)); // createdAt берётся из new Date()
+    const second = await send({ rate: 5, comment: "Передумал" });
+    const list = await request(app)
+      .get("/api/ratings")
+      .set("Authorization", authAs("admin-1", "ADMIN"))
+      .query({ teacherId: TEACHER_ID });
+
+    expect(second.status).toBe(201);
+    expect(second.body.data).toEqual({ ...first.body.data, rate: 5, comment: "Передумал" });
+    expect(list.body.data).toEqual([second.body.data]);
   });
 
   it("новая оценка появляется в GET /api/ratings", async () => {
@@ -389,6 +409,37 @@ describe("POST /api/ratings — кто и о ком", () => {
 
     expect(res.status).toBe(400);
     expect(fieldsOf(res)).toContain("teacherId");
+  });
+
+  it("404, если учитель заблокирован; отзыв не сохраняется (BE-118)", async () => {
+    const blocked = makeUser(BLOCKED_TEACHER_ID, "TEACHER");
+    blocked.isActive = false;
+    const userRepo = new MockUserRepository();
+    await userRepo.save(blocked);
+    const app = createApp(userRepo);
+
+    const res = await request(app)
+      .post("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
+      .send({ teacherId: BLOCKED_TEACHER_ID, rate: 5 });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("NOT_FOUND");
+    expect(await publishedFor(app, BLOCKED_TEACHER_ID)).toEqual([]);
+  });
+
+  it("500 без текста ошибки репозитория, если отзыв не сохранился (BE-118)", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const ratingRepo = new MockRatingRepository();
+    jest.spyOn(ratingRepo, "save").mockResolvedValue(Result.fail("connection refused"));
+
+    const res = await request(createApp(undefined, ratingRepo))
+      .post("/api/ratings")
+      .set("Authorization", `Bearer ${studentToken()}`)
+      .send({ teacherId: TEACHER_ID, rate: 5 });
+
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain("connection refused");
   });
 
   it("500 без текста ошибки БД, если учителя не удалось проверить", async () => {

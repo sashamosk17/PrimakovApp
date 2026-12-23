@@ -1,18 +1,19 @@
 export interface UserStatsProps {
   userId: string;
-  gpa: number;
-  attendanceRate: number;
-  totalLessons: number;
+  gpa: number | null;
+  attendanceRate: number | null;
+  totalLessons: number | null;
   completedDeadlines: number;
   pendingDeadlines: number;
 }
 
+/** `null` — данных для показателя нет: клиент его не показывает (BE-165). */
 export class UserStats {
   constructor(
     public readonly userId: string,
-    public readonly gpa: number,
-    public readonly attendanceRate: number,
-    public readonly totalLessons: number,
+    public readonly gpa: number | null,
+    public readonly attendanceRate: number | null,
+    public readonly totalLessons: number | null,
     public readonly completedDeadlines: number,
     public readonly pendingDeadlines: number
   ) {}

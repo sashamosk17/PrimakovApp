@@ -1,26 +1,32 @@
-import { Pool, QueryResultRow } from "pg";
+import { Pool, PoolClient, QueryResultRow } from "pg";
 import { BoardingCheckIn, CheckInStatus } from "../../../domain/entities/BoardingCheckIn";
 import {
   WeekendLeaveRequest,
   LeaveTransportType,
   LeaveStatus,
+  leaveCreationRefusal,
 } from "../../../domain/entities/WeekendLeaveRequest";
 import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  ClosedLeavesBatch,
+  LeaveCreationOutcome,
   LeaveDecision,
   LeaveDecisionOutcome,
   LeaveRequestFilter,
 } from "../../../domain/repositories/IBoardingRepository";
+
+/** Сколько нерешённых заявок читается за один запрос. */
+const PENDING_PAGE_SIZE = 200;
 
 export class PostgresBoardingRepository implements IBoardingRepository {
   constructor(private readonly pool: Pool) {}
 
   async checkIn(checkIn: BoardingCheckIn): Promise<void> {
     const query = `
-      INSERT INTO boarding_checkins (id, student_id, check_in_time, status, notes, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO boarding_checkins (id, student_id, check_in_time, status, notes, created_at, campus_presence)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
     `;
     await this.pool.query(query, [
       checkIn.id,
@@ -29,12 +35,13 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       checkIn.status,
       checkIn.notes || null,
       new Date(),
+      checkIn.campusPresence,
     ]);
   }
 
   async getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus> {
     const checkInsRes = await this.pool.query(
-      `SELECT id, student_id, check_in_time, status, notes
+      `SELECT id, student_id, check_in_time, status, notes, campus_presence
        FROM boarding_checkins
        WHERE student_id = $1
        ORDER BY check_in_time DESC
@@ -61,12 +68,45 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     };
   }
 
-  async createLeaveRequest(request: WeekendLeaveRequest): Promise<void> {
+  /**
+   * Строка ученика блокируется до конца транзакции: параллельные заявки одного ученика идут по одной.
+   * Пересечение и число нерассмотренных считает домен: даты хранятся строками в формате клиента.
+   */
+  async createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome> {
+    const client = await this.pool.connect();
+    let releaseError: Error | undefined;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", [request.studentId]);
+      const existing = await client.query(
+        `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
+         FROM weekend_leave_requests
+         WHERE student_id = $1 AND status IN ('PENDING', 'APPROVED')`,
+        [request.studentId]
+      );
+      const refusal = leaveCreationRefusal(request, existing.rows.map(this.mapRowToLeave));
+      if (refusal) {
+        await client.query("ROLLBACK");
+        return refusal;
+      }
+      await this.insertLeaveRequest(client, request);
+      await client.query("COMMIT");
+      return "CREATED";
+    } catch (error) {
+      // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
+      await client.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
+      throw error;
+    } finally {
+      client.release(releaseError);
+    }
+  }
+
+  private async insertLeaveRequest(client: PoolClient, request: WeekendLeaveRequest): Promise<void> {
     const query = `
       INSERT INTO weekend_leave_requests (id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
     `;
-    await this.pool.query(query, [
+    await client.query(query, [
       request.id,
       request.studentId,
       request.departureDate,
@@ -79,29 +119,126 @@ export class PostgresBoardingRepository implements IBoardingRepository {
   }
 
   async getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]> {
-    const { studentId, status, decidedCreatedSince, limit } = filter;
+    const { status, pendingReturnAfter, limit } = filter;
+    if (!pendingReturnAfter || (status && status !== "PENDING")) return this.selectLeaveRequests(filter);
+
+    const pending = await this.findPending((leave) => !leave.hasEndedBy(pendingReturnAfter), limit, filter.studentId);
+    if (status === "PENDING" || pending.length >= limit) return pending;
+
+    // PENDING читаются первыми: заявку, решённую между запросами, отсекаем по id, чтобы не отдать дважды
+    const decided = await this.selectLeaveRequests(
+      { ...filter, limit: limit - pending.length },
+      { decidedOnly: true, excludedIds: pending.map((leave) => leave.id) }
+    );
+    return [...pending, ...decided];
+  }
+
+  private async selectLeaveRequests(
+    { studentId, status, decidedCreatedSince, limit }: LeaveRequestFilter,
+    { decidedOnly = false, excludedIds = [] }: { decidedOnly?: boolean; excludedIds?: string[] } = {}
+  ): Promise<WeekendLeaveRequest[]> {
     const res = await this.pool.query(
       `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
        FROM weekend_leave_requests
        WHERE ($1::uuid IS NULL OR student_id = $1)
          AND ($2::text IS NULL OR status = $2)
          AND ($3::timestamptz IS NULL OR status = 'PENDING' OR created_at >= $3)
+         AND NOT ($5::boolean AND status = 'PENDING')
+         AND id <> ALL($6::uuid[])
        ORDER BY (status = 'PENDING') DESC, created_at DESC, id
        LIMIT $4`,
-      [studentId ?? null, status ?? null, decidedCreatedSince ?? null, limit]
+      [studentId ?? null, status ?? null, decidedCreatedSince ?? null, limit, decidedOnly, excludedIds]
     );
     return res.rows.map(this.mapRowToLeave);
   }
 
-  async updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome> {
+  /**
+   * Первые `limit` подходящих PENDING от новых к старым. Даты — строки в формате клиента, их сравнивает домен,
+   * поэтому таблица читается страницами по PENDING_PAGE_SIZE, а не целиком (BE-219). Условие `created_at <=`
+   * лишнее по смыслу, но с ним индекс читается с границы страницы, а не с начала (BE-233).
+   */
+  private async findPending(
+    matches: (leave: WeekendLeaveRequest) => boolean,
+    limit: number,
+    studentId?: string
+  ): Promise<WeekendLeaveRequest[]> {
+    const found: WeekendLeaveRequest[] = [];
+    // created_at — текстом: Date потерял бы микросекунды, и страницы пропустили бы строки. Формат задан явно:
+    // `::text` зависит от DateStyle сервера и может не разобраться обратно (BE-241)
+    let after: { created_at_text: string; id: string } | undefined;
+    for (;;) {
+      const { rows } = await this.pool.query(
+        `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_text
+         FROM weekend_leave_requests
+         WHERE status = 'PENDING'
+           AND ($1::uuid IS NULL OR student_id = $1)
+           AND created_at <= COALESCE($2::timestamptz, 'infinity')
+           AND ($2::timestamptz IS NULL OR created_at < $2 OR (created_at = $2 AND id > $3::uuid))
+         ORDER BY created_at DESC, id
+         LIMIT $4`,
+        [studentId ?? null, after?.created_at_text ?? null, after?.id ?? null, PENDING_PAGE_SIZE]
+      );
+      found.push(...rows.map(this.mapRowToLeave).filter(matches));
+      if (found.length >= limit || rows.length < PENDING_PAGE_SIZE) return found.slice(0, limit);
+      after = rows[rows.length - 1];
+    }
+  }
+
+  async findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]> {
+    const res = await this.pool.query(
+      `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
+       FROM weekend_leave_requests WHERE id = ANY($1::uuid[])`,
+      [ids]
+    );
+    return res.rows.map(this.mapRowToLeave);
+  }
+
+  async updateLeaveRequestStatus(
+    requestId: string,
+    status: LeaveDecision,
+    actorId: string,
+    now: Date
+  ): Promise<LeaveDecisionOutcome> {
+    const res = await this.pool.query(
+      `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
+       FROM weekend_leave_requests WHERE id = $1`,
+      [requestId]
+    );
+    if (!res.rowCount) return "NOT_FOUND";
+    const leave = this.mapRowToLeave(res.rows[0]);
+    if (leave.studentId === actorId) return "OWN_REQUEST";
+    if (leave.status !== "PENDING") return "ALREADY_DECIDED";
+    if (status === "APPROVED" && leave.hasEndedBy(now)) return "EXPIRED";
+
+    // Автор и даты заявки не меняются, после чтения мог измениться только статус — его проверяет сам UPDATE
     const updated = await this.pool.query(
       `UPDATE weekend_leave_requests SET status = $1 WHERE id = $2 AND status = 'PENDING'`,
       [status, requestId]
     );
-    if (updated.rowCount) return "UPDATED";
+    return updated.rowCount ? "UPDATED" : "ALREADY_DECIDED";
+  }
 
-    const existing = await this.pool.query(`SELECT 1 FROM weekend_leave_requests WHERE id = $1`, [requestId]);
-    return existing.rowCount ? "ALREADY_DECIDED" : "NOT_FOUND";
+  async closeEndedPendingLeaves(now: Date, limit: number, excludedIds: string[] = []): Promise<ClosedLeavesBatch> {
+    const excluded = new Set(excludedIds);
+    const ended = await this.findPending((leave) => leave.hasEndedBy(now) && !excluded.has(leave.id), limit);
+    if (ended.length === 0) return { closedIds: [], skippedIds: [] };
+    // SKIP LOCKED: заявку, которую прямо сейчас решает сотрудник или другой экземпляр, не ждём и не затираем
+    const res = await this.pool.query<{ id: string }>(
+      `UPDATE weekend_leave_requests SET status = 'REJECTED'
+       WHERE id IN (
+         SELECT id FROM weekend_leave_requests
+         WHERE id = ANY($1::uuid[]) AND status = 'PENDING'
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING id`,
+      [ended.map((leave) => leave.id)]
+    );
+    const closed = new Set(res.rows.map((row) => row.id));
+    return {
+      closedIds: [...closed],
+      skippedIds: ended.map((leave) => leave.id).filter((id) => !closed.has(id)),
+    };
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {
@@ -111,10 +248,11 @@ export class PostgresBoardingRepository implements IBoardingRepository {
         CONCAT(u.last_name, ' ', u.first_name) as student_name,
         COALESCE(u.group_name, '') as group_name,
         c.status,
-        c.check_in_time
+        c.check_in_time,
+        c.campus_presence
       FROM users u
       LEFT JOIN LATERAL (
-        SELECT status, check_in_time 
+        SELECT status, check_in_time, campus_presence 
         FROM boarding_checkins 
         WHERE student_id = u.id AND check_in_time >= $1
         ORDER BY check_in_time DESC 
@@ -134,6 +272,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       groupName: row.group_name,
       status: row.status || "ABSENT",
       lastCheckInTime: row.check_in_time ? new Date(row.check_in_time).toISOString() : undefined,
+      campusPresence: row.campus_presence ?? undefined,
       hasActiveLeave: studentsOnLeave.has(row.student_id),
     }));
   }
@@ -160,7 +299,8 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       row.student_id,
       new Date(row.check_in_time),
       row.status as CheckInStatus,
-      row.notes || undefined
+      row.notes || undefined,
+      row.campus_presence
     );
   }
 

@@ -1,10 +1,13 @@
 import { randomUUID } from "crypto";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Lesson } from "../../domain/entities/Lesson";
 import { TimeSlot } from "../../domain/value-objects/TimeSlot";
 import { Room } from "../../domain/value-objects/Room";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
+import { AutoHomeworkSyncUseCase } from "../schedule/AutoHomeworkSyncUseCase";
+import { ensureActiveTeacher } from "./teacherExists";
 
 export interface AddLessonInput {
   scheduleId: string;
@@ -22,7 +25,9 @@ export interface AddLessonInput {
 export class AddLessonToScheduleUseCase {
   constructor(
     private readonly scheduleRepo: IScheduleRepository,
-    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard()
+    private readonly userRepo: IUserRepository,
+    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard(),
+    private readonly homeworkSync?: AutoHomeworkSyncUseCase
   ) {}
 
   async execute(input: AddLessonInput): Promise<Result<Lesson>> {
@@ -33,14 +38,13 @@ export class AddLessonToScheduleUseCase {
       return Result.fail("Subject and Teacher ID are required");
     }
 
-    const schedule = await this.scheduleRepo.findById(input.scheduleId);
-    if (!schedule) {
-      return Result.fail("Schedule not found");
-    }
-
     const timeSlotRes = TimeSlot.create(input.startTime, input.endTime);
     if (timeSlotRes.isFailure || !timeSlotRes.value) {
       return Result.fail(timeSlotRes.error || "Invalid time slot");
+    }
+    // Проверка здесь, а не в TimeSlot: старые строки с таким временем должны читаться (BE-212)
+    if (timeSlotRes.value.durationMinutes() <= 0) {
+      return Result.fail("Lesson end time must be after start time");
     }
 
     const floor = input.floor ?? 1;
@@ -49,22 +53,9 @@ export class AddLessonToScheduleUseCase {
       return Result.fail(roomRes.error || "Invalid room");
     }
 
-    // Retrieve all schedules to check for collisions
-    const allSchedulesRes = await this.scheduleRepo.getAll();
-    const allSchedules = allSchedulesRes.isSuccess && allSchedulesRes.value ? allSchedulesRes.value : [schedule];
-
-    // Check collision guard
-    const collisionCheck = this.collisionGuard.validate({
-      date: schedule.date,
-      timeSlot: timeSlotRes.value,
-      teacherId: input.teacherId,
-      room: roomRes.value,
-      groupId: schedule.groupId,
-      allSchedules,
-    });
-
-    if (collisionCheck.isFailure) {
-      return Result.fail(collisionCheck.error || "Schedule collision detected");
+    const teacher = await ensureActiveTeacher(this.userRepo, input.teacherId);
+    if (teacher.isFailure) {
+      return Result.fail(teacher.error as string);
     }
 
     const lesson = new Lesson(
@@ -78,14 +69,21 @@ export class AddLessonToScheduleUseCase {
       input.homeworkDescription
     );
 
-    schedule.lessons.push(lesson);
-    schedule.updatedAt = new Date();
+    // Пересечения проверяются по свежим расписаниям даты в той же транзакции, что и вставка (BE-169)
+    const added = await this.scheduleRepo.addLesson(input.scheduleId, lesson, (schedule, sameDay) =>
+      this.collisionGuard.validate({
+        date: schedule.date,
+        timeSlot: lesson.timeSlot,
+        teacherId: lesson.teacherId,
+        room: lesson.room,
+        groupId: schedule.groupId,
+        allSchedules: sameDay,
+      })
+    );
+    if (added.isFailure) return Result.fail(added.error as string);
 
-    const saveRes = await this.scheduleRepo.update(schedule);
-    if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to save lesson to schedule");
-    }
-
+    // Урок уже сохранён: сбой синхронизации остаётся в логе и ответ не меняет (BE-153)
+    if (lesson.homeworkDescription?.trim()) await this.homeworkSync?.execute(lesson.id);
     return Result.ok(lesson);
   }
 }

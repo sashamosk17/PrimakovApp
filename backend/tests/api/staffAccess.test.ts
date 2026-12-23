@@ -5,10 +5,8 @@
  */
 import request from "supertest";
 import express from "express";
-import { gradeRoutes } from "../../src/presentation/routes/gradeRoutes";
 import { deadlineRoutes } from "../../src/presentation/routes/deadlineRoutes";
 import { adminRoutes } from "../../src/presentation/routes/adminRoutes";
-import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { MockDeadlineRepository } from "../../src/infrastructure/database/memory/MockDeadlineRepository";
 import { MockRequestRepository } from "../../src/infrastructure/database/memory/MockRequestRepository";
@@ -25,7 +23,6 @@ function createApp() {
   const deadlineRepo = new MockDeadlineRepository();
   const app = express();
   app.use(express.json());
-  app.use("/api/grades", gradeRoutes(new MockGradeRepository(), userRepo));
   app.use("/api/deadlines", deadlineRoutes(deadlineRepo));
   app.use(
     "/api/admin",
@@ -51,7 +48,7 @@ const staff = {
 describe("STAFF: оценки закрыты", () => {
   it("403 на импорт оценок", async () => {
     const { app } = createApp();
-    const res = await request(app).post("/api/grades/admin/import").set(staff).send({ grades: [] });
+    const res = await request(app).post("/api/admin/grades/import").set(staff).send({ grades: [] });
     expect(res.status).toBe(403);
   });
 });

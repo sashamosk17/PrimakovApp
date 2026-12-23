@@ -106,8 +106,8 @@ export async function seedDemo(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    // меню и расписание вставляются по «нет записи на дату» без UNIQUE в схеме:
-    // без блокировки два одновременных запуска создали бы дубли
+    // дубли меню и расписаний отсекают уникальные индексы (миграция 045), а блокировка ставит
+    // одновременные запуски в очередь: каждый видит результат предыдущего целиком
     await client.query("SELECT pg_advisory_xact_lock($1)", [DEMO_SEED_LOCK_KEY]);
     const accounts = await upsertDemoAccounts(client);
     const summary = { ...accounts, ...(await seedDemoContent(client, today, DEMO_GROUPS)) };

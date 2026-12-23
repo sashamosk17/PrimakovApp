@@ -1,13 +1,24 @@
-import { IRatingRepository } from "../../../domain/repositories/IRatingRepository";
+import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../../domain/repositories/IRatingRepository";
 import { Rating } from "../../../domain/entities/Rating";
 import { Result } from "../../../shared/Result";
+
+/** Копия: как строка из БД, она не связана с хранилищем. */
+function copyOf(rating: Rating, changes: Partial<Rating> = {}): Rating {
+  const r = { ...rating, ...changes };
+  return new Rating(r.id, r.teacherId, r.userId, r.value, r.createdAt, r.comment, r.updatedAt, r.version, r.ipHash, r.status);
+}
+
+/** Копии отзывов, свежие первыми (ORDER BY created_at DESC). */
+function newestFirst(ratings: Rating[]): Rating[] {
+  return ratings.map((r) => copyOf(r)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
 
 export class MockRatingRepository implements IRatingRepository {
   private ratings: Rating[] = [];
 
   constructor(initial?: Rating[]) {
     if (initial) {
-      this.ratings = [...initial];
+      this.ratings = initial.map((r) => copyOf(r));
     } else {
       this.initializeTestData();
     }
@@ -24,33 +35,57 @@ export class MockRatingRepository implements IRatingRepository {
   }
 
   async getByTeacher(teacherId: string): Promise<Result<Rating[]>> {
-    return Result.ok(this.ratings.filter((r) => r.teacherId === teacherId));
+    return Result.ok(newestFirst(this.ratings.filter((r) => r.teacherId === teacherId)));
   }
 
   async getAll(): Promise<Result<Rating[]>> {
-    return Result.ok(this.ratings);
+    return Result.ok(newestFirst(this.ratings));
   }
 
-  async save(rating: Rating): Promise<Result<void>> {
-    this.ratings.push(rating);
-    return Result.ok();
+  /** ON CONFLICT (user_id, teacher_id): повторная оценка меняет балл и текст, но не id, дату и статус. */
+  async save(rating: Rating): Promise<Result<Rating>> {
+    const index = this.ratings.findIndex((r) => r.userId === rating.userId && r.teacherId === rating.teacherId);
+    if (index < 0) {
+      this.ratings.push(copyOf(rating));
+      return Result.ok(copyOf(rating));
+    }
+    const stored = this.ratings[index];
+    this.ratings[index] = copyOf(stored, {
+      value: rating.value,
+      comment: rating.comment,
+      version: stored.version + 1,
+      updatedAt: rating.updatedAt,
+    });
+    return Result.ok(copyOf(this.ratings[index]));
   }
 
   async update(rating: Rating): Promise<Result<void>> {
-    const index = this.ratings.findIndex((r) => r.id === rating.id);
-    if (index >= 0) {
-      this.ratings[index] = rating;
+    const index = this.ratings.findIndex((r) => r.id === rating.id && r.version === rating.version);
+    if (index < 0) {
+      return Result.fail(RATING_CONFLICT);
     }
+    this.ratings[index] = copyOf(this.ratings[index], {
+      value: rating.value,
+      comment: rating.comment,
+      ipHash: rating.ipHash,
+      status: rating.status,
+      version: rating.version + 1,
+      updatedAt: new Date(),
+    });
     return Result.ok();
   }
 
   async getById(id: string): Promise<Result<Rating | null>> {
     const r = this.ratings.find((item) => item.id === id);
-    return Result.ok(r || null);
+    return Result.ok(r ? copyOf(r) : null);
   }
 
   async delete(id: string): Promise<Result<void>> {
-    this.ratings = this.ratings.filter((item) => item.id !== id);
+    const index = this.ratings.findIndex((item) => item.id === id);
+    if (index < 0) {
+      return Result.fail(RATING_NOT_FOUND);
+    }
+    this.ratings.splice(index, 1);
     return Result.ok();
   }
 

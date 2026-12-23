@@ -1,5 +1,6 @@
 import { Result } from "../../shared/Result";
 import { CanteenMenu, ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRepository";
+import { storageFailure } from "../../shared/storageFailure";
 
 export class GetTodaysMenuUseCase {
   constructor(private canteenMenuRepository: ICanteenMenuRepository) { }
@@ -8,7 +9,7 @@ export class GetTodaysMenuUseCase {
     const result = await this.canteenMenuRepository.getTodaysMenu();
 
     if (result.isFailure) {
-      return Result.fail(result.error || "Unknown error");
+      return storageFailure("Failed to get today's menu", result.error);
     }
 
     const menus = result.value || [];

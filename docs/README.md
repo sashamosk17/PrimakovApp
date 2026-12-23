@@ -10,7 +10,7 @@
 - Персонализированное расписание каждого ученика (не просто сетка по классу).
 - Модуль успеваемости (МЭШ): пакетный импорт CSV ведомостей, расчет средневзвешенного балла (веса 1 / 1.5 / 2) и интерактивный калькулятор GPA Simulator.
 - Кубок Лиги Домов (House Cup): турнирный лидерборд 4 Домов («Север», «Юг», «Восток», «Запад»), баллы за спорт, науку, творчество и волонтерство.
-- Жизнь гимназического пансиона (Boarding Life): вечерняя перекличка с GPS-валидацией, цифровой QR-пропуск, оформление и 1-клик согласование увольнительных записок.
+- Жизнь гимназического пансиона (Boarding Life): вечерняя перекличка (отметка вне кампуса не запрещается, а помечается для персонала — BE-137), цифровой QR-пропуск, оформление и 1-клик согласование увольнительных записок.
 - Справочник людей кампуса (Campus Directory) со сквозным поиском учащихся и учителей, бейджами дней рождения 🎂 и быстрой связью в 1 клик.
 - Детальный профиль пользователя с расписанием дня, контактами и академическим статусом.
 - Интегрированный трекер дедлайнов и домашних заданий.
@@ -89,28 +89,30 @@
    NODE_ENV=development
    DB_HOST=localhost
    DB_PORT=5433   # docker-compose.dev.yml публикует Postgres на 5433 (5432 на Windows часто занят локальным Postgres)
-   DB_NAME=primakov_app
-   DB_USER=postgres
-   DB_PASSWORD=your_password
+   DB_NAME=primakovapp   # имя, пользователь и пароль — как в docker-compose.dev.yml
+   DB_USER=primakov
+   DB_PASSWORD=primakov
    DB_POOL_MAX=20
-   DB_POOL_IDLE_TIMEOUT=30000
-   DB_POOL_CONNECTION_TIMEOUT=2000
+   DB_IDLE_TIMEOUT=30000
+   DB_CONNECTION_TIMEOUT=2000
    # замените: openssl rand -hex 32; со значением ниже сервер не стартует
    JWT_SECRET=super_secret_jwt_key_at_least_32_chars_long
-   JWT_EXPIRES_IN=7d
-   CORS_ORIGIN=*
+   # ALLOWED_ORIGINS=https://example.ru   # через запятую; вне development обязателен, "*" запрещён
    # DEMO_MODE=false   # true | false; по умолчанию выключен, иное значение останавливает старт
    # AUDIT_RETENTION_DAYS=365   # срок хранения журнала аудита в днях; старые записи удаляются
    # REVIEW_RETENTION_DAYS=730  # срок хранения отзывов об учителях в днях (от создания); старые удаляются
    # DELETED_USER_RETENTION_DAYS=30  # через сколько дней после удаления учётка стирается окончательно
+   # NOTIFICATION_RETENTION_DAYS=90  # срок хранения списка уведомлений в днях; старые, прочитанные и нет, удаляются
    # MIN_APP_VERSION=0.0.0  # минимальная версия мобильного приложения (X.Y.Z) для GET /api/version
+   # BOARDING_EVENING_CHECK_IN_FROM=20:00  # с какого времени (МСК) отметка в пансионе считается вечерней; от 07:00 до 21:30
+   # CAMPUS_LATITUDE= / CAMPUS_LONGITUDE= / CAMPUS_RADIUS_METERS=  # зона кампуса для пометы отметок (радиус 1–10000 м); все три или ни одной
    # TRUST_PROXY_IPS=172.30.0.10  # точные IP прокси, чьему X-Forwarded-For верим; не задан — заголовок игнорируется; подсеть или число останавливает старт
    ```
 4. Установите зависимости:
    ```bash
    npm install
    ```
-5. Запустите сервер в режиме разработки (миграции накатываются автоматически при старте через [migrationRunner.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations/migrationRunner.ts)):
+5. Запустите сервер в режиме разработки (миграции накатываются автоматически при старте через [migrationRunner.ts](../backend/src/infrastructure/database/migrations/migrationRunner.ts)):
    ```bash
    npm run dev
    ```
@@ -205,8 +207,8 @@ Primakov_App/
     ├── features.md                       # Матрица фич (готовые, backlog, MoSCoW, RICE, дорожная карта)
     ├── architecture.md                   # Системный дизайн, DDD, C4 и UML диаграммы
     ├── frontend.md                       # Детальная архитектура Flutter, экранов, провайдеров и виджетов
-    ├── database.md                       # Полная спецификация БД PostgreSQL, схемы таблиц и 26 миграций
-    ├── api_and_interfaces.md             # Спецификация REST API (11 модулей, включая /api/admin)
+    ├── database.md                       # Полная спецификация БД PostgreSQL, схемы таблиц и 59 миграций
+    ├── api_and_interfaces.md             # Спецификация REST API (14 модулей, включая /api/admin)
     ├── file_catalog.md                   # Пофайловый реестр всех модулей проекта с описанием их роли
     ├── development_plan.md               # План развития по итогам аудита, P0-блокеры, порядок работ
     ├── verification_c1_c2.md             # Как проверить C1/C2 (ACC-01) и какие файлы за что отвечают
@@ -219,16 +221,16 @@ Primakov_App/
 
 | Документ | Основное содержание | Целевая аудитория |
 | :--- | :--- | :--- |
-| [docs/README.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/README.md) | Назначение, стек технологий, инструкции сборки и развертывания, алгоритм навигации LLM | Разработчики, DevOps, LLM |
-| [docs/SERVER_UPDATE_GUIDE.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/SERVER_UPDATE_GUIDE.md) | Пошаговое руководство по обновлению сервера (v0.5.8), накат миграций 028/029, сидинг данных и проверка воркеров | DevOps, Backend Devs, QA |
-| [docs/DEPLOYMENT_GUIDE.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/DEPLOYMENT_GUIDE.md) | Инфраструктура VPS (152.234.214.123), Docker Compose, бэкапы, порты и SSL | DevOps, SysAdmins, LLM |
-| [docs/features.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/features.md) | Полный реестр готовых и планируемых фич, матрицы MoSCoW и RICE, релизная дорожная карта | Product Managers, Заказчик, LLM |
-| [docs/architecture.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/architecture.md) | Чистая архитектура (DDD), схемы взаимодействия, Mermaid C4/Sequence диаграммы, ERD базы данных, 13 Bounded Contexts, алгоритмические решения | Архитекторы, Senior Devs, LLM |
-| [docs/frontend.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/frontend.md) | Полная декомпозиция Flutter и Web Admin: 21 экран, 14 Riverpod-провайдеров, 10 кастомных виджетов, дизайн-система, полный веб-админ центр | Flutter Developers, UI/UX, LLM |
-| [docs/database.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/database.md) | Спецификация PostgreSQL: 19 таблиц, типы столбцов, ключи, индексы, мягкое удаление, OCC, реестр 27 миграций | Backend Devs, DBA, LLM |
-| [docs/api_and_interfaces.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/api_and_interfaces.md) | Контракты REST API (все 14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), DTO, валидация Zod, коды ошибок | Frontend/Backend Devs, QA, LLM |
-| [docs/file_catalog.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/file_catalog.md) | Реестр абсолютно каждого исходного файла проекта с его ролью, экспортами и зависимостями | Code Reviewers, LLM |
-| [docs/llm_context.xml](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/llm_context.xml) | Высокоплотный структурированный XML-манифест проекта со всеми правилами, сущностями и актуальным статусом | LLM (Claude, Gemini, GPT) |
+| [docs/README.md](README.md) | Назначение, стек технологий, инструкции сборки и развертывания, алгоритм навигации LLM | Разработчики, DevOps, LLM |
+| [docs/SERVER_UPDATE_GUIDE.md](SERVER_UPDATE_GUIDE.md) | Пошаговое руководство по обновлению сервера (v0.5.8), накат миграций 028/029, сидинг данных и проверка воркеров | DevOps, Backend Devs, QA |
+| [docs/DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) | Инфраструктура VPS (152.234.214.123), Docker Compose, бэкапы, порты и SSL | DevOps, SysAdmins, LLM |
+| [docs/features.md](features.md) | Полный реестр готовых и планируемых фич, матрицы MoSCoW и RICE, релизная дорожная карта | Product Managers, Заказчик, LLM |
+| [docs/architecture.md](architecture.md) | Чистая архитектура (DDD), схемы взаимодействия, Mermaid C4/Sequence диаграммы, ERD базы данных, 13 Bounded Contexts, алгоритмические решения | Архитекторы, Senior Devs, LLM |
+| [docs/frontend.md](frontend.md) | Полная декомпозиция Flutter и Web Admin: 23 экрана, 16 файлов Riverpod-провайдеров, 15 кастомных виджетов, дизайн-система, полный веб-админ центр | Flutter Developers, UI/UX, LLM |
+| [docs/database.md](database.md) | Спецификация PostgreSQL: 27 таблиц, типы столбцов, ключи, индексы, мягкое удаление, OCC, реестр 59 миграций | Backend Devs, DBA, LLM |
+| [docs/api_and_interfaces.md](api_and_interfaces.md) | Контракты REST API (все 14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), DTO, валидация Zod, коды ошибок | Frontend/Backend Devs, QA, LLM |
+| [docs/file_catalog.md](file_catalog.md) | Реестр абсолютно каждого исходного файла проекта с его ролью, экспортами и зависимостями | Code Reviewers, LLM |
+| [docs/llm_context.xml](llm_context.xml) | Высокоплотный структурированный XML-манифест проекта со всеми правилами, сущностями и актуальным статусом | LLM (Claude, Gemini, GPT) |
 
 ---
 
@@ -249,7 +251,7 @@ graph TD
     Decision -->|REST API / Роуты / DTO / Валидация| Step2F[docs/api_and_interfaces.md]
     Decision -->|Поиск конкретного файла / Роль модуля| Step2G[docs/file_catalog.md]
     
-    Step2A --> CodeNav[Переход к коду по прямым ссылкам file:///...]
+    Step2A --> CodeNav[Переход к коду по относительным ссылкам]
     Step2B --> CodeNav
     Step2C --> CodeNav
     Step2D --> CodeNav
@@ -259,12 +261,12 @@ graph TD
 ```
 
 ### Как LLM использует эту структуру:
-1. **Первичная загрузка контекста**: Нейросеть сначала считывает [docs/llm_context.xml](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/llm_context.xml). За счет машиночитаемого формата XML с высокой плотностью фактов LLM сразу получает ментальную модель всего репозитория: правила кодогенерации, архитектурные слои, ограничения, перечень компонентов и текущий статус разработки.
+1. **Первичная загрузка контекста**: Нейросеть сначала считывает [docs/llm_context.xml](llm_context.xml). За счет машиночитаемого формата XML с высокой плотностью фактов LLM сразу получает ментальную модель всего репозитория: правила кодогенерации, архитектурные слои, ограничения, перечень компонентов и текущий статус разработки.
 2. **Маршрутизация**: Если задаче требуется детальный контекст, LLM обращается к `docs/README.md` (или карте документации) и точечно подгружает нужный специализированный файл:
-   - При вопросах по Flutter, Riverpod, UI-багам или верстке $\rightarrow$ [docs/frontend.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/frontend.md).
-   - При вопросах по архитектуре мобильной панели администратора $\rightarrow$ [docs/mobile_admin_architecture_and_design.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/mobile_admin_architecture_and_design.md).
-   - При вопросах по таблицам, внешним ключам, индексам или миграциям $\rightarrow$ [docs/database.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/database.md).
-   - При добавлении или изменении эндпоинтов, DTO или кодов ошибок $\rightarrow$ [docs/api_and_interfaces.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/api_and_interfaces.md).
-   - При проверке архитектурных границ и паттернов Clean Architecture $\rightarrow$ [docs/architecture.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/architecture.md).
-   - При поиске конкретного исходного файла проекта $\rightarrow$ [docs/file_catalog.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/docs/file_catalog.md).
-3. **Навигация в исходный код**: Все документы содержат прямые кликабельные ссылки на файлы исходного кода (`file:///...`), что исключает галлюцинации путей и файлов.
+   - При вопросах по Flutter, Riverpod, UI-багам или верстке $\rightarrow$ [docs/frontend.md](frontend.md).
+   - При вопросах по архитектуре мобильной панели администратора $\rightarrow$ [docs/mobile_admin_architecture_and_design.md](mobile_admin_architecture_and_design.md).
+   - При вопросах по таблицам, внешним ключам, индексам или миграциям $\rightarrow$ [docs/database.md](database.md).
+   - При добавлении или изменении эндпоинтов, DTO или кодов ошибок $\rightarrow$ [docs/api_and_interfaces.md](api_and_interfaces.md).
+   - При проверке архитектурных границ и паттернов Clean Architecture $\rightarrow$ [docs/architecture.md](architecture.md).
+   - При поиске конкретного исходного файла проекта $\rightarrow$ [docs/file_catalog.md](file_catalog.md).
+3. **Навигация в исходный код**: Все документы содержат относительные ссылки на файлы исходного кода, что исключает галлюцинации путей и файлов.

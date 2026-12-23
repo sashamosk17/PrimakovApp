@@ -7,8 +7,15 @@ import { CompleteDeadlineUseCase } from "../../application/deadline/CompleteDead
 import { ProcessDeadlineNotificationsUseCase } from "../../application/deadline/ProcessDeadlineNotificationsUseCase";
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { Deadline } from "../../domain/entities/Deadline";
+import type { CompleteDeadlineInput, CreateDeadlineInput } from "../../domain/validation/deadlineSchemas";
 import { DeadlineStatus } from "../../domain/value-objects/DeadlineStatus";
-import { DEADLINE_NOT_FOUND, DEADLINE_UPDATE_FAILED } from "../../domain/services/DeadlineService";
+import {
+  DEADLINE_CREATE_FAILED,
+  DEADLINE_LIST_FAILED,
+  DEADLINE_NOT_FOUND,
+  DEADLINE_UPDATE_FAILED,
+} from "../../domain/services/DeadlineService";
+import { respondWithError } from "./respondWithError";
 
 export class DeadlineController {
   constructor(
@@ -24,6 +31,9 @@ export class DeadlineController {
       // Идентичность — только из JWT (роут защищён authMiddleware)
       const userId = req.user!.userId;
       const result = await this.getUserDeadlinesUseCase.execute(userId);
+      if (result.isFailure) {
+        return next(new Error(DEADLINE_LIST_FAILED));
+      }
       return res.json({ status: "success", data: result.value });
     } catch (error) {
       return next(error);
@@ -33,12 +43,12 @@ export class DeadlineController {
   public createDeadline = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const userId = req.user!.userId;
-      const { title, description, dueDate, subject } = req.body;
+      const { title, description, dueDate, subject } = req.body as CreateDeadlineInput;
       const deadline = new Deadline(
         randomUUID(),
         title,
         description ?? "", // необязательно в Zod, колонка NOT NULL (BE-134)
-        new Date(dueDate),
+        dueDate,
         userId,
         DeadlineStatus.PENDING,
         new Date(),
@@ -47,8 +57,9 @@ export class DeadlineController {
         subject
       );
       const result = await this.createDeadlineUseCase.execute(deadline);
+      // Тело уже проверено Zod: отказать может только хранилище
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(DEADLINE_CREATE_FAILED));
       }
       return res.status(201).json({ status: "success", data: deadline });
     } catch (error) {
@@ -59,7 +70,8 @@ export class DeadlineController {
   public completeDeadline = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { deadlineId } = req.params;
-      const result = await this.completeDeadlineUseCase.executeById(deadlineId, req.user!.userId);
+      const { status } = req.body as CompleteDeadlineInput;
+      const result = await this.completeDeadlineUseCase.executeById(deadlineId, req.user!.userId, status);
       if (result.isFailure) {
         if (result.error === DEADLINE_NOT_FOUND) {
           return res.status(404).json({ status: "error", error: { message: DEADLINE_NOT_FOUND } });
@@ -84,12 +96,12 @@ export class DeadlineController {
           error: { message: "Notification service not configured" },
         });
       }
-      const refTime = req.body?.referenceTime ? new Date(req.body.referenceTime) : new Date();
-      const result = await this.processDeadlineNotificationsUseCase.execute({ referenceTime: refTime });
+      const result = await this.processDeadlineNotificationsUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
-      return res.json({ status: "success", data: result.value });
+      const { checkedCount, sentCount } = result.value;
+      return res.json({ status: "success", data: { checkedCount, sentCount } });
     } catch (error) {
       return next(error);
     }

@@ -84,7 +84,7 @@ docker compose -f docker-compose.dev.yml exec db psql -U primakov -d primakovapp
 
 **База данных:**
 - `backend/src/infrastructure/database/migrations/030_AddPasswordLifecycleToUsers.sql`.
-- `backend/src/infrastructure/database/postgres/PostgresUserRepository.ts` — `save` не пишет пароль и статус, это делают только `updatePassword` и `setActive`.
+- `backend/src/infrastructure/database/postgres/PostgresUserRepository.ts` — `save` не пишет пароль, статус и роль: пароль — `updatePassword`, статус и роль — `setActive` и `update` (BE-139).
 
 **Клиенты:**
 - Admin-web: `src/App.tsx` (когда показать обязательную смену), `src/components/TemporaryPasswordModal.tsx`, `src/components/ForcedPasswordChange.tsx`, `UsersView.tsx` (сброс пароля), `src/api/client.ts`.

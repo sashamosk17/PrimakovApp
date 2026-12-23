@@ -7,7 +7,7 @@ describe("House System Domain & Use Cases", () => {
   let houseRepository: MockHouseRepository;
 
   beforeEach(() => {
-    houseRepository = new MockHouseRepository();
+    houseRepository = new MockHouseRepository([{ id: "student-1", house: "WEST" }]);
   });
 
   describe("HousePointTransaction Entity", () => {

@@ -1,5 +1,8 @@
 import request from "supertest";
 import express from "express";
+import { adminRoutes } from "../../src/presentation/routes/adminRoutes";
+import { MockRequestRepository } from "../../src/infrastructure/database/memory/MockRequestRepository";
+import { MockRatingRepository } from "../../src/infrastructure/database/memory/MockRatingRepository";
 import { gradeRoutes } from "../../src/presentation/routes/gradeRoutes";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
@@ -45,7 +48,11 @@ function createApp() {
 
   const app = express();
   app.use(express.json());
-  app.use("/api/grades", gradeRoutes(gradeRepo, userRepo));
+  app.use("/api/grades", gradeRoutes(gradeRepo));
+  app.use("/api/admin", adminRoutes({
+    userRepository: userRepo, gradeRepository: gradeRepo,
+    requestRepository: new MockRequestRepository(), ratingRepository: new MockRatingRepository(),
+  }));
   app.use(errorHandlerMiddleware);
 
   const studentToken = signToken({
@@ -94,11 +101,23 @@ describe("Grades API", () => {
     });
   });
 
-  describe("POST /api/grades/admin/import (or /api/admin/grades/import)", () => {
+  it("дубль импорта без аудита удалён: POST /api/grades/admin/import → 404 (BE-149)", async () => {
+    const { app, gradeRepo, student, adminToken } = createApp();
+
+    const res = await request(app)
+      .post("/api/grades/admin/import")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ csvData: "10А, Орлов Андрей, Алгебра, 5(1), 1 триместр" });
+
+    expect(res.status).toBe(404);
+    expect(await gradeRepo.findByStudentAndPeriod(student.id)).toHaveLength(0);
+  });
+
+  describe("POST /api/admin/grades/import", () => {
     it("returns 403 when called by student", async () => {
       const { app, studentToken } = createApp();
       const res = await request(app)
-        .post("/api/grades/admin/import")
+        .post("/api/admin/grades/import")
         .set("Authorization", `Bearer ${studentToken}`)
         .send({ csvData: "10А, Орлов Андрей, Алгебра, 5(1), 1 триместр" });
 
@@ -108,7 +127,7 @@ describe("Grades API", () => {
     it("returns 401 when unauthenticated", async () => {
       const { app } = createApp();
       const res = await request(app)
-        .post("/api/grades/admin/import")
+        .post("/api/admin/grades/import")
         .send({ csvData: "10А, Орлов Андрей, Алгебра, 5(1), 1 триместр" });
 
       expect(res.status).toBe(401);
@@ -126,7 +145,7 @@ describe("Grades API", () => {
         });
 
         const res = await request(app)
-          .post("/api/grades/admin/import")
+          .post("/api/admin/grades/import")
           .set("Authorization", `Bearer ${token}`)
           .send({ csvData: "10А, Орлов Андрей, Алгебра, 5(1), 1 триместр" });
 
@@ -145,7 +164,7 @@ describe("Grades API", () => {
       });
 
       const res = await request(app)
-        .post("/api/grades/admin/import")
+        .post("/api/admin/grades/import")
         .set("Authorization", `Bearer ${token}`)
         .send({ csvData: `Класс, ФИО Ученика, Предмет, Оценки, Период
 10А, Орлов Андрей, Алгебра, "5(1)", 1 триместр` });
@@ -160,7 +179,7 @@ describe("Grades API", () => {
 10А, Орлов Андрей, Алгебра, "5(1) 4(1.5) 5(2)", 1 триместр`;
 
       const res = await request(app)
-        .post("/api/grades/admin/import")
+        .post("/api/admin/grades/import")
         .set("Authorization", `Bearer ${adminToken}`)
         .send({ csvData });
 

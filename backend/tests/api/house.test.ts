@@ -6,7 +6,7 @@ import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorH
 import { signToken } from "../../src/shared/utils/jwt";
 
 function createApp() {
-  const houseRepo = new MockHouseRepository();
+  const houseRepo = new MockHouseRepository([{ id: "5b0b6d5c-3a0e-4e0c-9a57-0c5a3c1f7a11", house: "EAST" }]);
   const app = express();
   app.use(express.json());
   app.use("/api/houses", houseRoutes(houseRepo));
@@ -48,6 +48,38 @@ describe("House System API", () => {
       expect(res.body.status).toBe("success");
       expect(Array.isArray(res.body.data.standings)).toBe(true);
       expect(res.body.data.standings.length).toBe(4);
+    });
+  });
+
+  describe("GET /api/houses/standings: лента без id людей (BE-155)", () => {
+    const STUDENT_ID = "5b0b6d5c-3a0e-4e0c-9a57-0c5a3c1f7a11";
+
+    it.each(["studentToken", "teacherToken", "adminToken"] as const)("%s", async (tokenName) => {
+      const ctx = createApp();
+      const award = await request(ctx.app)
+        .post("/api/houses/award")
+        .set("Authorization", `Bearer ${ctx.teacherToken}`)
+        .send({ house: "EAST", points: 15, category: "SPORTS", reason: "Эстафета", studentId: STUDENT_ID });
+      expect(award.status).toBe(200);
+
+      const res = await request(ctx.app)
+        .get("/api/houses/standings")
+        .set("Authorization", `Bearer ${ctx[tokenName]}`);
+
+      expect(res.status).toBe(200);
+      const item = res.body.data.recentTransactions.find((t: { id: string }) => t.id === award.body.data.id);
+      expect(item).toEqual({
+        id: award.body.data.id,
+        house: "EAST",
+        points: 15,
+        category: "SPORTS",
+        reason: "Эстафета",
+        createdAt: award.body.data.createdAt,
+      });
+      for (const t of res.body.data.recentTransactions) {
+        expect(Object.keys(t).sort()).toEqual(["category", "createdAt", "house", "id", "points", "reason"]);
+      }
+      expect(JSON.stringify(res.body)).not.toContain(STUDENT_ID);
     });
   });
 

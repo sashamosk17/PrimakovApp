@@ -87,7 +87,7 @@ export function App() {
   const [isDemoMode, setIsDemoMode] = useState<boolean>(
     () => localStorage.getItem("primakov_demo_mode") === "true"
   );
-  const [serverUnavailableWarning, setServerUnavailableWarning] = useState<string | null>(null);
+  const [dashboardWarning, setDashboardWarning] = useState<string | null>(null);
 
   const [currentTab, setCurrentTab] = useState<string>("dashboard");
   const role: string | undefined = currentUser?.role;
@@ -153,7 +153,7 @@ export function App() {
     localStorage.setItem("primakov_admin_user", JSON.stringify(user));
     localStorage.removeItem("primakov_demo_mode");
     setIsDemoMode(false);
-    setServerUnavailableWarning(null);
+    setDashboardWarning(null);
     setToken(tokenVal);
     setCurrentUser(user);
   };
@@ -180,7 +180,7 @@ export function App() {
     localStorage.setItem("primakov_admin_user", JSON.stringify(demoUser));
     localStorage.setItem("primakov_demo_mode", "true");
     setIsDemoMode(true);
-    setServerUnavailableWarning(null);
+    setDashboardWarning(null);
     setToken(demoToken);
     setCurrentUser(demoUser);
     setMetrics(MOCK_METRICS);
@@ -198,7 +198,7 @@ export function App() {
     localStorage.removeItem("primakov_admin_user");
     localStorage.removeItem("primakov_demo_mode");
     setIsDemoMode(false);
-    setServerUnavailableWarning(null);
+    setDashboardWarning(null);
     setToken(null);
     setCurrentUser(null);
     // Следующий в этой вкладке (например, STAFF) не должен видеть чужой список заявок (BE-76)
@@ -221,21 +221,11 @@ export function App() {
         setWeeklyActivity(res.data.data.weeklyActivity || []);
         setRecentRequests(res.data.data.recentRequests || []);
         setAnnouncements(res.data.data.recentAnnouncements || []);
-        setServerUnavailableWarning(null);
+        setDashboardWarning(null);
       }
     } catch (err: any) {
       console.warn("Failed to load dashboard stats from API", err);
-      if (isDemoMode) {
-        setMetrics(MOCK_METRICS);
-        setWeeklyActivity(MOCK_WEEKLY_ACTIVITY);
-        setRecentRequests(MOCK_REQUESTS);
-        setAnnouncements(MOCK_ANNOUNCEMENTS);
-      }
-      if (err?.response?.status === 404) {
-        setServerUnavailableWarning(
-          "Сервер ответил 404: маршруты админ-панели еще не задеплоены на удаленном сервере. Включите демо-режим для предпросмотра."
-        );
-      }
+      setDashboardWarning("Не удалось загрузить сводку. Остальные разделы работают напрямую с сервером.");
     }
   }, [isDemoMode]);
 
@@ -473,7 +463,7 @@ export function App() {
 
   // Actions
   const handleAddUser = async (data: any) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       const newUser: User = {
         id: `usr-${Date.now()}`,
         email: data.email,
@@ -503,13 +493,17 @@ export function App() {
   };
 
   const handleResetPassword = async (user: User) => {
+    if (isDemoMode) {
+      window.alert("Сброс пароля недоступен в демонстрационном режиме.");
+      return;
+    }
     const res = await apiClient.post(`/admin/users/${user.id}/reset-password`);
     setIssuedCredentials({ credentials: [{ email: user.email, ...res.data.data }], failures: [] });
     loadUsersData(currentPage, selectedRole, searchQuery);
   };
 
   const handleImportUsers = async (usersList: any[]) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       const imported: User[] = usersList.map((u, i) => ({
         id: `usr-import-${Date.now()}-${i}`,
         email: u.email,
@@ -531,7 +525,7 @@ export function App() {
   };
 
   const handleToggleUserStatus = async (id: string, isActive: boolean) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setUsers((prev) =>
         prev.map((u) => (u.id === id ? { ...u, isActive } : u))
       );
@@ -542,7 +536,7 @@ export function App() {
   };
 
   const handleUpdateUser = async (id: string, updatedData: any) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setUsers((prev) =>
         prev.map((u) => (u.id === id ? { ...u, ...updatedData, updatedAt: new Date().toISOString() } : u))
       );
@@ -554,7 +548,7 @@ export function App() {
   };
 
   const handleDeleteUser = async (id: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setUsers((prev) => prev.filter((u) => u.id !== id));
       setTotalUsers((prev) => Math.max(0, prev - 1));
       return;
@@ -570,7 +564,7 @@ export function App() {
     notes?: string,
     assigneeId?: string
   ) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setAllRequests((prev) =>
         prev.map((r) =>
           r.id === id
@@ -608,7 +602,7 @@ export function App() {
   };
 
   const handleCreateAnnouncement = async (title: string, category: string, content: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       const newAnn: Announcement = {
         id: `ann-${Date.now()}`,
         title,
@@ -619,12 +613,15 @@ export function App() {
       setAnnouncements((prev) => [newAnn, ...prev]);
       return;
     }
-    await apiClient.post("/admin/announcements", { title, category, content });
-    loadDashboardData();
+    const res = await apiClient.post("/admin/announcements", { title, category, content });
+    if (res.status !== 201 || res.data?.status !== "success") {
+      throw new Error("Сервер не подтвердил публикацию");
+    }
+    void loadAnnouncementsData();
   };
 
   const handleDeleteAnnouncement = async (id: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setAnnouncements((prev) => prev.filter((a) => a.id !== id));
       return;
     }
@@ -638,7 +635,7 @@ export function App() {
     category: string,
     content: string
   ) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setAnnouncements((prev) =>
         prev.map((a) => (a.id === id ? { ...a, title, category, content } : a))
       );
@@ -657,7 +654,7 @@ export function App() {
     linkText?: string;
     expiresInDays?: number;
   }) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       const newStory: Story = {
         id: `story-${Date.now()}`,
         title: dto.title,
@@ -667,7 +664,8 @@ export function App() {
         linkText: dto.linkText,
         createdAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + (dto.expiresInDays || 7) * 86400000).toISOString(),
-        viewedBy: [],
+        viewed: false,
+        viewCount: 0,
       };
       setStories((prev) => [newStory, ...prev]);
       return;
@@ -687,7 +685,7 @@ export function App() {
       expiresInDays?: number;
     }
   ) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setStories((prev) =>
         prev.map((s) => (s.id === id ? { ...s, ...dto } : s))
       );
@@ -698,7 +696,7 @@ export function App() {
   };
 
   const handleDeleteStory = async (id: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setStories((prev) => prev.filter((s) => s.id !== id));
       return;
     }
@@ -714,7 +712,7 @@ export function App() {
     reason: string;
     studentId?: string;
   }) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setHouseStandings((prev) =>
         prev.map((s) =>
           s.house.toUpperCase() === data.house.toUpperCase()
@@ -743,7 +741,7 @@ export function App() {
     requestId: string,
     status: "APPROVED" | "REJECTED"
   ) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setBoardingLeaves((prev) =>
         prev.map((l) => (l.id === requestId ? { ...l, status } : l))
       );
@@ -754,7 +752,7 @@ export function App() {
   };
 
   const handleModerateRating = async (id: string, status: "APPROVED" | "HIDDEN") => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setRatings((prev) =>
         prev.map((r) => (r.id === id ? { ...r, status } : r))
       );
@@ -765,7 +763,7 @@ export function App() {
   };
 
   const handleDeleteRating = async (id: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setRatings((prev) => prev.filter((r) => r.id !== id));
       return;
     }
@@ -780,7 +778,7 @@ export function App() {
     newTeacherId: string,
     comment?: string
   ) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setSchedules((prev) =>
         prev.map((sch) => {
           if (sch.id !== scheduleId && !sch.lessons.some((l) => l.id === lessonId)) return sch;
@@ -810,7 +808,7 @@ export function App() {
   };
 
   const handleAddLesson = async (lessonData: any) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       const newLesson = {
         id: `les-${Date.now()}`,
         subject: lessonData.subject,
@@ -835,7 +833,7 @@ export function App() {
   };
 
   const handleDeleteLesson = async (scheduleId: string, lessonId: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setSchedules((prev) =>
         prev.map((s) =>
           s.id === scheduleId
@@ -850,7 +848,7 @@ export function App() {
   };
 
   const handleCreateSchedule = async (groupId: string, date: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       const newSchedule: Schedule = {
         id: `sch-${Date.now()}`,
         groupId,
@@ -868,7 +866,7 @@ export function App() {
   };
 
   const handleCreateSubject = async (name: string, description?: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       const newSub: Subject = {
         id: `sub-${Date.now()}`,
         name,
@@ -884,7 +882,7 @@ export function App() {
   };
 
   const handleDeleteSubject = async (id: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setSubjects((prev) => prev.filter((s) => s.id !== id));
       return;
     }
@@ -893,7 +891,7 @@ export function App() {
   };
 
   const handleAssignTeacher = async (teacherId: string, subjectId: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setAssignments((prev) => [
         ...prev,
         {
@@ -910,7 +908,7 @@ export function App() {
   };
 
   const handleRemoveAssignment = async (teacherId: string, subjectId: string) => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       setAssignments((prev) =>
         prev.filter((a) => !(a.teacherId === teacherId && a.subjectId === subjectId))
       );
@@ -921,7 +919,7 @@ export function App() {
   };
 
   const handleTriggerPushAlerts = async () => {
-    if (isDemoMode || serverUnavailableWarning) {
+    if (isDemoMode) {
       return { sentCount: 2, checkedCount: 6 };
     }
     const res = await apiClient.post("/deadlines/check-alerts");
@@ -993,8 +991,8 @@ export function App() {
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
         />
 
-        {/* Informational Banner if in Demo or Fallback mode */}
-        {(serverUnavailableWarning || isDemoMode) && (
+        {/* Informational Banner if in demo mode or dashboard failure */}
+        {(dashboardWarning || isDemoMode) && (
           <div className="mx-4 sm:mx-8 mt-4 p-4 bg-amber-50 border border-amber-200/80 rounded-2xl flex items-center justify-between text-xs text-amber-900 shadow-sm animate-in fade-in">
             <div className="flex items-center gap-3">
               <span className="material-symbols-outlined text-amber-600 text-xl">
@@ -1002,18 +1000,18 @@ export function App() {
               </span>
               <div>
                 <p className="font-bold text-amber-950">
-                  {isDemoMode ? "Демонстрационный режим UI" : "Автономный режим предпросмотра"}
+                  {isDemoMode ? "Демонстрационный режим UI" : "Сводка недоступна"}
                 </p>
                 <p className="text-[11px] text-amber-800/90 mt-0.5">
                   {isDemoMode
                     ? "Все данные загружены локально. Добавление пользователей, смена статусов и фильтры полностью интерактивны."
-                    : (serverUnavailableWarning || "Данные отображаются в интерактивном режиме предпросмотра.")}
+                    : dashboardWarning}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold text-amber-800 bg-amber-100/90 px-3 py-1 rounded-xl uppercase tracking-wider">
-                {isDemoMode ? "Demo Mode" : "Pending Deploy"}
+                {isDemoMode ? "Demo Mode" : "Dashboard"}
               </span>
             </div>
           </div>
@@ -1104,6 +1102,7 @@ export function App() {
 
             {activeTab === "announcements" && (
               <AnnouncementsView
+                isDemoMode={isDemoMode}
                 announcements={announcements}
                 onCreateAnnouncement={handleCreateAnnouncement}
                 onUpdateAnnouncement={handleUpdateAnnouncement}
@@ -1157,11 +1156,12 @@ export function App() {
         />
       )}
 
-      <AddUserModal
-        isOpen={isAddUserOpen}
-        onClose={() => setIsAddUserOpen(false)}
-        onSubmit={handleAddUser}
-      />
+      {isAddUserOpen && (
+        <AddUserModal
+          onClose={() => setIsAddUserOpen(false)}
+          onSubmit={handleAddUser}
+        />
+      )}
 
       <ImportCsvModal
         isOpen={isImportOpen}

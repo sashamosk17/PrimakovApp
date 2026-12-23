@@ -1,6 +1,6 @@
 import { IBoardingRepository, StudentBoardingStatus } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
-import { errorMessage } from "../../shared/errorMessage";
+import { storageFailure } from "../../shared/storageFailure";
 
 export class GetStudentBoardingStatusUseCase {
   constructor(
@@ -17,7 +17,7 @@ export class GetStudentBoardingStatusUseCase {
       const status = await this.boardingRepository.getStudentStatus(request.studentId, this.now());
       return Result.ok<StudentBoardingStatus>(status);
     } catch (err) {
-      return Result.fail(errorMessage(err) || "Failed to retrieve student boarding status");
+      return storageFailure("Failed to retrieve student boarding status", err);
     }
   }
 }

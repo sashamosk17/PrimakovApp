@@ -12,6 +12,7 @@ import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase"
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { Role } from "../../shared/types";
+import { respondWithError } from "./respondWithError";
 
 export class UserController {
   constructor(
@@ -19,11 +20,11 @@ export class UserController {
     private readonly getCurrentUserUseCase: GetCurrentUserUseCase,
     private readonly updateProfileUseCase: UpdateProfileUseCase,
     private readonly changePasswordUseCase: ChangePasswordUseCase,
-    private readonly getUserSessionsUseCase?: GetUserSessionsUseCase,
-    private readonly revokeSessionUseCase?: RevokeSessionUseCase,
-    private readonly getNotificationSettingsUseCase?: GetNotificationSettingsUseCase,
-    private readonly updateNotificationSettingsUseCase?: UpdateNotificationSettingsUseCase,
-    private readonly getUserStatsUseCase?: GetUserStatsUseCase,
+    private readonly getUserSessionsUseCase: GetUserSessionsUseCase,
+    private readonly revokeSessionUseCase: RevokeSessionUseCase,
+    private readonly getNotificationSettingsUseCase: GetNotificationSettingsUseCase | undefined,
+    private readonly updateNotificationSettingsUseCase: UpdateNotificationSettingsUseCase | undefined,
+    private readonly getUserStatsUseCase: GetUserStatsUseCase,
     private readonly getUserProfileUseCase?: GetUserProfileUseCase,
     private readonly searchUsersDirectoryUseCase?: SearchUsersDirectoryUseCase
   ) {}
@@ -33,7 +34,7 @@ export class UserController {
       const result = await this.getTeachersUseCase.execute();
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       const teachers = result.value?.map(teacher => ({
@@ -56,10 +57,7 @@ export class UserController {
       const result = await this.getCurrentUserUseCase.execute(userId);
 
       if (result.isFailure) {
-        return res.status(404).json({
-          status: "error",
-          error: { message: result.error }
-        });
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.json({
@@ -89,10 +87,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: result.error }
-        });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -115,13 +110,11 @@ export class UserController {
         userId,
         currentPassword,
         newPassword,
+        userAgent: req.headers["user-agent"],
       });
 
       if (result.isFailure) {
-        return res.status(400).json({
-          status: "error",
-          error: { message: result.error }
-        });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -136,20 +129,16 @@ export class UserController {
   // --- GET /api/users/me/sessions ---
   public getSessions = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      if (!this.getUserSessionsUseCase) {
-        return res.json({ status: "success", data: [] });
-      }
-
-      const userId = req.user!.userId;
-      const result = await this.getUserSessionsUseCase.execute(userId);
+      const { userId, jti } = req.user!;
+      const result = await this.getUserSessionsUseCase.execute(userId, jti);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
         status: "success",
-        data: result.value?.map(s => s.toJSON()) || []
+        data: result.value
       });
     } catch (error) {
       return next(error);
@@ -159,17 +148,13 @@ export class UserController {
   // --- DELETE /api/users/me/sessions/:sessionId ---
   public revokeSession = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      if (!this.revokeSessionUseCase) {
-        return res.status(400).json({ status: "error", error: { message: "Sessions not supported" } });
-      }
-
       const userId = req.user!.userId;
       const sessionId = req.params.sessionId;
 
       const result = await this.revokeSessionUseCase.execute(userId, sessionId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.json({
@@ -200,7 +185,7 @@ export class UserController {
       const result = await this.getNotificationSettingsUseCase.execute(userId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -231,7 +216,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -246,24 +231,11 @@ export class UserController {
   // --- GET /api/users/me/stats ---
   public getStats = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      if (!this.getUserStatsUseCase) {
-        return res.json({
-          status: "success",
-          data: {
-            gpa: 4.85,
-            attendanceRate: 98.0,
-            totalLessons: 32,
-            completedDeadlines: 0,
-            pendingDeadlines: 0
-          }
-        });
-      }
-
       const userId = req.user!.userId;
       const result = await this.getUserStatsUseCase.execute(userId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({
@@ -286,7 +258,7 @@ export class UserController {
 
       const result = await this.searchUsersDirectoryUseCase.execute({
         query: query ? String(query) : undefined,
-        role: role as Role | undefined,
+        role: role as Role | undefined, // проверена validateQuery(directoryQuerySchema) в роуте
         groupName: groupName ? String(groupName) : undefined,
         page: page ? parseInt(String(page), 10) : undefined,
         limit: limit ? parseInt(String(limit), 10) : undefined,
@@ -294,7 +266,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.json({ status: "success", data: result.value });
@@ -320,7 +292,7 @@ export class UserController {
       });
 
       if (result.isFailure) {
-        return res.status(404).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.json({ status: "success", data: result.value });
