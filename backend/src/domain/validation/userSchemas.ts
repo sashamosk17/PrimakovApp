@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeAvatar, parseAvatar } from "./avatarImage";
 
 export const roleSchema = z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]);
 
@@ -8,17 +9,14 @@ export const directoryQuerySchema = z.looseObject({ role: roleSchema.optional() 
 /** Как проверка в `UpdateProfileUseCase` (data URL фото хранится в `avatar_url TEXT`). */
 export const MAX_AVATAR_URL_LENGTH = 200_000;
 
-/** Растровые форматы; SVG запрещён — в нём бывают скрипты и внешние ссылки. */
-const DATA_IMAGE = /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/;
-
 /**
  * Фото открывают чужие клиенты: внешняя ссылка выдала бы её владельцу IP и время просмотра,
- * поэтому разрешена только сама картинка (BE-184). `""` — удаление фото.
+ * поэтому разрешена только сама картинка (BE-184), её содержимое проверяется (BE-255). `""` — удаление фото.
  */
 export function isAllowedAvatarUrl(value: string): boolean {
   if (value === "") return true;
-  const base64 = DATA_IMAGE.exec(value)?.[1];
-  return base64 !== undefined && base64.length % 4 === 0;
+  const image = parseAvatar(value);
+  return image !== null && isSafeAvatar(image);
 }
 
 const personName =(field: string) =>

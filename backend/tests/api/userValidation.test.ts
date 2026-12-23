@@ -4,6 +4,7 @@ import { userRoutes } from "../../src/presentation/routes/userRoutes";
 import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
 import { MockNotificationPreferencesRepository } from "../../src/infrastructure/database/memory/MockNotificationPreferencesRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
+import { avatarUrl as photo } from "../helpers/avatars";
 import { signToken } from "../../src/shared/utils/jwt";
 
 const USER_ID = "user-1";
@@ -203,7 +204,7 @@ describe("PUT /api/users/me — типы и длины", () => {
     ["null", null],
   ])("avatarUrl %s удаляет сохранённое фото", async (_case, avatarUrl) => {
     const { app } = createApp();
-    await putProfile(app, { avatarUrl: "data:image/png;base64,iVBORw0KGgo=" });
+    await putProfile(app, { avatarUrl: photo("png") });
 
     const res = await putProfile(app, { avatarUrl });
 
@@ -236,6 +237,9 @@ describe("PUT /api/users/me — типы и длины", () => {
     ["base64 с переносом строки", "data:image/png;base64,AAAA\n"],
     ["base64 неполной длины", "data:image/png;base64,AAAAA"],
     ["только пробелы", "   "],
+    ["png без размеров", "data:image/png;base64,iVBORw0KGgo="],
+    ["jpeg под видом png", photo("jpeg").replace("jpeg", "png")],
+    ["слишком большие стороны", photo("png", 50_000, 50_000)],
   ])("avatarUrl: %s → 400 и фото не меняется", async (_case, avatarUrl) => {
     const { app, repo } = createApp();
     const before = await loadUser(repo);
@@ -248,10 +252,10 @@ describe("PUT /api/users/me — типы и длины", () => {
   });
 
   it.each([
-    ["png", "data:image/png;base64,iVBORw0KGgo="],
-    ["jpeg", "data:image/jpeg;base64,/9j/4AAQ"],
-    ["webp", "data:image/webp;base64,UklGRg=="],
-    ["gif", "data:image/gif;base64,R0lGODlh"],
+    ["png", photo("png")],
+    ["jpeg", photo("jpeg")],
+    ["webp", photo("webp")],
+    ["gif", photo("gif")],
   ])("avatarUrl: %s → 200 и сохраняется", async (_case, avatarUrl) => {
     const { app } = createApp();
 

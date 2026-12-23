@@ -8,6 +8,7 @@ import { Lesson } from "../../src/domain/entities/Lesson";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { Room } from "../../src/domain/value-objects/Room";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
+import { avatarUrl } from "../helpers/avatars";
 import { signToken } from "../../src/shared/utils/jwt";
 import { TEACHER_1, USER_1, USER_2, withUuidIds } from "../helpers/uuidIds";
 
@@ -188,13 +189,13 @@ describe("Profile extensions: avatarUrl and twoFactorEnabled", () => {
       .put("/api/users/me")
       .set("Authorization", `Bearer ${makeToken(USER_1)}`)
       .send({
-        avatarUrl: "data:image/jpeg;base64,/9j/4AAQ",
+        avatarUrl: avatarUrl("jpeg"),
         twoFactorEnabled: true,
       });
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("success");
-    expect(res.body.data.avatarUrl).toBe("data:image/jpeg;base64,/9j/4AAQ");
+    expect(res.body.data.avatarUrl).toBe(avatarUrl("jpeg"));
     expect(res.body.data.twoFactorEnabled).toBe(true);
   });
 });
