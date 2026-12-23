@@ -177,14 +177,14 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
-      <div className="glass-modal animate-modal-pop rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl border border-white/60 max-h-[90vh] overflow-y-auto">
+      <div className="glass-modal animate-modal-pop rounded-3xl p-4 sm:p-8 max-w-2xl w-full shadow-2xl border border-white/60 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center pb-4 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-red-50 flex items-center justify-center text-primary font-bold">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-2xl bg-red-50 flex items-center justify-center text-primary font-bold">
               <Icon className="text-2xl" name="grade" />
             </div>
-            <div>
-              <h3 className="text-xl font-extrabold font-headline text-on-surface">
+            <div className="min-w-0">
+              <h3 className="text-xl font-extrabold font-headline text-on-surface break-words">
                 {t("modals.importMesh")}
               </h3>
               <p className="text-xs text-secondary">
@@ -194,7 +194,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             ✕
           </button>
@@ -325,7 +325,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
                   {language === "en" ? `Total grades: ${previewRows.reduce((acc, r) => acc + r.gradeCount, 0)}` : `Всего оценок: ${previewRows.reduce((acc, r) => acc + r.gradeCount, 0)}`}
                 </span>
               </div>
-              <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl bg-white shadow-xs">
+              <div className="max-h-48 overflow-auto border border-slate-200 rounded-xl bg-white shadow-xs">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 sticky top-0">
                     <tr>

@@ -132,7 +132,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
       </div>
 
       {/* Grid of Request Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {filtered.length === 0 ? (
           <div className="col-span-full bg-white p-12 text-center text-slate-400 rounded-3xl border border-slate-100">
             Заявки по выбранным фильтрам отсутствуют
@@ -194,7 +194,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     req.status === "COMPLETED"
                       ? "bg-green-50 text-green-700"
@@ -207,7 +207,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                     {req.status}
                   </span>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       onClick={() => handleOpenResolutionModal(req)}
                       title="Управление заявкой"
