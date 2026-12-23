@@ -8,7 +8,7 @@
 import { Pool, PoolClient } from "pg";
 import { Role } from "../../../shared/types";
 import { runMigrations } from "../migrations/migrationRunner";
-import { DemoContentSummary, seedDemoContent } from "./demoContent";
+import { DemoAccountIds, DemoContentSummary, seedDemoContent } from "./demoContent";
 import { moscowDate } from "./demoDates";
 
 import { DEMO_PASSWORD, DEMO_PASSWORD_HASH } from "./demoPassword";
@@ -17,7 +17,9 @@ export { DEMO_PASSWORD, DEMO_PASSWORD_HASH };
 /** Значение, которым миграция 033 заменила демо-хеш. */
 export const DISABLED_DEMO_PASSWORD_HASH = "!disabled-demo-password";
 export const DEMO_MODE_REQUIRED = "Демо-данные создаются только при DEMO_MODE=true";
-export const DEMO_EMAIL_TAKEN = "Демо-email занят учёткой с другим id, демо-данные не созданы";
+export const DEMO_EMAIL_TAKEN = "Демо-email занят другой учёткой, демо-данные не созданы";
+/** Ключ CLI для баз, где демо-учётки заведены до сидов и имеют другие id. */
+export const USE_EXISTING_ACCOUNTS_FLAG = "--use-existing-accounts";
 // ключ advisory lock демо-сида; отличается от MIGRATION_LOCK_ID раннера миграций
 const DEMO_SEED_LOCK_KEY = 7_201_001;
 
@@ -40,6 +42,11 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31", email: "admin@primakov.school", firstName: "Администратор", lastName: "Примаков", role: "ADMIN", groupName: null },
 ];
 
+export interface DemoSeedOptions {
+  /** Брать уже существующую учётку с демо-email, если роль совпадает; её id сохраняется. */
+  readonly useExistingAccounts?: boolean;
+}
+
 export interface DemoSeedSummary extends DemoAccountsSummary, DemoContentSummary {}
 
 interface DemoAccountsSummary {
@@ -50,6 +57,7 @@ interface DemoAccountsSummary {
 }
 
 // Обновляется только строка с тем же id, что в сиде 007: чужая учётка с демо-email не перезаписывается.
+// $8 (useExistingAccounts) разрешает другой id, но не другую роль: известный пароль не должен достаться чужому.
 // Токены отзываются только при смене хеша, поэтому повторный запуск не разлогинивает демо-пользователей.
 const UPSERT_ACCOUNT = `
   INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, is_active, created_at, updated_at)
@@ -67,21 +75,28 @@ const UPSERT_ACCOUNT = `
     password_changed_at = CASE WHEN users.password_hash IS DISTINCT FROM EXCLUDED.password_hash
                                THEN NOW() ELSE users.password_changed_at END,
     updated_at = NOW()
-  WHERE users.id = EXCLUDED.id`;
+  WHERE users.id = EXCLUDED.id OR ($8::boolean AND users.role = EXCLUDED.role)
+  RETURNING id`;
 
 const RESTORE_DISABLED = `
   UPDATE users SET password_hash = $1, password_changed_at = NOW(), updated_at = NOW()
   WHERE password_hash = $2 AND deleted_at IS NULL`;
 
-async function upsertDemoAccounts(client: PoolClient): Promise<DemoAccountsSummary> {
+async function upsertDemoAccounts(
+  client: PoolClient,
+  useExistingAccounts: boolean
+): Promise<{ summary: DemoAccountsSummary; ids: DemoAccountIds }> {
+  const ids = new Map<string, string>();
   for (const a of DEMO_ACCOUNTS) {
-    const upserted = await client.query(UPSERT_ACCOUNT, [a.id, a.email, DEMO_PASSWORD_HASH, a.firstName, a.lastName, a.role, a.groupName]);
+    const upserted = await client.query(UPSERT_ACCOUNT, [a.id, a.email, DEMO_PASSWORD_HASH, a.firstName, a.lastName, a.role, a.groupName, useExistingAccounts]);
     if (upserted.rowCount === 0) {
-      throw new Error(`${DEMO_EMAIL_TAKEN}: ${a.email}`);
+      const hint = useExistingAccounts ? "роль не совпадает" : `если это прежняя демо-учётка, добавьте ${USE_EXISTING_ACCOUNTS_FLAG}`;
+      throw new Error(`${DEMO_EMAIL_TAKEN}: ${a.email} (${hint})`);
     }
+    ids.set(a.email, upserted.rows[0].id);
   }
   const restored = await client.query(RESTORE_DISABLED, [DEMO_PASSWORD_HASH, DISABLED_DEMO_PASSWORD_HASH]);
-  return { accounts: DEMO_ACCOUNTS.length, restored: restored.rowCount ?? 0 };
+  return { summary: { accounts: DEMO_ACCOUNTS.length, restored: restored.rowCount ?? 0 }, ids };
 }
 
 const DEMO_GROUPS: readonly string[] = [
@@ -96,7 +111,8 @@ const DEMO_GROUPS: readonly string[] = [
 export async function seedDemo(
   pool: Pool,
   demoMode: boolean,
-  today: string = moscowDate(new Date())
+  today: string = moscowDate(new Date()),
+  options: DemoSeedOptions = {}
 ): Promise<DemoSeedSummary> {
   if (!demoMode) {
     throw new Error(DEMO_MODE_REQUIRED);
@@ -109,8 +125,8 @@ export async function seedDemo(
     // дубли меню и расписаний отсекают уникальные индексы (миграция 045), а блокировка ставит
     // одновременные запуски в очередь: каждый видит результат предыдущего целиком
     await client.query("SELECT pg_advisory_xact_lock($1)", [DEMO_SEED_LOCK_KEY]);
-    const accounts = await upsertDemoAccounts(client);
-    const summary = { ...accounts, ...(await seedDemoContent(client, today, DEMO_GROUPS)) };
+    const accounts = await upsertDemoAccounts(client, options.useExistingAccounts ?? false);
+    const summary = { ...accounts.summary, ...(await seedDemoContent(client, today, DEMO_GROUPS, accounts.ids)) };
     await client.query("COMMIT");
     return summary;
   } catch (error) {
