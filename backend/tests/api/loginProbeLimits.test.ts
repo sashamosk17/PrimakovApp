@@ -121,6 +121,16 @@ describe("Запасные пределы входа на IP (BE-248)", () => {
     expect(comparable(trusted)).toEqual(comparable(stranger));
   }, 30_000);
 
+  it("ответ 401 не выдаёт доверие заголовками лимитов", async () => {
+    expect((await login(pupilEmail(0), PASSWORD)).status).toBe(200);
+
+    for (const email of [pupilEmail(0), pupilEmail(1), "stranger@primakov.school"]) {
+      const response = await login(email, "wrong");
+      expect(response.status).toBe(401);
+      expect(Object.keys(response.headers).filter((name) => name.startsWith("ratelimit"))).toEqual([]);
+    }
+  });
+
   it("сверх предела вход открыт, пока сосед не исчерпал лимит неудач по IP", async () => {
     expect(await loginAll(pupils(0, PROBE_MAX + 2), PASSWORD)).toEqual([200]);
     expect(await loginAll(pupils(0, PROBE_MAX), "wrong")).toEqual([401]);

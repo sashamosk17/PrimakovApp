@@ -177,6 +177,17 @@ const loginAccountLimiters = (trusted: TrustedLoginStore): RequestHandler[] => {
 };
 
 /**
+ * Набор сработавших лимитов зависит от доверия к адресу, и `RateLimit-Limit` (10 или 50) выдавал бы его в каждом
+ * ответе 401. Ответы 429 сюда не доходят: заголовки и `Retry-After` у них остаются.
+ */
+const hideLimitHeaders: RequestHandler = (_req, res, next) => {
+  for (const name of res.getHeaderNames()) {
+    if (name.startsWith('ratelimit')) res.removeHeader(name);
+  }
+  next();
+};
+
+/**
  * Лимиты входа с общей памятью доверенных адресов: `byIp` ставить до validate(loginSchema), `byAccount` — после:
  * ему нужен проверенный email.
  */
@@ -185,7 +196,7 @@ export const createLoginLimiters = (): { byIp: RequestHandler[]; byAccount: Requ
   const trustedRequests = new WeakSet<Request>();
   return {
     byIp: [loginTrustDecision(trusted, trustedRequests), ...loginIpLimiters(trustedRequests)],
-    byAccount: [loginRequestLimiter(), ...loginAccountLimiters(trusted)],
+    byAccount: [loginRequestLimiter(), ...loginAccountLimiters(trusted), hideLimitHeaders],
   };
 };
 
