@@ -169,6 +169,7 @@
 | `GET /api/admin/schedules` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `POST /api/admin/schedules` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `PATCH /api/admin/schedules/lessons/:id/substitute` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
+| `PATCH /api/admin/schedules/lessons/:id/homework` | ADMIN, SA | BE-256 |
 | `POST /api/admin/schedules/lessons` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `DELETE /api/admin/schedules/:scheduleId/lessons/:lessonId` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `POST /api/admin/announcements` | ADMIN, SA | BE-93, BE-110 |

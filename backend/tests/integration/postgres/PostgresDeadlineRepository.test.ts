@@ -128,19 +128,19 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
     });
   });
 
-  describe("update", () => {
+  describe("updateStatus", () => {
     it("не меняет дедлайн, если в нём указан другой владелец", async () => {
       const [deadline] = await seed(makeDeadline(userId));
       const otherUserId = await insertUser(db.pool);
       const foreign = makeDeadline(otherUserId, { title: "Чужое название" });
 
-      const result = await repo.update(Object.assign(foreign, { id: deadline.id }));
+      const result = await repo.updateStatus(Object.assign(foreign, { id: deadline.id }));
 
       expect(result.error).toBe("Deadline not found");
       expect((await repo.findById(deadline.id))?.title).toBe("Эссе по истории");
     });
 
-    it("меняет изменяемые поля и updated_at, дата создания остаётся", async () => {
+    it("пишет только статус и updated_at: параллельная правка текста и срока не откатывается (BE-256)", async () => {
       const [deadline] = await seed(makeDeadline(userId));
       const changed = new Deadline(
         deadline.id,
@@ -155,24 +155,24 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
         "Физика",
       );
 
-      expect((await repo.update(changed)).isSuccess).toBe(true);
+      expect((await repo.updateStatus(changed)).isSuccess).toBe(true);
 
       const found = await repo.findById(deadline.id);
       expect(found).toMatchObject({
-        title: "Новое название",
-        description: "Новое описание",
-        dueDate: at(20),
+        title: deadline.title,
+        description: deadline.description,
+        dueDate: deadline.dueDate,
         status: DeadlineStatus.COMPLETED,
         completedAt: at(6),
-        subject: "Физика",
         userId,
         createdAt: at(1),
       });
+      expect(found!.subject).not.toBe("Физика");
       expect(found!.updatedAt).not.toEqual(at(1));
     });
 
     it("нет такой строки — ошибка, а не успех (BE-151)", async () => {
-      expect((await repo.update(makeDeadline(userId))).error).toBe("Deadline not found");
+      expect((await repo.updateStatus(makeDeadline(userId))).error).toBe("Deadline not found");
     });
 
     it("снимает отметку о выполнении", async () => {
@@ -181,7 +181,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       );
       expect(deadline.uncomplete().isSuccess).toBe(true);
 
-      await repo.update(deadline);
+      await repo.updateStatus(deadline);
 
       const found = await repo.findById(deadline.id);
       expect(found?.status).toBe(DeadlineStatus.PENDING);
@@ -242,7 +242,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       expect((await repo.getByUser(userId)).isFailure).toBe(true);
       expect((await repo.getPendingDeadlines()).isFailure).toBe(true);
       expect((await repo.save(deadline)).isFailure).toBe(true);
-      expect((await repo.update(deadline)).isFailure).toBe(true);
+      expect((await repo.updateStatus(deadline)).isFailure).toBe(true);
       await expect(repo.findById(deadline.id)).rejects.toThrow("db down");
       expect((await log.markNotificationSent(deadline.id, 24, at(2), deadline.dueDate)).isFailure).toBe(true);
       expect((await log.unmarkNotificationSent(deadline.id, 24)).isFailure).toBe(true);

@@ -294,12 +294,20 @@ export class MockScheduleRepository implements IScheduleRepository {
     return substituted;
   }
 
-  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>> {
+  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<{ subject: string }>> {
     const schedule = this.schedules.find((s) => s.id === scheduleId);
     if (!schedule) return Result.fail(SCHEDULE_NOT_FOUND);
-    if (!schedule.lessons.some((l) => l.id === lessonId)) return Result.fail(LESSON_NOT_FOUND);
+    const lesson = schedule.lessons.find((l) => l.id === lessonId);
+    if (!lesson) return Result.fail(LESSON_NOT_FOUND);
 
     this.replaceLessons(schedule, schedule.lessons.filter((l) => l.id !== lessonId));
+    return Result.ok({ subject: lesson.subject });
+  }
+
+  async updateHomework(lessonId: string, description: string | null): Promise<Result<void>> {
+    const schedule = this.schedules.find((s) => s.lessons.some((l) => l.id === lessonId));
+    if (!schedule) return Result.fail(LESSON_NOT_FOUND);
+    this.replaceLessons(schedule, schedule.lessons.map((l) => (l.id === lessonId ? l.withHomework(description) : l)));
     return Result.ok();
   }
 

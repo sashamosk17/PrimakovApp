@@ -93,6 +93,8 @@ const WEEKS = { fromWeekStart: "2026-11-02", toWeekStart: "2026-11-09" };
 const ANNOUNCEMENT = { title: "Т", category: "EVENT", content: "К" };
 
 const lessonPath = `/schedules/${SCHEDULE}/lessons/${LESSON}`;
+const homeworkPath = `/schedules/lessons/${LESSON}/homework`;
+const HOMEWORK = { homeworkDescription: "§ 3" };
 const substitutePath = `/schedules/lessons/${LESSON}/substitute`;
 
 const cases: Case[] = [
@@ -148,6 +150,7 @@ const throwingCases: Case[] = [
   ["get", "/boarding/roster", "getBoardingRoster", undefined, (c) => jest.spyOn(c.boarding, "getBoardingRoster")],
   ["post", "/schedules/lessons", "addLesson", NEW_LESSON, (c) => jest.spyOn(c.schedules, "addLesson")],
   ["patch", substitutePath, "substituteTeacher", SUBSTITUTE, (c) => jest.spyOn(c.schedules, "substituteTeacher")],
+  ["patch", homeworkPath, "updateHomework", HOMEWORK, (c) => jest.spyOn(c.schedules, "updateHomework")],
   ["delete", lessonPath, "deleteLesson", undefined, (c) => jest.spyOn(c.schedules, "deleteLesson")],
 ];
 
@@ -183,6 +186,7 @@ describe("Сбой хранилища: админка (BE-144)", () => {
   it.each([
     ["post", "/schedules/lessons", "addLesson", NEW_LESSON],
     ["patch", substitutePath, "substituteTeacher", SUBSTITUTE],
+    ["patch", homeworkPath, "updateHomework", HOMEWORK],
     ["delete", lessonPath, "deleteLesson", undefined],
   ] as const)("%s %s: STORAGE_FAILURE из %s → 500 без текста (BE-169)", async (method, path, repoMethod, body) => {
     const { app, schedules } = await createContext();

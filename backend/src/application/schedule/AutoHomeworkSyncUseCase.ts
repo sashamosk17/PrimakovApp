@@ -31,6 +31,24 @@ export class AutoHomeworkSyncUseCase {
       return storageFailure(operation, error);
     }
   }
+
+  /**
+   * Урок предмета добавлен в расписание или удалён из него: пересчитывает срок предыдущего ДЗ этого предмета (BE-256).
+   * Не бросает; после сбоя срок обновит правка того ДЗ.
+   */
+  public async resyncPrevious(scheduleId: string, subject: string): Promise<void> {
+    const operation = `Failed to find homework affected by schedule ${scheduleId}`;
+    try {
+      const affected = await this.deadlineRepo.findPreviousHomeworkLessonIds(scheduleId, subject);
+      if (affected.isFailure) {
+        storageFailure(operation, affected.error);
+        return;
+      }
+      for (const lessonId of affected.value) await this.execute(lessonId);
+    } catch (error) {
+      storageFailure(operation, error);
+    }
+  }
 }
 
 function planHomeworkDeadline(homework: LessonHomework): HomeworkDeadline | null {

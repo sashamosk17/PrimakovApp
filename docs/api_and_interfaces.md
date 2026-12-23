@@ -513,9 +513,10 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `404`, не-UUID → `400`, сбой БД → `500` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
 | `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`). Расписание на этот день уже есть — вернётся оно же с уроками, в том числе при параллельных запросах (BE-171) |
-| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). `scheduleId` и `teacherId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189). `startTime` и `endTime` — `HH:MM` (`9:00` сохраняется как `09:00`), другой формат или конец не позже начала → `400` (BE-212). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive`. Непустой `homeworkDescription` создаёт дедлайны ученикам класса; сбой их создания пишется в лог и ответ не меняет (BE-153) |
+| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). `scheduleId` и `teacherId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189). `startTime` и `endTime` — `HH:MM` (`9:00` сохраняется как `09:00`), другой формат или конец не позже начала → `400` (BE-212). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive`. Непустой `homeworkDescription` создаёт дедлайны ученикам класса; сбой их создания пишется в лог и ответ не меняет (BE-153). Срок предыдущего ДЗ этого предмета пересчитывается (BE-256) |
 | `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`, `scheduleId`). `comment` сохраняется в `substitutionComment`, описание ДЗ не меняется; замена без комментария убирает прежний (BE-213). Id — UUID, иначе `400 VALIDATION_ERROR` (BE-189); `scheduleId` можно не передавать или прислать пустым — расписание найдётся по уроку. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
-| `DELETE` | `/api/admin/schedules/:scheduleId/lessons/:lessonId` | Да (Admin) | Удаление урока. Вместе с ним удаляются незавершённые дедлайны, созданные из его ДЗ; выполненные и созданные вручную остаются (BE-153) |
+| `PATCH` | `/api/admin/schedules/lessons/:id/homework` | Да (Admin) | Правка ДЗ урока (BE-256). Тело: только `homeworkDescription` — строка до 5000 символов; `null` или пустая строка убирает ДЗ. Дедлайны учеников класса создаются, обновляются или удаляются; выполненные не меняются. Ответ: `id`, `hasHomework`, `homeworkDescription`, `deadlines` (`created`, `updated`, `removed`); `deadlines: null` — ДЗ сохранено, дедлайны не обновились, повторите запрос. Неизвестный урок → `404`. Текст ДЗ в аудит не пишется |
+| `DELETE` | `/api/admin/schedules/:scheduleId/lessons/:lessonId` | Да (Admin) | Удаление урока. Вместе с ним удаляются незавершённые дедлайны, созданные из его ДЗ; выполненные и созданные вручную остаются (BE-153). Срок предыдущего ДЗ этого предмета пересчитывается (BE-256) |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
 | `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр; имя уже есть (без учёта регистра) → `409`. В аудите — сущность `SUBJECT`, `entityId` — id предмета; назначение и снятие учителя — `CREATE_TEACHER_SUBJECT`/`DELETE_TEACHER_SUBJECT` (BE-174) |
 | `DELETE`| `/api/admin/subjects/:id` | Да (Admin) | Удаление дисциплины из справочника; неизвестный id и повторное удаление → `404` (BE-173) |
@@ -782,7 +783,8 @@ export interface IScheduleRepository {
   // Правки одного урока (BE-169): проверка и запись в одной транзакции, правки одной даты идут по одной
   addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>>;
   substituteTeacher(lessonId: string, scheduleId: string | undefined, substitute: LessonSubstitution): Promise<Result<Lesson>>;
-  deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>>;
+  deleteLesson(scheduleId: string, lessonId: string): Promise<Result<{ subject: string }>>;
+  updateHomework(lessonId: string, description: string | null): Promise<Result<void>>; // BE-256
 }
 
 export interface IDeadlineRepository {
@@ -790,7 +792,7 @@ export interface IDeadlineRepository {
   findById(id: string): Promise<Deadline | undefined>; // сбой хранилища — исключение
   getPendingDeadlines(): Promise<Result<Deadline[]>>; // все PENDING неудалённых пользователей, для уведомлений
   save(deadline: Deadline): Promise<Result<void>>;
-  update(deadline: Deadline): Promise<Result<void>>; // нет строки у владельца — DEADLINE_NOT_FOUND
+  updateStatus(deadline: Deadline): Promise<Result<void>>; // только статус и время выполнения (BE-256); нет строки у владельца — DEADLINE_NOT_FOUND
 }
 
 // Список уведомлений (BE-176); настройки уведомлений — INotificationRepository

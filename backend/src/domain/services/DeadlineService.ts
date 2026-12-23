@@ -22,7 +22,7 @@ export class DeadlineService {
   }
 
   public async complete(deadline: Deadline): Promise<Result<void>> {
-    return this.deadlineRepository.update(deadline);
+    return this.deadlineRepository.updateStatus(deadline);
   }
 
   /**
@@ -50,7 +50,7 @@ export class DeadlineService {
       return Result.fail(changeResult.error as string);
     }
 
-    const updateResult = await this.deadlineRepository.update(deadline);
+    const updateResult = await this.deadlineRepository.updateStatus(deadline);
     if (updateResult.isFailure) {
       return Result.fail(updateResult.error === DEADLINE_NOT_FOUND ? DEADLINE_NOT_FOUND : DEADLINE_UPDATE_FAILED);
     }

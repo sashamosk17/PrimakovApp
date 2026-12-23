@@ -29,12 +29,20 @@ export interface IDeadlineRepository {
   findById(id: string): Promise<Deadline | undefined>;
   getPendingDeadlines(): Promise<Result<Deadline[]>>;
   save(deadline: Deadline): Promise<Result<void>>;
-  /** Нет строки с таким id у владельца — `DEADLINE_NOT_FOUND`; другая ошибка — сбой хранилища. */
-  update(deadline: Deadline): Promise<Result<void>>;
+  /**
+   * Пишет только статус и время выполнения: текст и срок могла поменять правка ДЗ (BE-256).
+   * Нет строки с таким id у владельца — `DEADLINE_NOT_FOUND`; другая ошибка — сбой хранилища.
+   */
+  updateStatus(deadline: Deadline): Promise<Result<void>>;
   /**
    * Приводит дедлайны действующих учеников класса к ДЗ урока (BE-153). Урок читается под блокировкой,
    * поэтому параллельные вызовы не создают дублей и последний видит последний текст.
    * Выполненные и созданные вручную не меняются. Урока нет — нулевые счётчики.
    */
   syncLessonHomework(lessonId: string, plan: HomeworkPlan): Promise<Result<HomeworkSyncCounts>>;
+  /**
+   * Уроки, срок ДЗ которых задаёт этот предмет в расписании `scheduleId`: последний предыдущий день предмета
+   * у того же класса. Только уроки с невыполненными дедлайнами из ДЗ.
+   */
+  findPreviousHomeworkLessonIds(scheduleId: string, subject: string): Promise<Result<string[]>>;
 }

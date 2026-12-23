@@ -9,6 +9,7 @@ import { AutoHomeworkSyncUseCase } from "../../../src/application/schedule/AutoH
 import { PostgresDeadlineRepository } from "../../../src/infrastructure/database/postgres/PostgresDeadlineRepository";
 import { PostgresScheduleRepository } from "../../../src/infrastructure/database/postgres/PostgresScheduleRepository";
 import { PostgresUserRepository } from "../../../src/infrastructure/database/postgres/PostgresUserRepository";
+import { LESSON_NOT_FOUND } from "../../../src/domain/repositories/IScheduleRepository";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 const CLASS = "10-А";
@@ -245,6 +246,42 @@ describeWithDb("ДЗ урока → дедлайны (Postgres, BE-153)", () => 
       holder.release();
     }
     expect(await deadlinesOf(student)).toEqual([]);
+  });
+
+  it("updateHomework пишет текст и признак, неизвестный урок — LESSON_NOT_FOUND (BE-256)", async () => {
+    const schedules = new PostgresScheduleRepository(db.pool);
+    const id = await insertLesson(await insertSchedule("2026-10-01"), null);
+    const stored = async () =>
+      (await db.pool.query("SELECT has_homework, homework_description FROM lessons WHERE id = $1", [id])).rows[0];
+
+    expect((await schedules.updateHomework(id, "§ 3")).isSuccess).toBe(true);
+    expect(await stored()).toEqual({ has_homework: true, homework_description: "§ 3" });
+    expect((await schedules.updateHomework(id, null)).isSuccess).toBe(true);
+    expect(await stored()).toEqual({ has_homework: false, homework_description: null });
+    for (const unknown of [randomUUID(), "abc"]) {
+      expect((await schedules.updateHomework(unknown, "x")).error).toBe(LESSON_NOT_FOUND);
+    }
+  });
+
+  it("пересчёт берёт только ДЗ последнего прошлого дня предмета с невыполненными дедлайнами (BE-256)", async () => {
+    const deadlines = new PostgresDeadlineRepository(db.pool);
+    await insertUser(CLASS);
+    const [old, last, today] = [await insertSchedule("2026-10-01"), await insertSchedule("2026-10-03"), await insertSchedule("2026-10-06")];
+    const lessons = {
+      old: await insertLesson(old, "Старое"),
+      last: await insertLesson(last, "Последнее", "алгебра"),
+      notSynced: await insertLesson(last, "Без дедлайнов", "Алгебра", "12:00"),
+      physics: await insertLesson(last, "Физика", "Физика", "13:00"),
+      foreign: await insertLesson(await insertSchedule("2026-10-05", "11-А"), "Чужое"),
+    };
+    for (const id of [lessons.old, lessons.last, lessons.physics, lessons.foreign]) await sync.execute(id);
+
+    expect((await deadlines.findPreviousHomeworkLessonIds(today, "Алгебра")).value).toEqual([lessons.last]);
+
+    await db.pool.query("UPDATE deadlines SET status = 'COMPLETED' WHERE source_lesson_id = $1", [lessons.last]);
+    expect((await deadlines.findPreviousHomeworkLessonIds(today, "Алгебра")).value).toEqual([]);
+    expect((await deadlines.findPreviousHomeworkLessonIds(old, "Алгебра")).value).toEqual([]);
+    expect((await deadlines.findPreviousHomeworkLessonIds("abc", "Алгебра")).value).toEqual([]);
   });
 
   it("параллельные правки одного урока: без дублей и с последним текстом", async () => {

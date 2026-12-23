@@ -110,29 +110,19 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
     }
   }
 
-  async update(deadline: Deadline): Promise<Result<void>> {
+  async updateStatus(deadline: Deadline): Promise<Result<void>> {
     try {
       const query = `
         UPDATE deadlines
-        SET title = $2,
-            description = $3,
-            subject = $4,
-            due_date = $5,
-            status = $6,
-            completed_at = $7,
-            updated_at = NOW()
-        WHERE id = $1 AND user_id = $8
+        SET status = $3, completed_at = $4, updated_at = NOW()
+        WHERE id = $1 AND user_id = $2
       `;
 
       const result = await this.pool.query(query, [
         deadline.id,
-        deadline.title,
-        deadline.description,
-        deadline.subject || null,
-        deadline.dueDate,
+        deadline.userId,
         deadline.status,
         deadline.completedAt || null,
-        deadline.userId,
       ]);
 
       return result.rowCount ? Result.ok() : Result.fail(DEADLINE_NOT_FOUND);
@@ -160,6 +150,29 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
       }
       return Result.ok({ ...none, ...(await this.upsertHomework(client, lessonId, lesson.groupId, deadline)) });
     });
+  }
+
+  async findPreviousHomeworkLessonIds(scheduleId: string, subject: string): Promise<Result<string[]>> {
+    if (!isUuid(scheduleId)) return Result.ok([]);
+    try {
+      const { rows } = await this.pool.query<{ id: string }>(
+        `WITH previous AS (
+           SELECT l.id, rank() OVER (ORDER BY s.date DESC) AS day_rank
+           FROM schedules changed
+           JOIN schedules s ON s.date < changed.date AND ${normalized("s.group_id")} = ${normalized("changed.group_id")}
+           JOIN lessons l ON l.schedule_id = s.id AND ${normalized("l.subject")} = ${normalized("$2::text")}
+           WHERE changed.id = $1
+         )
+         SELECT p.id FROM previous p
+         WHERE p.day_rank = 1
+           AND EXISTS (SELECT 1 FROM deadlines d WHERE d.source_lesson_id = p.id AND d.status <> 'COMPLETED')`,
+        [scheduleId, subject]
+      );
+      return Result.ok(rows.map((row) => row.id));
+    } catch (error) {
+      console.error("Error finding previous homework lessons:", describeError(error));
+      return Result.fail("Failed to find previous homework lessons");
+    }
   }
 
   /** FOR UPDATE: синхронизации и правки одного урока идут по одной, текст — последний закоммиченный. */

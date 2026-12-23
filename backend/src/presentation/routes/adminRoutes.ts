@@ -7,6 +7,7 @@ import {
 } from "../../domain/validation/adminUserSchemas";
 import {
   addLessonSchema,
+  updateLessonHomeworkSchema,
   assignTeacherSubjectSchema,
   canteenMenuItemSchema,
   copyWeekMenuSchema,
@@ -231,6 +232,12 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     validateParams(lessonIdParamsSchema),
     validate(substituteTeacherSchema),
     controller.substituteTeacher
+  );
+  router.patch(
+    "/schedules/lessons/:id/homework",
+    validateParams(lessonIdParamsSchema),
+    validate(updateLessonHomeworkSchema),
+    controller.updateLessonHomework
   );
   router.post("/schedules/lessons", validate(addLessonSchema), controller.addLesson);
   router.delete(
