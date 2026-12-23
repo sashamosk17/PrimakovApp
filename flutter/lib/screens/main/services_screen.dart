@@ -25,6 +25,7 @@ import 'boarding_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../models/api_models.dart';
+import '../../widgets/user_avatar.dart';
 
 class ServicesScreen extends ConsumerStatefulWidget {
   const ServicesScreen({Key? key}) : super(key: key);
@@ -61,7 +62,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
     final role = ref.watch(currentUserProvider)?.role;
-    final hasStudentFeatures = role?.hasStudentFeatures ?? true;
+    final hasPersonalGrades = role?.hasPersonalGrades ?? true;
+    final canOpenRatings = role?.canOpenRatings ?? true;
     final canUseBoarding = role?.canUseBoarding ?? true;
 
     return Scaffold(
@@ -401,7 +403,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           .animate()
                           .fadeIn(duration: 250.ms, delay: 150.ms)
                           .slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      if (canOpenRatings) _InteractiveBentoTile(
                         icon: LucideIcons.star,
                         title: AppLocalizations.of(context)
                             .translate('tileRatings'),
@@ -423,7 +425,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           .animate()
                           .fadeIn(duration: 250.ms, delay: 180.ms)
                           .slideY(begin: 0.05, end: 0),
-                      if (hasStudentFeatures)
+                      if (hasPersonalGrades)
                         _InteractiveBentoTile(
                           icon: LucideIcons.graduationCap,
                           title: AppLocalizations.of(context)
@@ -700,14 +702,18 @@ class _UserResultCard extends StatelessWidget {
             color: avatarBg,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Center(
-            child: Text(
-              initials,
-              style: TextStyle(
-                fontFamily: 'Manrope',
-                color: avatarColor,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
+          clipBehavior: Clip.antiAlias,
+          child: UserAvatar(
+            user: user,
+            fallback: Center(
+              child: Text(
+                initials,
+                style: TextStyle(
+                  fontFamily: 'Manrope',
+                  color: avatarColor,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../models/api_models.dart';
 import '../../config/app_colors.dart';
+import '../../providers/auth_provider.dart';
 import '../teacher_ratings_screen.dart';
 
 class LessonDetailScreen extends ConsumerWidget {
@@ -20,6 +21,7 @@ class LessonDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDarkMode = theme.brightness == Brightness.dark;
+    final canRate = ref.watch(currentUserProvider)?.role.canRateTeachers ?? false;
 
     final scaffoldBg = isDarkMode
         ? AppColors.darkBackgroundPrimary
@@ -137,7 +139,7 @@ class LessonDetailScreen extends ConsumerWidget {
                   label: 'Имя',
                   value: lesson.teacherName ?? 'Не указан',
                 ),
-                Padding(
+                if (canRate) Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: SizedBox(
                     width: double.infinity,

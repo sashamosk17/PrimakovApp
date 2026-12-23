@@ -82,7 +82,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     await Future.wait([
       ref.read(scheduleDayProvider(date).notifier).fetchSchedule(userId,date),
       ref.read(canteenProvider.notifier).fetchTodayMenu(),
-      if(hasStudentFeatures)ref.read(gradesProvider.notifier).loadGrades(),
+      if(role?.hasPersonalGrades ?? true)ref.read(gradesProvider.notifier).loadGrades(),
       if(canUseBoarding)ref.read(boardingProvider.notifier).loadStatus(),
     ]);
   }
@@ -96,6 +96,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         : '';
     final userRole = currentUser != null ? _roleLabel(currentUser.role, loc) : '';
     final hasStudentFeatures = currentUser?.role.hasStudentFeatures ?? true;
+    final hasPersonalGrades = currentUser?.role.hasPersonalGrades ?? true;
     final canUseBoarding = currentUser?.role.canUseBoarding ?? true;
     final now = ref.watch(_schoolClock);
     final minute = now.hour * 60 + now.minute;
@@ -160,7 +161,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2.5: Academic GPA Simulator Bento Card
-                      if (hasStudentFeatures) ...[
+                      if (hasPersonalGrades) ...[
                         const _AcademicGpaCard()
                             .animate()
                             .fadeIn(duration: 300.ms, delay: 120.ms)

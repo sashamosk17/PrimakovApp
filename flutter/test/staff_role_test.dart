@@ -7,6 +7,7 @@ import 'package:hive/hive.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/providers/auth_provider.dart';
 import 'package:primakov_app/screens/main/home_screen.dart';
+import 'package:primakov_app/screens/main/lesson_detail_screen.dart';
 import 'package:primakov_app/screens/main/notification_center_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
 import 'package:primakov_app/screens/main/user_profile_detail_screen.dart';
@@ -106,14 +107,21 @@ void main() {
       expect(find.textContaining('Сотрудник'), findsOneWidget);
     });
 
-    for (final role in ['TEACHER', 'ADMIN']) {
-      testWidgets('hides the boarding check-in from $role', (tester) async {
-        await pumpScreen(tester, role, const HomeScreen());
+    testWidgets('hides the boarding check-in from ADMIN', (tester) async {
+      await pumpScreen(tester, 'ADMIN', const HomeScreen());
 
-        expect(find.text('Самоотметка'), findsNothing);
-        expect(find.text('Успеваемость и GPA'), findsOneWidget);
-      });
-    }
+      expect(find.text('Самоотметка'), findsNothing);
+      expect(find.text('Успеваемость и GPA'), findsOneWidget);
+    });
+
+    // FL-33: своих оценок у учителя нет
+    testWidgets('hides personal grades but keeps deadlines for a teacher', (tester) async {
+      await pumpScreen(tester, 'TEACHER', const HomeScreen());
+
+      expect(find.text('Самоотметка'), findsNothing);
+      expect(find.text('Успеваемость и GPA'), findsNothing);
+      expect(find.text('Дедлайны'), findsOneWidget);
+    });
   });
 
   group('ServicesScreen', () {
@@ -132,15 +140,50 @@ void main() {
       expect(find.text('Заявки'), findsOneWidget);
     });
 
-    for (final role in ['TEACHER', 'ADMIN']) {
-      testWidgets('hides only the boarding tile from $role', (tester) async {
+    testWidgets('hides only the boarding tile from ADMIN', (tester) async {
+      await pumpScreen(tester, 'ADMIN', const ServicesScreen());
+
+      expect(find.text('Пансион'), findsNothing);
+      expect(find.text('Успеваемость'), findsOneWidget);
+      expect(find.text('Рейтинги'), findsOneWidget);
+    });
+
+    testWidgets('hides grades and boarding tiles from a teacher', (tester) async {
+      await pumpScreen(tester, 'TEACHER', const ServicesScreen());
+
+      expect(find.text('Пансион'), findsNothing);
+      expect(find.text('Успеваемость'), findsNothing);
+      expect(find.text('Заявки'), findsOneWidget);
+    });
+
+    // FL-33: отзыв оставляет ученик, список читает администрация
+    for (final (role, shown) in [('STUDENT', true), ('TEACHER', false), ('STAFF', false)]) {
+      testWidgets('ratings tile for $role: $shown', (tester) async {
         await pumpScreen(tester, role, const ServicesScreen());
 
-        expect(find.text('Пансион'), findsNothing);
-        expect(find.text('Успеваемость'), findsOneWidget);
+        expect(find.text('Рейтинги'), shown ? findsOneWidget : findsNothing);
       });
     }
   });
+
+  for (final (role, shown) in [('STUDENT', true), ('TEACHER', false), ('STAFF', false), ('ADMIN', false)]) {
+    testWidgets('rating a teacher from a lesson is offered to $role: $shown', (tester) async {
+      final lesson = Lesson.fromJson({
+        'id': 'l1',
+        'subject': 'Физика',
+        'startTime': '09:00',
+        'endTime': '09:45',
+        'room': '210',
+        'floor': 2,
+        'teacherId': 't1',
+        'teacherName': 'Анна Петрова',
+      });
+      await pumpScreen(tester, role, LessonDetailScreen(lesson: lesson));
+
+      expect(find.text('Анна Петрова'), findsOneWidget);
+      expect(find.text('Оценить учителя'), shown ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('a staff profile is not labelled as a student', (tester) async {
     await pumpScreen(tester, 'STUDENT', UserProfileDetailScreen(initialUser: _user('STAFF')));

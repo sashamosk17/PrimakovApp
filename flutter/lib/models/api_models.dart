@@ -155,8 +155,17 @@ enum UserRole {
   STAFF,
   ADMIN;
 
-  /// Оценки и дедлайны: STAFF они не показываются.
+  /// Дедлайны: STAFF они не показываются.
   bool get hasStudentFeatures => this != UserRole.STAFF;
+
+  /// Личные оценки: у учителя и сотрудника их нет.
+  bool get hasPersonalGrades => this == UserRole.STUDENT || this == UserRole.ADMIN;
+
+  /// Рейтинги: отзыв оставляет ученик, список отзывов читает администрация — остальным экран ничего не даёт.
+  bool get canOpenRatings => canRateTeachers || this == UserRole.ADMIN;
+
+  /// Отзыв учителю сервер принимает только от ученика.
+  bool get canRateTeachers => this == UserRole.STUDENT;
 
   /// Экран пансиона (отметка, заявка на выезд): сервер принимает их только от ученика.
   bool get canUseBoarding => this == UserRole.STUDENT;
