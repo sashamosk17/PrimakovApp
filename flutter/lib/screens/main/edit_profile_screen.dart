@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import '../../config/app_localizations.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/auth_provider.dart';
 
@@ -180,7 +181,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         prefixIcon: const Icon(LucideIcons.mail, size: 20),
                       ),
                       enabled: false,
-                      style: const TextStyle(color: Colors.grey),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 16),
 
@@ -194,7 +195,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           prefixIcon: Icon(LucideIcons.graduationCap, size: 20),
                         ),
                         enabled: false,
-                        style: const TextStyle(color: Colors.grey),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -251,6 +252,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         border: const OutlineInputBorder(),
                         prefixIcon: const Icon(LucideIcons.cake, size: 20),
                         suffixIcon: IconButton(
+                          tooltip: AppLocalizations.of(context).translate('pickDate'),
                           icon: const Icon(LucideIcons.calendar, size: 20),
                           onPressed: _selectBirthDate,
                         ),

@@ -497,7 +497,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
 
           SizedBox(
             width: double.infinity,
-            height: 46,
+            height: 48,
             child: ElevatedButton.icon(
               onPressed: _isCheckingIn ? null : _performCheckIn,
               style: ElevatedButton.styleFrom(

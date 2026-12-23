@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../config/app_colors.dart';
 import '../config/app_spacing.dart';
 import '../config/app_typography.dart';
+import 'tap_target.dart';
 
 /// PriorityToggle styled per "The Academic Curator" (Stitch):
 /// - Tonal container (surface-container-low)
@@ -72,7 +73,9 @@ class PriorityToggle extends StatelessWidget {
             ],
           ),
           // Toggle Switch (Pill shape)
-          GestureDetector(
+          TapTarget(
+            label: 'Высокий приоритет',
+            checked: isHighPriority,
             onTap: () {
               HapticFeedback.selectionClick();
               onChanged(!isHighPriority);

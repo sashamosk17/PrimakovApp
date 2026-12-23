@@ -6,6 +6,7 @@ import '../providers/request_provider.dart';
 import '../providers/room_provider.dart';
 import '../models/api_models.dart';
 import '../config/app_spacing.dart';
+import '../widgets/tap_target.dart';
 
 class CreateRequestScreen extends ConsumerStatefulWidget {
   const CreateRequestScreen({super.key});
@@ -48,6 +49,7 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
         backgroundColor: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(LucideIcons.arrowLeft, color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
@@ -63,7 +65,10 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
             // Request Type
@@ -120,6 +125,7 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _titleController,
+              textInputAction: TextInputAction.next,
               style: TextStyle(color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Краткое описание проблемы',
@@ -244,6 +250,7 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
               ),
               child: DropdownButtonFormField<String>(
                 initialValue: _selectedRoomId,
+                isExpanded: true,
                 dropdownColor: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
                 style: TextStyle(color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
                 decoration: InputDecoration(
@@ -275,16 +282,22 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
                 },
               ),
             ),
-            const SizedBox(height: AppSpacing.xxl),
-
-            // Submit button
-            SizedBox(
+          ],
+            ),
+          ),
+          // Кнопка закреплена: она видна и на маленьком экране, и над клавиатурой
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 8, AppSpacing.lg, 12),
+              child: SizedBox(
+              width: double.infinity,
               height: 52,
               child: ElevatedButton(
                 onPressed: requestState.isLoading ? null : _submitRequest,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed,
-                  foregroundColor: Colors.white,
+                  foregroundColor: isDark ? AppColors.darkOnPrimary : Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -308,6 +321,8 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
                       ),
               ),
             ),
+            ),
+          ),
           ],
         ),
       ),
@@ -318,7 +333,9 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
     final isSelected = _selectedType == type;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GestureDetector(
+    return TapTarget(
+      selected: isSelected,
+      fill: true,
       onTap: () => setState(() => _selectedType = type),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -335,7 +352,7 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
             Icon(
               icon,
               size: 32,
-              color: isSelected ? Colors.white : color,
+              color: isSelected ? AppColors.onSurface : color,
             ),
             const SizedBox(height: 8),
             Text(
@@ -344,7 +361,7 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
                 fontSize: 14,
                 fontWeight: FontWeight.bold,
                 color: isSelected
-                    ? Colors.white
+                    ? AppColors.onSurface
                     : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
               ),
             ),
@@ -358,9 +375,13 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
     final isSelected = _selectedPriority == priority;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GestureDetector(
+    return TapTarget(
+      selected: isSelected,
+      fill: true,
+      radius: 10,
       onTap: () => setState(() => _selectedPriority = priority),
       child: Container(
+        alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: isSelected ? color : (isDark ? AppColors.darkBackgroundSecondary : Colors.white),
@@ -370,15 +391,17 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
             width: 2,
           ),
         ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: isSelected
-                ? Colors.white
-                : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: isSelected
+                  ? AppColors.onSurface // белый на синем, сером и оранжевом не читается
+                  : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+            ),
           ),
         ),
       ),

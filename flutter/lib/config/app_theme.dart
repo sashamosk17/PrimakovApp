@@ -52,12 +52,15 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.surface,
 
       // App Bar
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: AppColors.glassBackground,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: AppTypography.heading1,
-        iconTheme: IconThemeData(
+        // Без цвета текст рисуется белым — на светлой панели его не видно
+        titleTextStyle: AppTypography.heading1.copyWith(
+          color: AppColors.onSurface,
+        ),
+        iconTheme: const IconThemeData(
           color: AppColors.onSurface,
           size: 24,
         ),
@@ -265,7 +268,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.darkPrimaryRed,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.darkOnPrimary,
           textStyle: AppTypography.button,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(

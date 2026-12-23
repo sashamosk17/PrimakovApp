@@ -41,6 +41,7 @@ class LessonDetailScreen extends ConsumerWidget {
             : primaryColor,
         elevation: 0,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(
             LucideIcons.arrowLeft,
             color: isDarkMode ? textPrimary : Colors.white,
@@ -207,9 +208,7 @@ class LessonDetailScreen extends ConsumerWidget {
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: lesson.hasHomework
-                                    ? const Color(0xFFD32F2F)
-                                    : const Color(0xFF4CAF50),
+                                color: textPrimary,
                               ),
                             ),
                           ),

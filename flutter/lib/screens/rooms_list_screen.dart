@@ -4,8 +4,10 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../providers/room_provider.dart';
 import '../models/api_models.dart';
 import '../../config/app_colors.dart';
+import '../config/app_localizations.dart';
 import '../config/app_spacing.dart';
 import '../config/app_typography.dart';
+import '../widgets/tap_target.dart';
 
 class RoomsListScreen extends ConsumerStatefulWidget {
   const RoomsListScreen({super.key});
@@ -61,6 +63,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
         backgroundColor: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(LucideIcons.arrowLeft, color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
@@ -88,6 +91,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                 prefixIcon: Icon(LucideIcons.search, size: 20, color: isDark ? AppColors.darkIconGray : AppColors.iconGray),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
+                        tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
                         icon: Icon(LucideIcons.x, size: 18, color: isDark ? AppColors.darkIconGray : AppColors.iconGray),
                         onPressed: () {
                           _searchController.clear();
@@ -202,7 +206,9 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
   Widget _buildFilterChip(String label, bool isSelected, VoidCallback onTap) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GestureDetector(
+    return TapTarget(
+      selected: isSelected,
+      radius: 20,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -218,7 +224,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
             fontSize: 14,
             fontWeight: FontWeight.w600,
             color: isSelected
-                ? Colors.white
+                ? (isDark ? AppColors.darkOnPrimary : Colors.white)
                 : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
           ),
         ),
@@ -302,14 +308,14 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                       Icon(
                         LucideIcons.layers,
                         size: 14,
-                        color: isDark ? AppColors.darkIconGray : Colors.grey,
+                        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         '${room.floor} этаж',
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? AppColors.darkIconGray : Colors.grey,
+                          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                         ),
                       ),
                       if (room.capacity != null) ...[
@@ -317,14 +323,14 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                         Icon(
                           LucideIcons.users,
                           size: 14,
-                          color: isDark ? AppColors.darkIconGray : Colors.grey,
+                          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           '${room.capacity} мест',
                           style: TextStyle(
                             fontSize: 12,
-                            color: isDark ? AppColors.darkIconGray : Colors.grey,
+                            color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                           ),
                         ),
                       ],
@@ -335,6 +341,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
             ),
             if (room.latitude != null && room.longitude != null)
               IconButton(
+                tooltip: AppLocalizations.of(context).translate('showOnMap'),
                 icon: Icon(
                   LucideIcons.mapPin,
                   color: isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed,

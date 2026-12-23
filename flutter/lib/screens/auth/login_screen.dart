@@ -7,6 +7,7 @@ import '../../config/app_localizations.dart';
 import '../../config/ui_error.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/locale_provider.dart';
+import '../../widgets/tap_target.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -50,6 +51,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// Над клавиатурой остаются поле и кнопка входа под ним.
+  static const _aboveKeyboard = EdgeInsets.fromLTRB(20, 20, 20, 150);
+
   String _loginError(AppLocalizations loc, Object error) {
     if (error is! ApiFailure) return loc.translate('loginFailed');
     if (error.rateLimited) return loc.locked('loginLocked', error.waitMinutes);
@@ -82,12 +86,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 // Language Switcher Chip at top
                 Align(
                   alignment: Alignment.topRight,
-                  child: InkWell(
+                  child: TapTarget(
+                    label: '${loc.translate('changeLanguage')}: ${currentLocale.languageCode.toUpperCase()}',
+                    radius: 20,
                     onTap: () {
                       HapticFeedback.lightImpact();
                       ref.read(localeProvider.notifier).toggleLocale();
                     },
-                    borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
@@ -193,6 +198,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     controller: _emailController,
                     enabled: !isLoading,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.username],
+                    scrollPadding: _aboveKeyboard,
                     style: TextStyle(
                       color: isDark
                           ? AppColors.darkTextPrimary
@@ -244,6 +252,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     controller: _passwordController,
                     enabled: !isLoading,
                     obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.password],
+                    scrollPadding: _aboveKeyboard,
+                    onSubmitted: (_) => _handleLogin(loc),
                     style: TextStyle(
                       color: isDark
                           ? AppColors.darkTextPrimary
@@ -262,6 +274,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             : AppColors.primaryRed,
                       ),
                       suffixIcon: IconButton(
+                        tooltip: loc.translate(_obscurePassword ? 'showPassword' : 'hidePassword'),
                         icon: Icon(
                           _obscurePassword
                               ? LucideIcons.eye

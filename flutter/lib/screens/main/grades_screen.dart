@@ -279,9 +279,8 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
+              Flexible(
+                  child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.18),
@@ -292,20 +291,22 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                       children: [
                         const Icon(LucideIcons.graduationCap, color: Colors.white, size: 13),
                         const SizedBox(width: 5),
-                        Text(
-                          _selectedPeriod,
-                          style: const TextStyle(
-                            fontFamily: 'Manrope',
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            _selectedPeriod,
+                            style: const TextStyle(
+                              fontFamily: 'Manrope',
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ],
               ),
+              const SizedBox(width: 8),
               // Status Badge
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -330,7 +331,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Column(
+              Expanded(child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
@@ -354,17 +355,19 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                     ),
                   ),
                 ],
-              ),
+              )),
               InkWell(
                 onTap: gpa > 0 ? () => _openGpaSimulator() : null,
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(LucideIcons.lineChart, color: AppColors.primary, size: 15),
                       SizedBox(width: 6),
@@ -458,23 +461,25 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                 hintStyle: TextStyle(
                   fontFamily: 'Manrope',
                   fontSize: 13,
-                  color: textSecondary.withOpacity(0.7),
+                  color: textSecondary,
                 ),
                 border: InputBorder.none,
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                constraints: const BoxConstraints(minHeight: 48),
+                contentPadding: const EdgeInsets.symmetric(vertical: 15),
               ),
             ),
           ),
           if (_searchQuery.isNotEmpty)
-            GestureDetector(
-              onTap: () {
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
+              onPressed: () {
                 _searchController.clear();
                 setState(() {
                   _searchQuery = '';
                 });
               },
-              child: Icon(LucideIcons.x, size: 16, color: textSecondary),
+              icon: Icon(LucideIcons.x, size: 16, color: textSecondary),
             ),
         ],
       ),

@@ -133,6 +133,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             ),
           ),
           leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -154,6 +155,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             ),
           ),
           leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -237,6 +239,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
           ),
         ),
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -322,10 +325,10 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: List.generate(5, (index) {
                         return IconButton(
+                          tooltip: AppLocalizations.of(context).translate('starOf').replaceFirst('{n}', '${index + 1}'),
+                          isSelected: _currentRating == index + 1,
                           icon: Icon(
-                            index < _currentRating
-                                ? LucideIcons.star
-                                : LucideIcons.star,
+                            LucideIcons.star,
                             color: index < _currentRating ? const Color(0xFFFFB300) : Colors.grey.shade400,
                             size: 28,
                           ),
@@ -377,7 +380,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
+                          foregroundColor: isDark ? AppColors.darkOnPrimary : Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),

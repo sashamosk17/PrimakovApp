@@ -396,7 +396,7 @@ class _NotificationCenterScreenState
           : primaryColor,
       labelStyle: TextStyle(
         color: isSelected
-            ? Colors.white
+            ? (isDark && !isUrgentBadge ? AppColors.darkOnPrimary : Colors.white)
             : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
         fontSize: 13,

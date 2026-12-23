@@ -118,6 +118,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                         ),
                       ),
                       IconButton(
+                        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                         onPressed: () {
                           HapticFeedback.lightImpact();
                           Navigator.of(ctx).pop();
@@ -294,6 +295,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
           ),
         ),
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),

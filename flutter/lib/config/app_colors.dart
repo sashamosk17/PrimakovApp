@@ -108,7 +108,8 @@ class AppColors {
   static const Color darkOutlineVariant = Color(0xFF30363D);
   static const Color darkSurfaceTint = Color(0xFFFFB4A9);
   static const Color darkPrimary = Color(0xFFFF6B6B);
-  static const Color darkOnPrimary = Color(0xFFFFFFFF);
+  // Белый на darkPrimary даёт контраст 2,8 — как на кнопке входа, берём тёмный фон темы
+  static const Color darkOnPrimary = darkSurface;
   static const Color darkPrimaryContainer = Color(0xFF8B0000);
   static const Color darkOnPrimaryContainer = Color(0xFFFFDAD5);
   static const Color darkInversePrimary = Color(0xFF8B0000);

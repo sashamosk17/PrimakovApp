@@ -22,6 +22,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'lesson_detail_screen.dart';
 import 'deadline_screen.dart';
 import '../canteen_menu_screen.dart';
+import '../../widgets/tap_target.dart';
+import '../../widgets/centered_sliver.dart';
 
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({Key? key}) : super(key: key);
@@ -135,6 +137,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               actions: [
                 NotificationBellIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationCenterScreen()))),
                 IconButton(
+                  tooltip: AppLocalizations.of(context).translate('pickDate'),
                   icon: Icon(LucideIcons.calendar, color: primaryColor, size: 22),
                   onPressed: _pickDate,
                 ),
@@ -144,18 +147,20 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
             // Offline Cache Badge
             if (scheduleState.isFromCache)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: SoftOfflineBadge(
-                    lastUpdated: scheduleState.lastCachedAt,
-                    onRefresh: _loadData,
+              CenteredSliver(
+                sliver: SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: SoftOfflineBadge(
+                      lastUpdated: scheduleState.lastCachedAt,
+                      onRefresh: _loadData,
+                    ),
                   ),
                 ),
               ),
 
             // Date Header
-            SliverToBoxAdapter(
+            CenteredSliver(sliver: SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
                 child: Row(
@@ -187,10 +192,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   ],
                 ),
               ),
-            ),
+            )),
 
             // Interactive Week Days Selector
-            SliverToBoxAdapter(
+            CenteredSliver(sliver: SliverToBoxAdapter(
               child: Container(
                 height: 84,
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -202,7 +207,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     final isSelected = DateUtils.isSameDay(date, _selectedDate);
                     final isToday = DateUtils.isSameDay(date, today);
 
-                    return GestureDetector(
+                    return TapTarget(
+                      label: DateFormat('EEEE, d MMMM', Localizations.localeOf(context).languageCode).format(date),
+                      selected: isSelected,
+                      fill: true,
+                      radius: 18,
                       onTap: () {
                         HapticFeedback.selectionClick();
                         setState(() {
@@ -283,7 +292,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   },
                 ),
               ),
-            ),
+            )),
 
             // Content
             if (scheduleLoading && schedule == null)
@@ -358,7 +367,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 ),
               )
             else
-              SliverPadding(
+              CenteredSliver(sliver: SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
@@ -405,7 +414,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     childCount: schedule.lessons.length,
                   ),
                 ),
-              ),
+              )),
           ],
         ),
       ),
@@ -555,7 +564,7 @@ class _LessonCard extends StatelessWidget {
                   label: Text(AppLocalizations.of(context).translate('timetableDeadlines')),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isDark ? AppColors.darkPrimary : AppColors.primary,
-                    foregroundColor: Colors.white,
+                    foregroundColor: isDark ? AppColors.darkOnPrimary : Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -668,7 +677,7 @@ class _LessonCard extends StatelessWidget {
                               letterSpacing: -0.3,
                               color: textPrimary,
                             ),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -717,7 +726,9 @@ class _LessonCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         // Room & Floor Chip
                         Container(
@@ -749,8 +760,9 @@ class _LessonCard extends StatelessWidget {
                         ),
                         // Interactive Homework Chip
                         if (lesson.hasHomework) ...[
-                          const SizedBox(width: 8),
-                          GestureDetector(
+                          TapTarget(
+                            label: '${AppLocalizations.of(context).translate('homeworkOf')}: ${lesson.subject}',
+                            radius: 8,
                             onTap: () => _showHomeworkDialog(context),
                             child: Container(
                               padding: const EdgeInsets.symmetric(

@@ -138,7 +138,7 @@ class _HouseCupScreenState extends ConsumerState<HouseCupScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+              child: Text('Отмена', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(

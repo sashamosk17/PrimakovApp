@@ -10,6 +10,8 @@ class _ScheduleCard extends ConsumerWidget {
     final schedule = ref.watch(currentScheduleProvider);
     final daily = ref.watch(scheduleDayProvider(ref.watch(schoolDayProvider)));
     final isLoading = daily.isLoading && schedule == null;
+    // На 320 dp кабинет уходит в строку со временем, иначе название урока рвётся посередине слова
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final nextLesson = this.nextLesson;
@@ -76,6 +78,8 @@ class _ScheduleCard extends ConsumerWidget {
                           ),
                           Text(
                             loc.mySchedule,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: 'Manrope',
                               fontSize: 17,
@@ -101,7 +105,7 @@ class _ScheduleCard extends ConsumerWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
+                          if (!narrow) Text(
                             loc.allLessons,
                             style: TextStyle(
                               fontFamily: 'Manrope',
@@ -112,9 +116,10 @@ class _ScheduleCard extends ConsumerWidget {
                                   : AppColors.primary,
                             ),
                           ),
-                          const SizedBox(width: 4),
+                          if (!narrow) const SizedBox(width: 4),
                           Icon(
                             LucideIcons.arrowRight,
+                            semanticLabel: narrow ? loc.allLessons : null,
                             size: 13,
                             color: isDark
                                 ? AppColors.darkPrimary
@@ -169,7 +174,9 @@ class _ScheduleCard extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
                                     nextLesson.startTime,
@@ -182,7 +189,6 @@ class _ScheduleCard extends ConsumerWidget {
                                           : AppColors.primary,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
                                   Text(
                                     '• ${_minutes(nextLesson.startTime)! <= minute ? loc.badgeInProgress : loc.translate('nextLesson')}',
                                     style: TextStyle(
@@ -192,11 +198,23 @@ class _ScheduleCard extends ConsumerWidget {
                                           : AppColors.textSecondary,
                                     ),
                                   ),
+                                  if (narrow)
+                                    Text(
+                                      '• ${loc.room} ${nextLesson.room}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isDark
+                                            ? AppColors.darkTextSecondary
+                                            : AppColors.textSecondary,
+                                      ),
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 nextLesson.subject,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: 'Manrope',
                                   fontSize: 16,
@@ -210,7 +228,7 @@ class _ScheduleCard extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        Container(
+                        if (!narrow) Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
@@ -547,7 +565,7 @@ class _AcademicGpaCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
+                if (MediaQuery.sizeOf(context).width >= 360) Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(

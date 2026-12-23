@@ -35,6 +35,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import '../announcements_screen.dart';
+import '../../widgets/tap_target.dart';
+import '../../widgets/centered_sliver.dart';
 
 part 'home/cards.dart';
 
@@ -113,22 +115,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: CustomScrollView(
             slivers: [
               // Top App Bar
-              SliverToBoxAdapter(
-                child: _buildTopAppBar(userName, userRole, currentUser, loc),
+              CenteredSliver(
+                sliver: SliverToBoxAdapter(
+                  child: _buildTopAppBar(userName, userRole, currentUser, loc),
+                ),
               ),
 
               // Dynamic Day Glance (Contextual Card)
-              SliverToBoxAdapter(
-                child: _buildDynamicDayGlance(hasStudentFeatures, now, lesson),
+              CenteredSliver(
+                sliver: SliverToBoxAdapter(
+                  child: _buildDynamicDayGlance(hasStudentFeatures, now, lesson),
+                ),
               ),
 
               // Stories Section
-              SliverToBoxAdapter(
-                child: _buildStoriesSection(),
+              CenteredSliver(
+                sliver: SliverToBoxAdapter(
+                  child: _buildStoriesSection(),
+                ),
               ),
 
               // Bento Grid Content
-              SliverPadding(
+              CenteredSliver(
+                sliver: SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
                 sliver: SliverToBoxAdapter(
                   child: Column(
@@ -195,6 +204,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: 90),
                     ],
                   ),
+                ),
                 ),
               ),
             ],
@@ -565,7 +575,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildStoryItem(Story story, bool isViewed) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final image = storyImage(story.imageUrl);
-    return GestureDetector(
+    return TapTarget(
       onTap: () {
         HapticFeedback.lightImpact();
         final stories = ref.read(allStoriesProvider);
@@ -1179,6 +1189,7 @@ class _NewsCarouselState extends ConsumerState<_NewsCarousel> {
                         ),
                       ),
                       IconButton(
+                        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                         onPressed: () {
                           HapticFeedback.lightImpact();
                           Navigator.of(ctx).pop();
@@ -1440,9 +1451,10 @@ class _NewsCarouselState extends ConsumerState<_NewsCarousel> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
+                          tooltip: AppLocalizations.of(context).translate('previousNews'),
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                           icon: Icon(
                             LucideIcons.chevronLeft,
                             size: 18,
@@ -1461,9 +1473,10 @@ class _NewsCarouselState extends ConsumerState<_NewsCarousel> {
                           ),
                         ),
                         IconButton(
+                          tooltip: AppLocalizations.of(context).translate('nextNews'),
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                           icon: Icon(
                             LucideIcons.chevronRight,
                             size: 18,
@@ -1682,7 +1695,8 @@ class _NewsCarouselState extends ConsumerState<_NewsCarousel> {
                                   isActive = index == 1;
                                 }
 
-                                return GestureDetector(
+                                // Точки повторяют кнопки «назад» и «вперёд» — диктору не нужны
+                                return ExcludeSemantics(child: GestureDetector(
                                   onTap: () {
                                     if (dotIndex != safeIndex) {
                                       setState(() {
@@ -1703,7 +1717,7 @@ class _NewsCarouselState extends ConsumerState<_NewsCarousel> {
                                       borderRadius: BorderRadius.circular(3),
                                     ),
                                   ),
-                                );
+                                ));
                               },
                             ),
                           ),

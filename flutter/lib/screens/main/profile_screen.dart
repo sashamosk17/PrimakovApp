@@ -20,6 +20,7 @@ import '../../providers/user_provider.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import 'user_profile_detail_screen.dart';
+import '../../widgets/tap_target.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -1298,7 +1299,9 @@ class _ProfileHeader extends StatelessWidget {
 
     return Column(
       children: [
-        GestureDetector(
+        TapTarget(
+          label: AppLocalizations.of(context).translate('changePhoto'),
+          radius: 24,
           onTap: onEditAvatar,
           child: Stack(
             clipBehavior: Clip.none,
@@ -1402,7 +1405,7 @@ class _ProfileHeader extends StatelessWidget {
             fontFamily: 'Inter',
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
+            color: theme.colorScheme.onSurface.withAlpha((0.7 * 255).round()),
             letterSpacing: 1.5,
           ),
         ),
@@ -1881,7 +1884,10 @@ class _ThemeCard extends StatelessWidget {
         ? (currentDark ? AppColors.darkOnSurface : const Color(0xFFF3F3F5))
         : (currentDark ? AppColors.darkOnSurface : const Color(0xFF1A1C1D));
 
-    return GestureDetector(
+    return TapTarget(
+      selected: isSelected,
+      fill: true,
+      radius: 16,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(16),

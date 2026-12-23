@@ -9,6 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:primakov_app/config/api_config.dart';
 import 'package:primakov_app/config/app_localizations.dart';
 
+const localizationsDelegates = <LocalizationsDelegate<dynamic>>[
+  AppLocalizations.delegate,
+  GlobalMaterialLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
+
 typedef StubReply = ResponseBody Function(RequestOptions options);
 
 /// Подменяет сеть общего Dio: экран, провайдер и сервис работают настоящие.
@@ -66,12 +73,7 @@ Future<void> pumpScreen(
     overrides: overrides,
     child: MaterialApp(
       locale: Locale(lang),
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: localizationsDelegates,
       supportedLocales: const [Locale('ru'), Locale('en')],
       home: screen,
     ),

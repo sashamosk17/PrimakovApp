@@ -126,7 +126,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
-                      visualDensity: VisualDensity.compact,
+                      minimumSize: const Size(48, 48),
                     ),
                   ),
                 ],
@@ -177,6 +177,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           children: [
                             if (_isSearching)
                               IconButton(
+                                tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
                                 icon: Icon(LucideIcons.x,
                                     color: textSecondary, size: 16),
                                 onPressed: () {
@@ -290,7 +291,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                 Expanded(
                   child: GridView.count(
                     padding: const EdgeInsets.only(bottom: 90),
-                    crossAxisCount: 2,
+                    // На телефоне две колонки, шире — столько, чтобы плитка не растягивалась
+                    crossAxisCount: (MediaQuery.sizeOf(context).width / 260).floor().clamp(2, 4),
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
                     mainAxisExtent:
@@ -554,7 +556,8 @@ class _InteractiveBentoTileState extends State<_InteractiveBentoTile> {
           },
           borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
           child: Container(
-            padding: const EdgeInsets.all(16),
+            // На 320 dp иначе «Успеваемость» рвётся посередине слова
+            padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 11 : 16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
               border: Border.all(

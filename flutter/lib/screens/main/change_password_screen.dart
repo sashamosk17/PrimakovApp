@@ -95,6 +95,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         border: const OutlineInputBorder(),
         prefixIcon: const Icon(LucideIcons.lock, size: 20),
         suffixIcon: IconButton(
+          tooltip: AppLocalizations.of(context).translate(obscure ? 'showPassword' : 'hidePassword'),
           icon: Icon(obscure ? LucideIcons.eyeOff : LucideIcons.eye, size: 20),
           onPressed: onToggle,
         ),
@@ -116,7 +117,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           children: [
             Text(
               widget.forced ? loc.forcedPasswordChangeHint : loc.changePasswordHint,
-              style: const TextStyle(fontSize: 14, color: Colors.grey),
+              style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             if (_asksCurrentPassword) ...[
@@ -153,7 +154,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               validator: (value) => value != _newPasswordController.text ? loc.passwordsDoNotMatch : null,
             ),
             const SizedBox(height: 8),
-            Text(loc.passwordRules, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            Text(loc.passwordRules, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 32),
             SizedBox(
               width: double.infinity,
