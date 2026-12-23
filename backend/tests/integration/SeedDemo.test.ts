@@ -135,6 +135,61 @@ describeWithDb("seedDemo на чистой БД", () => {
     }
   });
 
+  describe("база, где демо-учётки заведены до сидов, с другими id", () => {
+    const oldId = (index: number) => `c0000000-0000-4000-8000-00000000000${index}`;
+
+    beforeEach(async () => {
+      await pool.query("DELETE FROM users WHERE email = ANY($1)", [demoEmails]);
+      for (const [index, a] of DEMO_ACCOUNTS.entries()) {
+        await pool.query(
+          `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+           VALUES ($1, $2, 'old-hash', 'Старое', 'Имя', $3, NOW(), NOW())`,
+          [oldId(index), a.email, a.role]
+        );
+      }
+    });
+
+    it("с useExistingAccounts берёт их: id прежние, вход работает, уроки и сторис ссылаются на них", async () => {
+      const day = "2032-03-01";
+
+      const summary = await seedDemo(pool, true, day, { useExistingAccounts: true });
+      await seedDemo(pool, true, day, { useExistingAccounts: true });
+
+      expect(summary.accounts).toBe(DEMO_ACCOUNTS.length);
+      const { rows } = await pool.query("SELECT id FROM users WHERE email = ANY($1) ORDER BY id", [demoEmails]);
+      expect(rows.map((r) => r.id)).toEqual(DEMO_ACCOUNTS.map((_, index) => oldId(index)));
+      const auth = new AuthService(new PostgresUserRepository(pool), new PostgresSessionRepository(pool));
+      expect((await auth.login("admin@primakov.school", DEMO_PASSWORD)).isSuccess).toBe(true);
+      const teachers = await pool.query(
+        "SELECT DISTINCT u.email FROM schedules s JOIN lessons l ON l.schedule_id = s.id JOIN users u ON u.id = l.teacher_id WHERE s.date >= $1 ORDER BY 1",
+        [day]
+      );
+      expect(teachers.rows.map((r) => r.email)).toEqual(["teacher.ivanov@primakov.school", "teacher.sidorov@primakov.school"]);
+    });
+
+    it("сторис на базе без них получают автором существующего администратора", async () => {
+      await pool.query("DELETE FROM stories");
+
+      await seedDemo(pool, true, today, { useExistingAccounts: true });
+
+      const { rows } = await pool.query("SELECT DISTINCT u.email FROM stories s JOIN users u ON u.id = s.author_id");
+      expect(rows).toEqual([{ email: "admin@primakov.school" }]);
+    });
+
+    it("учётку с другой ролью не берёт даже с useExistingAccounts: всё откатывается", async () => {
+      await pool.query("UPDATE users SET role = 'STUDENT' WHERE email = 'admin@primakov.school'");
+
+      await expect(seedDemo(pool, true, today, { useExistingAccounts: true })).rejects.toThrow(DEMO_EMAIL_TAKEN);
+
+      const { rows } = await pool.query("SELECT DISTINCT password_hash FROM users WHERE email = ANY($1)", [demoEmails]);
+      expect(rows).toEqual([{ password_hash: "old-hash" }]);
+    });
+
+    it("без useExistingAccounts отказывает и подсказывает ключ", async () => {
+      await expect(seedDemo(pool, true, today)).rejects.toThrow("--use-existing-accounts");
+    });
+  });
+
   describe("меню, расписание и сторис (BE-07b)", () => {
     const groups = ["10-А", "11-А"];
     const count = async (sql: string, params: unknown[] = []): Promise<number> =>
