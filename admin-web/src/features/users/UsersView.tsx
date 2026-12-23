@@ -169,6 +169,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
               {t("users.classFilter")}
             </span>
             <select
+              aria-label={t("users.classFilter")}
               value={selectedClass}
               onChange={(e) => setSelectedClass(e.target.value)}
               className="bg-transparent border-none text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer"
@@ -187,6 +188,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
             <div className="relative min-w-0">
               <input
                 type="text"
+                aria-label={t("users.searchPlaceholder")}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t("users.searchPlaceholder")}

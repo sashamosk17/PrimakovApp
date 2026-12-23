@@ -1,6 +1,6 @@
 import { useDraft } from "../../app/useDraft";
 import { Icon } from "../../components/ui/Icon";
-import React, { useState, useMemo } from "react";
+import React, { useId, useState, useMemo } from "react";
 import type { Announcement } from "../../types";
 import { useLanguage } from "../../context/LanguageContext";
 import { useToast } from "../../context/ToastContext";
@@ -20,7 +20,8 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   onUpdateAnnouncement,
   onDeleteAnnouncement,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const fieldId = useId();
   const { showToast } = useToast();
   const { title, setTitle, category, setCategory, content, setContent, resetDraft } = useDraft();
   const [searchQuery, setSearchQuery] = useState("");
@@ -116,10 +117,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
           <form onSubmit={handleSubmit}>
             <fieldset disabled={publishing} className="space-y-4 min-w-0">
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+              <label htmlFor={`${fieldId}-1`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                 Заголовок
               </label>
               <input
+                id={`${fieldId}-1`}
                 type="text"
                 required
                 value={title}
@@ -131,10 +133,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-2`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {t("ann.category")}
                 </label>
                 <select
+                  id={`${fieldId}-2`}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-1 focus:ring-primary font-medium cursor-pointer"
@@ -152,10 +155,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+              <label htmlFor={`${fieldId}-3`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                 Текст объявления
               </label>
               <textarea
+                id={`${fieldId}-3`}
                 required
                 rows={4}
                 value={content}
@@ -179,15 +183,16 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 
         {/* Announcements List */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="flex justify-between items-center mb-2">
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
             <h4 className="text-base font-bold font-headline text-on-surface">
               {t("ann.published")} ({filtered.length})
             </h4>
 
             {/* Quick search input */}
-            <div className="relative w-64">
+            <div className="relative w-64 max-w-full">
               <input
                 type="text"
+                aria-label={language === "en" ? "Find an announcement" : "Поиск объявления"}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Поиск по объявлениям..."
@@ -252,12 +257,12 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
       {/* Edit Announcement Modal */}
       {editingAnnouncement && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-3xl w-full max-w-lg p-6 md:p-8 shadow-2xl space-y-6">
+          <div className="bg-white rounded-3xl w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 md:p-8 shadow-2xl space-y-6">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <h4 className="text-lg font-bold font-headline text-slate-900">
                 Редактировать объявление
               </h4>
-              <button
+              <button aria-label={t("modals.close")}
                 onClick={() => setEditingAnnouncement(null)}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100"
               >
@@ -267,10 +272,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 
             <form onSubmit={handleUpdate} className="space-y-4">
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-4`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   Заголовок
                 </label>
                 <input
+                  id={`${fieldId}-4`}
                   type="text"
                   required
                   value={editTitle}
@@ -280,10 +286,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-5`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   Категория
                 </label>
                 <select
+                  id={`${fieldId}-5`}
                   value={editCategory}
                   onChange={(e) => setEditCategory(e.target.value)}
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-1 focus:ring-primary font-medium"
@@ -298,10 +305,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-6`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   Содержание
                 </label>
                 <textarea
+                  id={`${fieldId}-6`}
                   required
                   rows={5}
                   value={editContent}

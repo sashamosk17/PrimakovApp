@@ -68,12 +68,12 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-3xl p-7 max-w-lg w-full shadow-2xl border border-slate-100 animate-in fade-in duration-200">
+      <div className="bg-white rounded-3xl p-4 sm:p-7 max-w-lg w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-slate-100 animate-in fade-in duration-200">
         <div className="flex justify-between items-center mb-4">
           <h4 className="text-lg font-bold font-headline text-on-surface">
             {t("modals.importCsv")}
           </h4>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <button aria-label={t("modals.close")} onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
             ✕
           </button>
         </div>
@@ -90,6 +90,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
 
         <form onSubmit={handleImportSubmit} className="space-y-4">
           <textarea
+            aria-label={t("modals.importCsv")}
             rows={7}
             required
             value={csvText}

@@ -88,6 +88,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
               {t("ratings.teacher")}:
             </span>
             <select
+              aria-label={t("ratings.teacher")}
               value={selectedTeacher}
               onChange={(e) => setSelectedTeacher(e.target.value)}
               className="bg-transparent border-none text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer"
@@ -107,6 +108,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
               {t("ratings.status")}:
             </span>
             <select
+              aria-label={t("ratings.status")}
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className="bg-transparent border-none text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer"
@@ -123,6 +125,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
               Оценка:
             </span>
             <select
+              aria-label={t("ratings.score")}
               value={minRating}
               onChange={(e) => setMinRating(Number(e.target.value))}
               className="bg-transparent border-none text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer"

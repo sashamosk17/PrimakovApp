@@ -33,6 +33,15 @@
 input::placeholder, textarea::placeholder { color: #475569; opacity: 1; }
 :focus-visible { outline: 2px solid #8b0000; outline-offset: 2px; }
 
+/* Цели от 48 px там, где жмут пальцем (AW-25). */
+@media (max-width: 1023px), (pointer: coarse) {
+  button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="file"]) { min-height: 48px; min-width: 48px; }
+  label:has(> input[type="checkbox"]) { min-height: 48px; }
+}
+
+/* Окно выше экрана прокручивается внутри себя: иначе кнопки сохранения не достать. */
+.fixed > .glass-modal:not(.overflow-hidden) { max-height: 92dvh; overflow-y: auto; }
+
 /* Уже 1024 px строка таблицы — карточка: текст и действия видны без прокрутки вбок (AW-24). */
 @media (max-width: 1023px) {
   .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; }

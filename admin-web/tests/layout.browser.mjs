@@ -106,7 +106,7 @@ const nameless = page => page.evaluate(() => {
 const smallTargets = page => page.evaluate(() =>
   [...document.querySelectorAll('button, select, textarea, input:not([type=checkbox]):not([type=file])')]
     .filter(el => el.getClientRects().length)
-    .filter(el => { const box = el.getBoundingClientRect(); return box.height < 47.5 || box.width < 47.5; })
+    .filter(el => el.offsetHeight < 48 || el.offsetWidth < 48) // без учёта анимации появления окна
     .map(el => el.outerHTML.slice(0, 120)));
 
 test('AW-25 every field has a label, every button a name, phone targets are 48 px', async t => {
@@ -172,7 +172,7 @@ test('AW-25 every field has a label, every button a name, phone targets are 48 p
   await go('announcements', 'Актовый зал');
   await check('announcements');
   await press('button[title="Редактировать объявление"]');
-  await page.waitForSelector('.glass-modal form');
+  await page.waitForSelector('.fixed form');
   await check('правка объявления');
 });
 

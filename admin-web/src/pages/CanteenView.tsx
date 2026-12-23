@@ -1,6 +1,6 @@
 import { latest, schoolDate } from "../api/snapshot";
 import { Icon } from "../components/ui/Icon";
-import React, { useState, useCallback } from "react";
+import React, { useId, useState, useCallback } from "react";
 import { apiClient } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -36,6 +36,7 @@ interface CanteenViewProps {
 export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
+  const fieldId = useId();
 
   const localizedMealLabels: Record<MealType, { label: string; icon: string; time: string }> = {
     BREAKFAST: { label: t("canteen.breakfast"), icon: "bakery_dining", time: "08:15 — 09:30" },
@@ -539,12 +540,13 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Date Selector */}
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex flex-col justify-between gap-3">
-          <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+          <label htmlFor={`${fieldId}-date`} className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
             <Icon className="text-primary text-base" name="calendar_today" />
             {language === "en" ? "Select Meal Date:" : "Выбор даты рациона:"}
           </label>
           <div className="flex items-center gap-2">
             <input
+              id={`${fieldId}-date`}
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
@@ -793,7 +795,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                 <Icon className="text-primary" name="restaurant" />
                 {editingItem ? (language === "en" ? "Edit Dish" : "Редактирование блюда") : (language === "en" ? "New Dish in Menu" : "Новое блюдо в меню")}
               </h4>
-              <button
+              <button aria-label={t("modals.close")}
                 onClick={() => setIsDishModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer"
               >
@@ -803,10 +805,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
 
             <form onSubmit={handleSaveDish} className="space-y-4 text-xs font-medium">
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
+                <label htmlFor={`${fieldId}-1`} className="text-xs font-semibold text-slate-700 block mb-1">
                   {t("canteen.dishName")} *
                 </label>
                 <input
+                  id={`${fieldId}-1`}
                   type="text"
                   value={dishName}
                   onChange={(e) => setDishName(e.target.value)}
@@ -824,8 +827,9 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">{t("canteen.category")}</label>
+                  <label htmlFor={`${fieldId}-2`} className="text-xs font-semibold text-slate-700 block mb-1">{t("canteen.category")}</label>
                   <select
+                    id={`${fieldId}-2`}
                     value={dishCategory}
                     onChange={(e) => setDishCategory(e.target.value)}
                     className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-primary bg-white"
@@ -839,10 +843,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                  <label htmlFor={`${fieldId}-3`} className="text-xs font-semibold text-slate-700 block mb-1">
                     {language === "en" ? "Meal Slot" : "Прием пищи"}
                   </label>
                   <select
+                    id={`${fieldId}-3`}
                     value={dishMealType}
                     onChange={(e) => setDishMealType(e.target.value as MealType)}
                     className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-primary bg-white"
@@ -856,10 +861,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
+                <label htmlFor={`${fieldId}-4`} className="text-xs font-semibold text-slate-700 block mb-1">
                   {t("canteen.desc")}
                 </label>
                 <textarea
+                  id={`${fieldId}-4`}
                   value={dishDesc}
                   onChange={(e) => setDishDesc(e.target.value)}
                   placeholder={language === "en" ? "Ingredients, culinary specifics..." : "Ингредиенты, особенности приготовления..."}
@@ -875,10 +881,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                 </span>
                 <div className="grid grid-cols-4 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold block mb-0.5">
+                    <label htmlFor={`${fieldId}-5`} className="text-[10px] text-slate-500 font-bold block mb-0.5">
                       {language === "en" ? "Kcal" : "Ккал"}
                     </label>
                     <input
+                      id={`${fieldId}-5`}
                       type="number"
                       value={calories}
                       onChange={(e) =>
@@ -889,10 +896,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold block mb-0.5">
+                    <label htmlFor={`${fieldId}-6`} className="text-[10px] text-slate-500 font-bold block mb-0.5">
                       {language === "en" ? "Protein (g)" : "Белки (г)"}
                     </label>
                     <input
+                      id={`${fieldId}-6`}
                       type="number"
                       step="0.1"
                       value={protein}
@@ -904,10 +912,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold block mb-0.5">
+                    <label htmlFor={`${fieldId}-7`} className="text-[10px] text-slate-500 font-bold block mb-0.5">
                       {language === "en" ? "Fat (g)" : "Жиры (г)"}
                     </label>
                     <input
+                      id={`${fieldId}-7`}
                       type="number"
                       step="0.1"
                       value={fat}
@@ -919,10 +928,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold block mb-0.5">
+                    <label htmlFor={`${fieldId}-8`} className="text-[10px] text-slate-500 font-bold block mb-0.5">
                       {language === "en" ? "Carbs (g)" : "Углеводы (г)"}
                     </label>
                     <input
+                      id={`${fieldId}-8`}
                       type="number"
                       step="0.1"
                       value={carbs}
@@ -937,10 +947,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
 
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold block mb-0.5">
+                    <label htmlFor={`${fieldId}-9`} className="text-[10px] text-slate-500 font-bold block mb-0.5">
                       {t("canteen.weight")}
                     </label>
                     <input
+                      id={`${fieldId}-9`}
                       type="number"
                       value={weight}
                       onChange={(e) =>
@@ -951,10 +962,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold block mb-0.5">
+                    <label htmlFor={`${fieldId}-10`} className="text-[10px] text-slate-500 font-bold block mb-0.5">
                       {t("canteen.price")}
                     </label>
                     <input
+                      id={`${fieldId}-10`}
                       type="number"
                       value={price}
                       onChange={(e) =>
@@ -1055,7 +1067,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                 <Icon className="text-primary" name="content_copy" />
                 {t("canteen.copyWeek")}
               </h4>
-              <button
+              <button aria-label={t("modals.close")}
                 onClick={() => setIsCopyWeekModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer"
               >
@@ -1071,10 +1083,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
 
             <form onSubmit={handleExecuteCopyWeek} className="space-y-4 text-xs font-medium">
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
+                <label htmlFor={`${fieldId}-11`} className="text-xs font-semibold text-slate-700 block mb-1">
                   {language === "en" ? "Source Week Monday:" : "Понедельник исходной недели:"}
                 </label>
                 <input
+                  id={`${fieldId}-11`}
                   type="date"
                   value={fromWeekStart}
                   onChange={(e) => setFromWeekStart(e.target.value)}
@@ -1084,10 +1097,11 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
+                <label htmlFor={`${fieldId}-12`} className="text-xs font-semibold text-slate-700 block mb-1">
                   {language === "en" ? "Target Week Monday:" : "Понедельник целевой недели:"}
                 </label>
                 <input
+                  id={`${fieldId}-12`}
                   type="date"
                   value={toWeekStart}
                   onChange={(e) => setToWeekStart(e.target.value)}
