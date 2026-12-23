@@ -182,13 +182,14 @@ test('Заявка: из приложения в панель и обратно'
   const text = `${MARK} заявка`;
   await enter();
   await service('Заявки');
+  await app.tap('Новая заявка');
   await app.type(0, text);
   await app.type(1, 'Проверка связи приложения и панели');
   await app.scrollTo(/Отправить заявку/, { bottom: 840 });
   const created = app.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/requests'));
   await app.tap(/Отправить/);
   expect((await created).status()).toBe(201);
-  route('STUDENT', 'Подать заявку', 'Сервисы → Заявки → Отправить', app.taps);
+  route('STUDENT', 'Подать заявку', 'Сервисы → Заявки → Новая заявка → Отправить', app.taps);
   await panel.reload();
   await panel.section('Заявки');
   await expect(panel.card(text)).toBeVisible();
@@ -197,7 +198,9 @@ test('Заявка: из приложения в панель и обратно'
   await panel.saved('PATCH', '/admin/requests/', () =>
     panel.page.locator('div.fixed').getByRole('button', { name: /Заверш|Выполн|Решен/ }).first().click());
   await app.page.waitForTimeout(500);
-  await app.shot('Заявка-где-ответ');
+  await app.tap('Обновить');
+  await expect(app.text(`${MARK} ответ`).first()).toBeAttached();
+  await app.shot('Заявка-ответ');
 });
 
 test('Отзыв: из приложения попадает на проверку в панель', async () => {
