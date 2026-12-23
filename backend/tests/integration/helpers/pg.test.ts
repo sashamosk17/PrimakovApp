@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 import { createTestDatabase, describeWithDb, pgTestUrl } from "./pg";
 
@@ -12,9 +13,7 @@ describeWithDb("Очистка временной БД", () => {
     try {
       await client.connect();
       // Имитируем соединение, которое ещё видно серверу после pool.end().
-      const closing = new Promise<void>((resolve, reject) => {
-        setTimeout(() => client.end().then(resolve, reject), 500);
-      });
+      const closing = delay(500).then(() => client.end());
       await Promise.all([db.drop(), closing]);
       expect(onError).not.toHaveBeenCalled();
 

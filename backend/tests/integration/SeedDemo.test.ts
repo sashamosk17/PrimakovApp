@@ -42,7 +42,7 @@ describeWithDb("seedDemo на чистой БД", () => {
   let dbName: string;
   let copies = 0;
 
-  const dropDatabase = (name: string) => admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  const dropDatabase = (name: string) => admin.query(`DROP DATABASE IF EXISTS ${name}`);
 
   // Эталон: первый запуск на пустой БД вместе с миграциями
   beforeAll(async () => {

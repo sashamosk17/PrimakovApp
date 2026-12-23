@@ -197,7 +197,7 @@ describeWithDb("Миграции на чистой БД", () => {
 
   afterAll(async () => {
     await pool?.end();
-    await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin?.query(`DROP DATABASE IF EXISTS ${dbName}`);
     await admin?.end();
   }, 180_000);
 
@@ -527,7 +527,7 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   afterAll(async () => {
     await pool?.end();
-    await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin?.query(`DROP DATABASE IF EXISTS ${dbName}`);
     await admin?.end();
   }, 180_000);
 

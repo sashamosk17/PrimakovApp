@@ -75,7 +75,8 @@ export async function createTestDatabase(prefix = "test"): Promise<PgTestDatabas
       console.error(`Не удалось закрыть пул тестовой БД ${name}:`, error);
     }
     try {
-      await admin.query(`DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`);
+      // pool.end() может завершиться до закрытия сокетов. FORCE в этот момент вызывает ошибку 57P01.
+      await admin.query(`DROP DATABASE IF EXISTS ${quoteIdent(name)}`);
     } catch (error) {
       console.error(`Не удалось удалить тестовую БД ${name}:`, error);
     } finally {
