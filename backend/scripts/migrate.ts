@@ -23,4 +23,7 @@ async function migrate() {
   }
 }
 
-migrate();
+migrate().catch((error: unknown) => {
+  console.error("✗ Migration failed:", describeError(error));
+  process.exitCode = 1;
+});

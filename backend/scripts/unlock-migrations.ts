@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import path from "path";
 import { createDatabasePool, closeDatabasePool } from "../src/infrastructure/config/database";
+import { describeError } from "../src/shared/describeError";
 
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -35,12 +36,12 @@ async function unlockMigrations() {
     migrationsResult.rows.forEach(row => {
       console.log(`  - ${row.name} (${row.executed_at})`);
     });
-
-  } catch (error) {
-    console.error("Error:", error);
   } finally {
     await closeDatabasePool();
   }
 }
 
-unlockMigrations();
+unlockMigrations().catch((error: unknown) => {
+  console.error("Unlock failed:", describeError(error));
+  process.exitCode = 1;
+});

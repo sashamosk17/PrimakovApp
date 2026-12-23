@@ -15,6 +15,10 @@ async function checkDatabase() {
         user: process.env.DB_USER,
         password: process.env.DB_PASSWORD,
     });
+    pool.on("error", (error) => {
+        console.error("Database connection error:", error.code || error.name);
+        process.exitCode = 1;
+    });
     try {
         console.log("Connecting to database...");
         // Release any stuck advisory locks

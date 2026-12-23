@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import path from "path";
+import { describeError } from "../src/shared/describeError";
 import { Pool } from "pg";
 
 // Load environment variables
@@ -14,6 +15,10 @@ async function forceUnlock() {
     database: process.env.DB_NAME,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
+  });
+  pool.on("error", (error) => {
+    console.error("Database connection error:", describeError(error));
+    process.exitCode = 1;
   });
 
   try {
@@ -63,13 +68,12 @@ async function forceUnlock() {
     } else {
       console.log("\n✓ No advisory locks found");
     }
-
-  } catch (error) {
-    console.error("Error:", error);
-    process.exit(1);
   } finally {
     await pool.end();
   }
 }
 
-forceUnlock();
+forceUnlock().catch((error: unknown) => {
+  console.error("Force unlock failed:", describeError(error));
+  process.exitCode = 1;
+});

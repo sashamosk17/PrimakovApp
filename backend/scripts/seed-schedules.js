@@ -13,6 +13,11 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD || 'primakov'
 });
 
+pool.on("error", (error) => {
+  console.error("Database connection error:", error.code || error.name);
+  process.exitCode = 1;
+});
+
 // Предметы и учителя
 const subjects = [
   { name: 'Математика', teacherId: '74ce600f-8955-40a5-a64d-cfb112d1abf1' },
@@ -66,6 +71,10 @@ async function getRooms() {
 
 async function seedSchedules() {
   const client = await pool.connect();
+  client.on("error", (error) => {
+    console.error("Database connection error:", error.code || error.name);
+    process.exitCode = 1;
+  });
 
   try {
     console.log('🌱 Starting schedule seeding...\n');
@@ -129,14 +138,14 @@ async function seedSchedules() {
     console.log(`   📚 Created ${totalLessons} lessons`);
     console.log(`   👥 For 1 student (test)`);
     console.log(`   📅 Across ${weekDates.length} days\n`);
-
-  } catch (error) {
-    console.error('❌ Error seeding schedules:', error.message);
-    process.exit(1);
   } finally {
     client.release();
     await pool.end();
   }
 }
 
-seedSchedules();
+seedSchedules().catch((error) => {
+  // Только код: в тексте и detail ошибки pg бывают ПДн (BE-247)
+  console.error('❌ Error seeding schedules:', error.code || error.name);
+  process.exitCode = 1;
+});

@@ -14,6 +14,10 @@ async function forceMigrate() {
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
   });
+  pool.on("error", (error) => {
+    console.error("Database connection error:", describeError(error));
+    process.exitCode = 1;
+  });
 
   try {
     console.log("Force running migrations...");

@@ -79,3 +79,33 @@ describeWithDb("ручные скрипты БД (BE-244)", () => {
     );
   });
 });
+
+describeWithDb("ручные скрипты БД: ошибка DDL (BE-247)", () => {
+  let db: PgTestDatabase;
+
+  beforeAll(async () => {
+    db = await createTestDatabase("manual_scripts_ddl");
+    // Любой DDL падает с ПДн в detail; триггер событий живёт только в этой временной БД
+    await db.pool.query(`
+      CREATE FUNCTION fail_ddl() RETURNS event_trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'ddl failed' USING ERRCODE = '23514', DETAIL = '${DETAIL}';
+      END $$`);
+    await db.pool.query("CREATE EVENT TRIGGER fail_ddl_trigger ON ddl_command_start EXECUTE FUNCTION fail_ddl()");
+  }, 180_000);
+  afterAll(() => db?.drop(), 180_000);
+
+  // test-connection.ts сам ждёт 30 секунд перед DDL
+  it.each(["run-single-migration.ts", "test-connection.ts"])(
+    "%s печатает код без detail и завершается с ошибкой",
+    (script) => {
+      const { status, output } = runScript(script, db.name);
+
+      expect(output).toContain("23514");
+      expect(output).not.toContain("Failing row");
+      expect(output).not.toContain("@primakov.school");
+      expect(status).toBe(1);
+    },
+    90_000,
+  );
+});

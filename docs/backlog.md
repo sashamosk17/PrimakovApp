@@ -2075,7 +2075,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: строка лога о сбое содержит `action` и `entityId` (без ПДн); тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: BE-243
 
-## BE-247 Остальные ручные скрипты печатают ошибку pg целиком [ ]
+## BE-247 Остальные ручные скрипты печатают ошибку pg целиком [x]
+- 2026-12-23 · тесты 3097/3097 с Postgres (общий прогон BE-245…247), tsc и ESLint чистые · в `.ts` — `describeError`, в `.js` — только код; у всех скриптов `scripts/` обработаны отказ точки входа и событие `error` пула, при сбое код выхода 1. Новый `ManualScriptsErrorOutput.test.ts` проверяет текст всех скриптов; `run-single-migration` и `test-connection` запускаются на временной БД. `force-unlock`, `unlock-migrations` и три `.js` с зашитым адресом БД не запускались (адрес и пароль по умолчанию — BE-44). Docs не менялись. Ревью — сам (trivial).
 - Зачем: LOW, найдено при BE-244. `force-unlock.ts`, `run-single-migration.ts`, `test-connection.ts` и `unlock-migrations.ts` передают в `console.error` всю ошибку вместе с `detail`; `add-user-id-column.js`, `create-new-tables.js` и `seed-schedules.js` печатают `error.message`.
 - Где: `backend/scripts/*.ts`, `backend/scripts/*.js`
 - Готово, когда: ошибки в `.ts` идут через `describeError`, в `.js` печатается только код (или скрипты удалены вместе с BE-44); тест.

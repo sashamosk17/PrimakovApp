@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import path from "path";
+import { describeError } from "../src/shared/describeError";
 import { Pool } from "pg";
 import fs from "fs";
 
@@ -16,6 +17,10 @@ async function runSingleMigration() {
     password: process.env.DB_PASSWORD,
     keepAlive: true,
     keepAliveInitialDelayMillis: 5000,
+  });
+  pool.on("error", (error) => {
+    console.error("Database connection error:", describeError(error));
+    process.exitCode = 1;
   });
 
   try {
@@ -47,13 +52,12 @@ async function runSingleMigration() {
     );
 
     console.log("✓ Migration completed and recorded!");
-
-  } catch (error) {
-    console.error("✗ Migration failed:", error);
-    process.exit(1);
   } finally {
     await pool.end();
   }
 }
 
-runSingleMigration();
+runSingleMigration().catch((error: unknown) => {
+  console.error("✗ Migration failed:", describeError(error));
+  process.exitCode = 1;
+});
