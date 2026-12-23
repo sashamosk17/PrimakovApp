@@ -141,6 +141,7 @@
 | `application/notification/MarkNotificationsReadUseCase.ts` | Отметка одного или всех своих уведомлений прочитанными (BE-176). | `class MarkNotificationsReadUseCase` |
 | `application/notification/PurgeExpiredNotificationsUseCase.ts` | Retention (BE-176): удаляет уведомления старше `NOTIFICATION_RETENTION_DAYS` дней. | `class PurgeExpiredNotificationsUseCase` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
+| `application/user/GetUserAvatarUseCase.ts` | Фото профиля отдельно от списков; заблокированного видит только администрация (BE-254). | `class GetUserAvatarUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
 | `application/user/ChangePasswordUseCase.ts` | Смена пароля: проверка текущего, политика, снятие `mustChangePassword`, новый токен. | `class ChangePasswordUseCase` |
 | `application/user/GetTeachersUseCase.ts` | Сценарий выборки всех преподавателей для рейтинга. | `class GetTeachersUseCase` |

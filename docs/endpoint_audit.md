@@ -29,6 +29,7 @@
 | `GET /api/users/me/stats` | все вошедшие | BE-165 |
 | `GET /api/users/directory` | все вошедшие | BE-125, BE-140 |
 | `GET /api/users/:id/profile` | все вошедшие | BE-140, BE-145, BE-167 |
+| `GET /api/users/:id/avatar` | все вошедшие | BE-254 |
 
 ## /api/schedule
 

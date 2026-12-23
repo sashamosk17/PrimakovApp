@@ -72,7 +72,10 @@ const USER_COLUMN_NAMES = [
   "is_active", "vk_id", "avatar_url", "two_factor_enabled", "created_at", "updated_at",
 ];
 const USER_COLUMNS = USER_COLUMN_NAMES.join(", ");
-const USER_COLUMNS_OF_U = USER_COLUMN_NAMES.map((name) => `u.${name}`).join(", ");
+/** Без фото: строка с ним — до 200 КБ, списку и проверке сессии оно не нужно (BE-254). */
+const USER_COLUMNS_WITHOUT_AVATAR = USER_COLUMN_NAMES.map((name) =>
+  name === "avatar_url" ? "u.avatar_url IS NOT NULL AS avatar_omitted" : `u.${name}`
+).join(", ");
 
 export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) { }
@@ -104,7 +107,7 @@ export class PostgresUserRepository implements IUserRepository {
     if (!isUuid(id)) return Result.ok(null);
     try {
       const { rows } = await this.pool.query(
-        `SELECT ${USER_COLUMNS_OF_U},
+        `SELECT ${USER_COLUMNS_WITHOUT_AVATAR},
                 ${SESSION_COLUMNS}
          FROM users u
          LEFT JOIN user_sessions s ON s.id = $2 AND s.user_id = u.id
@@ -144,8 +147,8 @@ export class PostgresUserRepository implements IUserRepository {
   async findByRole(role: Role): Promise<Result<User[]>> {
     try {
       const query = `
-        SELECT ${USER_COLUMNS}
-        FROM users
+        SELECT ${USER_COLUMNS_WITHOUT_AVATAR}
+        FROM users u
         WHERE role = $1 AND is_active = true AND deleted_at IS NULL
         ORDER BY last_name, first_name
       `;
@@ -437,8 +440,8 @@ export class PostgresUserRepository implements IUserRepository {
       const offset = (page - 1) * limit;
 
       const dataQuery = `
-        SELECT ${USER_COLUMNS}
-        FROM users
+        SELECT ${USER_COLUMNS_WITHOUT_AVATAR}
+        FROM users u
         ${whereClause}
         ORDER BY created_at DESC, id
         LIMIT $${paramIndex++} OFFSET $${paramIndex++}
@@ -566,6 +569,7 @@ export class PostgresUserRepository implements IUserRepository {
       undefined,
       row.is_boarding ?? false
     );
+    user.avatarOmitted = row.avatar_omitted ?? false;
     user.mustChangePassword = row.must_change_password ?? false;
     user.passwordChangedAt = row.password_changed_at ? new Date(row.password_changed_at) : undefined;
     user.tempPasswordExpiresAt = row.temp_password_expires_at ? new Date(row.temp_password_expires_at) : undefined;

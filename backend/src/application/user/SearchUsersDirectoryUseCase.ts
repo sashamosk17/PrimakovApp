@@ -30,7 +30,8 @@ export interface DirectoryUserDTO {
   fullName: string;
   role: Role;
   groupName?: string;
-  avatarUrl?: string;
+  /** Само фото — GET /users/:id/avatar (BE-254). */
+  hasAvatar: boolean;
   birthDate?: string;
   phone?: string;
   telegram?: string;
@@ -95,7 +96,7 @@ export class SearchUsersDirectoryUseCase {
           fullName: `${u.lastName} ${u.firstName}`,
           role: u.role,
           groupName: u.groupName,
-          avatarUrl: u.avatarUrl,
+          hasAvatar: u.hasAvatar,
           birthDate: u.birthDate,
           phone: u.phone,
           telegram: u.telegram,

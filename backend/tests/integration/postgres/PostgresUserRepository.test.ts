@@ -519,6 +519,21 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(stored.password.hash).toBe(PASSWORD_HASH);
     });
 
+    it("фото читают только findById и findByEmail, выборки списком — лишь признак (BE-254)", async () => {
+      const user = makeUser("photo@primakov.school");
+      user.avatarUrl = "data:image/png;base64,iVBORw0KGgo=";
+      await saveAll(user, makeUser("plain@primakov.school"));
+
+      expect((await repo.findById(user.id)).value).toMatchObject({ avatarUrl: user.avatarUrl, hasAvatar: true });
+      const lists = [(await repo.findAll()).value!.users, (await repo.findByRole("STUDENT")).value!];
+      for (const users of lists) {
+        const flags = Object.fromEntries(users.map((u) => [u.email.value, [u.avatarUrl, u.hasAvatar]]));
+        expect(flags).toEqual({ "photo@primakov.school": [undefined, true], "plain@primakov.school": [undefined, false] });
+      }
+      const { user: ofSession } = (await repo.findByIdWithSession(user.id, randomUUID())).value!;
+      expect([ofSession.avatarUrl, ofSession.hasAvatar]).toEqual([undefined, true]);
+    });
+
     it("признак пансиона сохраняется, читается всеми выборками и меняется отдельно (BE-259)", async () => {
       const user = makeUser("boarder@primakov.school");
       user.isBoarding = true;

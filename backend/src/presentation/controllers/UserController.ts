@@ -9,6 +9,7 @@ import { RevokeSessionUseCase } from "../../application/user/RevokeSessionUseCas
 import { GetNotificationSettingsUseCase } from "../../application/user/GetNotificationSettingsUseCase";
 import { UpdateNotificationSettingsUseCase } from "../../application/user/UpdateNotificationSettingsUseCase";
 import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase";
+import { GetUserAvatarUseCase } from "../../application/user/GetUserAvatarUseCase";
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { Role } from "../../shared/types";
@@ -26,7 +27,8 @@ export class UserController {
     private readonly updateNotificationSettingsUseCase: UpdateNotificationSettingsUseCase | undefined,
     private readonly getUserStatsUseCase: GetUserStatsUseCase,
     private readonly getUserProfileUseCase?: GetUserProfileUseCase,
-    private readonly searchUsersDirectoryUseCase?: SearchUsersDirectoryUseCase
+    private readonly searchUsersDirectoryUseCase?: SearchUsersDirectoryUseCase,
+    private readonly getUserAvatarUseCase?: GetUserAvatarUseCase
   ) {}
 
   public getTeachers = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -270,6 +272,30 @@ export class UserController {
       }
 
       return res.json({ status: "success", data: result.value });
+    } catch (error) {
+      return next(error);
+    }
+  };
+
+  // --- GET /api/users/:id/avatar ---
+  public getUserAvatar = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      if (!this.getUserAvatarUseCase) {
+        return res.status(501).json({ status: "error", error: { message: "User photo service not configured" } });
+      }
+
+      const result = await this.getUserAvatarUseCase.execute(req.params.id, {
+        userId: req.user!.userId,
+        role: req.user!.role,
+      });
+      if (result.isFailure) {
+        return respondWithError(res, next, result.error, 404);
+      }
+
+      // private: общий прокси не отдаст фото без токена. ETag и 304 добавляет Express.
+      res.set("Cache-Control", "private, max-age=300");
+      res.vary("Authorization");
+      return res.type(`image/${result.value.type}`).send(result.value.bytes);
     } catch (error) {
       return next(error);
     }
