@@ -152,6 +152,7 @@
 | `application/announcement/GetAnnouncementByCategoryUseCase.ts` | Сценарий выборки объявлений по категории. | `class GetAnnouncementByCategoryUseCase` |
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
 | `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и замены оценок троек «ученик, предмет, период» из файла (BE-204). | `class AdminImportMeshGradesUseCase` |
+| `application/grades/meshCsv.ts` | Чтение CSV ведомости: разделитель файла, колонки, ячейка оценок целиком, признаки сдвига колонок (BE-204). | `detectDelimiter()`, `parseCsvLine()`, `parseGradeTokens()`, `hasShiftedColumns()` |
 | `application/grades/importedGradeId.ts` | Постоянный id импортированной оценки по её содержанию и учебному году: повторный импорт не создаёт дублей (BE-148); границы учебного года. | `createGradeIdGenerator()`, `schoolYear()`, `schoolYearRange()` |
 | `application/grades/studentNameMatcher.ts` | Поиск ученика для импорта МЭШ по классу и полному имени (с отчеством или без); тёзки в классе — неоднозначность; `10А` и `10-А` — один класс (BE-186). | `class StudentNameMatcher`, `normalizeGroup`, `normalizeName` |
 | `application/grades/GetStudentGradesUseCase.ts` | Сценарий выборки полной ведомости оценок и расчета средневзвешенного балла ученика. | `class GetStudentGradesUseCase` |

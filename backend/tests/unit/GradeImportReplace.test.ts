@@ -21,6 +21,8 @@ async function setup() {
     users,
     setNow: (value: string) => (now = value),
     run: async (...rows: string[]) => (await useCase.execute({ csvData: rows.join("\n") })).value,
+    runFiltered: async (classFilter: string, ...rows: string[]) =>
+      (await useCase.execute({ csvData: rows.join("\n"), classFilter })).value,
     /** «предмет|период|балл|вес» всех оценок ученика. */
     saved: async (id = "std-1") =>
       (await grades.findByStudentAndPeriod(id)).map((g) => `${g.subjectName}|${g.period}|${g.value}|${g.weight}`).sort(),
@@ -76,7 +78,6 @@ describe("Замена оценок при импорте МЭШ (BE-204)", () =
     ["пустая ячейка", `${ALGEBRA};;1 триместр`],
     ["в ячейке нет оценок", `${ALGEBRA};н;1 триместр`],
     ["неверный вес", `${ALGEBRA};5(0);1 триместр`],
-    ["нет колонки оценок", ALGEBRA],
   ])("%s: тройка не меняется целиком, остальные импортируются", async (_name, badRow) => {
     const { run, saved } = await setup();
     await run(`${ALGEBRA};3 4;1 триместр`);
@@ -118,5 +119,103 @@ describe("Замена оценок при импорте МЭШ (BE-204)", () =
     expect(await run(`${ALGEBRA};5 4;1 триместр`)).toMatchObject({ importedGradesCount: 1, removedGradesCount: 0 });
     expect(await run(`${ALGEBRA};5 4;1 триместр`)).toMatchObject({ importedGradesCount: 0, removedGradesCount: 0 });
     expect(await grades.findByStudentAndPeriod("std-1")).toContainEqual(manual);
+  });
+});
+
+describe("Неверно прочитанная строка не удаляет оценки (BE-204)", () => {
+  const PHYSICS = "10А;Орлов Андрей;Физика";
+  const HEADER = "Класс;ФИО;Предмет;Оценки;Период";
+
+  it.each([
+    ["2(1,5)", ["2|1.5"]],
+    ['"5(1), 4(1.5); 3"', ["3|1", "4|1.5", "5|1"]],
+    ["5,4", ["4|1", "5|1"]],
+  ])("ячейка «%s» читается полностью", async (cell, expected) => {
+    const { run, saved } = await setup();
+
+    expect((await run(`${ALGEBRA};${cell};1 триместр`)).errors).toEqual([]);
+    expect(await saved()).toEqual(expected.map((grade) => `Алгебра|1 триместр|${grade}`));
+  });
+
+  it.each(["5 н 4", "15", "545", "5 1", "5 4(1", "5(1.5.2)", "5(1)4(1)", "5 (2)", "5-", "2(1,5,3)"])(
+    "лишнее в ячейке «%s» — ошибка строки, тройка не меняется",
+    async (cell) => {
+      const { run, saved } = await setup();
+      await run(`${ALGEBRA};3;1 триместр`);
+
+      const result = await run(`${ALGEBRA};${cell};1 триместр`);
+
+      expect(result).toMatchObject({ importedGradesCount: 0, removedGradesCount: 0 });
+      expect(result.errors).toHaveLength(1);
+      expect(await saved()).toEqual(["Алгебра|1 триместр|3|1"]);
+    }
+  );
+
+  it("разделитель один на файл: запятая в оценках и предмете не меняет колонки", async () => {
+    const { run, saved } = await setup();
+
+    const result = await run(HEADER, `${ALGEBRA};5,4;1 триместр`, "10А;Орлов Андрей;Музыка, пение;5;1 триместр");
+
+    expect(result.errors).toEqual([]);
+    expect(await saved()).toEqual(["Алгебра|1 триместр|4|1", "Алгебра|1 триместр|5|1", "Музыка, пение|1 триместр|5|1"]);
+  });
+
+  it("разделитель в кавычках не учитывается ни при выборе, ни при разборе", async () => {
+    const { run, saved } = await setup();
+
+    expect((await run('"Класс, литера";ФИО;Предмет;Оценки', `${ALGEBRA};"5;4"`)).errors).toEqual([]);
+    expect(await saved()).toHaveLength(2);
+    expect((await run("Класс,ФИО,Предмет,Оценки", '10А,Орлов Андрей,Физика,"5;4, 3"')).errors).toEqual([]);
+    expect(await saved()).toHaveLength(5);
+  });
+
+  it.each([
+    ["мало колонок", "10А;Орлов Андрей;Алгебра"],
+    ["только класс и ФИО", "10А;Орлов Андрей"],
+    ["пустой предмет", "10А;Орлов Андрей;;5;1 триместр"],
+    ["длинный предмет", `10А;Орлов Андрей;${"а".repeat(256)};5;1 триместр`],
+    ["длинный период", `${ALGEBRA};5;${"п".repeat(101)}`],
+    ["незакрытая кавычка", `${ALGEBRA};"5 4;2 триместр`],
+    ["оценки разрезаны разделителем", `${ALGEBRA};2(1;5);2 триместр`],
+    ["оценки сдвинули период", `${ALGEBRA};5;4;2 триместр`],
+  ])("%s: не меняется ни одна тройка этого ученика", async (_name, badRow) => {
+    const { run, saved } = await setup();
+    await run(`${ALGEBRA};3;2 триместр`, `${PHYSICS};3;1 триместр`);
+    const before = await saved();
+
+    const result = await run(HEADER, badRow, `${ALGEBRA};5;2 триместр`, `${PHYSICS};5;1 триместр`,
+      "10А;Орлов Игорь;Алгебра;5;1 триместр");
+
+    expect(result).toMatchObject({ importedGradesCount: 1, removedGradesCount: 0 });
+    expect(result.errors).toHaveLength(3);
+    expect(await saved()).toEqual(before);
+    expect(await saved("std-2")).toHaveLength(1);
+  });
+
+  it("неоднозначное ФИО без предмета блокирует всех подходящих учеников", async () => {
+    const { users, run, saved } = await setup();
+    await run(`${ALGEBRA};3;1 триместр`);
+    await users.save(student("std-3", "Андрей Петрович"));
+
+    await run("10А;Орлов Андрей Петрович;;4;1 триместр", `${ALGEBRA};5;1 триместр`);
+
+    expect(await saved()).toEqual(["Алгебра|1 триместр|3|1"]);
+  });
+
+  it.each(["Итого", "Итого;;", "Итого;12;;;"])("посторонняя строка «%s» — запись в errors, импорт идёт", async (row) => {
+    const { run } = await setup();
+
+    const result = await run(HEADER, `${ALGEBRA};5;1 триместр`, row);
+
+    expect(result.importedGradesCount).toBe(1);
+    expect(result.errors).toHaveLength(1);
+  });
+
+  it("короткая строка другого класса при classFilter не даёт ошибок, своего — блокирует", async () => {
+    const { runFiltered } = await setup();
+    const rows = (group: string) => [`${group};Орлов Андрей;Алгебра`, `${ALGEBRA};5;1 триместр`];
+
+    expect(await runFiltered("10-А", ...rows("11Б"))).toMatchObject({ importedGradesCount: 1, errors: [] });
+    expect(await runFiltered("10-А", ...rows("10А"))).toMatchObject({ importedGradesCount: 0, removedGradesCount: 0 });
   });
 });

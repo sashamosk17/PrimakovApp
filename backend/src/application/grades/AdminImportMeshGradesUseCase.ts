@@ -5,38 +5,19 @@ import { Result } from "../../shared/Result";
 import {
   MAX_GRADE_PERIOD_LENGTH,
   MAX_GRADE_SUBJECT_LENGTH,
-  MAX_GRADE_WEIGHT,
   MAX_GRADES_PER_IMPORT,
-  MAX_GRADES_PER_ROW,
-  MIN_GRADE_WEIGHT,
   MIN_STUDENT_NAME_LENGTH,
 } from "../../domain/validation/gradeSchemas";
 import { normalizeGroup, normalizeName, StudentMatch, StudentNameMatcher } from "./studentNameMatcher";
 import { createGradeIdGenerator, schoolYearRange } from "./importedGradeId";
+import { detectDelimiter, hasShiftedColumns, ParsedGrades, parseCsvLine, parseGradeTokens } from "./meshCsv";
 import { gradeScopeKey } from "../../domain/services/gradeReplacement";
 import { storageFailure } from "../../shared/storageFailure";
 
-const GRADE_TOKEN = /([2-5])(?:\(([0-9.]+)\))?/g;
 const MAX_ECHOED_LINE_LENGTH = 80;
 
-type ParsedGrades = { grades: { value: number; weight: number }[] } | { error: string };
-
-/** Оценки строки: "5(1) 4(1.5) 5(2)", "5 4 5" или "5(2), 4(1)". Вес — конечный, в [MIN_GRADE_WEIGHT; MAX_GRADE_WEIGHT]. */
-function parseGradeTokens(rawGrades: string): ParsedGrades {
-  const matches = Array.from(rawGrades.matchAll(GRADE_TOKEN));
-  if (matches.length > MAX_GRADES_PER_ROW) {
-    return { error: `больше ${MAX_GRADES_PER_ROW} оценок` };
-  }
-  const grades = [];
-  for (const m of matches) {
-    const weight = m[2] ? parseFloat(m[2]) : 1.0;
-    if (!Number.isFinite(weight) || weight < MIN_GRADE_WEIGHT || weight > MAX_GRADE_WEIGHT) {
-      return { error: `вес «${m[2]}» вне диапазона [${MIN_GRADE_WEIGHT}; ${MAX_GRADE_WEIGHT}]` };
-    }
-    grades.push({ value: parseInt(m[1], 10), weight });
-  }
-  return { grades };
-}
+/** Класс, прочитанный уверенно: «10А», «10-А», «10». */
+const READABLE_GROUP = /^\d{1,2}\p{L}?$/u;
 
 /** Строка ведомости, прошедшая проверку. */
 interface ImportRow {
@@ -75,7 +56,8 @@ export interface AdminImportMeshGradesResponse {
 
 /**
  * Ведомость заменяет оценки троек «ученик, предмет, период», которые в ней есть (BE-204).
- * Тройка с ошибкой хотя бы в одной строке не меняется целиком, чтобы не потерять оценки.
+ * Тройка с ошибкой хотя бы в одной строке не меняется целиком, а если в строке не определены предмет или
+ * период — не меняются все тройки ученика: иначе неверно прочитанная строка стёрла бы верные оценки.
  */
 export class AdminImportMeshGradesUseCase {
   constructor(
@@ -114,10 +96,9 @@ export class AdminImportMeshGradesUseCase {
       const rows: ImportRow[] = [];
       let gradesCount = 0;
       const blockedScopes = new Set<string>();
-      const blockScopes = (match: StudentMatch, subjectName: string, period: string) => {
-        const studentIds = match.kind === "found" ? [match.studentId] : match.kind === "ambiguous" ? match.studentIds : [];
-        studentIds.forEach((id) => blockedScopes.add(gradeScopeKey(id, subjectName, period)));
-      };
+      const blockedStudents = new Set<string>();
+      const candidates = (match: StudentMatch) =>
+        match.kind === "found" ? [match.studentId] : match.kind === "ambiguous" ? match.studentIds : [];
 
       // Check if line 0 is a header row
       let startIndex = 0;
@@ -131,35 +112,27 @@ export class AdminImportMeshGradesUseCase {
         startIndex = 1;
       }
 
+      const delimiter = detectDelimiter(lines[0]);
+
       for (let i = startIndex; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
 
-        // Parse CSV line taking quotes into account
-        const columns = this.parseCsvLine(line);
-        if (columns.length < 4) {
-          const echoed = line.length > MAX_ECHOED_LINE_LENGTH ? `${line.slice(0, MAX_ECHOED_LINE_LENGTH)}…` : line;
-          errors.push(`Строка ${i + 1}: недостаточно колонок (${echoed})`);
-          if (columns.length === 3) blockScopes(matcher.match(columns[0], columns[1]), columns[2], defaultPeriod);
+        const columns = parseCsvLine(line, delimiter);
+        const [rawClass, rawStudentName = "", rawSubject = "", rawGrades = ""] = columns;
+        const rawPeriod = columns[4] || defaultPeriod;
+        const group = normalizeGroup(rawClass);
+        const match = matcher.match(rawClass, rawStudentName);
+
+        // Короткую строку отбрасываем, только если класс точно другой: иначе её колонки могли сдвинуться
+        if (classFilter && group !== groupFilter && (columns.length >= 4 || READABLE_GROUP.test(group))) {
           continue;
         }
 
-        const rawClass = columns[0].trim();
-        const rawStudentName = columns[1].trim();
-        const rawSubject = columns[2].trim();
-        const rawGrades = columns[3].trim();
-        const rawPeriod = (columns[4] ? columns[4].trim() : "") || defaultPeriod;
-
-        if (classFilter && normalizeGroup(rawClass) !== groupFilter) {
-          continue;
-        }
-
-        if (!rawSubject || rawSubject.length > MAX_GRADE_SUBJECT_LENGTH) {
-          errors.push(`Строка ${i + 1}: предмет пустой или длиннее ${MAX_GRADE_SUBJECT_LENGTH} символов`);
-          continue;
-        }
-        if (rawPeriod.length > MAX_GRADE_PERIOD_LENGTH) {
-          errors.push(`Строка ${i + 1}: период длиннее ${MAX_GRADE_PERIOD_LENGTH} символов`);
+        const unreadable = this.findUnreadable(line, columns, rawPeriod);
+        if (unreadable) {
+          errors.push(`Строка ${i + 1}: ${unreadable}`);
+          candidates(match).forEach((id) => blockedStudents.add(id));
           continue;
         }
         if (rawStudentName.length < MIN_STUDENT_NAME_LENGTH) {
@@ -168,16 +141,15 @@ export class AdminImportMeshGradesUseCase {
         }
 
         const parsed = parseGradeTokens(rawGrades);
-        const match = matcher.match(rawClass, rawStudentName);
         const error = rowError(parsed, match);
         if (error) {
           errors.push(`Строка ${i + 1}: ${error}`);
-          blockScopes(match, rawSubject, rawPeriod);
+          candidates(match).forEach((id) => blockedScopes.add(gradeScopeKey(id, rawSubject, rawPeriod)));
           continue;
         }
         if ("error" in parsed || match.kind === "ambiguous") continue; // уже в errors, проверка для типов
         if (match.kind === "not_found") {
-          const key = `${normalizeGroup(rawClass)}|${normalizeName(rawStudentName)}`;
+          const key = `${group}|${normalizeName(rawStudentName)}`;
           if (!unmatchedByKey.has(key)) unmatchedByKey.set(key, `${rawClass} - ${rawStudentName}`);
           continue;
         }
@@ -198,9 +170,11 @@ export class AdminImportMeshGradesUseCase {
         });
       }
 
-      const isBlocked = (row: ImportRow) => blockedScopes.has(gradeScopeKey(row.studentId, row.subjectName, row.period));
+      const isBlocked = (row: ImportRow) =>
+        blockedStudents.has(row.studentId) ||
+        blockedScopes.has(gradeScopeKey(row.studentId, row.subjectName, row.period));
       for (const { line } of rows.filter(isBlocked)) {
-        errors.push(`Строка ${line}: не импортирована — ошибка в другой строке того же ученика, предмета и периода`);
+        errors.push(`Строка ${line}: не импортирована — ошибка в другой строке этого ученика`);
       }
 
       const importedAt = this.now();
@@ -224,6 +198,21 @@ export class AdminImportMeshGradesUseCase {
     }
   }
 
+  /** Почему предмет или период строки не определены; undefined — определены. */
+  private findUnreadable(line: string, columns: string[], period: string): string | undefined {
+    if (columns.length < 4) {
+      const echoed = line.length > MAX_ECHOED_LINE_LENGTH ? `${line.slice(0, MAX_ECHOED_LINE_LENGTH)}…` : line;
+      return `недостаточно колонок (${echoed})`;
+    }
+    const subject = columns[2];
+    if (!subject || subject.length > MAX_GRADE_SUBJECT_LENGTH) {
+      return `предмет пустой или длиннее ${MAX_GRADE_SUBJECT_LENGTH} символов`;
+    }
+    if (period.length > MAX_GRADE_PERIOD_LENGTH) return `период длиннее ${MAX_GRADE_PERIOD_LENGTH} символов`;
+    if (hasShiftedColumns(line, columns)) return "колонки сдвинуты — возьмите оценки в кавычки";
+    return undefined;
+  }
+
   private toGrades(rows: ImportRow[], importedAt: Date): Grade[] {
     const nextGradeId = createGradeIdGenerator(importedAt);
     return rows.flatMap(({ studentId, subjectName, period, grades }) =>
@@ -241,27 +230,6 @@ export class AdminImportMeshGradesUseCase {
           )
       )
     );
-  }
-
-  private parseCsvLine(line: string): string[] {
-    const result: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    const delimiter = line.includes(";") && !line.includes(",") ? ";" : ",";
-
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        inQuotes = !inQuotes;
-      } else if (ch === delimiter && !inQuotes) {
-        result.push(current.trim());
-        current = "";
-      } else {
-        current += ch;
-      }
-    }
-    result.push(current.trim());
-    return result;
   }
 
   private slugify(text: string): string {

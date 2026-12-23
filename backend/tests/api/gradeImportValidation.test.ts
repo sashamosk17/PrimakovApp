@@ -101,9 +101,6 @@ describe.each(PATHS)("POST %s — валидация тела", (path) => {
   });
 
   it.each([
-    ["период длиннее колонки", `10А, Орлов Андрей, Алгебра, 5(1), ${"п".repeat(MAX_GRADE_PERIOD_LENGTH + 1)}`],
-    ["предмет длиннее колонки", `10А, Орлов Андрей, ${"а".repeat(256)}, 5(1), 1 триместр`],
-    ["пустой предмет", "10А, Орлов Андрей, , 5(1), 1 триместр"],
     ["пустое имя ученика", "10А, , Алгебра, 5(1), 1 триместр"],
     ["имя из одной буквы", "10А, О, Алгебра, 5(1), 1 триместр"],
   ])("строка попадает в errors и не сохраняется: %s", async (_name, badRow) => {
@@ -112,6 +109,18 @@ describe.each(PATHS)("POST %s — валидация тела", (path) => {
     expect(res.body.data.importedGradesCount).toBe(1);
     expect(res.body.data.errors).toHaveLength(1);
     expect(saved).toHaveLength(1);
+  });
+
+  it.each([
+    ["период длиннее колонки", `10А, Орлов Андрей, Алгебра, 5(1), ${"п".repeat(MAX_GRADE_PERIOD_LENGTH + 1)}`],
+    ["предмет длиннее колонки", `10А, Орлов Андрей, ${"а".repeat(256)}, 5(1), 1 триместр`],
+    ["пустой предмет", "10А, Орлов Андрей, , 5(1), 1 триместр"],
+  ])("предмет или период не определён — оценки этого ученика не импортируются (BE-204): %s", async (_name, badRow) => {
+    const { res, saved } = await post({ csvData: [badRow, ROW].join("\n") });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ importedGradesCount: 0, removedGradesCount: 0 });
+    expect(res.body.data.errors).toHaveLength(2);
+    expect(saved).toHaveLength(0);
   });
 
   it.each([
