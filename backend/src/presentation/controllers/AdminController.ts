@@ -18,6 +18,7 @@ import { GetAllSchedulesAdminUseCase } from "../../application/admin/GetAllSched
 import { CreateScheduleUseCase } from "../../application/admin/CreateScheduleUseCase";
 import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
+import { UpdateLessonHomeworkUseCase } from "../../application/admin/UpdateLessonHomeworkUseCase";
 import { AutoHomeworkSyncUseCase } from "../../application/schedule/AutoHomeworkSyncUseCase";
 import { IRequestRepository, REQUEST_CONFLICT } from "../../domain/repositories/IRequestRepository";
 import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
@@ -38,7 +39,7 @@ import {
   SUBJECT_NOT_FOUND,
   TEACHER_ASSIGNMENT_NOT_FOUND,
 } from "../../domain/repositories/ISubjectRepository";
-import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { IScheduleRepository, LESSON_NOT_FOUND } from "../../domain/repositories/IScheduleRepository";
 import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import {
   ICanteenMenuRepository,
@@ -47,6 +48,7 @@ import {
   MENU_SLOT_TAKEN,
 } from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
+import { ISessionRepository } from "../../domain/repositories/ISessionRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { MockSubjectRepository } from "../../infrastructure/database/memory/MockSubjectRepository";
 import { MockScheduleRepository } from "../../infrastructure/database/memory/MockScheduleRepository";
@@ -111,6 +113,7 @@ export class AdminController {
 
   // School Institutional Control Features
   private updateUserUseCase: AdminUpdateUserUseCase;
+  private updateLessonHomeworkUseCase: UpdateLessonHomeworkUseCase;
   private deleteLessonUseCase: DeleteLessonFromScheduleUseCase;
   private moderateRatingUseCase: ModerateRatingUseCase;
   private deleteRatingUseCase: DeleteRatingUseCase;
@@ -139,7 +142,8 @@ export class AdminController {
     auditRepository?: IAuditRepository,
     private readonly boardingHours?: BoardingHours,
     deadlineRepository?: IDeadlineRepository,
-    notifySubstitution?: NotifySubstitutionUseCase
+    notifySubstitution?: NotifySubstitutionUseCase,
+    sessionRepository?: ISessionRepository
   ) {
     this.subjectRepo = subjectRepository || new MockSubjectRepository();
     this.scheduleRepo = scheduleRepository || new MockScheduleRepository();
@@ -154,9 +158,9 @@ export class AdminController {
       requestRepo,
       ratingRepo,
       announcementRepo,
-      this.scheduleRepo,
       this.boardingRepo,
-      this.boardingHours
+      this.boardingHours,
+      sessionRepository
     );
     this.getUsersUseCase = new AdminGetUsersUseCase(userRepo);
     this.createUserUseCase = new AdminCreateUserUseCase(userRepo);
@@ -176,11 +180,13 @@ export class AdminController {
     this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo, this.userRepo, undefined, notifySubstitution);
     const deadlineRepo =
       deadlineRepository || new MockDeadlineRepository({ schedules: this.scheduleRepo, users: this.userRepo });
+    const homeworkSync = new AutoHomeworkSyncUseCase(deadlineRepo);
+    this.updateLessonHomeworkUseCase = new UpdateLessonHomeworkUseCase(this.scheduleRepo, homeworkSync);
     this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(
       this.scheduleRepo,
       this.userRepo,
       undefined,
-      new AutoHomeworkSyncUseCase(deadlineRepo)
+      homeworkSync
     );
 
     this.adminCreateOrUpdateMenuUseCase = new AdminCreateOrUpdateMenuUseCase(this.canteenMenuRepo);
@@ -190,7 +196,7 @@ export class AdminController {
     this.adminCopyWeekMenuUseCase = new AdminCopyWeekMenuUseCase(this.canteenMenuRepo);
 
     this.updateUserUseCase = new AdminUpdateUserUseCase(this.userRepo);
-    this.deleteLessonUseCase = new DeleteLessonFromScheduleUseCase(this.scheduleRepo);
+    this.deleteLessonUseCase = new DeleteLessonFromScheduleUseCase(this.scheduleRepo, homeworkSync);
     this.moderateRatingUseCase = new ModerateRatingUseCase(this.ratingRepo);
     this.deleteRatingUseCase = new DeleteRatingUseCase(this.ratingRepo);
     this.getUserProfileUseCase = new GetUserProfileUseCase(this.userRepo, this.scheduleRepo);
@@ -246,13 +252,14 @@ export class AdminController {
   createUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       // Поля выбираются явно: пароль из тела не принимается — его генерирует сервер (ACC-01)
-      const { email, firstName, lastName, role, isActive } = req.body;
+      const { email, firstName, lastName, role, isActive, isBoarding } = req.body;
       const result = await this.createUserUseCase.execute({
         email,
         firstName,
         lastName,
         role,
         isActive,
+        isBoarding,
         actor: actorOf(req),
         onUnconfirmed: (userId) => recordAuditUnconfirmed(res, userId),
       });
@@ -304,7 +311,7 @@ export class AdminController {
   updateUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { firstName, lastName, email, role, groupName, isActive, birthDate, phone, telegram } = req.body;
+      const { firstName, lastName, email, role, groupName, isActive, isBoarding, birthDate, phone, telegram } = req.body;
 
       const result = await this.updateUserUseCase.execute({
         userId: id,
@@ -314,6 +321,7 @@ export class AdminController {
         role,
         groupName,
         isActive,
+        isBoarding,
         birthDate,
         phone,
         telegram,
@@ -335,6 +343,7 @@ export class AdminController {
           role: u.role,
           groupName: u.groupName,
           isActive: u.isActive,
+          isBoarding: u.isBoarding,
           birthDate: u.birthDate,
           phone: u.phone,
           telegram: u.telegram,
@@ -716,6 +725,21 @@ export class AdminController {
           substitutionComment: l.substitutionComment,
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  updateLessonHomework = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.updateLessonHomeworkUseCase.execute({
+        lessonId: req.params.id,
+        homeworkDescription: req.body.homeworkDescription,
+      });
+      if (result.isFailure) {
+        return respondWithError(res, next, result.error, result.error === LESSON_NOT_FOUND ? 404 : 400);
+      }
+      return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
     }

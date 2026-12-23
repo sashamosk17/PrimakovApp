@@ -1,5 +1,5 @@
 import { Icon } from "./ui/Icon";
-import React, { useState, useMemo } from "react";
+import React, { useId, useState, useMemo } from "react";
 import { ALL_GYMNASIUM_CLASSES } from "../pages/ScheduleView";
 import { apiClient } from "../api/client";
 import { useLanguage } from "../context/LanguageContext";
@@ -25,11 +25,10 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
   onSuccess,
 }) => {
   const { t, language } = useLanguage();
+  const fieldId = useId();
   const [selectedClass, setSelectedClass] = useState<string>("ALL");
   const [selectedPeriod, setSelectedPeriod] = useState<string>("1 триместр");
-  const [csvText, setCsvText] = useState<string>(
-    `Класс, ФИО Ученика, Предмет, Оценки, Период\n10-А, Орлов Андрей, Алгебра, "5(1) 4(1) 5(2)", 1 триместр\n10-А, Орлов Андрей, Физика, "5(1.5) 4(1)", 1 триместр\n11-Б, Смирнов Даниил, Обществознание, "5(1) 5(2)", 1 триместр`
-  );
+  const [csvText, setCsvText] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resultAlert, setResultAlert] = useState<{
@@ -179,14 +178,14 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
-      <div className="glass-modal animate-modal-pop rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl border border-white/60 max-h-[90vh] overflow-y-auto">
+      <div className="glass-modal animate-modal-pop rounded-3xl p-4 sm:p-8 max-w-2xl w-full shadow-2xl border border-white/60 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center pb-4 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-red-50 flex items-center justify-center text-primary font-bold">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-2xl bg-red-50 flex items-center justify-center text-primary font-bold">
               <Icon className="text-2xl" name="grade" />
             </div>
-            <div>
-              <h3 className="text-xl font-extrabold font-headline text-on-surface">
+            <div className="min-w-0">
+              <h3 className="text-xl font-extrabold font-headline text-on-surface break-words">
                 {t("modals.importMesh")}
               </h3>
               <p className="text-xs text-secondary">
@@ -194,9 +193,9 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
               </p>
             </div>
           </div>
-          <button
+          <button aria-label={t("modals.close")}
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             ✕
           </button>
@@ -228,10 +227,11 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
           {/* Controls: Class and Period Selection */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
+              <label htmlFor={`${fieldId}-1`} className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
                 {language === "en" ? "Gymnasium Class" : "Класс гимназии"}
               </label>
               <select
+                id={`${fieldId}-1`}
                 value={selectedClass}
                 onChange={(e) => setSelectedClass(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-on-surface focus:outline-none focus:border-primary transition-all cursor-pointer"
@@ -246,10 +246,11 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
+              <label htmlFor={`${fieldId}-2`} className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
                 {language === "en" ? "Academic Term" : "Учебный период"}
               </label>
               <select
+                id={`${fieldId}-2`}
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-on-surface focus:outline-none focus:border-primary transition-all cursor-pointer"
@@ -297,14 +298,15 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
           {/* Manual Textarea */}
           <div>
             <div className="flex justify-between items-center mb-1.5">
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+              <label htmlFor={`${fieldId}-csv`} className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                 {language === "en" ? "CSV Content (editable)" : "Содержимое CSV (редактируемое)"}
               </label>
               <span className="text-[11px] text-slate-400">
-                {language === "en" ? `Lines: ${csvText.trim().split("\n").length}` : `Строк: ${csvText.trim().split("\n").length}`}
+                {language === "en" ? `Lines: ${csvText.trim() ? csvText.trim().split("\n").length : 0}` : `Строк: ${csvText.trim() ? csvText.trim().split("\n").length : 0}`}
               </span>
             </div>
             <textarea
+              id={`${fieldId}-csv`}
               rows={4}
               value={csvText}
               onChange={(e) => {
@@ -327,7 +329,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
                   {language === "en" ? `Total grades: ${previewRows.reduce((acc, r) => acc + r.gradeCount, 0)}` : `Всего оценок: ${previewRows.reduce((acc, r) => acc + r.gradeCount, 0)}`}
                 </span>
               </div>
-              <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl bg-white shadow-xs">
+              <div className="max-h-48 overflow-auto border border-slate-200 rounded-xl bg-white shadow-xs">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 sticky top-0">
                     <tr>

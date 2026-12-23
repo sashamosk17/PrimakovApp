@@ -1,5 +1,5 @@
 import { IUserRepository } from "../repositories/IUserRepository";
-import { ISessionRepository, SESSION_ACCOUNT_INACTIVE } from "../repositories/ISessionRepository";
+import { ISessionRepository, SESSION_ACCOUNT_CHANGED } from "../repositories/ISessionRepository";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 import { User } from "../entities/User";
@@ -30,13 +30,28 @@ export function issueAuthToken(user: User, session: UserSession): string {
   });
 }
 
+interface LoginOutput {
+  user: User;
+  token: string;
+}
+
+const isAccountChanged = (result: Result<LoginOutput>): boolean =>
+  result.isFailure && result.error === SESSION_ACCOUNT_CHANGED;
+
 export class AuthService {
   constructor(
     private readonly userRepository: IUserRepository,
     private readonly sessionRepository: ISessionRepository
   ) {}
 
-  public async login(email: string, password: string, userAgent?: string): Promise<Result<{ user: User; token: string }>> {
+  public async login(email: string, password: string, userAgent?: string): Promise<Result<LoginOutput>> {
+    const first = await this.tryLogin(email, password, userAgent);
+    // Учётку изменили во время входа: ответ даёт её новое состояние — старый пароль, блокировка или новая роль (BE-257)
+    const result = isAccountChanged(first) ? await this.tryLogin(email, password, userAgent) : first;
+    return isAccountChanged(result) ? Result.fail(ACCOUNT_DISABLED) : result;
+  }
+
+  private async tryLogin(email: string, password: string, userAgent?: string): Promise<Result<LoginOutput>> {
     const userResult = await this.userRepository.findByEmail(email);
     // Сбой хранилища — не «неверный пароль»: 500, в лимитах попыток не считается (BE-201)
     if (userResult.isFailure) {
@@ -60,9 +75,12 @@ export class AuthService {
     }
 
     const session = UserSession.start(user.id, userAgent);
-    const created = await this.sessionRepository.create(session);
+    const created = await this.sessionRepository.create(session, {
+      passwordHash: user.password.hash,
+      role: user.role,
+    });
     if (created.isFailure) {
-      if (created.error === SESSION_ACCOUNT_INACTIVE) return Result.fail(ACCOUNT_DISABLED);
+      if (created.error === SESSION_ACCOUNT_CHANGED) return Result.fail(SESSION_ACCOUNT_CHANGED);
       return storageFailure("Failed to create session", created.error);
     }
 

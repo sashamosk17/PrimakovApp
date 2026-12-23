@@ -1,5 +1,5 @@
 import { Icon } from "../components/ui/Icon";
-import React, { useState, useMemo } from "react";
+import React, { useId, useState, useMemo } from "react";
 import type { Story } from "../types";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -41,6 +41,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
+  const fieldId = useId();
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
@@ -313,7 +314,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                   {language === "en" ? "Story will appear in the carousel on the mobile app home screen" : "История появится в карусели на главном экране мобильного приложения"}
                 </p>
               </div>
-              <button
+              <button aria-label={t("modals.close")}
                 onClick={closeModal}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100"
               >
@@ -324,10 +325,11 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Title */}
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-1`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {t("stories.titleField")} *
                 </label>
                 <input
+                  id={`${fieldId}-1`}
                   type="text"
                   required
                   value={title}
@@ -339,10 +341,11 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
 
               {/* Description */}
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-2`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {t("stories.descField")} *
                 </label>
                 <textarea
+                  id={`${fieldId}-2`}
                   required
                   rows={3}
                   value={description}
@@ -354,10 +357,11 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
 
               {/* Image URL & Presets */}
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-3`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {t("stories.imageUrl")}
                 </label>
                 <input
+                  id={`${fieldId}-3`}
                   type="url"
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
@@ -387,10 +391,11 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
               {/* Link Details */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                  <label htmlFor={`${fieldId}-4`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                     {t("stories.linkUrl")}
                   </label>
                   <input
+                    id={`${fieldId}-4`}
                     type="url"
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
@@ -400,10 +405,11 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                  <label htmlFor={`${fieldId}-5`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                     {t("stories.linkText")}
                   </label>
                   <input
+                    id={`${fieldId}-5`}
                     type="text"
                     value={linkText}
                     onChange={(e) => setLinkText(e.target.value)}
@@ -415,10 +421,11 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
 
               {/* Expiry Days */}
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-6`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {language === "en" ? "Story Expiration Period" : "Срок действия истории"}
                 </label>
                 <select
+                  id={`${fieldId}-6`}
                   value={expiresInDays}
                   onChange={(e) => setExpiresInDays(Number(e.target.value))}
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium cursor-pointer"

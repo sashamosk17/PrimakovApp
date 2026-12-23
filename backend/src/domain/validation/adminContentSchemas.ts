@@ -63,6 +63,8 @@ export const createScheduleSchema = z.object({
   date: calendarDate,
 });
 
+const HOMEWORK_MAX_LENGTH = 5000;
+
 export const addLessonSchema = z.object({
   scheduleId: z.guid(),
   subject: z.string().min(1).max(255),
@@ -73,7 +75,12 @@ export const addLessonSchema = z.object({
   building: z.string().max(100).optional(),
   floor: integerColumn.optional(),
   hasHomework: z.boolean().optional(),
-  homeworkDescription: z.string().max(5000).optional(),
+  homeworkDescription: z.string().max(HOMEWORK_MAX_LENGTH).optional(),
+});
+
+/** null или пустая строка — убрать ДЗ (BE-256). */
+export const updateLessonHomeworkSchema = z.strictObject({
+  homeworkDescription: z.string().max(HOMEWORK_MAX_LENGTH).nullable(),
 });
 
 export const createCanteenMenuSchema = z.object({

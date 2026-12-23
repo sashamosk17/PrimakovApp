@@ -33,7 +33,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 type FieldSchemas = Record<string, ZodType>;
 
-const { role, isActive } = updateUserSchema.shape;
+const { role, isActive, isBoarding } = updateUserSchema.shape;
 const { status, priority } = adminUpdateRequestSchema.shape;
 
 /**
@@ -41,9 +41,9 @@ const { status, priority } = adminUpdateRequestSchema.shape;
  * Ключ — метод и шаблон маршрута: поле, которое маршрут не меняет, не должно выглядеть изменённым.
  */
 const AUDITED_CHANGES: Record<string, FieldSchemas> = {
-  "POST /users": { role, isActive },
-  "PUT /users/:id": { role, isActive },
-  "PATCH /users/:id": { role, isActive },
+  "POST /users": { role, isActive, isBoarding },
+  "PUT /users/:id": { role, isActive, isBoarding },
+  "PATCH /users/:id": { role, isActive, isBoarding },
   "PATCH /users/:id/status": { isActive: updateUserStatusSchema.shape.isActive },
   "PATCH /requests/:id": { status, priority },
   "PATCH /ratings/:id/status": { status: moderateRatingSchema.shape.status },

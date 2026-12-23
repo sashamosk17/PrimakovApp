@@ -3,6 +3,7 @@ import { WeekendLeaveRequest, leaveCreationRefusal } from "../../../domain/entit
 import {
   IBoardingRepository,
   StudentBoardingStatus,
+  UnnotifiedDecision,
   BoardingRosterItem,
   ClosedLeavesBatch,
   LeaveCreationOutcome,
@@ -14,6 +15,8 @@ import {
 export class MockBoardingRepository implements IBoardingRepository {
   private checkIns: BoardingCheckIn[] = [];
   private leaveRequests: WeekendLeaveRequest[] = [];
+  /** id заявки → решила ли её система. */
+  private unnotified = new Map<string, boolean>();
 
   async checkIn(checkIn: BoardingCheckIn): Promise<void> {
     this.checkIns.push(checkIn);
@@ -80,6 +83,7 @@ export class MockBoardingRepository implements IBoardingRepository {
     if (req.status !== "PENDING") return "ALREADY_DECIDED";
     if (status === "APPROVED" && req.hasEndedBy(now)) return "EXPIRED";
     req.status = status;
+    this.unnotified.set(req.id, false);
     return "UPDATED";
   }
 
@@ -87,8 +91,22 @@ export class MockBoardingRepository implements IBoardingRepository {
     const ended = this.leaveRequests
       .filter((r) => r.status === "PENDING" && r.hasEndedBy(now) && !excludedIds.includes(r.id))
       .slice(0, limit);
-    for (const leave of ended) leave.status = "REJECTED";
+    for (const leave of ended) {
+      leave.status = "REJECTED";
+      this.unnotified.set(leave.id, true);
+    }
     return { closedIds: ended.map((leave) => leave.id), skippedIds: [] };
+  }
+
+  async findUnnotifiedDecisions(limit: number): Promise<UnnotifiedDecision[]> {
+    return this.leaveRequests
+      .filter((leave) => this.unnotified.has(leave.id))
+      .slice(0, limit)
+      .map((leave) => ({ leave, expired: this.unnotified.get(leave.id) === true }));
+  }
+
+  async markDecisionsNotified(requestIds: string[]): Promise<void> {
+    for (const id of requestIds) this.unnotified.delete(id);
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {
@@ -127,6 +145,7 @@ export class MockBoardingRepository implements IBoardingRepository {
   clear(): void {
     this.checkIns = [];
     this.leaveRequests = [];
+    this.unnotified.clear();
   }
 }
 

@@ -36,6 +36,14 @@ export class Lesson {
     return now > end;
   }
 
+  /** Копия урока с другим ДЗ; null — без ДЗ. */
+  public withHomework(description: string | null): Lesson {
+    return Object.assign(Object.create(Lesson.prototype) as Lesson, this, {
+      hasHomework: description !== null,
+      homeworkDescription: description ?? undefined,
+    });
+  }
+
   public getDuration(): number {
     return this.timeSlot.durationMinutes();
   }

@@ -266,7 +266,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   void setError(String? error) {
-    state = state.copyWith(error: error);
+    state = state.copyWith(error: error, clearError: error == null);
   }
 }
 

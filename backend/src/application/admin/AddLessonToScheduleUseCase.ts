@@ -84,6 +84,8 @@ export class AddLessonToScheduleUseCase {
 
     // Урок уже сохранён: сбой синхронизации остаётся в логе и ответ не меняет (BE-153)
     if (lesson.homeworkDescription?.trim()) await this.homeworkSync?.execute(lesson.id);
+    // Новый урок мог стать сроком предыдущего ДЗ (BE-256)
+    await this.homeworkSync?.resyncPrevious(input.scheduleId, lesson.subject);
     return Result.ok(lesson);
   }
 }

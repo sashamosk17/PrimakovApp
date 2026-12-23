@@ -1,4 +1,6 @@
+import { schoolDate } from "../../api/snapshot";
 import { csvRow } from "./contracts";
+import { UserAvatar } from "./UserAvatar";
 import { Icon } from "../../components/ui/Icon";
 import React, { useState, useMemo } from "react";
 import type { User, Role } from "../../types";
@@ -24,7 +26,6 @@ interface UsersViewProps {
   onResetPassword?: (user: User) => Promise<void>;
   onOpenAddModal: () => void;
   onOpenImportModal: () => void;
-  onOpenImportMeshModal?: () => void;
   selectedRole?: Role;
 }
 
@@ -43,7 +44,6 @@ export const UsersView: React.FC<UsersViewProps> = ({
   onResetPassword,
   onOpenAddModal,
   onOpenImportModal,
-  onOpenImportMeshModal,
   selectedRole,
 }) => {
   const { t } = useLanguage();
@@ -82,7 +82,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `primakov_users_page_${currentPage}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `primakov_users_page_${currentPage}_${schoolDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -131,17 +131,6 @@ export const UsersView: React.FC<UsersViewProps> = ({
             {t("users.importCsv")}
           </button>
 
-          {onOpenImportMeshModal && (
-            <button
-              onClick={onOpenImportMeshModal}
-              className="px-4 py-2.5 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-900 hover:bg-red-100 transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
-              title="Импорт оценок и ведомостей МЭШ"
-            >
-              <Icon className="text-sm text-primary" name="grade" />
-              Импорт МЭШ
-            </button>
-          )}
-
           <button
             onClick={onOpenAddModal}
             className="px-4 py-2.5 bg-primary text-white rounded-xl text-xs font-bold hover:scale-[1.02] active:scale-95 transition-all flex items-center gap-2 shadow-md shadow-primary/20 cursor-pointer"
@@ -162,7 +151,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
               <button
                 key={r.label}
                 onClick={() => onRoleFilter(r.value)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                   isSelected
                     ? "bg-primary text-white shadow-xs"
                     : "text-slate-600 hover:bg-slate-100"
@@ -181,6 +170,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
               {t("users.classFilter")}
             </span>
             <select
+              aria-label={t("users.classFilter")}
               value={selectedClass}
               onChange={(e) => setSelectedClass(e.target.value)}
               className="bg-transparent border-none text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer"
@@ -195,16 +185,17 @@ export const UsersView: React.FC<UsersViewProps> = ({
           </div>
 
           {/* Search input form */}
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-            <div className="relative">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 max-w-full">
+            <div className="relative min-w-0">
               <input
                 type="text"
+                aria-label={t("users.searchPlaceholder")}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t("users.searchPlaceholder")}
-                className="pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary w-56 sm:w-64"
+                className="pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary w-64 max-w-full"
               />
-              <Icon className="absolute left-2.5 top-2 text-slate-400 text-sm" name="search" />
+              <Icon className="absolute left-2.5 inset-y-0 my-auto text-slate-400 text-sm" name="search" />
             </div>
             <button
               type="submit"
@@ -219,7 +210,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
       {/* Users Data Table */}
       <div className="bg-surface-container-lowest rounded-3xl shadow-xs border border-slate-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
+          <table className="stack-table w-full text-left">
             <thead className="text-[10px] uppercase font-bold text-slate-400 tracking-wider bg-slate-50/50 border-b border-slate-100">
               <tr>
                 <th className="py-3.5 px-6">{t("users.colUser")}</th>
@@ -239,36 +230,26 @@ export const UsersView: React.FC<UsersViewProps> = ({
                 </tr>
               ) : (
                 displayedUsers.map((u) => {
-                  const initials = `${u.firstName?.[0] || ""}${u.lastName?.[0] || ""}`;
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td
-                        className="py-4 px-6 cursor-pointer group"
-                        onClick={() => setViewingProfileUser(u)}
-                        title="Открыть карточку профиля"
-                      >
-                        <div className="flex items-center gap-3">
-                          {u.avatarUrl ? (
-                            <img
-                              src={u.avatarUrl}
-                              alt=""
-                              className="w-8 h-8 rounded-full object-cover border border-slate-200 group-hover:scale-105 transition-transform"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-red-50 text-primary font-bold flex items-center justify-center text-xs group-hover:bg-red-100 transition-colors">
-                              {initials}
-                            </div>
-                          )}
+                      <td className="py-4 px-6">
+                        <button
+                          type="button"
+                          className="group flex items-center gap-3 text-left cursor-pointer"
+                          onClick={() => setViewingProfileUser(u)}
+                          title="Открыть карточку профиля"
+                        >
+                          <UserAvatar user={u} />
                           <div>
                             <p className="font-bold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
                               <span>{u.firstName} {u.lastName}</span>
-                              <Icon className="text-xs text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" name="open_in_new" />
+                              <Icon className="text-xs text-slate-400" name="open_in_new" />
                             </p>
                             <p className="text-[10px] text-slate-400 font-mono">
                               ID: {u.id.slice(0, 8)}...
                             </p>
                           </div>
-                        </div>
+                        </button>
                       </td>
 
                       <td className="py-4 px-4 font-mono text-slate-600">

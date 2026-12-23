@@ -11,6 +11,7 @@ import '../providers/auth_provider.dart';
 import '../providers/user_provider.dart';
 import '../services/api/user_service.dart';
 import '../config/app_colors.dart';
+import '../config/app_localizations.dart';
 
 class TeacherRatingsScreen extends ConsumerStatefulWidget {
   const TeacherRatingsScreen({Key? key}) : super(key: key);
@@ -80,7 +81,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ошибка: ${e.toString()}')),
+          SnackBar(content: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Could not save changes' : 'Не удалось сохранить изменения')),
         );
       }
     } finally {
@@ -132,6 +133,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             ),
           ),
           leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -153,6 +155,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             ),
           ),
           leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -236,6 +239,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
           ),
         ),
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -321,10 +325,10 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: List.generate(5, (index) {
                         return IconButton(
+                          tooltip: AppLocalizations.of(context).translate('starOf').replaceFirst('{n}', '${index + 1}'),
+                          isSelected: _currentRating == index + 1,
                           icon: Icon(
-                            index < _currentRating
-                                ? LucideIcons.star
-                                : LucideIcons.star,
+                            LucideIcons.star,
                             color: index < _currentRating ? const Color(0xFFFFB300) : Colors.grey.shade400,
                             size: 28,
                           ),
@@ -347,7 +351,10 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                       maxLines: 4,
                       style: TextStyle(color: textPrimary),
                       decoration: InputDecoration(
-                        hintText: 'Поделитесь своим мнением (анонимно)',
+                        hintText: AppLocalizations.of(context).translate('reviewHint'),
+                        helperText: AppLocalizations.of(context).translate('reviewPrivacy'),
+                        helperMaxLines: 3,
+                        helperStyle: TextStyle(color: textSecondary),
                         hintStyle: TextStyle(color: textSecondary),
                         filled: true,
                         fillColor: isDark
@@ -373,7 +380,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
+                          foregroundColor: isDark ? AppColors.darkOnPrimary : Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),

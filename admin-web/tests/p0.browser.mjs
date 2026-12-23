@@ -1,6 +1,7 @@
 // Run after npm run build with Chrome and the workspace puppeteer-core.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { settled } from './support/panel.mjs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
@@ -103,10 +104,10 @@ test('W5 preserves rejected input and clears the whole cancelled form', async t 
     await click('Добавить пользователя');
     await page.waitForSelector('.glass-modal form select');
   };
-  const values = () => page.$$eval('.glass-modal form input, .glass-modal form select', fields => fields.map(f => f.value));
+  const values = () => page.$$eval('.glass-modal form input:not([type=checkbox]), .glass-modal form select', fields => fields.map(f => f.value));
   await add();
   const draft = ['Test', 'User', 'test@example.org', 'ADMIN'];
-  const fields = await page.$$('.glass-modal form input');
+  const fields = await page.$$('.glass-modal form input:not([type=checkbox])');
   for (const [i, field] of fields.entries()) await field.type(draft[i]);
   await page.select('.glass-modal form select', 'ADMIN');
   await page.click('.glass-modal form button[type=submit]');
@@ -220,7 +221,7 @@ test('U3 keyboard can close AddUser and return to the opener', async t => {
   await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.includes('Добавить пользователя')).focus());
   await page.keyboard.press('Enter');
   await page.waitForSelector('dialog[open]');
-  assert.ok(await page.$$eval('dialog input,dialog select', els => els.length === 4 && els.every(el => el.labels.length === 1)));
+  assert.ok(await page.$$eval('dialog input,dialog select', els => els.length === 5 && els.every(el => el.labels.length === 1)));
   await page.keyboard.press('Tab');
   assert.ok(await page.evaluate(() => !!document.activeElement.closest('dialog')));
   await page.keyboard.press('Escape');
@@ -230,7 +231,7 @@ test('U3 keyboard can close AddUser and return to the opener', async t => {
 
 test('W3 live dashboard distinguishes real zero and estimates',async t=>{
  const {page,visible}=await open(t);
- await visible('Расчёт');
+ await visible('Активных сегодня');
  assert.equal(await page.$eval('[data-metric="activeRequests"]',el=>el.textContent),'0');
 });
 test('W4 no stale menu on failure or late response',async t=>{
@@ -280,7 +281,7 @@ test('U1 U2 no remote fonts, scrollable login and accessible mobile navigation',
   for (const [width, height] of sizes) {
     await page.setViewport({ width, height });
     await page.emulateMediaFeatures([{name:'prefers-color-scheme',value: width === 390 ? 'dark' : 'light'}]);
-    await delay(350); // Wait for the desktop margin transition after resizing.
+    await settled(page);
     const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1).map(el => el.tagName + '.' + el.className).slice(0,6));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'dashboard ' + width + ' ' + overflow);
     const lightSurface = await page.$eval('header', el => {
@@ -354,6 +355,14 @@ test('W7 forced change keeps temporary credentials out of storage',async t=>{
   assert.equal(reads.length,0);
   for(const field of ['#new-password','#confirm-password']) await page.type(field,'Fresh-0000-example');
   await page.click('button[type=submit]');
-  await visible('Расчёт');
+  await visible('Активных сегодня');
   assert.equal(await stored(),'renewed');
+});
+
+test('AW-26 publication clearly reaches everyone', async t => {
+  const {page, click} = await open(t);
+  await click('Объявления');
+  await page.waitForSelector('form textarea');
+  assert.match(await page.$eval('form', form => form.innerText), /Увидят все/);
+  assert.equal(await page.$$eval('form select', fields => fields.length), 1);
 });

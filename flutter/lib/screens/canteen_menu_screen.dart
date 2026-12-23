@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import '../models/api_models.dart';
 import '../providers/canteen_provider.dart';
 import '../widgets/soft_offline_badge.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import '../widgets/tap_target.dart';
 
 class CanteenMenuScreen extends ConsumerStatefulWidget {
   const CanteenMenuScreen({super.key});
@@ -171,6 +173,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
         backgroundColor: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(LucideIcons.arrowLeft, color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
@@ -197,7 +200,9 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
       body: Column(
         children: [
           // Soft Offline Cache Badge
-          if (canteenState.isFromCache)
+          if (canteenState.error == rateLimit && listItems.isNotEmpty)
+            Text(errorText(context, rateLimit))
+          else if (canteenState.isFromCache && canteenState.error != rateLimit)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: SoftOfflineBadge(
@@ -249,7 +254,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              'Ошибка загрузки меню',
+                              errorText(context, canteenState.error),
                               style: TextStyle(
                                 fontSize: 16,
                                 color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
@@ -258,7 +263,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                             const SizedBox(height: 8),
                             TextButton(
                               onPressed: () => ref.read(canteenProvider.notifier).fetchTodayMenu(),
-                              child: const Text('Повторить'),
+                              child: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Retry' : 'Повторить'),
                             ),
                           ],
                         ),
@@ -363,7 +368,10 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSelected = _selectedMealType == type;
 
-    return GestureDetector(
+    return TapTarget(
+      label: label,
+      selected: isSelected,
+      fill: true,
       onTap: () => _scrollToSection(type),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
@@ -386,7 +394,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
               icon,
               size: isSelected ? 20 : 16,
               color: isSelected
-                  ? Colors.white
+                  ? (isDark ? AppColors.darkOnPrimary : Colors.white)
                   : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
             ),
             if (isSelected) ...[
@@ -394,10 +402,10 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
               Flexible(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                    color: isDark ? AppColors.darkOnPrimary : Colors.white,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -453,8 +461,8 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
             ),
             child: Text(
               '$itemCount',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: isDark ? AppColors.darkOnPrimary : Colors.white,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),

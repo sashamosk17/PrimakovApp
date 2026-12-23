@@ -311,7 +311,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     });
   }
 
-  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>> {
+  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<{ subject: string }>> {
     return inTransaction(this.pool, "Failed to delete lesson", async (client) => {
       if (!isUuid(scheduleId)) return Result.fail(SCHEDULE_NOT_FOUND);
       // Удаление не создаёт пересечений: блокировки строки расписания достаточно
@@ -319,11 +319,25 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       if (!touched.rowCount) return Result.fail(SCHEDULE_NOT_FOUND);
       if (!isUuid(lessonId)) return Result.fail(LESSON_NOT_FOUND);
       // Блокировка урока до чтения дедлайнов: идущая синхронизация ДЗ успеет их записать (BE-153)
-      const locked = await client.query("SELECT 1 FROM lessons WHERE id = $1 AND schedule_id = $2 FOR UPDATE", [lessonId, scheduleId]);
+      const locked = await client.query<{ subject: string }>(
+        "SELECT subject FROM lessons WHERE id = $1 AND schedule_id = $2 FOR UPDATE",
+        [lessonId, scheduleId]
+      );
       if (!locked.rowCount) return Result.fail(LESSON_NOT_FOUND);
       await client.query("DELETE FROM deadlines WHERE source_lesson_id = $1 AND status <> 'COMPLETED'", [lessonId]);
       await client.query("DELETE FROM lessons WHERE id = $1", [lessonId]);
-      return Result.ok();
+      return Result.ok({ subject: locked.rows[0].subject });
+    });
+  }
+
+  async updateHomework(lessonId: string, description: string | null): Promise<Result<void>> {
+    if (!isUuid(lessonId)) return Result.fail(LESSON_NOT_FOUND);
+    return inTransaction(this.pool, "Failed to update lesson homework", async (client) => {
+      const updated = await client.query(
+        "UPDATE lessons SET homework_description = $2::text, has_homework = $2::text IS NOT NULL, updated_at = NOW() WHERE id = $1",
+        [lessonId, description]
+      );
+      return updated.rowCount ? Result.ok() : Result.fail(LESSON_NOT_FOUND);
     });
   }
 

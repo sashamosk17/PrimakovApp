@@ -1,5 +1,6 @@
+import { BoardingCheckbox } from "./BoardingCheckbox";
 import { Icon } from "./ui/Icon";
-import React, { useState, useEffect } from "react";
+import React, { useId, useState, useEffect } from "react";
 import type { User, Role } from "../types";
 import { ALL_GYMNASIUM_CLASSES } from "../pages/ScheduleView";
 import { useLanguage } from "../context/LanguageContext";
@@ -18,12 +19,14 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
   onSubmit,
 }) => {
   const { t, language } = useLanguage();
+  const fieldId = useId();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("STUDENT");
   const [groupName, setGroupName] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [isBoarding, setIsBoarding] = useState(false);
   const [birthDate, setBirthDate] = useState("");
   const [phone, setPhone] = useState("");
   const [telegram, setTelegram] = useState("");
@@ -38,6 +41,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
       setRole(user.role || "STUDENT");
       setGroupName(user.groupName || "");
       setIsActive(user.isActive !== false);
+      setIsBoarding(user.isBoarding === true);
       setBirthDate(user.birthDate ? user.birthDate.split("T")[0] : "");
       setPhone(user.phone || "");
       setTelegram(user.telegram || "");
@@ -62,6 +66,8 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
         email,
         role,
         groupName: role === "STUDENT" ? groupName : undefined,
+        // Признак есть только у ученика; при смене роли сервер снимает его сам
+        ...(role === "STUDENT" && { isBoarding }),
         isActive,
         birthDate: birthDate ? birthDate : null,
         phone: phone ? phone : null,
@@ -78,7 +84,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md">
-      <div className="glass-modal dark:bg-slate-900/90 rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl flex flex-col gap-5 animate-modal-pop">
+      <div className="glass-modal dark:bg-slate-900/90 rounded-3xl p-4 sm:p-8 max-w-lg w-full shadow-2xl flex flex-col gap-5 animate-modal-pop">
         <div className="flex justify-between items-center pb-3 border-b border-slate-100">
           <div>
             <h3 className="text-xl font-bold font-headline text-on-surface">
@@ -88,7 +94,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
               ID: {user.id}
             </p>
           </div>
-          <button
+          <button aria-label={t("modals.close")}
             onClick={onClose}
             className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
           >
@@ -105,10 +111,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              <label htmlFor={`${fieldId}-1`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                 {t("modals.firstName")}
               </label>
               <input
+                id={`${fieldId}-1`}
                 type="text"
                 required
                 value={firstName}
@@ -117,10 +124,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              <label htmlFor={`${fieldId}-2`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                 {t("modals.lastName")}
               </label>
               <input
+                id={`${fieldId}-2`}
                 type="text"
                 required
                 value={lastName}
@@ -131,10 +139,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
           </div>
 
           <div>
-            <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+            <label htmlFor={`${fieldId}-3`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
               {t("modals.email")}
             </label>
             <input
+              id={`${fieldId}-3`}
               type="email"
               required
               value={email}
@@ -145,10 +154,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              <label htmlFor={`${fieldId}-4`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                 {t("modals.role")}
               </label>
               <select
+                id={`${fieldId}-4`}
                 value={role}
                 onChange={(e) => setRole(e.target.value as Role)}
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium cursor-pointer"
@@ -162,10 +172,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              <label htmlFor={`${fieldId}-5`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                 {t("modals.group")}
               </label>
               <select
+                id={`${fieldId}-5`}
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
                 disabled={role !== "STUDENT"}
@@ -181,12 +192,13 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              <label htmlFor={`${fieldId}-6`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                 {language === "en" ? "Birth Date" : "Дата рождения"}
               </label>
               <input
+                id={`${fieldId}-6`}
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
@@ -195,10 +207,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              <label htmlFor={`${fieldId}-7`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                 {language === "en" ? "Phone" : "Телефон"}
               </label>
               <input
+                id={`${fieldId}-7`}
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -208,10 +221,11 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              <label htmlFor={`${fieldId}-8`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                 Telegram
               </label>
               <input
+                id={`${fieldId}-8`}
                 type="text"
                 value={telegram}
                 onChange={(e) => setTelegram(e.target.value)}
@@ -221,7 +235,9 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          {role === "STUDENT" && <BoardingCheckbox checked={isBoarding} onChange={setIsBoarding} />}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"

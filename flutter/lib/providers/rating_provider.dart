@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 /// Rating State Management
 /// Converted from Redux ratingSlice.ts
 
@@ -25,7 +26,7 @@ class RatingState {
     return RatingState(
       items: items ?? this.items,
       isLoading: isLoading ?? this.isLoading,
-      error: error ?? this.error,
+      error: error,
     );
   }
 }
@@ -47,7 +48,7 @@ class RatingNotifier extends StateNotifier<RatingState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: uiError(e),
       );
     }
   }
@@ -67,7 +68,7 @@ class RatingNotifier extends StateNotifier<RatingState> {
         items: [...state.items, newRating],
       );
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: uiError(e));
       rethrow;
     }
   }

@@ -1,5 +1,12 @@
 import axios from "axios";
 
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /** Сбой не показывать всплывающим сообщением: экран обходится без этих данных. */
+    silent?: boolean;
+  }
+}
+
 import { endpoint, endSession } from "../app/session";
 
 export const apiClient = axios.create({
@@ -65,7 +72,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && token && authorization) endSession();
 
     // Dispatch global event for Toasts
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && !error.config?.silent) {
       const friendlyMsg = getFriendlyErrorMessage(error);
       window.dispatchEvent(
         new CustomEvent("primakov:api-error", {

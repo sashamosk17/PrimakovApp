@@ -61,7 +61,21 @@ const UPDATE_COLUMNS: Record<keyof UserChanges, string> = {
   telegram: "telegram",
   avatarUrl: "avatar_url",
   twoFactorEnabled: "two_factor_enabled",
+  isBoarding: "is_boarding",
 };
+
+/** Столбцы, которые читает mapRowToUser. */
+const USER_COLUMN_NAMES = [
+  "id", "email", "password_hash", "first_name", "last_name", "role", "group_name", "is_boarding",
+  "birth_date", "phone", "telegram",
+  "must_change_password", "password_changed_at", "temp_password_expires_at",
+  "is_active", "vk_id", "avatar_url", "two_factor_enabled", "created_at", "updated_at",
+];
+const USER_COLUMNS = USER_COLUMN_NAMES.join(", ");
+/** Без фото: строка с ним — до 200 КБ, списку и проверке сессии оно не нужно (BE-254). */
+const USER_COLUMNS_WITHOUT_AVATAR = USER_COLUMN_NAMES.map((name) =>
+  name === "avatar_url" ? "u.avatar_url IS NOT NULL AS avatar_omitted" : `u.${name}`
+).join(", ");
 
 export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) { }
@@ -70,10 +84,7 @@ export class PostgresUserRepository implements IUserRepository {
     if (!isUuid(id)) return Result.ok(null);
     try {
       const query = `
-        SELECT id, email, password_hash, first_name, last_name, role, group_name,
-               birth_date, phone, telegram,
-               must_change_password, password_changed_at, temp_password_expires_at,
-               is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
+        SELECT ${USER_COLUMNS}
         FROM users
         WHERE id = $1 AND deleted_at IS NULL
       `;
@@ -96,10 +107,7 @@ export class PostgresUserRepository implements IUserRepository {
     if (!isUuid(id)) return Result.ok(null);
     try {
       const { rows } = await this.pool.query(
-        `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.group_name,
-                u.birth_date, u.phone, u.telegram,
-                u.must_change_password, u.password_changed_at, u.temp_password_expires_at,
-                u.is_active, u.vk_id, u.avatar_url, u.two_factor_enabled, u.created_at, u.updated_at,
+        `SELECT ${USER_COLUMNS_WITHOUT_AVATAR},
                 ${SESSION_COLUMNS}
          FROM users u
          LEFT JOIN user_sessions s ON s.id = $2 AND s.user_id = u.id
@@ -117,10 +125,7 @@ export class PostgresUserRepository implements IUserRepository {
   async findByEmail(email: string): Promise<Result<User | null>> {
     try {
       const query = `
-        SELECT id, email, password_hash, first_name, last_name, role, group_name,
-               birth_date, phone, telegram,
-               must_change_password, password_changed_at, temp_password_expires_at,
-               is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
+        SELECT ${USER_COLUMNS}
         FROM users
         WHERE email = $1 AND deleted_at IS NULL
       `;
@@ -142,11 +147,8 @@ export class PostgresUserRepository implements IUserRepository {
   async findByRole(role: Role): Promise<Result<User[]>> {
     try {
       const query = `
-        SELECT id, email, password_hash, first_name, last_name, role, group_name,
-               birth_date, phone, telegram,
-               must_change_password, password_changed_at, temp_password_expires_at,
-               is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
-        FROM users
+        SELECT ${USER_COLUMNS_WITHOUT_AVATAR}
+        FROM users u
         WHERE role = $1 AND is_active = true AND deleted_at IS NULL
         ORDER BY last_name, first_name
       `;
@@ -219,8 +221,8 @@ export class PostgresUserRepository implements IUserRepository {
         // Insert new user
         const insertQuery = `
           INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, birth_date, phone, telegram, is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at,
-                             must_change_password, password_changed_at, temp_password_expires_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                             must_change_password, password_changed_at, temp_password_expires_at, is_boarding)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
         `;
 
         await this.pool.query(insertQuery, [
@@ -243,6 +245,7 @@ export class PostgresUserRepository implements IUserRepository {
           user.mustChangePassword,
           user.passwordChangedAt ?? null,
           user.tempPasswordExpiresAt ?? null,
+          user.isBoarding,
         ]);
       }
 
@@ -302,10 +305,7 @@ export class PostgresUserRepository implements IUserRepository {
         UPDATE users
         SET ${[...assignments, "updated_at = NOW()"].join(", ")}
         WHERE id = $1 AND deleted_at IS NULL
-        RETURNING id, email, password_hash, first_name, last_name, role, group_name,
-                  birth_date, phone, telegram,
-                  must_change_password, password_changed_at, temp_password_expires_at,
-                  is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at`,
+        RETURNING ${USER_COLUMNS}`,
       params,
       canRemoveSuperadmin: changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN"),
       failureMessage: "Failed to update user",
@@ -440,11 +440,8 @@ export class PostgresUserRepository implements IUserRepository {
       const offset = (page - 1) * limit;
 
       const dataQuery = `
-        SELECT id, email, password_hash, first_name, last_name, role, group_name,
-               birth_date, phone, telegram,
-               must_change_password, password_changed_at, temp_password_expires_at,
-               is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
-        FROM users
+        SELECT ${USER_COLUMNS_WITHOUT_AVATAR}
+        FROM users u
         ${whereClause}
         ORDER BY created_at DESC, id
         LIMIT $${paramIndex++} OFFSET $${paramIndex++}
@@ -541,7 +538,7 @@ export class PostgresUserRepository implements IUserRepository {
 
   /**
    * Строка SELECT → User. Читаются только столбцы из SELECT: удалённые строки не выбираются (deletedAt
-   * всегда пуст), house/is_boarding/room_number не читаются — остаются значения по умолчанию (BE-101).
+   * всегда пуст), house и room_number не читаются — остаются значения по умолчанию (BE-101).
    */
   private mapRowToUser(row: QueryResultRow): User {
     const emailResult = Email.create(row.email);
@@ -568,8 +565,11 @@ export class PostgresUserRepository implements IUserRepository {
       row.group_name || undefined,
       formatDateColumn(row.birth_date),
       row.phone || undefined,
-      row.telegram || undefined
+      row.telegram || undefined,
+      undefined,
+      row.is_boarding ?? false
     );
+    user.avatarOmitted = row.avatar_omitted ?? false;
     user.mustChangePassword = row.must_change_password ?? false;
     user.passwordChangedAt = row.password_changed_at ? new Date(row.password_changed_at) : undefined;
     user.tempPasswordExpiresAt = row.temp_password_expires_at ? new Date(row.temp_password_expires_at) : undefined;

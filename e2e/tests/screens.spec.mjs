@@ -57,7 +57,7 @@ for (const role of ['STUDENT', 'TEACHER', 'STAFF']) {
       }
     }
     const row = await panel.userRow(user.email);
-    await panel.saved('DELETE', '/admin/users/', () => row.locator('button').filter({ hasText: 'delete' }).click());
+    await panel.saved('DELETE', '/admin/users/', () => row.getByTitle('Удалить').click());
   });
 }
 

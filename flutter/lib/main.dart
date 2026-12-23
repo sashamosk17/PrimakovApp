@@ -46,6 +46,7 @@ class PrimakovApp extends ConsumerWidget {
     final currentLocale = ref.watch(localeProvider);
 
     return MaterialApp(
+      key: ValueKey(isAuthenticated),
       title: 'PrimakovApp',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
@@ -196,7 +197,7 @@ class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProvid
                         selectedItemColor: theme.colorScheme.primary,
                         unselectedItemColor: isDarkMode
                             ? const Color(0xFF8B949E)
-                            : const Color(0xFF8A9099),
+                            : AppColors.textSecondary,
                         selectedLabelStyle: const TextStyle(
                           fontFamily: 'Manrope',
                           fontWeight: FontWeight.w700,

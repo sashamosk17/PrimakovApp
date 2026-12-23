@@ -1,5 +1,6 @@
 /** BE-184: use case проверяет фото сам, а не только схема запроса. */
 import { UpdateProfileUseCase } from "../../src/application/user/UpdateProfileUseCase";
+import { avatarUrl as photo } from "../helpers/avatars";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 
 describe("UpdateProfileUseCase: фото профиля (BE-184)", () => {
@@ -14,7 +15,7 @@ describe("UpdateProfileUseCase: фото профиля (BE-184)", () => {
   });
 
   it("принимает data:image в base64", async () => {
-    const avatarUrl = "data:image/png;base64,iVBORw0KGgo=";
+    const avatarUrl = photo("png");
     const result = await new UpdateProfileUseCase(new MockUserRepository()).execute({ userId: "user-1", avatarUrl });
 
     expect(result.value.avatarUrl).toBe(avatarUrl);

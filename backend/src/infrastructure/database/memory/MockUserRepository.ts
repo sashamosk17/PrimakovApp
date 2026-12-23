@@ -29,6 +29,12 @@ const byNewestThenId = (a: User, b: User): number =>
 const byLastThenFirstName = (a: User, b: User): number =>
   a.lastName.localeCompare(b.lastName, "ru") || a.firstName.localeCompare(b.firstName, "ru");
 
+/** Как в Postgres: списки не несут фото (BE-254). */
+const withoutAvatar = (user: User): User =>
+  user.avatarUrl
+    ? Object.assign(Object.create(User.prototype) as User, user, { avatarUrl: undefined, avatarOmitted: true })
+    : user;
+
 export class MockUserRepository implements IUserRepository {
   private users: User[] = [];
   /** Как в Postgres: учётка и её сессии меняются вместе. */
@@ -208,7 +214,7 @@ export class MockUserRepository implements IUserRepository {
 
   async findByRole(role: Role): Promise<Result<User[]>> {
     const users = this.users.filter((u) => u.role === role && u.isActive && !u.deletedAt);
-    return Result.ok(users.sort(byLastThenFirstName));
+    return Result.ok(users.sort(byLastThenFirstName).map(withoutAvatar));
   }
 
   async findClassStudentIds(groupName: string): Promise<Result<string[]>> {
@@ -278,7 +284,9 @@ export class MockUserRepository implements IUserRepository {
       changes.twoFactorEnabled,
       changes.birthDate === "" ? null : changes.birthDate,
       changes.phone === "" ? null : changes.phone,
-      changes.telegram === "" ? null : changes.telegram
+      changes.telegram === "" ? null : changes.telegram,
+      undefined,
+      changes.isBoarding
     );
     if (changes.avatarUrl !== undefined) stored.avatarUrl = changes.avatarUrl || undefined;
     return Result.ok(stored);
@@ -327,7 +335,7 @@ export class MockUserRepository implements IUserRepository {
     const limit = Math.max(1, filter?.limit || 20);
     const totalPages = Math.ceil(total / limit) || 1;
     const offset = (page - 1) * limit;
-    const users = [...filtered].sort(byNewestThenId).slice(offset, offset + limit);
+    const users = [...filtered].sort(byNewestThenId).slice(offset, offset + limit).map(withoutAvatar);
 
     return Result.ok({
       users,

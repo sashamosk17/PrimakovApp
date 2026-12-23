@@ -519,6 +519,37 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect(stored.password.hash).toBe(PASSWORD_HASH);
     });
 
+    it("фото читают только findById и findByEmail, выборки списком — лишь признак (BE-254)", async () => {
+      const user = makeUser("photo@primakov.school");
+      user.avatarUrl = "data:image/png;base64,iVBORw0KGgo=";
+      await saveAll(user, makeUser("plain@primakov.school"));
+
+      expect((await repo.findById(user.id)).value).toMatchObject({ avatarUrl: user.avatarUrl, hasAvatar: true });
+      const lists = [(await repo.findAll()).value!.users, (await repo.findByRole("STUDENT")).value!];
+      for (const users of lists) {
+        const flags = Object.fromEntries(users.map((u) => [u.email.value, [u.avatarUrl, u.hasAvatar]]));
+        expect(flags).toEqual({ "photo@primakov.school": [undefined, true], "plain@primakov.school": [undefined, false] });
+      }
+      const { user: ofSession } = (await repo.findByIdWithSession(user.id, randomUUID())).value!;
+      expect([ofSession.avatarUrl, ofSession.hasAvatar]).toEqual([undefined, true]);
+    });
+
+    it("признак пансиона сохраняется, читается всеми выборками и меняется отдельно (BE-259)", async () => {
+      const user = makeUser("boarder@primakov.school");
+      user.isBoarding = true;
+      await saveAll(user, makeUser("day@primakov.school"));
+
+      expect((await repo.findById(user.id)).value!.isBoarding).toBe(true);
+      expect((await repo.findByEmail("boarder@primakov.school")).value!.isBoarding).toBe(true);
+      expect((await repo.findByEmail("day@primakov.school")).value!.isBoarding).toBe(false);
+      expect((await repo.findByIdWithSession(user.id, randomUUID())).value!.user.isBoarding).toBe(true);
+      expect((await repo.findAll({ search: "boarder" })).value!.users[0].isBoarding).toBe(true);
+
+      await repo.update(user.id, { firstName: "Пётр" });
+      expect((await repo.findById(user.id)).value!.isBoarding).toBe(true);
+      expect((await repo.update(user.id, { isBoarding: false })).value.isBoarding).toBe(false);
+    });
+
     it("пишет каждое поле в свой столбец, пустая строка очищает поле", async () => {
       const user = makeUser("all@primakov.school");
       await saveAll(user);

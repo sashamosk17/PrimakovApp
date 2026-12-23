@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const source = ['App.tsx','features/announcements/useAnnouncements.ts']
   .map(file => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')).join('\n');
 const handlers = [...source.matchAll(/const (handle\w+) = async [\s\S]*?^  };/gm)];
-assert.equal(handlers.length, 27);
+assert.equal(handlers.length, 28);
 for (const [body, name] of handlers) {
   if (name === 'handleLogin') continue;
   test('W2 ' + name + ' isolates demo from dashboard failures', () => {

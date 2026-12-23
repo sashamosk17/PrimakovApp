@@ -11,6 +11,8 @@ export class User {
   public passwordChangedAt?: Date;
   /** До какого момента действует временный пароль. */
   public tempPasswordExpiresAt?: Date;
+  /** Фото есть, но не прочитано: списки его не загружают (BE-254). Такую учётку нельзя передавать в save. */
+  public avatarOmitted = false;
 
   constructor(
     public readonly id: string,
@@ -35,6 +37,10 @@ export class User {
     public roomNumber?: string
   ) {
     this.updatedAt = updatedAt ?? createdAt;
+  }
+
+  public get hasAvatar(): boolean {
+    return this.avatarOmitted || !!this.avatarUrl;
   }
 
   public isStudent(): boolean {
@@ -132,6 +138,7 @@ export class User {
       isActive: this.isActive,
       vkId: this.vkId,
       avatarUrl: this.avatarUrl,
+      hasAvatar: this.hasAvatar,
       twoFactorEnabled: this.twoFactorEnabled,
       deletedAt: this.deletedAt ? this.deletedAt.toISOString() : null,
       groupName: this.groupName || null,

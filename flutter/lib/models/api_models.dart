@@ -14,6 +14,9 @@ class User {
   final bool isActive;
   final String? vkId;
   final String? avatarUrl;
+
+  /// В списках вместо фото приходит только признак, что оно есть (BE-254).
+  final bool hasAvatar;
   final bool twoFactorEnabled;
   final String? groupName;
   final String? birthDate;
@@ -35,6 +38,7 @@ class User {
     required this.isActive,
     this.vkId,
     this.avatarUrl,
+    this.hasAvatar = false,
     this.twoFactorEnabled = false,
     this.groupName,
     this.birthDate,
@@ -66,6 +70,7 @@ class User {
       isActive: json['isActive'] as bool? ?? true,
       vkId: json['vkId'] as String?,
       avatarUrl: json['avatarUrl'] as String?,
+      hasAvatar: json['hasAvatar'] as bool? ?? false,
       twoFactorEnabled: json['twoFactorEnabled'] as bool? ?? false,
       groupName: json['groupName'] as String?,
       birthDate: json['birthDate'] as String?,
@@ -87,6 +92,7 @@ class User {
     'isActive': isActive,
     'vkId': vkId,
     'avatarUrl': avatarUrl,
+    'hasAvatar': hasAvatar,
     'twoFactorEnabled': twoFactorEnabled,
     'groupName': groupName,
     'birthDate': birthDate,
@@ -107,6 +113,7 @@ class User {
     bool? isActive,
     String? vkId,
     String? avatarUrl,
+    bool? hasAvatar,
     bool? twoFactorEnabled,
     String? groupName,
     String? birthDate,
@@ -126,6 +133,7 @@ class User {
       isActive: isActive ?? this.isActive,
       vkId: vkId ?? this.vkId,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      hasAvatar: hasAvatar ?? this.hasAvatar,
       twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
       groupName: groupName ?? this.groupName,
       birthDate: birthDate ?? this.birthDate,
@@ -147,8 +155,17 @@ enum UserRole {
   STAFF,
   ADMIN;
 
-  /// Оценки и дедлайны: STAFF они не показываются.
+  /// Дедлайны: STAFF они не показываются.
   bool get hasStudentFeatures => this != UserRole.STAFF;
+
+  /// Личные оценки: у учителя и сотрудника их нет.
+  bool get hasPersonalGrades => this == UserRole.STUDENT || this == UserRole.ADMIN;
+
+  /// Рейтинги: отзыв оставляет ученик, список отзывов читает администрация — остальным экран ничего не даёт.
+  bool get canOpenRatings => canRateTeachers || this == UserRole.ADMIN;
+
+  /// Отзыв учителю сервер принимает только от ученика.
+  bool get canRateTeachers => this == UserRole.STUDENT;
 
   /// Экран пансиона (отметка, заявка на выезд): сервер принимает их только от ученика.
   bool get canUseBoarding => this == UserRole.STUDENT;
@@ -933,9 +950,9 @@ class UserSession {
 /// User Academic Stats Model
 class UserStats {
   final String userId;
-  final double gpa;
-  final double attendanceRate;
-  final int totalLessons;
+  final double? gpa;
+  final double? attendanceRate;
+  final int? totalLessons;
   final int completedDeadlines;
   final int pendingDeadlines;
 
@@ -951,9 +968,9 @@ class UserStats {
   factory UserStats.fromJson(Map<String, dynamic> json) {
     return UserStats(
       userId: json['userId'] as String? ?? '',
-      gpa: (json['gpa'] as num?)?.toDouble() ?? 4.85,
-      attendanceRate: (json['attendanceRate'] as num?)?.toDouble() ?? 98.0,
-      totalLessons: (json['totalLessons'] as num?)?.toInt() ?? 32,
+      gpa: (json['gpa'] as num?)?.toDouble(),
+      attendanceRate: (json['attendanceRate'] as num?)?.toDouble(),
+      totalLessons: (json['totalLessons'] as num?)?.toInt(),
       completedDeadlines: (json['completedDeadlines'] as num?)?.toInt() ?? 0,
       pendingDeadlines: (json['pendingDeadlines'] as num?)?.toInt() ?? 0,
     );

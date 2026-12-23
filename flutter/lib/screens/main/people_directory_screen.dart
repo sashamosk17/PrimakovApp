@@ -8,10 +8,11 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
 import '../../utils/directory_search_debouncer.dart';
 import '../../config/app_localizations.dart';
-import '../../widgets/profile_avatar.dart';
+import '../../widgets/user_avatar.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
 import 'user_profile_detail_screen.dart';
+import '../../widgets/tap_target.dart';
 
 class PeopleDirectoryScreen extends ConsumerStatefulWidget {
   const PeopleDirectoryScreen({Key? key}) : super(key: key);
@@ -104,7 +105,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                     hintText: 'Поиск по имени, классу или кафедре...',
                     hintStyle: TextStyle(
                       fontSize: 13,
-                      color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                      color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                     ),
                     prefixIcon: Icon(
                       LucideIcons.search,
@@ -115,6 +116,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                     ),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
+                            tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
                             icon: const Icon(LucideIcons.x, size: 16),
                             onPressed: () {
                               _searchController.clear();
@@ -138,12 +140,12 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 const SizedBox(height: 12),
 
                 // Role Filter Chips
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     _buildRoleChip('ALL', 'Все', isDark),
-                    const SizedBox(width: 8),
                     _buildRoleChip('STUDENT', 'Учащиеся', isDark),
-                    const SizedBox(width: 8),
                     _buildRoleChip('TEACHER', 'Преподаватели', isDark),
                   ],
                 ),
@@ -152,7 +154,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 if (_selectedRole != 'TEACHER') ...[
                   const SizedBox(height: 10),
                   SizedBox(
-                    height: 32,
+                    height: 48,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _gymnasiumClasses.length,
@@ -160,7 +162,9 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                       itemBuilder: (context, index) {
                         final cls = _gymnasiumClasses[index];
                         final isSelected = _selectedClass == cls;
-                        return GestureDetector(
+                        return TapTarget(
+                          selected: isSelected,
+                          radius: 10,
                           onTap: () {
                             HapticFeedback.lightImpact();
                             setState(() {
@@ -181,13 +185,15 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Center(
+                              widthFactor: 1,
+                              heightFactor: 1.6,
                               child: Text(
                                 cls == 'ALL' ? 'Все классы' : cls,
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: isSelected
-                                      ? Colors.white
+                                      ? (isDark ? AppColors.darkOnPrimary : Colors.white)
                                       : (isDark
                                           ? Colors.white70
                                           : const Color(0xFF475569)),
@@ -239,8 +245,8 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             color: isDark
-                                ? Colors.white38
-                                : const Color(0xFF94A3B8),
+                                ? AppColors.darkTextSecondary
+                                : AppColors.textSecondary,
                           ),
                         ),
                       ],
@@ -267,7 +273,8 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
 
   Widget _buildRoleChip(String value, String label, bool isDark) {
     final isSelected = _selectedRole == value;
-    return GestureDetector(
+    return TapTarget(
+      selected: isSelected,
       onTap: () {
         HapticFeedback.lightImpact();
         setState(() {
@@ -293,7 +300,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
             fontSize: 12,
             fontWeight: FontWeight.bold,
             color: isSelected
-                ? Colors.white
+                ? (isDark ? AppColors.darkOnPrimary : Colors.white)
                 : (isDark ? Colors.white70 : const Color(0xFF475569)),
           ),
         ),
@@ -341,8 +348,8 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 : (isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed),
           ),
           child: ClipOval(
-            child: ProfileAvatar(
-              avatarUrl: user.avatarUrl,
+            child: UserAvatar(
+              user: user,
               fallback: Center(
                 child: Text(
                   initials,

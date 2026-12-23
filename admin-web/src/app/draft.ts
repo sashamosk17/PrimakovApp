@@ -1,6 +1,6 @@
 const key = "primakov_announcement_draft";
 export const emptyDraft = {
-  title: "", category: "Кампус", targetAudience: "Всем учащимся и учителям", content: "",
+  title: "", category: "Кампус", content: "",
 };
 export type Draft = typeof emptyDraft;
 
@@ -15,7 +15,7 @@ export function readDraft(): Draft {
     const { owner, draft } = JSON.parse(raw);
     if (owner === localStorage.getItem("primakov_admin_user")
       && Object.keys(emptyDraft).every(field => typeof draft[field] === "string")) {
-      return draft;
+      return { title: draft.title, category: draft.category, content: draft.content };
     }
   } catch {
     // Ignore damaged data from a previous page load.
@@ -25,8 +25,7 @@ export function readDraft(): Draft {
 }
 
 export function saveDraft(draft: Draft) {
-  if (!draft.title && !draft.content && draft.category === emptyDraft.category &&
-      draft.targetAudience === emptyDraft.targetAudience) return clearDraft();
+  if (!draft.title && !draft.content && draft.category === emptyDraft.category) return clearDraft();
   const owner = localStorage.getItem("primakov_admin_user");
   sessionStorage.setItem(key, JSON.stringify({ owner, draft }));
 }

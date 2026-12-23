@@ -29,6 +29,7 @@
 | `GET /api/users/me/stats` | все вошедшие | BE-165 |
 | `GET /api/users/directory` | все вошедшие | BE-125, BE-140 |
 | `GET /api/users/:id/profile` | все вошедшие | BE-140, BE-145, BE-167 |
+| `GET /api/users/:id/avatar` | все вошедшие | BE-254 |
 
 ## /api/schedule
 
@@ -142,7 +143,7 @@
 | `PUT /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `DELETE /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `POST /api/admin/canteen/copy-week` | STAFF, ADMIN, SA | BE-94 |
-| `GET /api/admin/dashboard` | ADMIN, SA | BE-116, BE-144 |
+| `GET /api/admin/dashboard` | ADMIN, SA | BE-116, BE-144, BE-250 |
 | `GET /api/admin/audit-logs` | ADMIN, SA | BE-111, BE-144, BE-146 |
 | `GET /api/admin/users` | ADMIN, SA | BE-101, BE-146, BE-172 |
 | `GET /api/admin/users/:id/profile` | ADMIN, SA | BE-90, BE-144 |
@@ -168,6 +169,7 @@
 | `GET /api/admin/schedules` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `POST /api/admin/schedules` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `PATCH /api/admin/schedules/lessons/:id/substitute` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
+| `PATCH /api/admin/schedules/lessons/:id/homework` | ADMIN, SA | BE-256 |
 | `POST /api/admin/schedules/lessons` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `DELETE /api/admin/schedules/:scheduleId/lessons/:lessonId` | ADMIN, SA | BE-127, BE-169, BE-170, BE-171 |
 | `POST /api/admin/announcements` | ADMIN, SA | BE-93, BE-110 |

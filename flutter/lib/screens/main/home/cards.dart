@@ -1,28 +1,20 @@
 part of '../home_screen.dart';
 
 class _ScheduleCard extends ConsumerWidget {
-  const _ScheduleCard();
+  final Lesson? nextLesson;
+  final int minute;
+  const _ScheduleCard(this.nextLesson, this.minute);
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context);
     final schedule = ref.watch(currentScheduleProvider);
     final daily = ref.watch(scheduleDayProvider(ref.watch(schoolDayProvider)));
     final isLoading = daily.isLoading && schedule == null;
+    // На 320 dp кабинет уходит в строку со временем, иначе название урока рвётся посередине слова
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    Lesson? nextLesson;
-    if (schedule != null && schedule.lessons.isNotEmpty) {
-      final now = schoolNow();
-      final currentTime = TimeOfDay(hour: now.hour, minute: now.minute);
-
-      for (final lesson in schedule.lessons) {
-        final lessonTime = _parseTime(lesson.startTime);
-        if (lessonTime != null && _isAfter(lessonTime, currentTime)) {
-          nextLesson = lesson;
-          break;
-        }
-      }
-    }
+    final nextLesson = this.nextLesson;
 
     return Container(
       decoration: BoxDecoration(
@@ -86,6 +78,8 @@ class _ScheduleCard extends ConsumerWidget {
                           ),
                           Text(
                             loc.mySchedule,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: 'Manrope',
                               fontSize: 17,
@@ -111,7 +105,7 @@ class _ScheduleCard extends ConsumerWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
+                          if (!narrow) Text(
                             loc.allLessons,
                             style: TextStyle(
                               fontFamily: 'Manrope',
@@ -122,9 +116,10 @@ class _ScheduleCard extends ConsumerWidget {
                                   : AppColors.primary,
                             ),
                           ),
-                          const SizedBox(width: 4),
+                          if (!narrow) const SizedBox(width: 4),
                           Icon(
                             LucideIcons.arrowRight,
+                            semanticLabel: narrow ? loc.allLessons : null,
                             size: 13,
                             color: isDark
                                 ? AppColors.darkPrimary
@@ -179,7 +174,9 @@ class _ScheduleCard extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
                                     nextLesson.startTime,
@@ -192,9 +189,8 @@ class _ScheduleCard extends ConsumerWidget {
                                           : AppColors.primary,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
                                   Text(
-                                    '• ${loc.translate('nextLesson')}',
+                                    '• ${_minutes(nextLesson.startTime)! <= minute ? loc.badgeInProgress : loc.translate('nextLesson')}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: isDark
@@ -202,11 +198,23 @@ class _ScheduleCard extends ConsumerWidget {
                                           : AppColors.textSecondary,
                                     ),
                                   ),
+                                  if (narrow)
+                                    Text(
+                                      '• ${loc.room} ${nextLesson.room}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isDark
+                                            ? AppColors.darkTextSecondary
+                                            : AppColors.textSecondary,
+                                      ),
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 nextLesson.subject,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: 'Manrope',
                                   fontSize: 16,
@@ -220,7 +228,7 @@ class _ScheduleCard extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        Container(
+                        if (!narrow) Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
@@ -557,7 +565,7 @@ class _AcademicGpaCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
+                if (MediaQuery.sizeOf(context).width >= 360) Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
@@ -606,8 +614,29 @@ TimeOfDay? _parseTime(String timeString) {
   return null;
 }
 
-bool _isAfter(TimeOfDay time1, TimeOfDay time2) {
-  if (time1.hour > time2.hour) return true;
-  if (time1.hour == time2.hour && time1.minute > time2.minute) return true;
-  return false;
+int? _minutes(String value) {
+  final time = _parseTime(value);
+  return time == null ? null : time.hour * 60 + time.minute;
 }
+
+Lesson? lessonAt(List<Lesson> lessons, int minute) {
+  Lesson? result;
+  int? earliest;
+  for (final lesson in lessons) {
+    final start = _minutes(lesson.startTime);
+    final end = _minutes(lesson.endTime);
+    if (start == null || end == null || end <= minute || end <= start) continue;
+    if (earliest == null || start < earliest) {
+      earliest = start;
+      result = lesson;
+    }
+  }
+  return result;
+}
+
+final _schoolClock = Provider.autoDispose<DateTime>((ref) {
+  final now = schoolNow();
+  final timer = Timer(Duration(seconds: 60 - now.second), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return now;
+});

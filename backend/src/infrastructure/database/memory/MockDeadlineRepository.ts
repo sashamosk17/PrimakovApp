@@ -124,13 +124,27 @@ export class MockDeadlineRepository implements IDeadlineRepository {
     return Result.ok();
   }
 
-  async update(deadline: Deadline): Promise<Result<void>> {
-    const index = this.deadlines.findIndex(
-      (d) => d.id === deadline.id && d.userId === deadline.userId
-    );
-    if (index < 0) return Result.fail(DEADLINE_NOT_FOUND);
-    this.deadlines[index] = deadline;
+  async updateStatus(deadline: Deadline): Promise<Result<void>> {
+    const stored = this.deadlines.find((d) => d.id === deadline.id && d.userId === deadline.userId);
+    if (!stored) return Result.fail(DEADLINE_NOT_FOUND);
+    const { status, completedAt, updatedAt } = deadline;
+    Object.assign(stored, { status, completedAt, updatedAt });
     return Result.ok();
+  }
+
+  async findPreviousHomeworkLessonIds(scheduleId: string, subject: string): Promise<Result<string[]>> {
+    const schedules = (await this.homeworkSources?.schedules.getAll())?.value ?? [];
+    const changed = schedules.find((s) => s.id === scheduleId);
+    if (!changed) return Result.ok([]);
+    const previous = schedules
+      .filter((s) => normalized(s.groupId) === normalized(changed.groupId) && utcDateKey(s.date) < utcDateKey(changed.date))
+      .sort((a, b) => b.date.getTime() - a.date.getTime())
+      .map((s) => s.lessons.filter((l) => normalized(l.subject) === normalized(subject)))
+      .find((lessons) => lessons.length > 0);
+    const pending = new Set(
+      this.deadlines.filter((d) => d.status !== DeadlineStatus.COMPLETED).map((d) => this.sourceLessons.get(d.id))
+    );
+    return Result.ok((previous ?? []).map((l) => l.id).filter((id) => pending.has(id)));
   }
 
   async syncLessonHomework(lessonId: string, plan: HomeworkPlan): Promise<Result<HomeworkSyncCounts>> {

@@ -156,7 +156,7 @@ class _AddDeadlineScreenState extends ConsumerState<AddDeadlineScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ошибка: $e')),
+          SnackBar(content: Text('Не удалось сохранить задание')),
         );
       }
     } finally {
@@ -223,6 +223,7 @@ class _AddDeadlineScreenState extends ConsumerState<AddDeadlineScreen> {
                     child: Row(
                       children: [
                         IconButton(
+                          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                           icon: Icon(
                             LucideIcons.x,
                             size: 20,

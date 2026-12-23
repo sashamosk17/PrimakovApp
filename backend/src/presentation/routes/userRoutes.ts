@@ -9,6 +9,7 @@ import { RevokeSessionUseCase } from "../../application/user/RevokeSessionUseCas
 import { GetNotificationSettingsUseCase } from "../../application/user/GetNotificationSettingsUseCase";
 import { UpdateNotificationSettingsUseCase } from "../../application/user/UpdateNotificationSettingsUseCase";
 import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase";
+import { GetUserAvatarUseCase } from "../../application/user/GetUserAvatarUseCase";
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { authMiddleware } from "../middleware/authMiddleware";
@@ -55,7 +56,8 @@ export const userRoutes = (repository: IUserRepository, deps: UserRoutesDependen
     new UpdateNotificationSettingsUseCase(notifRepo),
     new GetUserStatsUseCase(gradeRepo, deadlineRepo),
     new GetUserProfileUseCase(repository, schedRepo),
-    new SearchUsersDirectoryUseCase(repository)
+    new SearchUsersDirectoryUseCase(repository),
+    new GetUserAvatarUseCase(repository)
   );
 
   // Список учителей для рейтингов — только для вошедших (BE-33)
@@ -80,6 +82,7 @@ export const userRoutes = (repository: IUserRepository, deps: UserRoutesDependen
     validateQuery(profileQuerySchema),
     controller.getUserProfile
   );
+  router.get("/:id/avatar", authMiddleware, validateParams(profileParamsSchema), controller.getUserAvatar);
 
   return router;
 };

@@ -9,7 +9,7 @@ export const LEAVE_EXPIRY_BATCH = 100;
 
 const DEFAULT_INTERVAL_MS = 15 * 60 * 1000;
 
-/** Отклоняет заявки на выезд, которые никто не решил до даты возвращения (BE-219). */
+/** Отклоняет заявки на выезд, которые никто не решил до даты возвращения (BE-219), и досылает уведомления о решениях (BE-257). */
 export class LeaveRequestExpiryWorker {
   private timer: NodeJS.Timeout | null = null;
   private currentTick: Promise<Result<number>> | null = null;
@@ -57,6 +57,7 @@ export class LeaveRequestExpiryWorker {
   /** Не бросает. После stop() дописывает аудит и уведомления текущей пачки и не берёт следующую. */
   private async closeExpired(): Promise<Result<number>> {
     try {
+      await this.notifyDecision?.resendMissed();
       const now = this.now();
       let total = 0;
       let taken: number;
@@ -65,7 +66,7 @@ export class LeaveRequestExpiryWorker {
       do {
         const batch = await this.boardingRepository.closeEndedPendingLeaves(now, LEAVE_EXPIRY_BATCH, skipped);
         for (const id of batch.closedIds) await this.recordExpiry(id);
-        await this.notifyDecision?.execute({ requestIds: batch.closedIds, decision: "REJECTED", expired: true });
+        await this.notifyDecision?.execute({ requestIds: batch.closedIds, expired: true });
         total += batch.closedIds.length;
         taken = batch.closedIds.length + batch.skippedIds.length;
         skipped = [...skipped, ...batch.skippedIds];

@@ -16,6 +16,19 @@ import { Pool } from "pg";
 import { runMigrations } from "../../../src/infrastructure/database/migrations/migrationRunner";
 
 export const pgTestUrl = process.env.MIGRATION_TEST_DATABASE_URL;
+
+/** Ждёт, пока другой запрос в этой базе встанет на блокировке. */
+export async function waitForLock(pool: Pool): Promise<void> {
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const { rows } = await pool.query(
+      "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    );
+    if (rows.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("No query is waiting for a lock");
+}
+
 export const describeWithDb: jest.Describe = pgTestUrl ? describe : describe.skip;
 
 export interface PgTestDatabase {

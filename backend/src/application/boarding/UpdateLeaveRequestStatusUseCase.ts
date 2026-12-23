@@ -60,7 +60,7 @@ export class UpdateLeaveRequestStatusUseCase {
     }
 
     await this.recordDecision(dto);
-    await this.notifyDecision?.execute({ requestIds: [dto.requestId], decision: dto.status });
+    await this.notifyDecision?.execute({ requestIds: [dto.requestId] });
     return Result.ok();
   }
 

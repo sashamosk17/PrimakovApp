@@ -179,5 +179,5 @@ const symbols: Record<string, LucideIcon> = {
 
 export function Icon({name, className}: {name: string; className?: string}) {
   const Glyph = symbols[name] ?? Info;
-  return <Glyph size="1em" className={className} aria-hidden="true" />;
+  return <Glyph size="1em" className={"shrink-0 " + (className ?? "")} aria-hidden="true" />;
 }

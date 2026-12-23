@@ -83,7 +83,7 @@
     }
   }
   ```
-- **Ошибки**: `400 Bad Request` (ошибка валидации Zod, в том числе неверный формат email), `401 Unauthorized` с `error.code`: `INVALID_CREDENTIALS` (неверный логин/пароль), `ACCOUNT_DISABLED`, `TEMPORARY_PASSWORD_EXPIRED`; `429 Too Many Requests`; `500` `INTERNAL_ERROR` — сбой БД, без текста ошибки (BE-201).
+- **Ошибки**: `400 Bad Request` (ошибка валидации Zod, в том числе неверный формат email), `401 Unauthorized` с `error.code`: `INVALID_CREDENTIALS` (неверный логин/пароль), `ACCOUNT_DISABLED`, `TEMPORARY_PASSWORD_EXPIRED`; `429 Too Many Requests`; `500` `INTERNAL_ERROR` — сбой БД, без текста ошибки (BE-201). Если во время входа сменились пароль, роль или статус учётки, вход проверяется заново по новым данным (BE-257).
 - **Токен** (JWT, 7 дней, подпись HS256 — другие алгоритмы отклоняются) содержит `userId`, `email`, `role`, `permissions`, `pv` — версию пароля (время последней смены/сброса в мс) и `jti` — id сессии (BE-164). Токен с устаревшей версией или закрытой сессией отклоняется. Сессия записывается до выдачи токена: не записалась — `500`, токена нет.
 
 #### Публичные маршруты (BE-34)
@@ -124,7 +124,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/users/teachers` | Да | Список преподавателей для рейтинга (любая вошедшая роль; без токена — `401`) |
-| `GET` | `/api/users/directory` | Да | Сквозной поиск учащихся и учителей (параметры: `query`, `role`, `groupName`, `page` ≥ 1, `limit` 1..100, по умолчанию 50). `phone`, `telegram`, `vkId`, `birthDate` и `isBirthdayToday` отдаются только самому пользователю и `ADMIN`/`SUPERADMIN` |
+| `GET` | `/api/users/directory` | Да | Сквозной поиск учащихся и учителей (параметры: `query`, `role`, `groupName`, `page` ≥ 1, `limit` 1..100, по умолчанию 50). `phone`, `telegram`, `vkId`, `birthDate` и `isBirthdayToday` отдаются только самому пользователю и `ADMIN`/`SUPERADMIN`. Вместо фото — `hasAvatar` (BE-254) |
+| `GET` | `/api/users/:id/avatar` | Да | Фото профиля файлом (`image/png`, `jpeg`, `webp`, `gif`) для списков (BE-254). `Cache-Control: private, max-age=300`, `ETag` → `304`. Нет фото или учётки, учётка заблокирована (кроме `ADMIN`/`SUPERADMIN`) → `404`; `:id` не UUID → `400`. Запрашивать только при `hasAvatar: true`: запросы входят в общий лимит 100 в минуту |
 | `GET` | `/api/users/:id/profile` | Да | Получение детального профиля пользователя (возраст, расписание дня; ДР, `isBirthdayToday` и контакты `phone`, `telegram`, `vkId` — только для себя и `ADMIN`/`SUPERADMIN`; профиль деактивированного пользователя для остальных — `404`; `todayLessons` — уроки за `?date=YYYY-MM-DD`, без параметра — за сегодня по Москве; у учителя — только его уроки (по `lessons.teacher_id`) во всех классах по времени начала (BE-167), у ученика — только ему самому, учителям и администрации, остальным — пустой список) |
 | `GET` | `/api/users/me` | Да | Получение профиля текущего пользователя |
 | `PUT` | `/api/users/me` | Да | Редактирование личных данных (имя, фамилия, ДР, телефон, telegram) |
@@ -228,7 +229,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
     }
   }
   ```
-- **Валидация** (`updateProfileSchema`, `backend/src/domain/validation/userSchemas.ts`, BE-28, `.strict()`): все поля необязательны, но нужно хотя бы одно (проверка в `UpdateProfileUseCase` → `400`). `firstName`, `lastName` — непустые строки до 50 символов; `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года; `phone` — до 50 символов: цифры, пробелы, `().-` и `+` в начале, от 7 до 15 цифр; `telegram` — до 100 символов: ник с `@` или без, латиница, цифры, `_`, `.`, `-`, `+` (первый символ — буква, цифра или `_`), ссылки → `400`; `""` или `null` очищает `birthDate`, `phone`, `telegram` (BE-87); `avatarUrl` — строка до 200 000 символов (помещается в лимит тела 1 МБ, BE-85): только картинка в base64 — `data:image/png|jpeg|webp|gif;base64,…`; ссылки `http(s)`, SVG и неверный base64 → `400` (BE-184), через `/api/admin/users*` фото не задаётся; `null` или `""` удаляет фото; `twoFactorEnabled` — boolean. Любые другие поля (`role`, `email`, `id`, `status`, `house`, `isBoarding`, `roomNumber`, …) → `400 VALIDATION_ERROR`, профиль не меняется: их задаёт администратор через `/api/admin/users/:id`. Записываются только переданные поля: параллельная смена email или класса администратором не откатывается (BE-139).
+- **Валидация** (`updateProfileSchema`, `backend/src/domain/validation/userSchemas.ts`, BE-28, `.strict()`): все поля необязательны, но нужно хотя бы одно (проверка в `UpdateProfileUseCase` → `400`). `firstName`, `lastName` — непустые строки до 50 символов; `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года; `phone` — до 50 символов: цифры, пробелы, `().-` и `+` в начале, от 7 до 15 цифр; `telegram` — до 100 символов: ник с `@` или без, латиница, цифры, `_`, `.`, `-`, `+` (первый символ — буква, цифра или `_`), ссылки → `400`; `""` или `null` очищает `birthDate`, `phone`, `telegram` (BE-87); `avatarUrl` — строка до 200 000 символов (помещается в лимит тела 1 МБ, BE-85): только картинка в base64 — `data:image/png|jpeg|webp|gif;base64,…`; ссылки `http(s)`, SVG и неверный base64 → `400` (BE-184); содержимое должно соответствовать типу, стороны — от 1 до 4096 пикселей по заголовку файла (BE-255), через `/api/admin/users*` фото не задаётся; `null` или `""` удаляет фото; `twoFactorEnabled` — boolean. Любые другие поля (`role`, `email`, `id`, `status`, `house`, `isBoarding`, `roomNumber`, …) → `400 VALIDATION_ERROR`, профиль не меняется: их задаёт администратор через `/api/admin/users/:id`. Записываются только переданные поля: параллельная смена email или класса администратором не откатывается (BE-139).
 - **`PUT /api/users/me/notifications`** (`updateNotificationSettingsSchema`, `.strict()`): необязательные boolean `pushEnabled`, `deadlineNotifications`, `scheduleNotifications`, `announcementNotifications`; другие поля (например, `userId`) и не-boolean значения → `400 VALIDATION_ERROR`. Меняются только переданные поля, одним запросом: параллельные `PUT` с разными полями не теряют изменения (BE-210). Пользователь берётся только из токена. Тесты — `backend/tests/api/userValidation.test.ts`.
 
 #### `PUT /api/users/me/password`
@@ -425,7 +426,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/requests` | Да | Создание заявки на обслуживание/ремонт/IT. Тело валидируется Zod (`createRequestSchema`: `type`, `title`, `description`, `priority`, `roomId`, `notes`); `id`, `status`, `assigneeId`, `creatorId` из тела игнорируются |
-| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем, новые первыми; `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157) |
+| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем, новые первыми; `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157). `assigneeId` в ответе только у STAFF, ADMIN и SUPERADMIN (BE-252) |
 | `GET` | `/api/requests/assigned` | Да (Staff/Admin/SuperAdmin) | Заявки, назначенные на текущего исполнителя: сначала открытые от срочных к низким (при равном приоритете старые первыми), затем закрытые от новых к старым; `limit` и `offset` — как у `GET /api/requests` (BE-209); остальным ролям → `403` (BE-187) |
 | `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных — до проверки ввода и поиска заявки, одинаковый и для несуществующей (BE-220); `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
 | `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
@@ -495,13 +496,13 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии, график недельной активности, заявки и анонсы |
+| `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии с источниками, заявки и анонсы (BE-250) |
 | `GET` | `/api/admin/audit-logs` | Да (Admin) | Журнал аудита: `limit` 1–200 (по умолчанию 50), `offset` ≥ 0, фильтры `entity`, `action` (до 100 символов), `userId` (UUID); неверное значение → `400 VALIDATION_ERROR` (`auditLogsQuerySchema`, BE-146). Ответ: `logs`, `total` |
-| `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page` ≥ 1, `limit` 1–500, по умолчанию 20), фильтрами `role`, `isActive` (`true`/`false`) и `search` (до 255 символов); неверное значение → `400 VALIDATION_ERROR` (`adminUsersQuerySchema`, BE-146) |
+| `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page` ≥ 1, `limit` 1–500, по умолчанию 20), фильтрами `role`, `isActive` (`true`/`false`) и `search` (до 255 символов); неверное значение → `400 VALIDATION_ERROR` (`adminUsersQuerySchema`, BE-146). Вместо фото — `hasAvatar`, сама картинка — `GET /api/users/:id/avatar` (BE-254) |
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
-| `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive? }`, пароль не принимается. Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли: `STUDENT`, `TEACHER`, `STAFF`, `ADMIN`, `SUPERADMIN`; `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`). `STAFF` к `/api/admin/*` не допускается (`403`), кроме `/api/admin/canteen/*` (BE-24c); доступ STAFF к модулям — BE-24a…e |
-| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс). `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года, `phone` и `telegram` — в том же формате, что в `PUT /users/me` (BE-185); `null` очищает поле (для контактов и `""`), иначе `400 VALIDATION_ERROR` (BE-147). Лишнее поле или пустое тело → `400` (BE-93). Пароль здесь не меняется — только через сброс. Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не менять себе роль и не блокировать себя `isActive: false` (`403`, BE-136); понижение или блокировка последнего активного `SUPERADMIN` → `409`. Пишутся только переданные поля, одним запросом: отказ (например, занятый email) не оставляет частичных изменений, параллельная правка других полей не откатывается; роль цели сменилась, пока запрос выполнялся → `409` (BE-139) **Клиенты маршрут не вызывают** (BE-175). |
-| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетная выдача учёток: `{ users: [{ email, firstName, lastName, role, isActive? }] }`, 1–200 строк (иначе `400` — чтобы импорт с bcrypt успел до таймаута nginx и пароли не потерялись). Каждая строка проверяется отдельно: неверные поля, дубликаты в пакете, занятый email (без учёта регистра, в том числе у удалённой учётки — `User with this email already exists`, BE-172), роли, которые актор не может выдать, попадают в `errors[]`, остальные создаются. Ответ: `importedCount`, `failedCount`, `errors[]` и `credentials[]` — `{ email, temporaryPassword, temporaryPasswordExpiresAt }` (показываются один раз). В аудит — итоговая запись запроса без `entityId` и по `CREATE_USER` с `entityId` на каждую созданную учётку, без email и имён (BE-174); записи об учётках пишутся сразу после создания каждой, поэтому остаются и при обрыве импорта (BE-238). Если БД не подтвердила создание (обрыв, таймаут), учётка могла появиться: её id пишется записью `UNCONFIRMED_CREATE_USER` без `statusCode` (есть ли учётка, проверять по id) — здесь и в `POST /api/admin/users` (BE-243) |
+| `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive?, isBoarding? }`, пароль не принимается. `isBoarding: true` (живёт в пансионе) — только у `STUDENT`, иначе `400` (BE-259). Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли: `STUDENT`, `TEACHER`, `STAFF`, `ADMIN`, `SUPERADMIN`; `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`). `STAFF` к `/api/admin/*` не допускается (`403`), кроме `/api/admin/canteen/*` (BE-24c); доступ STAFF к модулям — BE-24a…e |
+| `PUT` | `/api/admin/users/:id` | Да (Admin) | Редактирование пользователя администратором (имя, фамилия, ДР, телефон, telegram, роль, класс, `isBoarding`). `isBoarding: true` — только если итоговая роль `STUDENT` (иначе `400`); при смене роли ученика на другую признак снимается; новое значение видно в аудите (BE-259). `birthDate` — существующая дата `YYYY-MM-DD` не раньше 1900 года, `phone` и `telegram` — в том же формате, что в `PUT /users/me` (BE-185); `null` очищает поле (для контактов и `""`), иначе `400 VALIDATION_ERROR` (BE-147). Лишнее поле или пустое тело → `400` (BE-93). Пароль здесь не меняется — только через сброс. Учётки `ADMIN`/`SUPERADMIN` меняет только `SUPERADMIN`; администратор может править свои данные, но не менять себе роль и не блокировать себя `isActive: false` (`403`, BE-136); понижение или блокировка последнего активного `SUPERADMIN` → `409`. Пишутся только переданные поля, одним запросом: отказ (например, занятый email) не оставляет частичных изменений, параллельная правка других полей не откатывается; роль цели сменилась, пока запрос выполнялся → `409` (BE-139) **Клиенты маршрут не вызывают** (BE-175). |
+| `POST` | `/api/admin/users/import` | Да (Admin) | Пакетная выдача учёток: `{ users: [{ email, firstName, lastName, role, isActive?, isBoarding? }] }`, 1–200 строк (иначе `400` — чтобы импорт с bcrypt успел до таймаута nginx и пароли не потерялись). Каждая строка проверяется отдельно: неверные поля, дубликаты в пакете, занятый email (без учёта регистра, в том числе у удалённой учётки — `User with this email already exists`, BE-172), роли, которые актор не может выдать, попадают в `errors[]`, остальные создаются. Ответ: `importedCount`, `failedCount`, `errors[]` и `credentials[]` — `{ email, temporaryPassword, temporaryPasswordExpiresAt }` (показываются один раз). В аудит — итоговая запись запроса без `entityId` и по `CREATE_USER` с `entityId` на каждую созданную учётку, без email и имён (BE-174); записи об учётках пишутся сразу после создания каждой, поэтому остаются и при обрыве импорта (BE-238). Если БД не подтвердила создание (обрыв, таймаут), учётка могла появиться: её id пишется записью `UNCONFIRMED_CREATE_USER` без `statusCode` (есть ли учётка, проверять по id) — здесь и в `POST /api/admin/users` (BE-243) |
 | `POST` | `/api/admin/users/:id/reset-password` | Да (Admin) | Сброс пароля: новый временный пароль `data: { temporaryPassword, temporaryPasswordExpiresAt }`, обязательная смена при входе, все сессии пользователя завершаются. Пароли `ADMIN`/`SUPERADMIN` сбрасывает только `SUPERADMIN` (`403`), неизвестный id → `404`; роль цели сменилась, пока запрос выполнялся → `409`, а если новая роль актору недоступна — `403` (BE-180). Rate limit 30/мин; в аудите — действие `RESET_USER_PASSWORD` с id пользователя |
 | `PATCH`| `/api/admin/users/:id/status`| Да (Admin) | Переключение статуса активности: тело строго `{ isActive: boolean }` (`updateUserStatusSchema`, лишние поля → `400`), `:id` — UUID (иначе `400 VALIDATION_ERROR`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN`; блокировка своей учётки → `403`, последнего активного `SUPERADMIN` → `409` (BE-136); параллельная смена роли цели → `409` или `403` (BE-180) |
 | `DELETE`| `/api/admin/users/:id` | Да (Admin) | Мягкое удаление пользователя (`deleted_at`); учётки `ADMIN`/`SUPERADMIN` — только `SUPERADMIN`; своя учётка → `403`, последний активный `SUPERADMIN` → `409` (BE-136: удаление, блокировка и смена роли выполняются в транзакции под `pg_advisory_xact_lock`, так что два параллельных запроса не уберут обоих последних); параллельная смена роли цели → `409` или `403` (BE-180) |
@@ -512,9 +513,10 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE` | `/api/admin/ratings/:id` | Да (Admin) | Удаляет отзыв; неизвестный отзыв → `404`, не-UUID → `400`, сбой БД → `500` |
 | `GET` | `/api/admin/schedules` | Да (Admin) | Получение всех расписаний параллелей и классов гимназии |
 | `POST` | `/api/admin/schedules` | Да (Admin) | Инициализация дня расписания для класса (`groupId`, `date` — существующая дата `YYYY-MM-DD`, иначе `400`). Расписание на этот день уже есть — вернётся оно же с уроками, в том числе при параллельных запросах (BE-171) |
-| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). `scheduleId` и `teacherId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189). `startTime` и `endTime` — `HH:MM` (`9:00` сохраняется как `09:00`), другой формат или конец не позже начала → `400` (BE-212). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive`. Непустой `homeworkDescription` создаёт дедлайны ученикам класса; сбой их создания пишется в лог и ответ не меняет (BE-153) |
+| `POST` | `/api/admin/schedules/lessons` | Да (Admin) | Добавление урока (предмет, учитель, время, кабинет, тип урока, подгруппа/ИУП). `scheduleId` и `teacherId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189). `startTime` и `endTime` — `HH:MM` (`9:00` сохраняется как `09:00`), другой формат или конец не позже начала → `400` (BE-212). Пересечение по учителю, кабинету или классу в этот день → `400`, в том числе при одновременных запросах. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive`. Непустой `homeworkDescription` создаёт дедлайны ученикам класса; сбой их создания пишется в лог и ответ не меняет (BE-153). Срок предыдущего ДЗ этого предмета пересчитывается (BE-256) |
 | `PATCH`| `/api/admin/schedules/lessons/:id/substitute` | Да (Admin) | Оформление быстрой замены учителя на уроке (`newTeacherId`, `comment`, `scheduleId`). `comment` сохраняется в `substitutionComment`, описание ДЗ не меняется; замена без комментария убирает прежний (BE-213). Id — UUID, иначе `400 VALIDATION_ERROR` (BE-189); `scheduleId` можно не передавать или прислать пустым — расписание найдётся по уроку. Учитель не существует или удалён → `400` `Teacher not found`; не `TEACHER` → `400` `User is not a teacher`; заблокирован → `400` `Teacher account is inactive` |
-| `DELETE` | `/api/admin/schedules/:scheduleId/lessons/:lessonId` | Да (Admin) | Удаление урока. Вместе с ним удаляются незавершённые дедлайны, созданные из его ДЗ; выполненные и созданные вручную остаются (BE-153) |
+| `PATCH` | `/api/admin/schedules/lessons/:id/homework` | Да (Admin) | Правка ДЗ урока (BE-256). Тело: только `homeworkDescription` — строка до 5000 символов; `null` или пустая строка убирает ДЗ. Дедлайны учеников класса создаются, обновляются или удаляются; выполненные не меняются. Ответ: `id`, `hasHomework`, `homeworkDescription`, `deadlines` (`created`, `updated`, `removed`); `deadlines: null` — ДЗ сохранено, дедлайны не обновились, повторите запрос. Неизвестный урок → `404`. Текст ДЗ в аудит не пишется |
+| `DELETE` | `/api/admin/schedules/:scheduleId/lessons/:lessonId` | Да (Admin) | Удаление урока. Вместе с ним удаляются незавершённые дедлайны, созданные из его ДЗ; выполненные и созданные вручную остаются (BE-153). Срок предыдущего ДЗ этого предмета пересчитывается (BE-256) |
 | `GET` | `/api/admin/subjects` | Да (Admin) | Справочник учебных дисциплин гимназии с кафедрами |
 | `POST` | `/api/admin/subjects` | Да (Admin) | Добавление новой дисциплины в общешкольный реестр; имя уже есть (без учёта регистра) → `409`. В аудите — сущность `SUBJECT`, `entityId` — id предмета; назначение и снятие учителя — `CREATE_TEACHER_SUBJECT`/`DELETE_TEACHER_SUBJECT` (BE-174) |
 | `DELETE`| `/api/admin/subjects/:id` | Да (Admin) | Удаление дисциплины из справочника; неизвестный id и повторное удаление → `404` (BE-173) |
@@ -549,18 +551,43 @@ Middleware смонтирован на `/api` до всех роутов (кро
       "totalTeachers": 86,
       "totalAdmins": 5,
       "activeRequests": 14,
-      "csiIndex": 4.88,
-      "attendanceRate": 96.4
+      "urgentRequestsCount": 2,
+      "slaComplianceRate": 94.1,
+      "csiIndex": 4.6,
+      "boardingPresentRate": 0,
+      "dauCount": 310,
+      "dauPercentage": 23.2,
+      "attendanceRate": null,
+      "canteenOrdersToday": null,
+      "scheduleCoverageRate": null,
+      "meshSyncStatus": null,
+      "meshLastSyncTime": null,
+      "apiLatencyMs": null,
+      "systemUptime": null
     },
-    "weeklyActivity": [
-      { "day": "Пн", "count": 340 },
-      { "day": "Вт", "count": 420 }
-    ],
+    "weeklyActivity": null,
+    "sources": {
+      "dauCount": { "available": true, "source": "user sessions", "period": "today (Europe/Moscow)" },
+      "attendanceRate": { "available": false, "source": null, "period": null }
+    },
     "recentRequests": [],
     "recentAnnouncements": []
   }
 }
 ```
+
+Значения не выдумываются (BE-250): `null` — данных нет, `0` — настоящий ноль. `sources` описывает каждый показатель и `weeklyActivity` (в примере — два из них).
+
+| Показатель | Как считается | Когда `null` |
+| --- | --- | --- |
+| `dauCount` | разные действующие пользователи любой роли, обращавшиеся к API с полуночи по Москве (`user_sessions.last_active`); закрытая сессия считается, пока её не удалила очистка | — |
+| `dauPercentage` | `dauCount` от всех действующих учёток | — |
+| `slaComplianceRate` | доля заявок за всё время без нарушения SLA | заявок нет |
+| `csiIndex` | средний балл одобренных отзывов (BE-116) | таких отзывов нет |
+| `boardingPresentRate` | доля воспитанников, отметившихся за текущую ночь | воспитанников нет |
+| `attendanceRate`, `canteenOrdersToday`, `scheduleCoverageRate`, `meshSyncStatus`, `meshLastSyncTime`, `apiLatencyMs`, `systemUptime`, `weeklyActivity` | данные не собираются | всегда |
+
+Сбой любого чтения → `500` на всю сводку.
 
 ---
 
@@ -756,7 +783,8 @@ export interface IScheduleRepository {
   // Правки одного урока (BE-169): проверка и запись в одной транзакции, правки одной даты идут по одной
   addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>>;
   substituteTeacher(lessonId: string, scheduleId: string | undefined, substitute: LessonSubstitution): Promise<Result<Lesson>>;
-  deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>>;
+  deleteLesson(scheduleId: string, lessonId: string): Promise<Result<{ subject: string }>>;
+  updateHomework(lessonId: string, description: string | null): Promise<Result<void>>; // BE-256
 }
 
 export interface IDeadlineRepository {
@@ -764,7 +792,7 @@ export interface IDeadlineRepository {
   findById(id: string): Promise<Deadline | undefined>; // сбой хранилища — исключение
   getPendingDeadlines(): Promise<Result<Deadline[]>>; // все PENDING неудалённых пользователей, для уведомлений
   save(deadline: Deadline): Promise<Result<void>>;
-  update(deadline: Deadline): Promise<Result<void>>; // нет строки у владельца — DEADLINE_NOT_FOUND
+  updateStatus(deadline: Deadline): Promise<Result<void>>; // только статус и время выполнения (BE-256); нет строки у владельца — DEADLINE_NOT_FOUND
 }
 
 // Список уведомлений (BE-176); настройки уведомлений — INotificationRepository

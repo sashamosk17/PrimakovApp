@@ -1,4 +1,4 @@
-import { ISessionRepository } from "../../../domain/repositories/ISessionRepository";
+import { ISessionRepository, SessionAccount } from "../../../domain/repositories/ISessionRepository";
 import { UserSession } from "../../../domain/entities/UserSession";
 import { Result } from "../../../shared/Result";
 
@@ -6,7 +6,7 @@ import { Result } from "../../../shared/Result";
 export class MockSessionRepository implements ISessionRepository {
   private sessions: UserSession[] = [];
 
-  async create(session: UserSession): Promise<Result<void>> {
+  async create(session: UserSession, _account?: SessionAccount): Promise<Result<void>> {
     this.sessions.push(session);
     return Result.ok();
   }
@@ -26,6 +26,10 @@ export class MockSessionRepository implements ISessionRepository {
     const session = this.sessions.find((s) => s.id === sessionId);
     if (session?.needsTouch(now)) this.change(session, { lastActiveAt: now });
     return Result.ok();
+  }
+
+  async countActiveUsersSince(since: Date): Promise<Result<number>> {
+    return Result.ok(new Set(this.sessions.filter((s) => s.lastActiveAt >= since).map((s) => s.userId)).size);
   }
 
   async deleteInactive(now: Date): Promise<Result<number>> {

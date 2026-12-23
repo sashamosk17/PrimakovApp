@@ -12,6 +12,8 @@ import { MockRatingRepository } from "../../src/infrastructure/database/memory/M
 import { MockRequestRepository } from "../../src/infrastructure/database/memory/MockRequestRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { UserSession } from "../../src/domain/entities/UserSession";
+import { SESSION_ACCOUNT_CHANGED } from "../../src/domain/repositories/ISessionRepository";
+import { Password } from "../../src/domain/value-objects/Password";
 import { Result } from "../../src/shared/Result";
 import { AuthPayload } from "../../src/shared/types";
 import { signToken, verifyToken } from "../../src/shared/utils/jwt";
@@ -97,6 +99,39 @@ describe("Сессии пользователя (BE-164)", () => {
 
       expect(res.status).toBe(500);
       expect(JSON.stringify(res.body)).not.toMatch(/token|eyJ|db down/);
+    });
+
+    it("пароль сменили во время входа — вход повторяется по новой учётке и отклоняет старый пароль (BE-257)", async () => {
+      const { postLogin, sessions, users } = createContext();
+      const user = (await users.findByEmail(IVAN)).value!;
+      const create = jest.spyOn(sessions, "create").mockImplementationOnce(async () => {
+        user.password = await Password.create("AnotherPass123!");
+        return Result.fail(SESSION_ACCOUNT_CHANGED);
+      });
+
+      expect((await postLogin()).status).toBe(401);
+
+      expect(create.mock.calls[0][1]).toEqual({ passwordHash: expect.any(String), role: "STUDENT" });
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it("роль сменили во время входа — токен выдан с новой ролью; учётка меняется снова — вход отклонён (BE-257)", async () => {
+      const { postLogin, sessions, users } = createContext();
+      const user = (await users.findByEmail(IVAN)).value!;
+      const changed = async () => {
+        user.role = "TEACHER";
+        return Result.fail<void>(SESSION_ACCOUNT_CHANGED);
+      };
+      const create = jest.spyOn(sessions, "create").mockImplementationOnce(changed);
+
+      const res = await postLogin();
+      expect(res.status).toBe(200);
+      expect(verifyToken(res.body.data.token).role).toBe("TEACHER");
+
+      create.mockImplementation(changed);
+      const rejected = await postLogin();
+      expect(rejected.status).toBe(401);
+      expect(rejected.body.error.code).toBe("ACCOUNT_DISABLED");
     });
 
     it("неудачный вход сессию не создаёт", async () => {

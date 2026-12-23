@@ -20,6 +20,7 @@ import '../../providers/user_provider.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import 'user_profile_detail_screen.dart';
+import '../../widgets/tap_target.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -160,13 +161,13 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _ActiveSessionsModalContent(
+      builder: (context) => ActiveSessionsContent(
         theme: Theme.of(context),
         onRevokeSuccess: (deviceName) {
           _showFloatingSnackBar('Сессия "$deviceName" успешно завершена');
         },
-        onError: (err) {
-          _showFloatingSnackBar('Ошибка управления сессиями: $err', isError: true);
+        onError: () {
+          _showFloatingSnackBar('Ошибка управления сессиями', isError: true);
         },
       ),
     );
@@ -758,18 +759,11 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
             : (userRole == UserRole.STAFF ? loc.roleStaff : loc.roleTeacher));
 
     final rawBirth = currentUser?.birthDate;
-    final isStudent = userRole == UserRole.STUDENT;
-    final effectiveBirth = (rawBirth != null && rawBirth.isNotEmpty)
-        ? rawBirth.split('T')[0]
-        : (isStudent ? '2010-04-12' : '1982-05-18');
-    final effectivePhone = (currentUser?.phone != null && currentUser!.phone!.isNotEmpty)
-        ? currentUser.phone!
-        : '+7 (999) 123-45-67';
-    final effectiveTelegram = (currentUser?.telegram != null && currentUser!.telegram!.isNotEmpty)
-        ? currentUser.telegram!
-        : (currentUser != null && currentUser.email.isNotEmpty
-            ? '@${currentUser.email.split("@")[0]}'
-            : '@ivan.petrov');
+    final missing = loc.locale.languageCode == 'en' ? 'Not specified' : 'Не указано';
+    String contact(String? value) => value == null || value.trim().isEmpty ? missing : value;
+    final effectiveBirth = contact(rawBirth?.split('T').first);
+    final effectivePhone = contact(currentUser?.phone);
+    final effectiveTelegram = contact(currentUser?.telegram);
 
     String effectiveBirthDateStr = effectiveBirth;
     try {
@@ -871,9 +865,9 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                       child: _StatsCard(
                         label: loc.translate('studentGpa'),
                         value: statsAsync.when(
-                          data: (s) => s.gpa.toStringAsFixed(2),
+                          data: (s) => s.gpa?.toStringAsFixed(2) ?? '—',
                           loading: () => '...',
-                          error: (_, __) => '4.85',
+                          error: (_, __) => '—',
                         ),
                         isPrimary: true,
                       ),
@@ -883,9 +877,9 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                       child: _StatsCard(
                         label: loc.translate('attendance'),
                         value: statsAsync.when(
-                          data: (s) => '${s.attendanceRate.round()}%',
+                          data: (s) => s.attendanceRate == null ? '—' : '${s.attendanceRate!.round()}%',
                           loading: () => '...',
-                          error: (_, __) => '98%',
+                          error: (_, __) => '—',
                         ),
                         isPrimary: false,
                       ),
@@ -1000,7 +994,7 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                           value ? loc.translate('twoFactorEnabledMsg') : loc.translate('twoFactorDisabledMsg'),
                         );
                       } catch (e) {
-                        _showFloatingSnackBar('${loc.translate('twoFactorErrorMsg')}: $e', isError: true);
+                        _showFloatingSnackBar('${loc.translate('twoFactorErrorMsg')}', isError: true);
                       }
                     },
                   ),
@@ -1305,7 +1299,9 @@ class _ProfileHeader extends StatelessWidget {
 
     return Column(
       children: [
-        GestureDetector(
+        TapTarget(
+          label: AppLocalizations.of(context).translate('changePhoto'),
+          radius: 24,
           onTap: onEditAvatar,
           child: Stack(
             clipBehavior: Clip.none,
@@ -1409,7 +1405,7 @@ class _ProfileHeader extends StatelessWidget {
             fontFamily: 'Inter',
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
+            color: theme.colorScheme.onSurface.withAlpha((0.7 * 255).round()),
             letterSpacing: 1.5,
           ),
         ),
@@ -1888,7 +1884,10 @@ class _ThemeCard extends StatelessWidget {
         ? (currentDark ? AppColors.darkOnSurface : const Color(0xFFF3F3F5))
         : (currentDark ? AppColors.darkOnSurface : const Color(0xFF1A1C1D));
 
-    return GestureDetector(
+    return TapTarget(
+      selected: isSelected,
+      fill: true,
+      radius: 16,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -1941,12 +1940,13 @@ class _ThemeCard extends StatelessWidget {
 }
 
 // Active Sessions Modal Sheet Content
-class _ActiveSessionsModalContent extends ConsumerWidget {
+class ActiveSessionsContent extends ConsumerWidget {
   final ThemeData theme;
   final ValueChanged<String> onRevokeSuccess;
-  final ValueChanged<String> onError;
+  final VoidCallback onError;
 
-  const _ActiveSessionsModalContent({
+  const ActiveSessionsContent({
+    super.key,
     required this.theme,
     required this.onRevokeSuccess,
     required this.onError,
@@ -2005,27 +2005,29 @@ class _ActiveSessionsModalContent extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Активные сессии',
-                    style: TextStyle(
-                      fontFamily: 'Manrope',
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Активные сессии',
+                      style: TextStyle(
+                        fontFamily: 'Manrope',
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Устройства с доступом к вашему профилю',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Устройства с доступом к вашему профилю',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.refresh),
@@ -2049,7 +2051,7 @@ class _ActiveSessionsModalContent extends ConsumerWidget {
                 children: [
                   const Icon(Icons.error_outline, color: Color(0xFFBA1A1A), size: 36),
                   const SizedBox(height: 8),
-                  Text('Ошибка загрузки сессий: $err'),
+                  Text(AppLocalizations.of(context).loadFailed, textAlign: TextAlign.center),
                   TextButton(
                     onPressed: () {
                       ref.read(sessionsProvider.notifier).loadSessions();
@@ -2191,7 +2193,7 @@ class _ActiveSessionsModalContent extends ConsumerWidget {
                                   await ref.read(sessionsProvider.notifier).revokeSession(session.id);
                                   onRevokeSuccess(session.device);
                                 } catch (e) {
-                                  onError(e.toString());
+                                  onError();
                                 }
                               }
                             },

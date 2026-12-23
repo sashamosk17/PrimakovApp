@@ -6,7 +6,7 @@ import { IUserRepository, USER_EMAIL_TAKEN } from "../../domain/repositories/IUs
 import { Result } from "../../shared/Result";
 import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
 import { Role } from "../../shared/types";
-import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, canAssignRole } from "./userManagementPolicy";
+import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, BOARDING_STUDENT_ONLY, canAssignRole } from "./userManagementPolicy";
 import { assignTemporaryPassword, TemporaryCredentials } from "./temporaryCredentials";
 
 /**
@@ -22,6 +22,8 @@ export interface CreateUserInput {
   lastName: string;
   role: Role;
   isActive?: boolean;
+  /** Живёт в пансионе; только у ученика (BE-259). */
+  isBoarding?: boolean;
   /** Кто создаёт учётку — определяет, какие роли можно выдать. */
   actor: Actor;
   onUnconfirmed?: OnCreationUnconfirmed;
@@ -37,6 +39,9 @@ export class AdminCreateUserUseCase {
   async execute(input: CreateUserInput): Promise<Result<CreatedUser>> {
     if (!canAssignRole(input.actor, input.role)) {
       return Result.fail(ACCOUNT_MANAGEMENT_FORBIDDEN);
+    }
+    if (input.isBoarding && input.role !== "STUDENT") {
+      return Result.fail(BOARDING_STUDENT_ONLY);
     }
     const emailResult = Email.create(input.email);
     if (emailResult.isFailure) {
@@ -64,6 +69,7 @@ export class AdminCreateUserUseCase {
       now,
       input.isActive !== undefined ? input.isActive : true
     );
+    user.isBoarding = input.isBoarding ?? false;
     const credentials = await assignTemporaryPassword(user, now);
 
     const saveResult = await this.userRepo.save(user);

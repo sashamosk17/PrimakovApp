@@ -32,6 +32,7 @@ export interface UserChanges {
   telegram?: string | null;
   avatarUrl?: string | null;
   twoFactorEnabled?: boolean;
+  isBoarding?: boolean;
 }
 
 /** Смена пароля самим пользователем. */
@@ -73,9 +74,10 @@ export interface PaginatedUsers {
  */
 export interface IUserRepository {
   findById(id: string): Promise<Result<User | null>>;
-  /** Учётка вместе с сессией одним запросом — для sessionGuard. Сессия любая, в том числе отозванная или истёкшая. */
+  /** Учётка (без фото) вместе с сессией одним запросом — для sessionGuard. Сессия любая, в том числе отозванная или истёкшая. */
   findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>>;
   findByEmail(email: string): Promise<Result<User | null>>;
+  /** Без фото, как и findAll: см. User.avatarOmitted (BE-254). */
   findByRole(role: Role): Promise<Result<User[]>>;
   /** Id действующих учеников класса; регистр и знаки в имени класса не важны: `10-А` и `10а` — один класс. */
   findClassStudentIds(groupName: string): Promise<Result<string[]>>;

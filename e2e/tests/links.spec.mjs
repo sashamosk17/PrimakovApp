@@ -50,7 +50,7 @@ test('Перезапуск: вход сохраняется', async () => {
 
 test('Класс: правка в панели видна в приложении', async () => {
   const row = await panel.userRow(student.email);
-  await row.locator('button').filter({ hasText: 'edit' }).click();
+  await row.getByTitle('Редактировать').click();
   const form = panel.page.locator('div.fixed form');
   await form.locator('select').nth(1).selectOption(GROUP);
   await panel.saved('PATCH', '/admin/users/', () => form.locator('button[type=submit]').click());
@@ -131,6 +131,9 @@ test('Расписание: урок из панели виден классу',
   await panel.page.getByRole('button', { name: new RegExp(`^${GROUP}`) }).first().click();
   await panel.page.getByRole('button', { name: /Добавить урок в этот день|Добавить первый урок/ }).first().click();
   const form = panel.page.locator('div.fixed form');
+  // Предмет и учитель выбираются явно (AW-27)
+  for (const empty of ['Выберите предмет', 'Выберите учителя'])
+    await form.locator('select').filter({ hasText: empty }).selectOption({ index: 1 });
   await form.locator('input[type=time]').nth(0).fill('20:00');
   await form.locator('input[type=time]').nth(1).fill('20:40');
   await panel.field('Кабинет', form).fill(room);
@@ -145,7 +148,7 @@ test('Расписание: урок из панели виден классу',
 
 test('Оценки: импорт МЭШ виден ученику, повтор заменяет', async () => {
   const send = async (grades) => {
-    await panel.section('Пользователи');
+    await panel.section(/Расписание/);
     await panel.page.getByRole('button', { name: /Импорт МЭШ/ }).click();
     const form = panel.page.locator('div.fixed form');
     await form.locator('textarea').fill(
@@ -182,13 +185,14 @@ test('Заявка: из приложения в панель и обратно'
   const text = `${MARK} заявка`;
   await enter();
   await service('Заявки');
+  await app.tap('Новая заявка');
   await app.type(0, text);
   await app.type(1, 'Проверка связи приложения и панели');
   await app.scrollTo(/Отправить заявку/, { bottom: 840 });
   const created = app.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/requests'));
   await app.tap(/Отправить/);
   expect((await created).status()).toBe(201);
-  route('STUDENT', 'Подать заявку', 'Сервисы → Заявки → Отправить', app.taps);
+  route('STUDENT', 'Подать заявку', 'Сервисы → Заявки → Новая заявка → Отправить', app.taps);
   await panel.reload();
   await panel.section('Заявки');
   await expect(panel.card(text)).toBeVisible();
@@ -197,7 +201,9 @@ test('Заявка: из приложения в панель и обратно'
   await panel.saved('PATCH', '/admin/requests/', () =>
     panel.page.locator('div.fixed').getByRole('button', { name: /Заверш|Выполн|Решен/ }).first().click());
   await app.page.waitForTimeout(500);
-  await app.shot('Заявка-где-ответ');
+  await app.tap('Обновить');
+  await expect(app.text(`${MARK} ответ`).first()).toBeAttached();
+  await app.shot('Заявка-ответ');
 });
 
 test('Отзыв: из приложения попадает на проверку в панель', async () => {
@@ -227,9 +233,9 @@ test('Пансион: отметка и выезд доходят до пане�
   await service('Пансион');
   await app.shot('Пансион-экран');
   const check = app.page.waitForResponse((r) => r.url().endsWith('/boarding/check-in'));
-  await app.tap(/Я в корпусе/);
+  await app.tap(/Самоотметка/);
   expect((await check).status()).toBeLessThan(300);
-  route('STUDENT', 'Отметиться в пансионе', 'Сервисы → Пансион → Я в корпусе', app.taps);
+  route('STUDENT', 'Отметиться в пансионе', 'Сервисы → Пансион → Самоотметка', app.taps);
   await app.tap(app.button(/^Оформить$/));
   await app.shot('Пансион-выезд');
   const leave = app.page.waitForResponse((r) => r.url().endsWith('/boarding/leave-request'));
@@ -249,7 +255,7 @@ test('Пансион: отметка и выезд доходят до пане�
 test('Удаление: удалённый ученик теряет доступ', async () => {
   await enter();
   const row = await panel.userRow(student.email);
-  await panel.saved('DELETE', '/admin/users/', () => row.locator('button').filter({ hasText: 'delete' }).click());
+  await panel.saved('DELETE', '/admin/users/', () => row.getByTitle('Удалить').click());
   await app.tab('Расписание');
   await service('Объявления').catch(() => {});
   await app.shot('Удаление-экран');

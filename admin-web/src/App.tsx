@@ -49,6 +49,8 @@ import {
 import type {
   User,
   DashboardMetrics,
+  HomeworkUpdate,
+  MetricSources,
   ActivityPoint,
   ServiceRequest,
   TeacherRating,
@@ -96,6 +98,7 @@ function Workspace() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Dashboard Data (loaded from real backend)
+  const [metricSources, setMetricSources] = useState<MetricSources>();
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(() => isDemoMode ? MOCK_METRICS : null);
   const [weeklyActivity, setWeeklyActivity] = useState<ActivityPoint[]>(() => isDemoMode ? MOCK_WEEKLY_ACTIVITY : []);
   const [recentRequests, setRecentRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
@@ -201,6 +204,7 @@ function Workspace() {
       if (res.data?.status !== "success" || !res.data.data?.metrics) throw new Error("Missing metrics");
       if (res.data.status === "success") {
         setMetrics(res.data.data.metrics);
+        setMetricSources(res.data.data.sources);
         setWeeklyActivity(res.data.data.weeklyActivity || []);
         setRecentRequests(res.data.data.recentRequests || []);
         setRecentAnnouncements((res.data.data.recentAnnouncements ?? []).slice(0, 5));
@@ -384,6 +388,7 @@ function Workspace() {
         firstName: data.firstName,
         lastName: data.lastName,
         role: data.role,
+        isBoarding: data.isBoarding,
         isActive: true,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -702,6 +707,30 @@ function Workspace() {
     await loadScheduleData();
   };
 
+  const handleUpdateHomework = async (lessonId: string, homework: string | null): Promise<HomeworkUpdate> => {
+    if (isDemoMode) {
+      const homeworkDescription = homework ?? undefined;
+      setSchedules((prev) =>
+        prev.map((s) => ({
+          ...s,
+          lessons: s.lessons.map((l) => (l.id === lessonId ? { ...l, hasHomework: Boolean(homework), homeworkDescription } : l)),
+        }))
+      );
+      return { id: lessonId, hasHomework: Boolean(homework), homeworkDescription: homework, deadlines: { created: 0, updated: 0, removed: 0 } };
+    }
+    const res = await apiClient.patch(`/admin/schedules/lessons/${lessonId}/homework`, { homeworkDescription: homework });
+    const saved: HomeworkUpdate = res.data.data;
+    setSchedules((prev) =>
+      prev.map((s) => ({
+        ...s,
+        lessons: s.lessons.map((l) => (l.id === lessonId
+          ? { ...l, hasHomework: saved.hasHomework, homeworkDescription: saved.homeworkDescription ?? undefined }
+          : l)),
+      }))
+    );
+    return saved;
+  };
+
   const handleDeleteLesson = async (scheduleId: string, lessonId: string) => {
     if (isDemoMode) {
       setSchedules((prev) =>
@@ -881,6 +910,7 @@ function Workspace() {
               <DashboardView
                 demo={isDemoMode}
                 metrics={metrics}
+                sources={metricSources}
                 weeklyActivity={weeklyActivity}
                 recentRequests={recentRequests}
                 announcements={isDemoMode ? announcements.slice(0, 5) : recentAnnouncements}
@@ -909,7 +939,6 @@ function Workspace() {
                 onResetPassword={handleResetPassword}
                 onOpenAddModal={() => setIsAddUserOpen(true)}
                 onOpenImportModal={() => setIsImportOpen(true)}
-                onOpenImportMeshModal={() => setIsImportMeshGradesOpen(true)}
               />
             )}
 
@@ -922,6 +951,7 @@ function Workspace() {
                 assignments={assignments}
                 onSubstituteTeacher={handleSubstituteTeacher}
                 onAddLesson={handleAddLesson}
+                onUpdateHomework={handleUpdateHomework}
                 onDeleteLesson={handleDeleteLesson}
                 onCreateSchedule={handleCreateSchedule}
                 onCreateSubject={handleCreateSubject}

@@ -175,7 +175,7 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "ann.published": "Опубликованные объявления",
     "ann.delete": "Удалить новость",
     "ann.category": "Категория",
-    "ann.audience": "Целевая аудитория",
+    "ann.visibility": "Увидят все",
     "ann.publishBtn": "Опубликовать",
 
     // Schedule
@@ -310,6 +310,7 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "modals.house": "Дом",
     "modals.boarding": "Проживает в пансионе",
     "modals.cancel": "Отмена",
+    "modals.close": "Закрыть",
     "modals.save": "Сохранить",
     "modals.submit": "Отправить",
   },
@@ -479,7 +480,7 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "ann.published": "Published Announcements",
     "ann.delete": "Delete Notice",
     "ann.category": "Category",
-    "ann.audience": "Target Audience",
+    "ann.visibility": "Visible to everyone",
     "ann.publishBtn": "Publish Now",
 
     // Schedule
@@ -614,6 +615,7 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "modals.house": "House",
     "modals.boarding": "Boarding Resident",
     "modals.cancel": "Cancel",
+    "modals.close": "Close",
     "modals.save": "Save",
     "modals.submit": "Submit",
   },

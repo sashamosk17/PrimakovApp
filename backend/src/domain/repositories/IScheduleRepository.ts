@@ -36,7 +36,9 @@ export interface IScheduleRepository {
   substituteTeacher(lessonId: string, scheduleId: string | undefined, substitute: LessonSubstitution): Promise<Result<Lesson>>;
   /**
    * Нет расписания или урока в нём — SCHEDULE_NOT_FOUND или LESSON_NOT_FOUND.
-   * Вместе с уроком удаляются незавершённые дедлайны, созданные из его ДЗ (BE-153).
+   * Вместе с уроком удаляются незавершённые дедлайны, созданные из его ДЗ (BE-153). Возвращает предмет урока.
    */
-  deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>>;
+  deleteLesson(scheduleId: string, lessonId: string): Promise<Result<{ subject: string }>>;
+  /** Меняет только ДЗ и его признак; null убирает ДЗ. Нет урока — LESSON_NOT_FOUND. */
+  updateHomework(lessonId: string, description: string | null): Promise<Result<void>>;
 }

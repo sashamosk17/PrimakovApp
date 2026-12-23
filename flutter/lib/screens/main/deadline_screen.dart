@@ -1,4 +1,5 @@
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
 import '../../config/app_spacing.dart';
 /// Redesigned based on stitch/_2 design
 
@@ -14,6 +15,7 @@ import '../../widgets/notification_bell_icon.dart';
 import 'notification_center_screen.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'add_deadline_screen.dart';
+import '../../widgets/tap_target.dart';
 
 class DeadlineScreen extends ConsumerStatefulWidget {
   const DeadlineScreen({Key? key}) : super(key: key);
@@ -218,10 +220,11 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
             onTap: () {
               showAddDeadlineModal(context);
             },
-            child: const Icon(
+            child: Icon(
               LucideIcons.plus,
               color: AppColors.backgroundSecondary,
               size: 28,
+              semanticLabel: AppLocalizations.of(context).translate('addDeadline'),
             ),
           ),
         ),
@@ -558,8 +561,11 @@ class _DeadlineCard extends StatelessWidget {
         children: [
           // Checkbox
           Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: GestureDetector(
+            padding: EdgeInsets.zero,
+            child: TapTarget(
+              label: '${AppLocalizations.of(context).translate('markDone')}: ${deadline.title}',
+              checked: isCompleted,
+              radius: 24,
               onTap: onToggle,
               child: Container(
                 width: 28,
@@ -582,7 +588,7 @@ class _DeadlineCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 20),
+          const SizedBox(width: 8),
 
           // Content
           Expanded(

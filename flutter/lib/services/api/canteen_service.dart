@@ -106,8 +106,8 @@ class CanteenService {
             .toList();
       }
       throw Exception(apiResponse.error?['message'] ?? 'Failed to load menu for date');
-    } on DioException catch (e) {
-      throw Exception(_extractErrorMessage(e, 'Failed to load menu for date'));
+    } on DioException {
+      rethrow;
     }
   }
 

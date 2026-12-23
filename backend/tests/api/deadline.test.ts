@@ -214,7 +214,7 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     const { app, deadlineRepo } = createApp();
     const pending = await pendingOf(deadlineRepo);
     // мок отдаёт объект по ссылке, поэтому сохранение проверяем отдельно
-    const update = jest.spyOn(deadlineRepo, "update");
+    const update = jest.spyOn(deadlineRepo, "updateStatus");
 
     const first = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
     expect(first.status).toBe(200);
@@ -229,7 +229,7 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
   it("явный статус: повтор не меняет ни статус, ни время выполнения (BE-151)", async () => {
     const { app, deadlineRepo } = createApp();
     const pending = await pendingOf(deadlineRepo);
-    const update = jest.spyOn(deadlineRepo, "update");
+    const update = jest.spyOn(deadlineRepo, "updateStatus");
     const send = (status: string) =>
       request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER)).send({ status });
 
@@ -312,7 +312,7 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     async (role) => {
       const { app, deadlineRepo } = createApp();
       const pending = await pendingOf(deadlineRepo);
-      const update = jest.spyOn(deadlineRepo, "update");
+      const update = jest.spyOn(deadlineRepo, "updateStatus");
 
       const res = await request(app)
         .patch(`/api/deadlines/${pending.id}/complete`)
@@ -365,7 +365,7 @@ describe("PATCH /api/deadlines/:deadlineId/complete", () => {
     const { app, deadlineRepo } = createApp();
     const pending = await pendingOf(deadlineRepo);
     jest.spyOn(console, "error").mockImplementation(() => undefined);
-    jest.spyOn(deadlineRepo, "update").mockResolvedValue(Result.fail("Failed to update deadline"));
+    jest.spyOn(deadlineRepo, "updateStatus").mockResolvedValue(Result.fail("Failed to update deadline"));
 
     const res = await request(app).patch(`/api/deadlines/${pending.id}/complete`).set(auth(OWNER));
 

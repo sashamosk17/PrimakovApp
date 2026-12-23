@@ -1,5 +1,5 @@
 import { Icon } from "../components/ui/Icon";
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import type { HouseStanding, HouseTransaction } from "../types";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -58,6 +58,7 @@ export const HousesView: React.FC<HousesViewProps> = ({
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
+  const fieldId = useId();
 
   const categories = [
     { id: "ACADEMIC", label: t("houses.academic") },
@@ -289,7 +290,7 @@ export const HousesView: React.FC<HousesViewProps> = ({
                 <Icon className="text-amber-500 text-xl" name="military_tech" />
                 {t("houses.awardPoints")}
               </h4>
-              <button
+              <button aria-label={t("modals.close")}
                 onClick={() => setIsModalOpen(false)}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100"
               >
@@ -299,10 +300,11 @@ export const HousesView: React.FC<HousesViewProps> = ({
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-1`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {language === "en" ? "Select House" : "Выберите Дом"}
                 </label>
                 <select
+                  id={`${fieldId}-1`}
                   value={house}
                   onChange={(e) => setHouse(e.target.value)}
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-1 focus:ring-primary font-bold cursor-pointer"
@@ -316,10 +318,11 @@ export const HousesView: React.FC<HousesViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                  <label htmlFor={`${fieldId}-2`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                     {t("houses.points")}
                   </label>
                   <input
+                    id={`${fieldId}-2`}
                     type="number"
                     required
                     min={1}
@@ -331,10 +334,11 @@ export const HousesView: React.FC<HousesViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                  <label htmlFor={`${fieldId}-3`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                     {t("houses.category")}
                   </label>
                   <select
+                    id={`${fieldId}-3`}
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-1 focus:ring-primary font-medium cursor-pointer"
@@ -349,10 +353,11 @@ export const HousesView: React.FC<HousesViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                <label htmlFor={`${fieldId}-4`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {t("houses.reason")} *
                 </label>
                 <textarea
+                  id={`${fieldId}-4`}
                   required
                   rows={3}
                   value={reason}

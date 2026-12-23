@@ -117,6 +117,7 @@
 | `domain/validation/gradeSchemas.ts` | Zod-схема импорта оценок МЭШ (`POST /admin/grades/import`, `.strict()`): CSV до 100 000 символов и 1000 строк, период непустой до 100, фильтр класса до 50; лимиты строк для use case — длины колонок `grades`, вес, оценок в строке и в импорте, длина ФИО. | `importMeshGradesSchema`, `IMPORT_MAX_ROWS`, `MAX_GRADE_*`, `MIN_GRADE_WEIGHT`, `MAX_GRADES_PER_ROW`, `MAX_GRADES_PER_IMPORT`, `MIN_STUDENT_NAME_LENGTH` |
 | `domain/validation/houseSchemas.ts` | Zod-схема `POST /houses/award` (`.strict()`): Дом и категория — как CHECK в БД, баллы — целое 1–500, причина непустая до 500 символов, `studentId` — UUID или `null`. | `awardHousePointsSchema`, `MAX_HOUSE_POINTS` |
 | `domain/validation/userSchemas.ts` | Zod-схемы `PUT /users/me` и `PUT /users/me/notifications` (`.strict()` против mass assignment): имя до 50, дата `YYYY-MM-DD` с 1900 года, телефон до 50 (7–15 цифр), telegram до 100 (ник, не ссылка), `""`/`null` очищает контакт, фото до 200 000 символов и только `data:image` в base64 — png, jpeg, webp, gif (BE-184); настройки — только четыре boolean. Роль и query `GET /users/directory` (BE-125). | `roleSchema`, `directoryQuerySchema`, `updateProfileSchema`, `updateNotificationSettingsSchema`, `MAX_AVATAR_URL_LENGTH` |
+| `domain/validation/avatarImage.ts` | Фото профиля: разбор data URL, сигнатура и размеры PNG, JPEG, WebP, GIF из заголовка файла (BE-255). | `parseAvatar`, `isSafeAvatar`, `MAX_AVATAR_SIDE` |
 | `domain/validation/boardingSchemas.ts` | Zod-схемы пансиона; мутации — `.strict()`: отметка (заметка до 500, координаты в диапазоне, `null` допустим), заявление на выезд (даты — строгий ISO до 50 символов, возврат позже выезда), смена статуса (`APPROVED`/`REJECTED`), `:id` — UUID; query списка заявлений (`status`, `days`, `limit` ≤ 100; BE-81). | `boardingCheckInSchema`, `createLeaveRequestSchema`, `updateLeaveRequestStatusSchema`, `leaveRequestIdParamsSchema`, `leaveRequestsQuerySchema` |
 | `domain/validation/notificationSchemas.ts` | Zod-схемы списка уведомлений: `limit` 1–100 (по умолчанию 50), `offset`, UUID в пути (BE-176). | `notificationListQuerySchema`, `notificationIdParamsSchema` |
 | `domain/validation/deadlineSchemas.ts` | Zod-схемы создания дедлайна (срок без смещения — МСК, границы дат), статуса выполнения и `:deadlineId`. | `createDeadlineSchema`, `completeDeadlineSchema`, `deadlineIdParamsSchema` |
@@ -140,6 +141,7 @@
 | `application/notification/MarkNotificationsReadUseCase.ts` | Отметка одного или всех своих уведомлений прочитанными (BE-176). | `class MarkNotificationsReadUseCase` |
 | `application/notification/PurgeExpiredNotificationsUseCase.ts` | Retention (BE-176): удаляет уведомления старше `NOTIFICATION_RETENTION_DAYS` дней. | `class PurgeExpiredNotificationsUseCase` |
 | `application/user/GetCurrentUserUseCase.ts` | Сценарий получения профиля текущего пользователя по JWT ID. | `class GetCurrentUserUseCase` |
+| `application/user/GetUserAvatarUseCase.ts` | Фото профиля отдельно от списков; заблокированного видит только администрация (BE-254). | `class GetUserAvatarUseCase` |
 | `application/user/UpdateProfileUseCase.ts` | Сценарий редактирования личных данных (имя, фамилия). | `class UpdateProfileUseCase` |
 | `application/user/ChangePasswordUseCase.ts` | Смена пароля: проверка текущего, политика, снятие `mustChangePassword`, новый токен. | `class ChangePasswordUseCase` |
 | `application/user/GetTeachersUseCase.ts` | Сценарий выборки всех преподавателей для рейтинга. | `class GetTeachersUseCase` |
@@ -179,7 +181,7 @@
 | `application/boarding/GetLeaveRequestsUseCase.ts` | Сценарий чтения заявлений на выезд с именами учеников (BE-258): `PENDING` с непрошедшим возвращением (BE-183) и решённые за `days` дней, с лимитом (BE-81); сбой БД — общий текст в `Result`, причина в серверном логе (BE-80). | `class GetLeaveRequestsUseCase` |
 | `application/boarding/GetStudentBoardingStatusUseCase.ts` | Сценарий получения статуса пансиона гимназиста (сегодняшний чек-ин, активные заявления). | `class GetStudentBoardingStatusUseCase` |
 | `application/boarding/UpdateLeaveRequestStatusUseCase.ts` | Сценарий согласования или отклонения заявления на выезд: только `PENDING`, решение окончательное и пишется в аудит (BE-79); просроченную одобрить нельзя (BE-219). | `class UpdateLeaveRequestStatusUseCase` |
-| `application/boarding/LeaveRequestExpiryWorker.ts` | Фоновое отклонение нерешённых заявок на выезд с прошедшей датой возвращения (BE-219); заблокированные пропускаются до следующего тика и не прерывают текущий (BE-233). | `class LeaveRequestExpiryWorker` |
+| `application/boarding/LeaveRequestExpiryWorker.ts` | Фоновое отклонение нерешённых заявок на выезд с прошедшей датой возвращения (BE-219) и повтор уведомлений о решениях, не сохранившихся из-за сбоя (BE-257); заблокированные пропускаются до следующего тика и не прерывают текущий (BE-233). | `class LeaveRequestExpiryWorker` |
 | `application/admin/AdminGetDashboardStatsUseCase.ts` | Сценарий вычисления сводных метрик дашборда администратора; CSI — только по одобренным отзывам (BE-116). | `class AdminGetDashboardStatsUseCase` |
 | `application/admin/AdminGetUsersUseCase.ts` | Сценарий выборки пользователей с пагинацией, поиском и фильтром ролей. | `class AdminGetUsersUseCase` |
 | `application/admin/AdminCreateUserUseCase.ts` | Создание учётки администратором с временным паролем от сервера. | `class AdminCreateUserUseCase` |
@@ -193,6 +195,7 @@
 | `application/admin/GetSubjectsUseCase.ts` | Сценарий получения справочника всех учебных дисциплин. | `class GetSubjectsUseCase` |
 | `application/admin/CreateSubjectUseCase.ts` | Сценарий создания новой учебной дисциплины. | `class CreateSubjectUseCase` |
 | `application/admin/DeleteSubjectUseCase.ts` | Сценарий удаления дисциплины из общешкольного реестра. | `class DeleteSubjectUseCase` |
+| `application/admin/UpdateLessonHomeworkUseCase.ts` | Правка ДЗ урока и дедлайнов по нему; `deadlines: null` — синхронизацию надо повторить (BE-256). | `class UpdateLessonHomeworkUseCase` |
 | `application/admin/AssignTeacherSubjectUseCase.ts` | Сценарий закрепления дисциплины за педагогом (аккредитация). | `class AssignTeacherSubjectUseCase` |
 | `application/admin/teacherExists.ts` | Общая проверка: предмет, урок и замену можно назначить только активному `TEACHER` (BE-127, BE-170). | `ensureActiveTeacher()` |
 | `application/admin/RemoveTeacherSubjectUseCase.ts` | Сценарий отзыва закрепления дисциплины у педагога. | `class RemoveTeacherSubjectUseCase` |

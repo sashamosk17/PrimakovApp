@@ -7,10 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
-import '../../widgets/profile_avatar.dart';
+import '../../widgets/user_avatar.dart';
 import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
+import '../../widgets/tap_target.dart';
 
 class UserProfileDetailScreen extends ConsumerStatefulWidget {
   final User initialUser;
@@ -188,8 +189,8 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                       ],
                     ),
                     child: ClipOval(
-                      child: ProfileAvatar(
-                        avatarUrl: user.avatarUrl,
+                      child: UserAvatar(
+                        user: user,
                         fallback: _buildAvatarFallback(),
                       ),
                     ),
@@ -518,7 +519,9 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
     required VoidCallback? onTap,
   }) {
     final enabled = onTap != null;
-    return GestureDetector(
+    return TapTarget(
+      fill: true,
+      radius: 16,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
@@ -538,7 +541,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: enabled ? color : const Color(0xFF94A3B8),
+                color: enabled ? color : AppColors.textSecondary,
               ),
             ),
           ],
@@ -571,7 +574,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                     title,
                     style: TextStyle(
                       fontSize: 11,
-                      color: isDark ? AppColors.darkTextSecondary : const Color(0xFF94A3B8),
+                      color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -590,7 +593,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
               Icon(
                 LucideIcons.copy,
                 size: 16,
-                color: isDark ? AppColors.darkTextSecondary : const Color(0xFF94A3B8),
+                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
               ),
           ],
         ),

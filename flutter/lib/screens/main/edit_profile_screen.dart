@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import '../../models/api_models.dart';
+import '../../config/app_localizations.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/auth_provider.dart';
 
@@ -25,30 +25,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   void initState() {
     super.initState();
     final currentUser = ref.read(currentUserProvider);
-    final isStudent = currentUser?.role == UserRole.STUDENT;
-    final defaultBirth = isStudent ? '2010-04-12' : '1982-05-18';
-    final defaultPhone = '+7 (999) 123-45-67';
-    final defaultTg = currentUser != null && currentUser.email.isNotEmpty
-        ? '@${currentUser.email.split("@")[0]}'
-        : '@ivan.petrov';
-
-    _firstNameController = TextEditingController(text: currentUser?.firstName ?? 'Иван');
-    _lastNameController = TextEditingController(text: currentUser?.lastName ?? 'Петров');
-    _birthDateController = TextEditingController(
-      text: (currentUser?.birthDate != null && currentUser!.birthDate!.isNotEmpty)
-          ? currentUser.birthDate!.split('T')[0]
-          : defaultBirth,
-    );
-    _phoneController = TextEditingController(
-      text: (currentUser?.phone != null && currentUser!.phone!.isNotEmpty)
-          ? currentUser.phone!
-          : defaultPhone,
-    );
-    _telegramController = TextEditingController(
-      text: (currentUser?.telegram != null && currentUser!.telegram!.isNotEmpty)
-          ? currentUser.telegram!
-          : defaultTg,
-    );
+    _firstNameController = TextEditingController(text: currentUser?.firstName);
+    _lastNameController = TextEditingController(text: currentUser?.lastName);
+    _birthDateController = TextEditingController(text: currentUser?.birthDate?.split('T').first);
+    _phoneController = TextEditingController(text: currentUser?.phone);
+    _telegramController = TextEditingController(text: currentUser?.telegram);
     
     // Listen to changes
     _firstNameController.addListener(_onTextChanged);
@@ -149,7 +130,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Ошибка: ${e.toString()}'),
+            content: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Could not save changes' : 'Не удалось сохранить изменения'),
             backgroundColor: Colors.red,
           ),
         );
@@ -200,7 +181,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         prefixIcon: const Icon(LucideIcons.mail, size: 20),
                       ),
                       enabled: false,
-                      style: const TextStyle(color: Colors.grey),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 16),
 
@@ -214,7 +195,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           prefixIcon: Icon(LucideIcons.graduationCap, size: 20),
                         ),
                         enabled: false,
-                        style: const TextStyle(color: Colors.grey),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -271,6 +252,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         border: const OutlineInputBorder(),
                         prefixIcon: const Icon(LucideIcons.cake, size: 20),
                         suffixIcon: IconButton(
+                          tooltip: AppLocalizations.of(context).translate('pickDate'),
                           icon: const Icon(LucideIcons.calendar, size: 20),
                           onPressed: _selectBirthDate,
                         ),

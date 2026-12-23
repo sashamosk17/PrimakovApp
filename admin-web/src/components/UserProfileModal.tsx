@@ -1,3 +1,4 @@
+import { schoolDate } from "../api/snapshot";
 import { Icon } from "./ui/Icon";
 import React, { useEffect, useState } from "react";
 import type { User, UserProfileDTO, LessonProfileDTO } from "../types";
@@ -24,7 +25,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [profile, setProfile] = useState<UserProfileDTO | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().slice(0, 10)
+    schoolDate()
   );
 
   useEffect(() => {
@@ -150,6 +151,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-slate-900 to-slate-800 text-white relative">
           <button
+            aria-label={t("modals.close")}
             onClick={onClose}
             className="absolute top-5 right-5 text-slate-300 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors"
           >
@@ -343,6 +345,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </div>
               <input
                 type="date"
+                aria-label={t("users.scheduleTitle")}
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 className="text-xs font-semibold px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary text-slate-700"

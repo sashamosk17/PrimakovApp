@@ -22,6 +22,27 @@ class AppLocalizations {
       'delete': 'Удалить',
       'close': 'Закрыть',
       'retry': 'Повторить',
+      'loginLocked': 'Вход временно закрыт: слишком много попыток.',
+      'passwordAttemptsLocked': 'Слишком много попыток.',
+      'retryIn': 'Повторите через {minutes} мин.',
+      'retryLater': 'Повторите позже.',
+      'showPassword': 'Показать пароль',
+      'hidePassword': 'Скрыть пароль',
+      'pickDate': 'Выбрать дату',
+      'showOnMap': 'Показать на карте',
+      'previousNews': 'Предыдущая новость',
+      'nextNews': 'Следующая новость',
+      'changeLanguage': 'Сменить язык',
+      'changePhoto': 'Изменить фото профиля',
+      'markDone': 'Выполнено',
+      'homeworkOf': 'Домашнее задание',
+      'starOf': 'Оценка {n} из 5',
+      'loginInvalid': 'Неверный email или пароль.',
+      'loginFailed': 'Не удалось войти. Повторите попытку.',
+      'noConnection': 'Нет соединения с сервером. Проверьте интернет и повторите.',
+      'currentPasswordWrong': 'Текущий пароль введён неверно.',
+      'newPasswordSame': 'Новый пароль должен отличаться от текущего.',
+      'passwordChangeFailed': 'Не удалось сменить пароль.',
       'accountIssuedBySchool': 'Нет аккаунта? Его выдаёт гимназия — обратитесь к классному руководителю или в IT-службу.',
       'loadFailed': 'Не удалось загрузить данные. Проверьте подключение и повторите.',
       'forcedPasswordChangeTitle': 'Задайте свой пароль',
@@ -182,7 +203,8 @@ class AppLocalizations {
 
       // Teacher Ratings
       'rateTeacher': 'Оценить учителя',
-      'anonymousReview': 'Анонимный отзыв',
+      'reviewHint': 'Поделитесь своим мнением',
+      'reviewPrivacy': 'Учителя и другие ученики не увидят, кто написал отзыв',
       'score': 'Оценка',
       'comment': 'Комментарий',
       'submitRating': 'Отправить отзыв',
@@ -255,7 +277,7 @@ class AppLocalizations {
       'allTasksDone': 'Все задания выполнены',
       'checkDeadlines': 'Проверить',
       'activeTasksCount': 'активных задачи',
-      'allDoneOnTime': 'Все сдано вовремя',
+      'noTasksToday': 'Заданий нет',
       'progress': 'Прогресс',
       'cafeteria': 'Столовая',
       'balance': 'Баланс',
@@ -346,6 +368,27 @@ class AppLocalizations {
       'delete': 'Delete',
       'close': 'Close',
       'retry': 'Retry',
+      'loginLocked': 'Sign-in is temporarily closed: too many attempts.',
+      'passwordAttemptsLocked': 'Too many attempts.',
+      'retryIn': 'Try again in {minutes} min.',
+      'retryLater': 'Try again later.',
+      'showPassword': 'Show password',
+      'hidePassword': 'Hide password',
+      'pickDate': 'Pick a date',
+      'showOnMap': 'Show on the map',
+      'previousNews': 'Previous news',
+      'nextNews': 'Next news',
+      'changeLanguage': 'Change language',
+      'changePhoto': 'Change profile photo',
+      'markDone': 'Done',
+      'homeworkOf': 'Homework',
+      'starOf': 'Rating {n} of 5',
+      'loginInvalid': 'Wrong email or password.',
+      'loginFailed': 'Could not sign in. Try again.',
+      'noConnection': 'No connection to the server. Check the internet and try again.',
+      'currentPasswordWrong': 'The current password is wrong.',
+      'newPasswordSame': 'The new password must differ from the current one.',
+      'passwordChangeFailed': 'Could not change the password.',
       'accountIssuedBySchool': 'No account yet? The school issues accounts — contact your homeroom teacher or IT support.',
       'loadFailed': 'Could not load data. Check your connection and try again.',
       'forcedPasswordChangeTitle': 'Set your own password',
@@ -506,7 +549,8 @@ class AppLocalizations {
 
       // Teacher Ratings
       'rateTeacher': 'Rate Teacher',
-      'anonymousReview': 'Anonymous Review',
+      'reviewHint': 'Share your opinion',
+      'reviewPrivacy': 'Teachers and other students will not see who wrote the review',
       'score': 'Score',
       'comment': 'Comment',
       'submitRating': 'Submit Feedback',
@@ -579,7 +623,7 @@ class AppLocalizations {
       'allTasksDone': 'All tasks completed',
       'checkDeadlines': 'Review',
       'activeTasksCount': 'active tasks',
-      'allDoneOnTime': 'All completed on time',
+      'noTasksToday': 'No tasks',
       'progress': 'Progress',
       'cafeteria': 'Canteen',
       'balance': 'Balance',
@@ -670,6 +714,10 @@ class AppLocalizations {
         _localizedValues['ru']?[key] ??
         key;
   }
+
+  /// «Слишком много попыток» и сколько ждать; без срока от сервера минуты не выдумываются.
+  String locked(String key, int? minutes) =>
+      '${translate(key)} ${minutes == null ? translate('retryLater') : translate('retryIn').replaceFirst('{minutes}', '$minutes')}';
 
   // Getters for convenience
   String get appName => translate('appName');

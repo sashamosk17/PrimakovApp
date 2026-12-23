@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_localizations.dart';
+import '../../config/ui_error.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../utils/password_policy.dart';
@@ -59,11 +60,21 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
-          content: Text('${loc.error}: ${e.toString().replaceFirst('Exception: ', '')}'),
+          content: Text(_changeError(loc, e)),
           backgroundColor: Colors.red,
         ),
       );
     }
+  }
+
+  String _changeError(AppLocalizations loc, Exception error) {
+    if (error is! ApiFailure) return loc.translate('passwordChangeFailed');
+    if (error.rateLimited) return loc.locked('passwordAttemptsLocked', error.waitMinutes);
+    if (error.offline) return loc.translate('noConnection');
+    // Отдельных кодов у этих отказов нет: сервер различает их текстом (ChangePasswordUseCase)
+    if (error.message.contains('Current password is incorrect')) return loc.translate('currentPasswordWrong');
+    if (error.message.contains('must be different')) return loc.translate('newPasswordSame');
+    return loc.translate('passwordChangeFailed');
   }
 
   Widget _passwordField({
@@ -84,6 +95,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         border: const OutlineInputBorder(),
         prefixIcon: const Icon(LucideIcons.lock, size: 20),
         suffixIcon: IconButton(
+          tooltip: AppLocalizations.of(context).translate(obscure ? 'showPassword' : 'hidePassword'),
           icon: Icon(obscure ? LucideIcons.eyeOff : LucideIcons.eye, size: 20),
           onPressed: onToggle,
         ),
@@ -105,7 +117,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           children: [
             Text(
               widget.forced ? loc.forcedPasswordChangeHint : loc.changePasswordHint,
-              style: const TextStyle(fontSize: 14, color: Colors.grey),
+              style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             if (_asksCurrentPassword) ...[
@@ -127,7 +139,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               onToggle: () => setState(() => _obscureNewPassword = !_obscureNewPassword),
               validator: (value) {
                 final violation = passwordPolicyViolation(value ?? '');
-                return violation == null ? null : loc.translate(violation);
+                if (violation != null) return loc.translate(violation);
+                final current = widget.temporaryPassword ?? _currentPasswordController.text;
+                return value == current ? loc.translate('newPasswordSame') : null;
               },
             ),
             const SizedBox(height: 16),
@@ -140,7 +154,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               validator: (value) => value != _newPasswordController.text ? loc.passwordsDoNotMatch : null,
             ),
             const SizedBox(height: 8),
-            Text(loc.passwordRules, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            Text(loc.passwordRules, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 32),
             SizedBox(
               width: double.infinity,

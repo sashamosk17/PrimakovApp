@@ -1,6 +1,8 @@
+import { schoolDate } from "../api/snapshot";
+import { HomeworkModal } from "../components/HomeworkModal";
 import { Icon } from "../components/ui/Icon";
-import React, { useState, useMemo, useCallback } from "react";
-import type { Schedule, Lesson, Subject, User, TeacherAssignment, LessonType } from "../types";
+import React, { useId, useState, useMemo, useCallback } from "react";
+import type { HomeworkUpdate, Schedule, Lesson, Subject, User, TeacherAssignment, LessonType } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 
 export interface ScheduleViewProps {
@@ -23,6 +25,7 @@ export interface ScheduleViewProps {
     subgroupName?: string;
     studentId?: string;
   }) => Promise<void>;
+  onUpdateHomework: (lessonId: string, homework: string | null) => Promise<HomeworkUpdate>;
   onDeleteLesson?: (scheduleId: string, lessonId: string) => Promise<void>;
   onCreateSchedule?: (groupId: string, date: string) => Promise<any>;
   onCreateSubject: (name: string, description?: string) => Promise<void>;
@@ -117,10 +120,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   onDeleteSubject,
   onAssignTeacher,
   onRemoveAssignment,
+  onUpdateHomework,
   onTriggerPushAlerts,
   onOpenImportMeshModal,
 }) => {
   const { t, language } = useLanguage();
+  const fieldId = useId();
+  const pickTeacher = language === "en" ? "Select a teacher" : "Выберите учителя";
+  const pickSubject = language === "en" ? "Select a subject" : "Выберите предмет";
   // Main Navigation Tabs
   const [activeTab, setActiveTab] = useState<"schedules" | "subjects" | "assignments">("schedules");
 
@@ -139,17 +146,21 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const [expandedStudentIds, setExpandedStudentIds] = useState<Set<string>>(new Set());
 
   // Selected Teacher for Teacher View Mode
-  const [selectedTeacherId, setSelectedTeacherId] = useState<string>(teachers[0]?.id || "");
+  const [selectedTeacherId, setSelectedTeacherId] = useState("");
 
   // Date filter (defaults to today)
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
+    return schoolDate();
   });
 
   // Search subjects
   const [searchSubject, setSearchSubject] = useState("");
 
   // Modals state
+  const [homeworkLesson, setHomeworkLesson] = useState<Lesson | null>(null);
+  const homeworkLabel = (lesson: Lesson) => lesson.homeworkDescription
+    ? (language === "en" ? "Edit homework" : "Изменить ДЗ")
+    : (language === "en" ? "Add homework" : "Добавить ДЗ");
   const [isSubModalOpen, setIsSubModalOpen] = useState(false);
   const [selectedLessonForSub, setSelectedLessonForSub] = useState<{ scheduleId: string; lesson: Lesson } | null>(null);
   const [subTeacherId, setSubTeacherId] = useState("");
@@ -160,9 +171,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const [newSubjDesc, setNewSubjDesc] = useState("");
 
   const [isAddLessonOpen, setIsAddLessonOpen] = useState(false);
-  const [targetScheduleId, setTargetScheduleId] = useState("");
-  const [newLessonSubject, setNewLessonSubject] = useState(subjects[0]?.name || "Математика");
-  const [newLessonTeacherId, setNewLessonTeacherId] = useState(teachers[0]?.id || "");
+  // Класс, которому добавляют урок: в шахматке и ИУП он отличается от выбранного в фильтре (AW-32)
+  const [lessonClassId, setLessonClassId] = useState("");
+  const [newLessonSubject, setNewLessonSubject] = useState("");
+  const [newLessonTeacherId, setNewLessonTeacherId] = useState("");
   const [newLessonStart, setNewLessonStart] = useState("08:30");
   const [newLessonEnd, setNewLessonEnd] = useState("09:15");
   const [newLessonRoom, setNewLessonRoom] = useState("301");
@@ -172,9 +184,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const [newLessonStudentId, setNewLessonStudentId] = useState("");
   const [newLessonHw, setNewLessonHw] = useState("");
 
-  // Teacher Assignment selection
-  const [selectedTeacherForAssign, setSelectedTeacherForAssign] = useState<string>(teachers[0]?.id || "");
-  const [selectedSubjectForAssign, setSelectedSubjectForAssign] = useState<string>(subjects[0]?.id || "");
+  // Пустой выбор — подсказка в списке: первый элемент выглядел бы выбранным, пока списки грузятся (AW-27)
+  const [selectedTeacherForAssign, setSelectedTeacherForAssign] = useState("");
+  const [selectedSubjectForAssign, setSelectedSubjectForAssign] = useState("");
 
   // Status banners & loading
   const [pushStatusMessage, setPushStatusMessage] = useState<string | null>(null);
@@ -286,17 +298,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   // Pre-fill and open modal to add an individual lesson for a specific student
   const handleOpenAddLessonForStudent = (student: User) => {
     const studentClass = student.groupName || (selectedClassId === "ALL" ? "10-А" : selectedClassId);
-    const sched = schedules.find(
-      (s) =>
-        (s.groupId === studentClass ||
-          formatClassName(s.groupId, allUsers) === formatClassName(studentClass, allUsers)) &&
-        s.date === selectedDate
-    );
-    if (sched) {
-      setTargetScheduleId(sched.id);
-    }
-    setNewLessonSubject(subjects[0]?.name || "Математика");
-    setNewLessonTeacherId(teachers[0]?.id || "");
+    setLessonClassId(studentClass);
+    setNewLessonSubject("");
+    setNewLessonTeacherId("");
     setNewLessonStart("08:30");
     setNewLessonEnd("09:15");
     setNewLessonRoom("301");
@@ -315,16 +319,21 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     return ALL_GYMNASIUM_CLASSES.filter((c) => c.stage === stageFilter);
   }, [stageFilter]);
 
+  const findSchedule = useCallback(
+    (classId: string) =>
+      schedules.find(
+        (s) =>
+          (s.groupId === classId || formatClassName(s.groupId, allUsers) === formatClassName(classId, allUsers)) &&
+          s.date === selectedDate
+      ),
+    [schedules, selectedDate, allUsers]
+  );
+
   // Current Schedule for selected Class & Date
   const currentClassSchedule = useMemo(() => {
     if (selectedClassId === "ALL") return undefined;
-    return schedules.find(
-      (s) =>
-        (s.groupId === selectedClassId ||
-          formatClassName(s.groupId, allUsers) === formatClassName(selectedClassId, allUsers)) &&
-        s.date === selectedDate
-    );
-  }, [schedules, selectedClassId, selectedDate, allUsers]);
+    return findSchedule(selectedClassId);
+  }, [findSchedule, selectedClassId]);
 
   // Filtered lessons for IUP Student Mode
   const displayedLessons = useMemo(() => {
@@ -439,7 +448,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   // Handlers
   const handleOpenSubstituteModal = (scheduleId: string, lesson: Lesson) => {
     setSelectedLessonForSub({ scheduleId, lesson });
-    setSubTeacherId(teachers.find((t) => t.id !== lesson.teacherId)?.id || teachers[0]?.id || "");
+    setSubTeacherId("");
     setSubComment("Замена по болезни");
     setIsSubModalOpen(true);
     setActionError(null);
@@ -511,14 +520,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     }
   };
 
-  const handleOpenAddLessonModal = () => {
-    if (currentClassSchedule) {
-      setTargetScheduleId(currentClassSchedule.id);
-    }
-    setNewLessonSubject(subjects[0]?.name || "Математика");
-    setNewLessonTeacherId(teachers[0]?.id || "");
-    setNewLessonStart("08:30");
-    setNewLessonEnd("09:15");
+  const handleOpenAddLessonModal = (classId = selectedClassId, slot = GYMNASIUM_BELL_SLOTS[0]) => {
+    setLessonClassId(classId);
+    setNewLessonSubject("");
+    setNewLessonTeacherId("");
+    setNewLessonStart(slot.start);
+    setNewLessonEnd(slot.end);
     setNewLessonRoom("301");
     setNewLessonFloor(3);
     setNewLessonType("CLASS");
@@ -532,15 +539,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const handleAddLessonSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    let scheduleIdToUse = targetScheduleId;
-    if (!scheduleIdToUse && currentClassSchedule) {
-      scheduleIdToUse = currentClassSchedule.id;
-    }
+    let scheduleIdToUse = findSchedule(lessonClassId)?.id ?? "";
 
     if (!scheduleIdToUse) {
       if (onCreateSchedule) {
         try {
-          const created = await onCreateSchedule(selectedClassId, selectedDate);
+          const created = await onCreateSchedule(lessonClassId, selectedDate);
           scheduleIdToUse = created?.id || "";
         } catch (err: any) {
           setActionError("Сначала создайте расписание на выбранную дату.");
@@ -627,7 +631,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -637,7 +641,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={handleTriggerPush}
             disabled={isProcessingPush}
@@ -668,7 +672,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             <Icon className="text-emerald-600 text-sm" name="check_circle" />
             {pushStatusMessage}
           </span>
-          <button onClick={() => setPushStatusMessage(null)} className="text-emerald-700 hover:text-emerald-900 font-bold">
+          <button aria-label={t("modals.close")} onClick={() => setPushStatusMessage(null)} className="text-emerald-700 hover:text-emerald-900 font-bold">
             ✕
           </button>
         </div>
@@ -681,14 +685,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             <Icon className="text-red-600 text-sm" name="error" />
             {actionError}
           </span>
-          <button onClick={() => setActionError(null)} className="text-red-700 hover:text-red-900 font-bold">
+          <button aria-label={t("modals.close")} onClick={() => setActionError(null)} className="text-red-700 hover:text-red-900 font-bold">
             ✕
           </button>
         </div>
       )}
 
       {/* Main Tabs */}
-      <div className="flex border-b border-slate-200 gap-8">
+      <div className="flex flex-wrap border-b border-slate-200 gap-x-8 gap-y-2">
         <button
           onClick={() => setActiveTab("schedules")}
           className={`pb-3 text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
@@ -730,10 +734,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {activeTab === "schedules" && (
         <div className="space-y-6">
           {/* Controls Bar: View Modes & Date */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               {/* View Mode Selector */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">{language === "en" ? "View:" : "Режим:"}</span>
                 <button
                   onClick={() => setViewMode("CLASSES")}
@@ -784,17 +788,18 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </div>
 
               {/* Date Controls */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{language === "en" ? "Date:" : "Дата:"}</span>
                 <input
                   type="date"
+                  aria-label={language === "en" ? "Date" : "Дата"}
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-sm"
                 />
                 <button
                   onClick={() => {
-                    const today = new Date().toISOString().split("T")[0];
+                    const today = schoolDate();
                     setSelectedDate(today);
                   }}
                   className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer transition-all"
@@ -881,7 +886,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     >
                       {cls.name}
                       {cls.specialization && (
-                        <span className="ml-1 text-[10px] opacity-75 font-normal">
+                        <span className="ml-1 text-[10px] font-normal">
                           ({cls.specialization.split(" ")[0]})
                         </span>
                       )}
@@ -896,16 +901,18 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
             {/* Teacher View Subselector */}
             {viewMode === "TEACHERS" && (
-              <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row items-center gap-3">
+              <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center gap-3">
                 <div className="flex items-center gap-2">
                   <Icon className="text-blue-600 text-sm" name="school" />
                   <span className="text-xs font-bold text-slate-700">Преподаватель:</span>
                 </div>
                 <select
+                  aria-label={pickTeacher}
                   value={selectedTeacherId}
                   onChange={(e) => setSelectedTeacherId(e.target.value)}
-                  className="flex-1 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-sm"
+                  className="flex-1 min-w-0 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-sm"
                 >
+                  <option value="">{pickTeacher}</option>
                   {teachers.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.lastName} {t.firstName} — {t.email}
@@ -921,7 +928,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
           {/* Schedule Body: Mode-Specific Rendering */}
           {viewMode === "MATRIX" ? (
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 overflow-x-auto">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
                 <div>
                   <h2 className="text-base font-bold text-slate-800">
@@ -931,7 +938,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     Сетка звонков 1–8 гимназии по классам • Проверка коллизий и покрытие уроками
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Ступень:</span>
                   {(["ALL", "HIGH", "MIDDLE", "PRIMARY"] as const).map((st) => (
                     <button
@@ -1005,7 +1012,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                   <div className="flex items-center justify-between text-[9px] text-slate-400 pt-0.5">
                                     <span className="font-mono">Каб. {lesson.room}</span>
                                     {onDeleteLesson && (
-                                      <button
+                                      <button aria-label={`${language === "en" ? "Cancel lesson" : "Отменить урок"}: ${lesson.subject}, ${c.name}`}
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           if (confirm(`Отменить урок "${lesson.subject}" для ${c.name}?`)) {
@@ -1021,16 +1028,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                   </div>
                                 </div>
                               ) : (
-                                <div
+                                <button
+                                  type="button"
                                   onClick={() => {
                                     setSelectedClassId(c.id);
-                                    handleOpenAddLessonModal();
+                                    handleOpenAddLessonModal(c.id, slot);
                                   }}
-                                  className="h-16 flex items-center justify-center text-slate-300 hover:text-primary hover:bg-red-50/40 rounded-xl transition-all cursor-pointer border border-transparent hover:border-red-200"
+                                  className="h-16 w-full flex items-center justify-center text-slate-500 hover:text-primary hover:bg-red-50/40 rounded-xl transition-all cursor-pointer border border-transparent hover:border-red-200"
                                   title={`Назначить урок в ${slot.label} для ${c.name}`}
                                 >
                                   <span className="text-[11px] font-bold">+</span>
-                                </div>
+                                </button>
                               )}
                             </td>
                           );
@@ -1045,7 +1053,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             /* ============================================================== */
             /* VIEW MODE: STUDENTS (IUP ACCORDION VIEW)                       */
             /* ============================================================== */
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-4">
               {/* Header with Title and "Раскрыть для всех" button */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
@@ -1079,18 +1087,20 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
               {/* Live Search Input for ANY Student in Gymnasium */}
               <div className="relative w-full">
-                <Icon className="absolute left-3.5 top-2.5 text-slate-400 text-base" name="person_search" />
+                <Icon className="absolute left-3.5 inset-y-0 my-auto text-slate-400 text-base" name="person_search" />
                 <input
                   type="text"
                   placeholder="Введите фамилию или имя любого ученика гимназии (например: Морозов, Попов, Анна)..."
+                  aria-label={language === "en" ? "Find a student" : "Поиск ученика"}
                   value={studentSearchQuery}
                   onChange={(e) => setStudentSearchQuery(e.target.value)}
                   className="w-full pl-10 pr-10 py-2.5 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white shadow-xs"
                 />
                 {studentSearchQuery && (
                   <button
+                    aria-label={language === "en" ? "Clear search" : "Очистить поиск"}
                     onClick={() => setStudentSearchQuery("")}
-                    className="absolute right-3.5 top-2 text-slate-400 hover:text-slate-600 text-xs font-bold w-6 h-6 flex items-center justify-center cursor-pointer rounded-full hover:bg-slate-100"
+                    className="absolute right-1 inset-y-0 my-auto text-slate-400 hover:text-slate-600 text-xs font-bold w-6 h-6 flex items-center justify-center cursor-pointer rounded-full hover:bg-slate-100"
                   >
                     ✕
                   </button>
@@ -1219,7 +1229,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                       </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2 self-end sm:self-center">
+                                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-center">
+                                      <button
+                                        onClick={() => setHomeworkLesson(lesson)}
+                                        className="px-2.5 py-1 rounded-lg text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-all cursor-pointer"
+                                      >
+                                        {homeworkLabel(lesson)}
+                                      </button>
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation();
@@ -1274,7 +1290,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             /* ============================================================== */
             /* VIEW MODE: CLASSES & TEACHERS (TIMETABLE VIEW)                */
             /* ============================================================== */
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-primary font-black text-sm">
@@ -1287,7 +1303,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <div>
                   <h2 className="text-base font-bold text-slate-800">
                     {viewMode === "TEACHERS"
-                      ? `Расписание преподавателя: ${getTeacherName(selectedTeacherId)}`
+                      ? selectedTeacherId ? `Расписание преподавателя: ${getTeacherName(selectedTeacherId)}` : pickTeacher
                       : `Расписание класса ${selectedClassId}`}
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -1297,7 +1313,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </div>
 
               {viewMode !== "TEACHERS" && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {!currentClassSchedule && (
                     <button
                       onClick={handleCreateScheduleForCurrentDay}
@@ -1310,7 +1326,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   )}
 
                   <button
-                    onClick={handleOpenAddLessonModal}
+                    onClick={() => handleOpenAddLessonModal()}
                     className="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
                   >
                     <Icon className="text-sm" name="add" />
@@ -1334,7 +1350,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 </p>
                 {viewMode !== "TEACHERS" && (
                   <button
-                    onClick={handleOpenAddLessonModal}
+                    onClick={() => handleOpenAddLessonModal()}
                     className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-hover transition-all cursor-pointer inline-flex items-center gap-2"
                   >
                     <Icon className="text-sm" name="add" />
@@ -1395,7 +1411,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-2 self-end md:self-center">
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end md:self-center">
+                      <button
+                        onClick={() => setHomeworkLesson(lesson)}
+                        className="px-3 py-1.5 rounded-xl text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-all cursor-pointer"
+                      >
+                        {homeworkLabel(lesson)}
+                      </button>
                       <button
                         onClick={() =>
                           handleOpenSubstituteModal(
@@ -1436,7 +1458,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
       {/* TAB 2: SUBJECTS DIRECTORY */}
       {activeTab === "subjects" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-800">Справочник учебных дисциплин</h2>
@@ -1445,13 +1467,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <input
                 type="text"
                 placeholder="Поиск предмета..."
+                aria-label={language === "en" ? "Find a subject" : "Поиск предмета"}
                 value={searchSubject}
                 onChange={(e) => setSearchSubject(e.target.value)}
-                className="px-3.5 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white w-64 shadow-xs"
+                className="px-3.5 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white w-full sm:w-64 shadow-xs"
               />
               <button
                 onClick={() => setIsAddSubjectOpen(true)}
@@ -1505,7 +1528,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
       {/* TAB 3: TEACHER ASSIGNMENTS */}
       {activeTab === "assignments" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-800">Матрица закрепления преподавателей</h2>
@@ -1521,13 +1544,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-col md:flex-row items-center gap-3"
           >
             <div className="flex-1 w-full">
-              <label className="text-[11px] font-bold text-slate-500 block mb-1">Преподаватель:</label>
+              <label htmlFor={`${fieldId}-1`} className="text-[11px] font-bold text-slate-500 block mb-1">Преподаватель:</label>
               <select
+                id={`${fieldId}-1`}
                 value={selectedTeacherForAssign}
                 onChange={(e) => setSelectedTeacherForAssign(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-xs"
                 required
               >
+                <option value="">{pickTeacher}</option>
                 {teachers.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.lastName} {t.firstName} ({t.email})
@@ -1537,13 +1562,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             </div>
 
             <div className="flex-1 w-full">
-              <label className="text-[11px] font-bold text-slate-500 block mb-1">Предмет:</label>
+              <label htmlFor={`${fieldId}-2`} className="text-[11px] font-bold text-slate-500 block mb-1">Предмет:</label>
               <select
+                id={`${fieldId}-2`}
                 value={selectedSubjectForAssign}
                 onChange={(e) => setSelectedSubjectForAssign(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-xs"
                 required
               >
+                <option value="">{pickSubject}</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -1612,13 +1639,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         </div>
       )}
 
+      {homeworkLesson && (
+        <HomeworkModal lesson={homeworkLesson} onSave={onUpdateHomework} onClose={() => setHomeworkLesson(null)} />
+      )}
+
       {/* MODAL 1: ADD LESSON */}
       {isAddLessonOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="glass-modal animate-modal-pop rounded-3xl max-w-xl w-full p-6 max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-bold text-base text-slate-800">Добавить урок в расписание</h3>
-              <button onClick={() => setIsAddLessonOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button aria-label={t("modals.close")} onClick={() => setIsAddLessonOpen(false)} className="text-slate-400 hover:text-slate-600">
                 ✕
               </button>
             </div>
@@ -1628,7 +1659,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs">
                 <div>
                   <span className="text-slate-400 font-medium">Класс: </span>
-                  <span className="font-bold text-slate-800">{selectedClassId}</span>
+                  <span className="font-bold text-slate-800">{lessonClassId}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 font-medium">Дата: </span>
@@ -1638,13 +1669,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
               {/* Subject */}
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Предмет:</label>
+                <label htmlFor={`${fieldId}-3`} className="text-xs font-semibold text-slate-700 block mb-1">Предмет:</label>
                 <select
+                  id={`${fieldId}-3`}
+                  name="subject"
                   value={newLessonSubject}
                   onChange={(e) => setNewLessonSubject(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
                   required
                 >
+                  <option value="">{pickSubject}</option>
                   {subjects.map((s) => (
                     <option key={s.id} value={s.name}>
                       {s.name} {s.description ? `(${s.description})` : ""}
@@ -1655,13 +1689,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
               {/* Teacher */}
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Преподаватель:</label>
+                <label htmlFor={`${fieldId}-4`} className="text-xs font-semibold text-slate-700 block mb-1">Преподаватель:</label>
                 <select
+                  id={`${fieldId}-4`}
+                  name="teacherId"
                   value={newLessonTeacherId}
                   onChange={(e) => setNewLessonTeacherId(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
                   required
                 >
+                  <option value="">{pickTeacher}</option>
                   {teachers.map((t) => {
                     const isAccredited = accreditedTeachersForSubject.includes(t.id);
                     return (
@@ -1676,8 +1713,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               {/* Lesson Type & Subgroup */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Тип занятия:</label>
+                  <label htmlFor={`${fieldId}-5`} className="text-xs font-semibold text-slate-700 block mb-1">Тип занятия:</label>
                   <select
+                    id={`${fieldId}-5`}
                     value={newLessonType}
                     onChange={(e) => setNewLessonType(e.target.value as LessonType)}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
@@ -1690,11 +1728,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                  <label htmlFor={`${fieldId}-6`} className="text-xs font-semibold text-slate-700 block mb-1">
                     {newLessonType === "INDIVIDUAL" ? "Ученик (ИУП):" : "Название подгруппы/профиля:"}
                   </label>
                   {newLessonType === "INDIVIDUAL" ? (
                     <select
+                      id={`${fieldId}-6`}
                       value={newLessonStudentId}
                       onChange={(e) => setNewLessonStudentId(e.target.value)}
                       className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
@@ -1709,6 +1748,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   ) : (
                     <input
                       type="text"
+                      aria-label="Название подгруппы или профиля"
                       placeholder="Напр. Группа 1 (Advanced), Физ-Мат..."
                       value={newLessonSubgroup}
                       onChange={(e) => setNewLessonSubgroup(e.target.value)}
@@ -1745,8 +1785,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               {/* Time Start & End */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Начало:</label>
+                  <label htmlFor={`${fieldId}-7`} className="text-xs font-semibold text-slate-700 block mb-1">Начало:</label>
                   <input
+                    id={`${fieldId}-7`}
                     type="time"
                     value={newLessonStart}
                     onChange={(e) => setNewLessonStart(e.target.value)}
@@ -1755,8 +1796,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Окончание:</label>
+                  <label htmlFor={`${fieldId}-8`} className="text-xs font-semibold text-slate-700 block mb-1">Окончание:</label>
                   <input
+                    id={`${fieldId}-8`}
                     type="time"
                     value={newLessonEnd}
                     onChange={(e) => setNewLessonEnd(e.target.value)}
@@ -1769,8 +1811,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               {/* Room & Floor */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Кабинет:</label>
+                  <label htmlFor={`${fieldId}-9`} className="text-xs font-semibold text-slate-700 block mb-1">Кабинет:</label>
                   <input
+                    id={`${fieldId}-9`}
                     type="text"
                     value={newLessonRoom}
                     onChange={(e) => setNewLessonRoom(e.target.value)}
@@ -1780,8 +1823,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Этаж:</label>
+                  <label htmlFor={`${fieldId}-10`} className="text-xs font-semibold text-slate-700 block mb-1">Этаж:</label>
                   <input
+                    id={`${fieldId}-10`}
                     type="number"
                     value={newLessonFloor}
                     onChange={(e) => setNewLessonFloor(parseInt(e.target.value, 10))}
@@ -1824,8 +1868,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
               {/* Homework & Topic */}
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Тема и Домашнее задание:</label>
+                <label htmlFor={`${fieldId}-11`} className="text-xs font-semibold text-slate-700 block mb-1">Тема и Домашнее задание:</label>
                 <textarea
+                  id={`${fieldId}-11`}
                   value={newLessonHw}
                   onChange={(e) => setNewLessonHw(e.target.value)}
                   placeholder="Параграф 14, номера 14.1–14.8..."
@@ -1861,7 +1906,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           <div className="glass-modal animate-modal-pop rounded-3xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-bold text-base text-slate-800">Оформление замены преподавателя</h3>
-              <button onClick={() => setIsSubModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button aria-label={t("modals.close")} onClick={() => setIsSubModalOpen(false)} className="text-slate-400 hover:text-slate-600">
                 ✕
               </button>
             </div>
@@ -1888,15 +1933,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
             <form onSubmit={handleSubmitSubstitute} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
+                <label htmlFor={`${fieldId}-12`} className="text-xs font-semibold text-slate-700 block mb-1">
                   Преподаватель на замену:
                 </label>
                 <select
+                  id={`${fieldId}-12`}
                   value={subTeacherId}
                   onChange={(e) => setSubTeacherId(e.target.value)}
                   className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white"
                   required
                 >
+                  <option value="">{pickTeacher}</option>
                   {teachers
                     .filter((t) => t.id !== selectedLessonForSub.lesson.teacherId)
                     .map((t) => (
@@ -1908,8 +1955,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Причина замены / Комментарий:</label>
+                <label htmlFor={`${fieldId}-13`} className="text-xs font-semibold text-slate-700 block mb-1">Причина замены / Комментарий:</label>
                 <input
+                  id={`${fieldId}-13`}
                   type="text"
                   value={subComment}
                   onChange={(e) => setSubComment(e.target.value)}
@@ -1945,15 +1993,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           <div className="glass-modal animate-modal-pop rounded-3xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-bold text-base text-slate-800">Добавить учебную дисциплину</h3>
-              <button onClick={() => setIsAddSubjectOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button aria-label={t("modals.close")} onClick={() => setIsAddSubjectOpen(false)} className="text-slate-400 hover:text-slate-600">
                 ✕
               </button>
             </div>
 
             <form onSubmit={handleCreateSubjectSubmit} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Название предмета:</label>
+                <label htmlFor={`${fieldId}-14`} className="text-xs font-semibold text-slate-700 block mb-1">Название предмета:</label>
                 <input
+                  id={`${fieldId}-14`}
                   type="text"
                   value={newSubjName}
                   onChange={(e) => setNewSubjName(e.target.value)}
@@ -1964,8 +2013,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Кафедра / Описание:</label>
+                <label htmlFor={`${fieldId}-15`} className="text-xs font-semibold text-slate-700 block mb-1">Кафедра / Описание:</label>
                 <textarea
+                  id={`${fieldId}-15`}
                   value={newSubjDesc}
                   onChange={(e) => setNewSubjDesc(e.target.value)}
                   placeholder="Кафедра точных наук, электив для 10-11 классов"

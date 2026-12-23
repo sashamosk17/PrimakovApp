@@ -13,7 +13,7 @@ import '../../utils/directory_search_debouncer.dart';
 import '../../config/app_spacing.dart';
 import '../canteen_menu_screen.dart';
 import '../rooms_list_screen.dart';
-import '../create_request_screen.dart';
+import '../my_requests_screen.dart';
 import '../announcements_screen.dart';
 import '../teacher_ratings_screen.dart';
 import 'schedule_screen.dart';
@@ -25,6 +25,7 @@ import 'boarding_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../models/api_models.dart';
+import '../../widgets/user_avatar.dart';
 
 class ServicesScreen extends ConsumerStatefulWidget {
   const ServicesScreen({Key? key}) : super(key: key);
@@ -61,7 +62,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
     final role = ref.watch(currentUserProvider)?.role;
-    final hasStudentFeatures = role?.hasStudentFeatures ?? true;
+    final hasPersonalGrades = role?.hasPersonalGrades ?? true;
+    final canOpenRatings = role?.canOpenRatings ?? true;
     final canUseBoarding = role?.canUseBoarding ?? true;
 
     return Scaffold(
@@ -124,7 +126,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
-                      visualDensity: VisualDensity.compact,
+                      minimumSize: const Size(48, 48),
                     ),
                   ),
                 ],
@@ -175,6 +177,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           children: [
                             if (_isSearching)
                               IconButton(
+                                tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
                                 icon: Icon(LucideIcons.x,
                                     color: textSecondary, size: 16),
                                 onPressed: () {
@@ -288,7 +291,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                 Expanded(
                   child: GridView.count(
                     padding: const EdgeInsets.only(bottom: 90),
-                    crossAxisCount: 2,
+                    // На телефоне две колонки, шире — столько, чтобы плитка не растягивалась
+                    crossAxisCount: (MediaQuery.sizeOf(context).width / 260).floor().clamp(2, 4),
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
                     mainAxisExtent:
@@ -309,7 +313,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (context) => const CreateRequestScreen(),
+                              builder: (context) => const MyRequestsScreen(),
                             ),
                           );
                         },
@@ -401,7 +405,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           .animate()
                           .fadeIn(duration: 250.ms, delay: 150.ms)
                           .slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      if (canOpenRatings) _InteractiveBentoTile(
                         icon: LucideIcons.star,
                         title: AppLocalizations.of(context)
                             .translate('tileRatings'),
@@ -423,7 +427,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           .animate()
                           .fadeIn(duration: 250.ms, delay: 180.ms)
                           .slideY(begin: 0.05, end: 0),
-                      if (hasStudentFeatures)
+                      if (hasPersonalGrades)
                         _InteractiveBentoTile(
                           icon: LucideIcons.graduationCap,
                           title: AppLocalizations.of(context)
@@ -552,7 +556,8 @@ class _InteractiveBentoTileState extends State<_InteractiveBentoTile> {
           },
           borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
           child: Container(
-            padding: const EdgeInsets.all(16),
+            // На 320 dp иначе «Успеваемость» рвётся посередине слова
+            padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 11 : 16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
               border: Border.all(
@@ -700,14 +705,18 @@ class _UserResultCard extends StatelessWidget {
             color: avatarBg,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Center(
-            child: Text(
-              initials,
-              style: TextStyle(
-                fontFamily: 'Manrope',
-                color: avatarColor,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
+          clipBehavior: Clip.antiAlias,
+          child: UserAvatar(
+            user: user,
+            fallback: Center(
+              child: Text(
+                initials,
+                style: TextStyle(
+                  fontFamily: 'Manrope',
+                  color: avatarColor,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
               ),
             ),
           ),

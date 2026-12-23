@@ -1,6 +1,10 @@
 /// User Provider
 /// State management for user-related data
 
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/api_models.dart';
 import '../services/api/user_service.dart';
@@ -225,6 +229,63 @@ final directorySearchProvider = FutureProvider.autoDispose.family<List<User>, Di
     role: params.role,
     groupName: params.groupName,
   );
+});
+
+/// Пауза перед загрузкой: строки, пролистанные быстрее, запросов не отправляют (общий лимит — 100 в минуту).
+const _avatarDelay = Duration(milliseconds: 150);
+
+/// Сколько фото остаётся в памяти после ухода строки с экрана — как `max-age` на сервере.
+const _avatarTtl = Duration(minutes: 5);
+
+/// Сколько фото можно запросить за минуту: остальная часть лимита нужна самим экранам.
+const _avatarsPerMinute = 40;
+
+class _AvatarBudget {
+  final List<DateTime> _requests = [];
+  DateTime? _pausedUntil;
+
+  bool take() {
+    final now = DateTime.now();
+    if (_pausedUntil?.isAfter(now) ?? false) return false;
+    _requests.removeWhere((at) => now.difference(at) >= const Duration(minutes: 1));
+    if (_requests.length >= _avatarsPerMinute) return false;
+    _requests.add(now);
+    return true;
+  }
+
+  void pause() => _pausedUntil = DateTime.now().add(const Duration(minutes: 1));
+}
+
+final _avatarBudgetProvider = Provider((ref) {
+  ref.watch(tokenProvider);
+  return _AvatarBudget();
+});
+
+/// Фото пользователя для списков. При смене сессии кэш сбрасывается.
+/// Нет фото (404) — запоминается, сбой связи и лимит — нет: строка попробует снова.
+final userAvatarProvider = FutureProvider.autoDispose.family<Uint8List?, String>((ref, userId) async {
+  ref.watch(tokenProvider);
+  final service = ref.watch(userServiceProvider);
+  var gone = false;
+  Timer? expiry;
+  ref.onDispose(() {
+    gone = true;
+    expiry?.cancel();
+  });
+  await Future<void>.delayed(_avatarDelay);
+  final budget = ref.read(_avatarBudgetProvider);
+  if (gone || !budget.take()) return null;
+  Uint8List? bytes;
+  try {
+    bytes = await service.getAvatar(userId);
+  } on DioException catch (e) {
+    if (e.response?.statusCode == 429) budget.pause();
+    if (e.response?.statusCode != 404) return null;
+  }
+  if (gone) return null;
+  final link = ref.keepAlive();
+  expiry = Timer(_avatarTtl, link.close);
+  return bytes;
 });
 
 final userProfileProvider = FutureProvider.family<UserProfileData, String>((ref, userId) async {

@@ -307,8 +307,20 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                     child: CircularProgressIndicator(color: AppColors.primary),
                   ),
                 ),
-                error: (err, _) => Center(
-                  child: Text('Ошибка загрузки истории пансиона: $err', style: TextStyle(color: textSecondary)),
+                error: (_, __) => Center(
+                  child: Column(
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).loadFailed,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: textSecondary),
+                      ),
+                      TextButton(
+                        onPressed: () => ref.read(boardingProvider.notifier).loadStatus(),
+                        child: Text(AppLocalizations.of(context).retry),
+                      ),
+                    ],
+                  ),
                 ),
                 data: (statusData) {
                   final recent = statusData.recentCheckIns;
@@ -485,7 +497,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
 
           SizedBox(
             width: double.infinity,
-            height: 46,
+            height: 48,
             child: ElevatedButton.icon(
               onPressed: _isCheckingIn ? null : _performCheckIn,
               style: ElevatedButton.styleFrom(

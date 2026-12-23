@@ -1,3 +1,4 @@
+import '../config/ui_error.dart';
 /// Announcements Screen
 /// Displays all school announcements with interactive detail sheet & Apple-style card design
 
@@ -117,6 +118,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                         ),
                       ),
                       IconButton(
+                        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                         onPressed: () {
                           HapticFeedback.lightImpact();
                           Navigator.of(ctx).pop();
@@ -293,6 +295,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
           ),
         ),
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(LucideIcons.arrowLeft, color: textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -317,7 +320,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Ошибка загрузки',
+                          Localizations.localeOf(context).languageCode == 'en' ? 'Loading failed' : 'Ошибка загрузки',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -326,7 +329,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          error,
+                          errorText(context, error),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: textSecondary),
                         ),
@@ -336,7 +339,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                             ref.read(announcementProvider.notifier).fetchAnnouncements();
                           },
                           icon: const Icon(LucideIcons.refreshCw, size: 16),
-                          label: const Text('Повторить'),
+                          label: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Retry' : 'Повторить'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed,
                             foregroundColor: Colors.white,

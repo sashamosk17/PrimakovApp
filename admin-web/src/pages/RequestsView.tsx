@@ -1,5 +1,5 @@
 import { Icon } from "../components/ui/Icon";
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import type { ServiceRequest } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
@@ -20,6 +20,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   isQueueOnly = false,
 }) => {
   const { t } = useLanguage();
+  const fieldId = useId();
   const { showToast } = useToast();
   const [filterType, setFilterType] = useState<string>("ALL");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
@@ -116,7 +117,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             <button
               key={s.id}
               onClick={() => setFilterStatus(s.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap flex items-center gap-1.5 ${
                 isSelected
                   ? "bg-primary text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"
@@ -132,7 +133,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
       </div>
 
       {/* Grid of Request Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {filtered.length === 0 ? (
           <div className="col-span-full bg-white p-12 text-center text-slate-400 rounded-3xl border border-slate-100">
             Заявки по выбранным фильтрам отсутствуют
@@ -194,7 +195,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     req.status === "COMPLETED"
                       ? "bg-green-50 text-green-700"
@@ -207,7 +208,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                     {req.status}
                   </span>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       onClick={() => handleOpenResolutionModal(req)}
                       title="Управление заявкой"
@@ -246,7 +247,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   {editingRequest.title}
                 </p>
               </div>
-              <button
+              <button aria-label={t("modals.close")}
                 onClick={() => setEditingRequest(null)}
                 className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"
               >
@@ -256,10 +257,11 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
 
             <div className="space-y-4 text-xs">
               <div className={isQueueOnly ? "hidden" : ""}>
-                <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+                <label htmlFor={`${fieldId}-1`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                   {t("req.assignee")}
                 </label>
                 <select
+                  id={`${fieldId}-1`}
                   value={assigneeInput}
                   onChange={(e) => setAssigneeInput(e.target.value)}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium cursor-pointer"
@@ -274,10 +276,11 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+                <label htmlFor={`${fieldId}-2`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
                   {t("req.resolveNotes")}
                 </label>
                 <textarea
+                  id={`${fieldId}-2`}
                   rows={3}
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
