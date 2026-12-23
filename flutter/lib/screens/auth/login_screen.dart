@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_localizations.dart';
+import '../../config/ui_error.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/locale_provider.dart';
 
@@ -43,16 +44,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      final english = loc.locale.languageCode == 'en';
-      final message = e.toString().contains('Temporary password has expired')
-          ? loc.temporaryPasswordExpired
-          : e.toString().contains('Too many requests')
-              ? (english ? 'Too many requests. Wait a minute.' : 'Слишком много запросов, подождите минуту')
-              : (english ? 'Sign-in failed. Check your credentials and connection.' : 'Не удалось войти. Проверьте данные и соединение.');
       setState(() {
-        _error = message;
+        _error = _loginError(loc, e);
       });
     }
+  }
+
+  String _loginError(AppLocalizations loc, Object error) {
+    if (error is! ApiFailure) return loc.translate('loginFailed');
+    if (error.rateLimited) return loc.locked('loginLocked', error.waitMinutes);
+    if (error.offline) return loc.translate('noConnection');
+    if (error.message.contains('Temporary password has expired')) return loc.temporaryPasswordExpired;
+    return loc.translate(error.statusCode == 401 ? 'loginInvalid' : 'loginFailed');
   }
 
   @override

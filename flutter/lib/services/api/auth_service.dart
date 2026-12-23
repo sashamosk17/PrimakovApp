@@ -4,6 +4,7 @@
 import 'package:dio/dio.dart';
 import '../../models/api_models.dart';
 import '../../config/api_config.dart';
+import '../../config/ui_error.dart';
 
 class AuthService {
   late final Dio _dio;
@@ -42,7 +43,7 @@ class AuthService {
       } else if (e.message != null) {
         errorMessage = e.message!;
       }
-      throw Exception(errorMessage);
+      throw ApiFailure.fromDio(e, errorMessage);
     } catch (e) {
       throw Exception(e.toString().replaceAll('Exception: ', ''));
     }

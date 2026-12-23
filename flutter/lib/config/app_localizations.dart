@@ -22,6 +22,16 @@ class AppLocalizations {
       'delete': 'Удалить',
       'close': 'Закрыть',
       'retry': 'Повторить',
+      'loginLocked': 'Вход временно закрыт: слишком много попыток.',
+      'passwordAttemptsLocked': 'Слишком много попыток.',
+      'retryIn': 'Повторите через {minutes} мин.',
+      'retryLater': 'Повторите позже.',
+      'loginInvalid': 'Неверный email или пароль.',
+      'loginFailed': 'Не удалось войти. Повторите попытку.',
+      'noConnection': 'Нет соединения с сервером. Проверьте интернет и повторите.',
+      'currentPasswordWrong': 'Текущий пароль введён неверно.',
+      'newPasswordSame': 'Новый пароль должен отличаться от текущего.',
+      'passwordChangeFailed': 'Не удалось сменить пароль.',
       'accountIssuedBySchool': 'Нет аккаунта? Его выдаёт гимназия — обратитесь к классному руководителю или в IT-службу.',
       'loadFailed': 'Не удалось загрузить данные. Проверьте подключение и повторите.',
       'forcedPasswordChangeTitle': 'Задайте свой пароль',
@@ -346,6 +356,16 @@ class AppLocalizations {
       'delete': 'Delete',
       'close': 'Close',
       'retry': 'Retry',
+      'loginLocked': 'Sign-in is temporarily closed: too many attempts.',
+      'passwordAttemptsLocked': 'Too many attempts.',
+      'retryIn': 'Try again in {minutes} min.',
+      'retryLater': 'Try again later.',
+      'loginInvalid': 'Wrong email or password.',
+      'loginFailed': 'Could not sign in. Try again.',
+      'noConnection': 'No connection to the server. Check the internet and try again.',
+      'currentPasswordWrong': 'The current password is wrong.',
+      'newPasswordSame': 'The new password must differ from the current one.',
+      'passwordChangeFailed': 'Could not change the password.',
       'accountIssuedBySchool': 'No account yet? The school issues accounts — contact your homeroom teacher or IT support.',
       'loadFailed': 'Could not load data. Check your connection and try again.',
       'forcedPasswordChangeTitle': 'Set your own password',
@@ -670,6 +690,10 @@ class AppLocalizations {
         _localizedValues['ru']?[key] ??
         key;
   }
+
+  /// «Слишком много попыток» и сколько ждать; без срока от сервера минуты не выдумываются.
+  String locked(String key, int? minutes) =>
+      '${translate(key)} ${minutes == null ? translate('retryLater') : translate('retryIn').replaceFirst('{minutes}', '$minutes')}';
 
   // Getters for convenience
   String get appName => translate('appName');

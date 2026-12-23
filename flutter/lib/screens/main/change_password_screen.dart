@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_localizations.dart';
+import '../../config/ui_error.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../utils/password_policy.dart';
@@ -55,15 +56,25 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       );
       // В обязательном режиме главный экран откроется сам, когда флаг смены пароля снимется
       if (!widget.forced) Navigator.of(context).pop();
-    } on Exception {
+    } on Exception catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
-          content: Text(loc.error),
+          content: Text(_changeError(loc, e)),
           backgroundColor: Colors.red,
         ),
       );
     }
+  }
+
+  String _changeError(AppLocalizations loc, Exception error) {
+    if (error is! ApiFailure) return loc.translate('passwordChangeFailed');
+    if (error.rateLimited) return loc.locked('passwordAttemptsLocked', error.waitMinutes);
+    if (error.offline) return loc.translate('noConnection');
+    // Отдельных кодов у этих отказов нет: сервер различает их текстом (ChangePasswordUseCase)
+    if (error.message.contains('Current password is incorrect')) return loc.translate('currentPasswordWrong');
+    if (error.message.contains('must be different')) return loc.translate('newPasswordSame');
+    return loc.translate('passwordChangeFailed');
   }
 
   Widget _passwordField({
@@ -127,7 +138,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               onToggle: () => setState(() => _obscureNewPassword = !_obscureNewPassword),
               validator: (value) {
                 final violation = passwordPolicyViolation(value ?? '');
-                return violation == null ? null : loc.translate(violation);
+                if (violation != null) return loc.translate(violation);
+                final current = widget.temporaryPassword ?? _currentPasswordController.text;
+                return value == current ? loc.translate('newPasswordSame') : null;
               },
             ),
             const SizedBox(height: 16),

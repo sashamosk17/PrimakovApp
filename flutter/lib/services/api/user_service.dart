@@ -3,6 +3,7 @@
 
 import 'package:dio/dio.dart';
 import '../../config/api_config.dart';
+import '../../config/ui_error.dart';
 import '../../models/api_models.dart';
 
 class Teacher {
@@ -211,7 +212,7 @@ class UserService {
       }
       return token;
     } on DioException catch (e) {
-      throw Exception(_dioErrorMessage(e, 'Failed to change password'));
+      throw ApiFailure.fromDio(e, _dioErrorMessage(e, 'Failed to change password'));
     }
   }
 
