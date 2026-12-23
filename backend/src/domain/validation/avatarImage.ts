@@ -52,6 +52,10 @@ function readGifSize(bytes: Buffer): ImageSize | null {
   return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
 }
 
+/** Сегменты с длиной, допустимые до размеров: DHT, DAC, DQT, DRI, APP0…APP15 и комментарий. */
+const isJpegHeaderSegment = (marker: number): boolean =>
+  [0xc4, 0xcc, 0xdb, 0xdd, 0xfe].includes(marker) || (marker >= 0xe0 && marker <= 0xef);
+
 /** Размеры — в сегменте SOF0…SOF15; C4, C8 и CC из этого ряда — не SOF. Перед ним идут сегменты с длиной. */
 function readJpegSize(bytes: Buffer): ImageSize | null {
   if (bytes.length < 2 || bytes.readUInt16BE(0) !== 0xffd8) return null;
@@ -64,9 +68,10 @@ function readJpegSize(bytes: Buffer): ImageSize | null {
     }
     const isFrame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
     if (isFrame) return { height: bytes.readUInt16BE(offset + 5), width: bytes.readUInt16BE(offset + 7) };
+    // У остальных маркеров нет длины или им здесь не место: декодер пошёл бы дальше иначе, чем мы
+    if (!isJpegHeaderSegment(marker)) return null;
     const length = bytes.readUInt16BE(offset + 2);
-    // Начались данные изображения (SOS) или длина сегмента невозможна
-    if (marker === 0xda || length < 2) return null;
+    if (length < 2) return null;
     offset += 2 + length;
   }
   return null;

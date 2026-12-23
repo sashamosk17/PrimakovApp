@@ -13,6 +13,7 @@ import { Password } from "../../src/domain/value-objects/Password";
 import { Result } from "../../src/shared/Result";
 import { Role } from "../../src/shared/types";
 import { signToken } from "../../src/shared/utils/jwt";
+import { AVATAR_NOT_FOUND, GetUserAvatarUseCase } from "../../src/application/user/GetUserAvatarUseCase";
 import { avatarBytes, avatarUrl } from "../helpers/avatars";
 
 const WITH_PHOTO = "3f1c9a52-7b1e-4c2a-9d4f-1a2b3c4d5e6f";
@@ -79,6 +80,12 @@ describe("GET /api/users/:id/avatar (BE-254)", () => {
       expect(res.headers["cache-control"]).toBeUndefined();
     }
     expect((await getAvatar("user-1")).status).toBe(400);
+  });
+
+  it("сохранённое до проверки фото с огромными сторонами не отдаётся → 404", async () => {
+    const users = new MockUserRepository([makeUser(WITH_PHOTO, "photo", avatarUrl("png", 60000, 60000))]);
+
+    expect((await new GetUserAvatarUseCase(users).execute(WITH_PHOTO, { userId: NO_PHOTO, role: "STUDENT" })).error).toBe(AVATAR_NOT_FOUND);
   });
 
   it("фото заблокированного видит только администрация", async () => {

@@ -1,5 +1,5 @@
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
-import { AvatarImage, parseAvatar } from "../../domain/validation/avatarImage";
+import { AvatarImage, isSafeAvatar, parseAvatar } from "../../domain/validation/avatarImage";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 import { Viewer, isPrivilegedViewer } from "./contactVisibility";
@@ -17,6 +17,7 @@ export class GetUserAvatarUseCase {
     const user = found.value;
     const isVisible = user && (user.isActive || isPrivilegedViewer(viewer));
     const image = isVisible && user.avatarUrl ? parseAvatar(user.avatarUrl) : null;
-    return image ? Result.ok(image) : Result.fail(AVATAR_NOT_FOUND);
+    // Фото, сохранённые до BE-255, при записи не проверялись
+    return image && isSafeAvatar(image) ? Result.ok(image) : Result.fail(AVATAR_NOT_FOUND);
   }
 }

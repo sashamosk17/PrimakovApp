@@ -48,6 +48,18 @@ describe("isAllowedAvatarUrl: содержимое картинки (BE-255)", (
     expect(isAllowedAvatarUrl(toDataUrl("jpeg", Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 3])))).toBe(false);
   });
 
+  // Декодер пропускает такой маркер без длины и видит настоящие 5000×5000, а не поддельные 16×16 из комментария
+  it.each([0x00, 0x01, 0xd0, 0xd7, 0xd8, 0xd9])("jpeg: маркер без длины (%i) перед размерами отклоняется", (marker) => {
+    const real = avatarBytes("jpeg", 5000, 5000).subarray(2);
+    const fake = avatarBytes("jpeg", 16, 16).subarray(2);
+    const skipped = Buffer.alloc(2);
+    skipped.writeUInt16BE(2 + real.length + 4);
+    const comment = Buffer.from([0xff, 0xfe, 0, 2 + fake.length]);
+    const bytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, marker]), skipped, real, comment, fake]);
+
+    expect(isAllowedAvatarUrl(toDataUrl("jpeg", bytes))).toBe(false);
+  });
+
   it("произвольные байты и HTML под видом картинки отклоняются", () => {
     expect(isAllowedAvatarUrl(toDataUrl("png", Buffer.from("<script>alert(1)</script>")))).toBe(false);
   });
