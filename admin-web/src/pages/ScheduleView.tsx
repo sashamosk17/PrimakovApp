@@ -162,7 +162,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const [newSubjDesc, setNewSubjDesc] = useState("");
 
   const [isAddLessonOpen, setIsAddLessonOpen] = useState(false);
-  const [targetScheduleId, setTargetScheduleId] = useState("");
+  // Класс, которому добавляют урок: в шахматке и ИУП он отличается от выбранного в фильтре (AW-32)
+  const [lessonClassId, setLessonClassId] = useState("");
   const [newLessonSubject, setNewLessonSubject] = useState("");
   const [newLessonTeacherId, setNewLessonTeacherId] = useState("");
   const [newLessonStart, setNewLessonStart] = useState("08:30");
@@ -288,15 +289,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   // Pre-fill and open modal to add an individual lesson for a specific student
   const handleOpenAddLessonForStudent = (student: User) => {
     const studentClass = student.groupName || (selectedClassId === "ALL" ? "10-А" : selectedClassId);
-    const sched = schedules.find(
-      (s) =>
-        (s.groupId === studentClass ||
-          formatClassName(s.groupId, allUsers) === formatClassName(studentClass, allUsers)) &&
-        s.date === selectedDate
-    );
-    if (sched) {
-      setTargetScheduleId(sched.id);
-    }
+    setLessonClassId(studentClass);
     setNewLessonSubject("");
     setNewLessonTeacherId("");
     setNewLessonStart("08:30");
@@ -317,16 +310,21 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     return ALL_GYMNASIUM_CLASSES.filter((c) => c.stage === stageFilter);
   }, [stageFilter]);
 
+  const findSchedule = useCallback(
+    (classId: string) =>
+      schedules.find(
+        (s) =>
+          (s.groupId === classId || formatClassName(s.groupId, allUsers) === formatClassName(classId, allUsers)) &&
+          s.date === selectedDate
+      ),
+    [schedules, selectedDate, allUsers]
+  );
+
   // Current Schedule for selected Class & Date
   const currentClassSchedule = useMemo(() => {
     if (selectedClassId === "ALL") return undefined;
-    return schedules.find(
-      (s) =>
-        (s.groupId === selectedClassId ||
-          formatClassName(s.groupId, allUsers) === formatClassName(selectedClassId, allUsers)) &&
-        s.date === selectedDate
-    );
-  }, [schedules, selectedClassId, selectedDate, allUsers]);
+    return findSchedule(selectedClassId);
+  }, [findSchedule, selectedClassId]);
 
   // Filtered lessons for IUP Student Mode
   const displayedLessons = useMemo(() => {
@@ -513,14 +511,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     }
   };
 
-  const handleOpenAddLessonModal = () => {
-    if (currentClassSchedule) {
-      setTargetScheduleId(currentClassSchedule.id);
-    }
+  const handleOpenAddLessonModal = (classId = selectedClassId, slot = GYMNASIUM_BELL_SLOTS[0]) => {
+    setLessonClassId(classId);
     setNewLessonSubject("");
     setNewLessonTeacherId("");
-    setNewLessonStart("08:30");
-    setNewLessonEnd("09:15");
+    setNewLessonStart(slot.start);
+    setNewLessonEnd(slot.end);
     setNewLessonRoom("301");
     setNewLessonFloor(3);
     setNewLessonType("CLASS");
@@ -534,15 +530,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const handleAddLessonSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    let scheduleIdToUse = targetScheduleId;
-    if (!scheduleIdToUse && currentClassSchedule) {
-      scheduleIdToUse = currentClassSchedule.id;
-    }
+    let scheduleIdToUse = findSchedule(lessonClassId)?.id ?? "";
 
     if (!scheduleIdToUse) {
       if (onCreateSchedule) {
         try {
-          const created = await onCreateSchedule(selectedClassId, selectedDate);
+          const created = await onCreateSchedule(lessonClassId, selectedDate);
           scheduleIdToUse = created?.id || "";
         } catch (err: any) {
           setActionError("Сначала создайте расписание на выбранную дату.");
@@ -1027,7 +1020,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                 <div
                                   onClick={() => {
                                     setSelectedClassId(c.id);
-                                    handleOpenAddLessonModal();
+                                    handleOpenAddLessonModal(c.id, slot);
                                   }}
                                   className="h-16 flex items-center justify-center text-slate-300 hover:text-primary hover:bg-red-50/40 rounded-xl transition-all cursor-pointer border border-transparent hover:border-red-200"
                                   title={`Назначить урок в ${slot.label} для ${c.name}`}
@@ -1313,7 +1306,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   )}
 
                   <button
-                    onClick={handleOpenAddLessonModal}
+                    onClick={() => handleOpenAddLessonModal()}
                     className="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
                   >
                     <Icon className="text-sm" name="add" />
@@ -1337,7 +1330,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 </p>
                 {viewMode !== "TEACHERS" && (
                   <button
-                    onClick={handleOpenAddLessonModal}
+                    onClick={() => handleOpenAddLessonModal()}
                     className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-hover transition-all cursor-pointer inline-flex items-center gap-2"
                   >
                     <Icon className="text-sm" name="add" />
@@ -1633,7 +1626,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs">
                 <div>
                   <span className="text-slate-400 font-medium">Класс: </span>
-                  <span className="font-bold text-slate-800">{selectedClassId}</span>
+                  <span className="font-bold text-slate-800">{lessonClassId}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 font-medium">Дата: </span>

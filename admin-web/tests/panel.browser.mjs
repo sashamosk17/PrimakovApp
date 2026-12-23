@@ -111,3 +111,21 @@ test('AW-27 lesson form asks for a teacher instead of sending an empty one', asy
   await page.waitForSelector('.glass-modal form', { hidden: true });
   assert.equal(calls.find(c => c.method === 'POST').body.teacherId, 't2');
 });
+
+test('AW-32 a matrix cell adds the lesson to its own class and bell', async t => {
+  const { page, click, calls, visible } = await openPanel(t, { section: 'schedule' });
+  await visible('Добавить урок в этот день');
+  await click('Шахматка дня');
+  await page.waitForSelector('[title="Назначить урок в 3 урок для 11-А"]');
+  await page.click('[title="Назначить урок в 3 урок для 11-А"]');
+  await page.waitForSelector('.glass-modal form');
+  await page.select('.glass-modal select[name=teacherId]', 't2');
+  await page.select('.glass-modal select[name=subject]', 'Физика');
+  const start = await page.$eval('.glass-modal input[type=time]', el => el.value);
+  await page.click('.glass-modal button[type=submit]');
+  await page.waitForSelector('.glass-modal form', { hidden: true });
+  const { body } = calls.find(c => c.method === 'POST');
+  assert.equal(body.scheduleId, 'sch-11a');
+  assert.equal(body.startTime, start);
+  assert.notEqual(start, '08:30');
+});
