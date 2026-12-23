@@ -287,7 +287,7 @@
 ---
 
 ### 2.11. Таблица `audit_logs` (Журнал аудита действий администрации)
-Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`.
+Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`, `048_RemoveBodiesFromAuditLogs.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -296,7 +296,7 @@
 | `action` | `VARCHAR(100)`| Нет | — | Тип операции (`CREATE_USER`, `DELETE_USER`, `SUBSTITUTE_TEACHER`...) |
 | `entity` | `VARCHAR(50)` | Нет | — | Затронутая сущность (`USER`, `SCHEDULE`, `SUBJECT`, `CANTEEN`...) |
 | `entity_id` | `VARCHAR(100)`| Да | — | ID затронутой сущности: из URL (при удалении урока — id урока, BE-218) или созданной записи; при неудачном создании пусто, `id` из тела запроса не используется (BE-181) |
-| `details` | `JSONB` | Да | — | Дополнительный контекст операции в формате JSON: метод, путь, статус ответа, id из параметров; тело запроса — только поля схемы меню для `/canteen/*`, остальные запросы пишутся без него (BE-64, `037`). `changes` — новые значения `role`, `isActive` (учётка), `status`, `priority` (заявка), `status` (отзыв), только допустимые схемой (BE-123). Из URL берутся только UUID: другой id пишется как `[invalid]` (`entity_id` пуст), путь несуществующего маршрута — `[unmatched]` (BE-124) |
+| `details` | `JSONB` | Да | — | Дополнительный контекст операции в формате JSON: метод, путь, статус ответа, id из параметров; тело запроса — только поля схемы меню для `/canteen/*`, остальные запросы пишутся без него (BE-64, `037`), из старых записей оно удалено (BE-122, `048`). `changes` — новые значения `role`, `isActive` (учётка), `status`, `priority` (заявка), `status` (отзыв), только допустимые схемой (BE-123). Из URL берутся только UUID: другой id пишется как `[invalid]` (`entity_id` пуст), путь несуществующего маршрута — `[unmatched]` (BE-124) |
 | `ip_address` | `VARCHAR(45)` | Да | — | IP-адрес инициатора запроса |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фиксации действия в аудит-логе |
 
@@ -537,4 +537,5 @@
 | `046` | `046_AddLessonSubstitutionComment.sql` | BE-213: колонка `lessons.substitution_comment`; пометки `[Замена: …]` из конца `homework_description` переносятся в неё (из нескольких — последняя), текст ДЗ сохраняется. |
 | `047` | `047_AddPendingLeaveIndex.sql` | BE-233: частичный индекс `idx_weekend_leave_pending_created` на `weekend_leave_requests (created_at DESC, id) WHERE status = 'PENDING'`: страницы нерешённых заявок читаются по индексу, а не просмотром всей таблицы. Данные не меняются. |
 | `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
+| `048` | `048_RemoveBodiesFromAuditLogs.sql` | BE-122: необратимо удаляет `details.body` из старых строк `audit_logs`, кроме меню столовой (`details.path` начинается с `/canteen/`; путь хранится без `/api/admin`). Записи без `path` тоже очищаются; строки без `body` и с `details` не объектом не обновляются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

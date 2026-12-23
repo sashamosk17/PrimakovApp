@@ -38,6 +38,7 @@
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/tests/api/storyPrivacy.test.ts | BE-97: состав полей сторис по ролям, нет id автора и чужих зрителей. | — |
+| backend/tests/integration/postgres/AuditBodyCleanup.test.ts | BE-122: миграция `048` стирает `details.body` старого аудита, кроме меню столовой. | — |
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
 | backend/src/infrastructure/config/LoginProbeStore.ts | Доверенные учётки с неудачным входом с одного IP за 5 минут, до 500 адресов (BE-248). | `LoginProbeStore` |
 | backend/tests/api/loginProbeLimits.test.ts, backend/tests/unit/LoginProbeStore.test.ts | BE-248: потолок входа на IP и предел проб доверенных учёток. | — |
