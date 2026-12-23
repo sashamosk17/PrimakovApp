@@ -14,6 +14,9 @@ class User {
   final bool isActive;
   final String? vkId;
   final String? avatarUrl;
+
+  /// В списках вместо фото приходит только признак, что оно есть (BE-254).
+  final bool hasAvatar;
   final bool twoFactorEnabled;
   final String? groupName;
   final String? birthDate;
@@ -35,6 +38,7 @@ class User {
     required this.isActive,
     this.vkId,
     this.avatarUrl,
+    this.hasAvatar = false,
     this.twoFactorEnabled = false,
     this.groupName,
     this.birthDate,
@@ -66,6 +70,7 @@ class User {
       isActive: json['isActive'] as bool? ?? true,
       vkId: json['vkId'] as String?,
       avatarUrl: json['avatarUrl'] as String?,
+      hasAvatar: json['hasAvatar'] as bool? ?? false,
       twoFactorEnabled: json['twoFactorEnabled'] as bool? ?? false,
       groupName: json['groupName'] as String?,
       birthDate: json['birthDate'] as String?,
@@ -87,6 +92,7 @@ class User {
     'isActive': isActive,
     'vkId': vkId,
     'avatarUrl': avatarUrl,
+    'hasAvatar': hasAvatar,
     'twoFactorEnabled': twoFactorEnabled,
     'groupName': groupName,
     'birthDate': birthDate,
@@ -107,6 +113,7 @@ class User {
     bool? isActive,
     String? vkId,
     String? avatarUrl,
+    bool? hasAvatar,
     bool? twoFactorEnabled,
     String? groupName,
     String? birthDate,
@@ -126,6 +133,7 @@ class User {
       isActive: isActive ?? this.isActive,
       vkId: vkId ?? this.vkId,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      hasAvatar: hasAvatar ?? this.hasAvatar,
       twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
       groupName: groupName ?? this.groupName,
       birthDate: birthDate ?? this.birthDate,

@@ -8,7 +8,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
 import '../../utils/directory_search_debouncer.dart';
 import '../../config/app_localizations.dart';
-import '../../widgets/profile_avatar.dart';
+import '../../widgets/user_avatar.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
 import 'user_profile_detail_screen.dart';
@@ -138,12 +138,12 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 const SizedBox(height: 12),
 
                 // Role Filter Chips
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     _buildRoleChip('ALL', 'Все', isDark),
-                    const SizedBox(width: 8),
                     _buildRoleChip('STUDENT', 'Учащиеся', isDark),
-                    const SizedBox(width: 8),
                     _buildRoleChip('TEACHER', 'Преподаватели', isDark),
                   ],
                 ),
@@ -341,8 +341,8 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 : (isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed),
           ),
           child: ClipOval(
-            child: ProfileAvatar(
-              avatarUrl: user.avatarUrl,
+            child: UserAvatar(
+              user: user,
               fallback: Center(
                 child: Text(
                   initials,

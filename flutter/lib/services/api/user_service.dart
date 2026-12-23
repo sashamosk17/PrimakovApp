@@ -1,6 +1,8 @@
 /// User Service
 /// API service for user-related operations
 
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import '../../config/api_config.dart';
 import '../../config/ui_error.dart';
@@ -243,6 +245,15 @@ class UserService {
     } on DioException catch (e) {
       throw Exception(_dioErrorMessage(e, 'Failed to load directory'));
     }
+  }
+
+  // GET /api/users/:id/avatar — только для пользователей с hasAvatar
+  Future<Uint8List> getAvatar(String userId) async {
+    final response = await _dio.get<List<int>>(
+      '/users/$userId/avatar',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data ?? const []);
   }
 
   // GET /api/users/:id/profile
