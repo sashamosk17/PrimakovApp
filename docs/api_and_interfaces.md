@@ -364,7 +364,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 Тело `POST` и `PUT` (`createStorySchema`, `updateStorySchema`, `.strict()`, BE-99, BE-159): `title` — 1–255 символов, `description` — 1–5000 (обязательны при создании, пробелы по краям обрезаются); `imageUrl`, `videoUrl`, `linkUrl` — только `https://` до 2048 символов; `linkText` — до 255; `expiresInDays` — целое 1–30 (по умолчанию 7). Пустая строка или `null` в ссылках и `linkText` — убрать значение; в `PUT` отсутствующее поле не меняется. Лишние поля (`author`, `viewedBy` и т.п.) и неверные значения → `400 VALIDATION_ERROR`. Тест — `backend/tests/api/storyValidation.test.ts`.
 
-#### Пример элемента Stories (HTTP 200)
+Состав ответа `GET`, `POST` и `PUT` (`StoryView`, BE-97): поля сторис без автора; `viewed` — смотрел ли её владелец токена; `viewedBy` — `[свой id]` или `[]` (для установленных версий приложения), id других зрителей не отдаются; `viewCount` — число просмотров, только для TEACHER, ADMIN и SUPERADMIN. Тест — `backend/tests/api/storyPrivacy.test.ts`.
+
+#### Пример элемента Stories для учителя или администрации (HTTP 200)
 ```json
 {
   "id": "7b09435b-11c5-43ea-9fcb-a9b83b8b64e5",
@@ -374,7 +376,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
   "videoUrl": null,
   "linkUrl": "https://primakov.school/news/olymp-results",
   "linkText": "Читать подробнее",
-  "viewedBy": ["c4b18c64-42b7-4c07-b352-7f7229a4e99a"]
+  "createdAt": "2026-10-01T09:00:00.000Z",
+  "expiresAt": "2026-10-08T09:00:00.000Z",
+  "viewed": true,
+  "viewedBy": ["c4b18c64-42b7-4c07-b352-7f7229a4e99a"],
+  "viewCount": 42
 }
 ```
 
@@ -732,7 +738,7 @@ export interface IRatingRepository {
 - `Schedule`: Поля `id`, `groupId`, `date`, `List<Lesson> lessons`.
 - `Deadline`: Поля `id`, `title`, `description`, `dueDate`, `userId`, `status` (`DeadlineStatus`), `subject`, `createdAt`, `completedAt`.
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.
-- `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `viewedBy`, `linkUrl`, `linkText`.
+- `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `viewed`, `viewedBy` (только свой id), `viewCount` (TEACHER, ADMIN, SUPERADMIN), `linkUrl`, `linkText`.
 - `CanteenMenu`: Поля `id`, `date`, `mealType` (`MealType`), `List<CanteenMenuItem> items`.
 - `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `assigneeId`, `roomId`.
 

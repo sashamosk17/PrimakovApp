@@ -11,10 +11,11 @@ import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
 import { StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "../../application/story/storyPolicy";
+import { toStoryView } from "../../application/story/storyView";
 import { setAuditEntityId } from "../middleware/auditMiddleware";
 import { respondWithError } from "./respondWithError";
 
-/** Роуты создания и изменения — за authMiddleware: действующее лицо только из токена. */
+/** Все роуты — за authMiddleware: действующее лицо только из токена. */
 const actorOf = (req: Request): StoryActor => {
   const { userId, role } = (req as AuthenticatedRequest).user!;
   return { userId, role };
@@ -35,13 +36,14 @@ export class StoryController {
     private readonly deleteStoryUseCase: DeleteStoryUseCase
   ) {}
 
-  public getStories = async (_req: Request, res: Response, next: NextFunction) => {
+  public getStories = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.getStoriesUseCase.execute();
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
-      return res.json({ status: "success", data: result.value });
+      const viewer = actorOf(req);
+      return res.json({ status: "success", data: result.value.map((story) => toStoryView(story, viewer)) });
     } catch (error) {
       return next(error);
     }
@@ -80,7 +82,7 @@ export class StoryController {
         return respondWithError(res, next, result.error);
       }
       setAuditEntityId(res, result.value.id);
-      return res.status(201).json({ status: "success", data: result.value });
+      return res.status(201).json({ status: "success", data: toStoryView(result.value, actorOf(req)) });
     } catch (error) {
       return next(error);
     }
@@ -105,7 +107,7 @@ export class StoryController {
       if (result.isFailure) {
         return respondWithError(res, next, result.error, storyErrorStatus(result.error));
       }
-      return res.json({ status: "success", data: result.value });
+      return res.json({ status: "success", data: toStoryView(result.value, actorOf(req)) });
     } catch (error) {
       return next(error);
     }

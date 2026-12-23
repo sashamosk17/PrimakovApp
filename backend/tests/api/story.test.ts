@@ -227,7 +227,6 @@ describe("Story management: TEACHER — только свои сторис (BE-1
 
     expect(forged.status).toBe(400);
     expect(created.status).toBe(201);
-    expect(created.body.data.author).toBe("teacher-1");
     expect((await repo.getById(created.body.data.id)).value?.author).toBe("teacher-1");
   });
 

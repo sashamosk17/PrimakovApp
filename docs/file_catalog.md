@@ -37,6 +37,7 @@
 | backend/tests/integration/postgres/ManualScriptsPrivacy.test.ts | BE-244: `check-db` и `force-migrate` не печатают email, хеш и `detail` ошибки pg. | — |
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
+| backend/tests/api/storyPrivacy.test.ts | BE-97: состав полей сторис по ролям, нет id автора и чужих зрителей. | — |
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
 | backend/src/infrastructure/config/LoginProbeStore.ts | Доверенные учётки с неудачным входом с одного IP за 5 минут, до 500 адресов (BE-248). | `LoginProbeStore` |
 | backend/tests/api/loginProbeLimits.test.ts, backend/tests/unit/LoginProbeStore.test.ts | BE-248: потолок входа на IP и предел проб доверенных учёток. | — |
@@ -138,6 +139,7 @@
 | `application/rating/ratingAuthorPolicy.ts` | Отзыв для админки: `userId` автора — только `SUPERADMIN`, остальным подпись «Аноним» (BE-57). | `toModeratedRating()` |
 | `application/rating/PurgeExpiredRatingsUseCase.ts` | Retention (BE-14): удаляет отзывы `ratings`, созданные раньше `REVIEW_RETENTION_DAYS` дней. | `class PurgeExpiredRatingsUseCase` |
 | `application/story/GetStoriesUseCase.ts` | Сценарий выборки актуальных историй гимназии. | `class GetStoriesUseCase` |
+| `application/story/storyView.ts` | Состав сторис в ответах API: свой просмотр, счётчик для учителей и администрации, без автора и чужих id (BE-97). | `toStoryView()`, `StoryView` |
 | `application/story/MarkStoryAsViewedUseCase.ts` | Сценарий фиксации факта просмотра истории пользователем. | `class MarkStoryAsViewedUseCase` |
 | `application/story/CreateStoryUseCase.ts` | Сценарий создания новой истории гимназии с ссылкой и таймером. | `class CreateStoryUseCase` |
 | `application/story/UpdateStoryUseCase.ts` | Сценарий обновления параметров истории гимназии. | `class UpdateStoryUseCase` |
