@@ -96,6 +96,12 @@ graph TD
 | **CreateRequestScreen**| [create_request_screen.dart](../flutter/lib/screens/create_request_screen.dart)| Оформление внутренней заявки на IT-помощь, ремонт мебели или клининг помещения. Выбор типа, приоритета, аудитории. | `requestProvider`, `roomProvider` (для дропдауна выбора кабинета). |
 | **AnnouncementsScreen**| [announcements_screen.dart](../flutter/lib/screens/announcements_screen.dart)| Интерактивная лента объявлений. По нажатию открывается модальное окно (Apple-style Bottom Sheet) с полным текстом объявления (`SelectableText`), кнопкой копирования текста в буфер обмена и возможностью поделиться. Фильтры по категориям. | `announcementProvider`. |
 
+### 2.4. Доступность и ошибки
+- У каждой команды есть имя, цель нажатия от 48 dp, контраст текста от 4,5 в обеих темах. Проверяют `test/screens_accessibility_test.dart` и `test/screens_contrast_test.dart` на 19 экранах; новый экран добавляется в `test/helpers/app_screens.dart`.
+- Ширина от 320 до 1440 dp — `test/adaptive_layout_test.dart`. Плитки сервисов: от 2 до 4 колонок.
+- Текст исключения на экран не выводится: `lib/config/ui_error.dart` даёт понятное сообщение, `ApiFailure` различает нет сети, 429 со сроком и отказ сервера.
+- Рейтинги видят ученик и администрация, личные оценки — ученик: `UserRole.canOpenRatings`, `canRateTeachers`, `hasPersonalGrades` (FL-33).
+
 ---
 
 ## 3. Декомпозиция провайдеров состояния (State Management / Riverpod)
@@ -129,6 +135,9 @@ graph TD
 | :--- | :--- | :--- |
 | **GlassmorphicAppBar** | [glassmorphic_app_bar.dart](../flutter/lib/widgets/glassmorphic_app_bar.dart) | Верхняя панель в стиле матового стекла (Glassmorphism): размытие фона `BackdropFilter` (blur 10px), полупрозрачный фон, отображение аватарки или заголовка. |
 | **LessonCard** | [lesson_card.dart](../flutter/lib/widgets/lesson_card.dart) | Карточка школьного урока: время, предмет, чип номера аудитории и этажа, имя преподавателя, индикатор наличия домашнего задания с цветовой маркировкой. |
+| **TapTarget** | [tap_target.dart](../flutter/lib/widgets/tap_target.dart) | Нажимаемая область от 48 dp: имя, выбранное и отмеченное состояние для диктора, рамка фокуса клавиатуры. Вместо `GestureDetector` для чипов, вкладок и дней. |
+| **CenteredSliver** | [centered_sliver.dart](../flutter/lib/widgets/centered_sliver.dart) | Держит содержимое по центру, не шире 760 dp (главная, расписание). |
+| **UserAvatar** | [user_avatar.dart](../flutter/lib/widgets/user_avatar.dart) | Фото или инициалы. `userAvatarProvider` грузит фото видимых строк, не больше 40 в минуту; после 429 — пауза на минуту. |
 | **DeadlineCard** | [deadline_card.dart](../flutter/lib/widgets/deadline_card.dart) | Карточка задания: название предмета, формулировка, дата сдачи, статус (PENDING / COMPLETED / OVERDUE), чекбокс для быстрого закрытия. |
 | **StoryCard** | [story_card.dart](../flutter/lib/widgets/story_card.dart) | Круглая/овальная ячейка истории в горизонтальной ленте: градиентная обводка (красный акцент — непросмотренная, серый — просмотренная), миниатюра, имя новости. |
 | **TodayScheduleWidget**| [today_schedule_widget.dart](../flutter/lib/widgets/today_schedule_widget.dart)| Компактный виджет для главной страницы: показывает следующий ближайший урок, текущий статус («Идет урок» / «Перемена») и кнопку перехода ко всему дню. |

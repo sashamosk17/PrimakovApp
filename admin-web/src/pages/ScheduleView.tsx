@@ -1011,7 +1011,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                   <div className="flex items-center justify-between text-[9px] text-slate-400 pt-0.5">
                                     <span className="font-mono">Каб. {lesson.room}</span>
                                     {onDeleteLesson && (
-                                      <button aria-label={t("modals.close")}
+                                      <button aria-label={`${language === "en" ? "Cancel lesson" : "Отменить урок"}: ${lesson.subject}, ${c.name}`}
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           if (confirm(`Отменить урок "${lesson.subject}" для ${c.name}?`)) {

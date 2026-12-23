@@ -563,7 +563,7 @@ class _DeadlineCard extends StatelessWidget {
           Padding(
             padding: EdgeInsets.zero,
             child: TapTarget(
-              label: AppLocalizations.of(context).translate('markDone'),
+              label: '${AppLocalizations.of(context).translate('markDone')}: ${deadline.title}',
               checked: isCompleted,
               radius: 24,
               onTap: onToggle,

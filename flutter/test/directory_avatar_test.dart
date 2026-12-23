@@ -56,6 +56,23 @@ void main() {
     expect(find.text('ИФ'), findsOneWidget);
   });
 
+  testWidgets('за минуту не больше 40 фото: лимит сервера остаётся экранам', (tester) async {
+    final stub = await open(tester, [for (var i = 0; i < 100; i++) _person(i)]);
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    }
+    expect(avatars(stub).length, 40);
+  });
+
+  testWidgets('после 429 фото не запрашиваются', (tester) async {
+    final stub = await open(tester, [for (var i = 0; i < 100; i++) _person(i)], avatarStatus: 429);
+    final before = avatars(stub).length;
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1500));
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    expect(avatars(stub).length, before);
+  });
+
   testWidgets('грузятся только видимые строки, повторно — из памяти', (tester) async {
     final stub = await open(tester, [for (var i = 0; i < 100; i++) _person(i)]);
     expect(avatars(stub).length, lessThan(25));
