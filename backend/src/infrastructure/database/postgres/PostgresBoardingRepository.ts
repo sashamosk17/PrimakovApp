@@ -16,9 +16,21 @@ import {
   LeaveDecisionOutcome,
   LeaveRequestFilter,
 } from "../../../domain/repositories/IBoardingRepository";
+import { utcDateKey } from "../../../shared/utils/moscowTime";
 
 /** Сколько нерешённых заявок читается за один запрос. */
 const PENDING_PAGE_SIZE = 200;
+
+/**
+ * День возвращения из строки в формате клиента; нестандартная строка — самый поздний день, её разбирает домен.
+ * Выражение — ровно как в индексе idx_weekend_leave_approved_return (057), иначе он не используется.
+ */
+const LEAVE_RETURN_DAY = `(CASE WHEN return_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN left(return_date, 10) ELSE '9999-12-31' END) COLLATE "C"`;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Выезд с более ранним днём возвращения к `now` закончился при любом смещении; точную границу проверяет домен. */
+const earliestReturnDay = (now: Date): string => utcDateKey(new Date(now.getTime() - 2 * DAY_MS));
 
 export class PostgresBoardingRepository implements IBoardingRepository {
   constructor(private readonly pool: Pool) {}
@@ -52,9 +64,9 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     const leavesRes = await this.pool.query(
       `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at
        FROM weekend_leave_requests
-       WHERE student_id = $1 AND status = 'APPROVED'
+       WHERE student_id = $1 AND status = 'APPROVED' AND ${LEAVE_RETURN_DAY} >= $2
        ORDER BY created_at DESC`,
-      [studentId]
+      [studentId, earliestReturnDay(now)]
     );
 
     const recentCheckIns = checkInsRes.rows.map(this.mapRowToCheckIn);
@@ -292,7 +304,9 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       `SELECT l.id, l.student_id, l.departure_date, l.return_date, l.transport_type, l.status, l.guardian_confirmed, l.created_at
        FROM weekend_leave_requests l
        JOIN users u ON u.id = l.student_id
-       WHERE l.status = 'APPROVED' AND u.role = 'STUDENT' AND u.is_boarding = true AND u.deleted_at IS NULL`
+       WHERE l.status = 'APPROVED' AND ${LEAVE_RETURN_DAY} >= $1
+         AND u.role = 'STUDENT' AND u.is_boarding = true AND u.deleted_at IS NULL`,
+      [earliestReturnDay(now)]
     );
     return new Set(
       res.rows

@@ -853,6 +853,61 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       expect(roster.map((r) => [r.studentId, r.hasActiveLeave])).toEqual([[studentId, true]]);
     });
 
+    it("выезд со смещением и дата без времени находятся до последней минуты (BE-253)", async () => {
+      const other = await insertUser(db.pool, { lastName: "Яковлев" });
+      await insertLeave(db.pool, makeLeave(studentId, { status: "APPROVED", returnDate: "2026-10-04" }));
+      // 23:00 4 октября в UTC-12 — 11:00 UTC 5 октября
+      await insertLeave(db.pool, makeLeave(other, { status: "APPROVED", returnDate: "2026-10-04T23:00-12:00" }));
+      const onLeaveAt = async (iso: string) =>
+        (await repo.getBoardingRoster(SINCE, new Date(iso))).map((r) => r.hasActiveLeave);
+
+      expect(await onLeaveAt("2026-10-04T20:59:59.000Z")).toEqual([true, true]);
+      expect(await onLeaveAt("2026-10-04T21:00:00.000Z")).toEqual([false, true]);
+      expect(await onLeaveAt("2026-10-05T10:59:59.000Z")).toEqual([false, true]);
+      expect((await repo.getStudentStatus(other, new Date("2026-10-05T10:59:59.000Z"))).activeLeave).toBeDefined();
+    });
+
+    it("на большой истории отметки и выезды читаются по индексам, прошедшие выезды не читаются (BE-253)", async () => {
+      // Отметки 200 учеников, из них studentId — одного: иначе хватило бы индекса по времени
+      await db.pool.query(
+        `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+         SELECT gen_random_uuid(), n || '@primakov.school', 'x', 'И', 'Ф', 'STUDENT', NOW(), NOW() FROM generate_series(1, 199) AS n`
+      );
+      await db.pool.query(
+        `INSERT INTO boarding_checkins (student_id, check_in_time, status)
+         SELECT u.id, TIMESTAMPTZ '2026-10-03T00:00:00Z' - n * INTERVAL '1 day', 'PRESENT'
+         FROM users u CROSS JOIN generate_series(1, 100) AS n`
+      );
+      await db.pool.query(
+        `INSERT INTO weekend_leave_requests (student_id, departure_date, return_date, transport_type, status)
+         SELECT $1, d || 'T16:00', d || 'T19:00', 'PARENTS', 'APPROVED'
+         FROM (SELECT to_char(DATE '2026-09-01' - n % 700, 'YYYY-MM-DD') AS d FROM generate_series(1, 20000) AS n) days`,
+        [studentId]
+      );
+      const current = makeLeave(studentId, { status: "APPROVED" });
+      await insertLeave(db.pool, current);
+      await db.pool.query("ANALYZE boarding_checkins");
+      await db.pool.query("ANALYZE weekend_leave_requests");
+      const query = jest.spyOn(db.pool, "query");
+      let calls: [string, unknown[]][];
+      try {
+        expect((await repo.getStudentStatus(studentId, NOW)).activeLeave?.id).toBe(current.id);
+        expect((await repo.getBoardingRoster(SINCE, NOW))[0].hasActiveLeave).toBe(true);
+        calls = [...(query.mock.calls as unknown as [string, unknown[]][])];
+      } finally {
+        query.mockRestore();
+      }
+
+      expect(calls).toHaveLength(4);
+      for (const [sql, params] of calls) {
+        const { rows } = await db.pool.query<{ "QUERY PLAN": string }>(`EXPLAIN ${sql}`, params);
+        const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+        const isCheckIns = sql.includes("boarding_checkins");
+        expect(plan).toContain(isCheckIns ? "idx_boarding_checkins_student_date" : "idx_weekend_leave_approved_return");
+        expect(plan).not.toMatch(/Seq Scan on (boarding_checkins|weekend_leave_requests)/);
+      }
+    });
+
     it("без учеников пансиона — пустой реестр", async () => {
       await db.pool.query("UPDATE users SET is_boarding = false");
 
