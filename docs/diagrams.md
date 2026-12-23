@@ -52,7 +52,7 @@ flowchart TD
     end
 
     subgraph Storage["Уровень постоянного хранения (Storage)"]
-        Postgres[("PostgreSQL 14+<br/>(51 миграция, VIEWs, Индексы)")]
+        Postgres[("PostgreSQL 14+<br/>(59 миграций, VIEWs, Индексы)")]
         LocalCache[("Офлайн-хранилище Hive<br/>(Mobile Local Storage)")]
     end
 
