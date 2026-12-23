@@ -37,9 +37,9 @@ async function createApp() {
 
   const app = express();
   app.use(express.json());
-  app.use("/api", sessionGuard(userRepo));
-  app.use("/api/auth", authRoutes(userRepo));
-  app.use("/api/users", userRoutes(userRepo));
+  app.use("/api", sessionGuard(userRepo, userRepo.sessions));
+  app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
+  app.use("/api/users", userRoutes(userRepo, { sessionRepository: userRepo.sessions }));
   app.use("/api/admin", adminRoutes({
     userRepository: userRepo,
     requestRepository: new MockRequestRepository(),

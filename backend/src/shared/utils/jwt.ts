@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { TOKEN_TTL_SECONDS } from "../constants";
 import { AuthPayload } from "../types";
 
 // Запасной секрет допустим только в тестах (Jest выставляет NODE_ENV=test);
@@ -15,7 +16,7 @@ const getSecret = (): string => {
 };
 
 export const signToken = (payload: AuthPayload): string => {
-  return jwt.sign(payload, getSecret(), { algorithm: JWT_ALGORITHM, expiresIn: "7d" });
+  return jwt.sign(payload, getSecret(), { algorithm: JWT_ALGORITHM, expiresIn: TOKEN_TTL_SECONDS });
 };
 
 export const verifyToken = (token: string): AuthPayload => {

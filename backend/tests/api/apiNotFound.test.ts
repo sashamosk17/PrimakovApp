@@ -3,13 +3,14 @@ import request from "supertest";
 import { apiNotFound } from "../../src/presentation/middleware/apiNotFound";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { sessionGuard } from "../../src/presentation/middleware/sessionGuardMiddleware";
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
 import { signToken } from "../../src/shared/utils/jwt";
 
 // Порядок как в main.ts: sessionGuard → роуты /api → apiNotFound → раздача админки → ошибки
 function createApp() {
   const app = express();
-  app.use("/api", sessionGuard(new MockUserRepository()));
+  app.use("/api", sessionGuard(new MockUserRepository(), new MockSessionRepository()));
   app.get("/api/known", (_req, res) => res.json({ status: "success" }));
   app.use("/api", apiNotFound);
   app.get("*", (_req, res) => res.type("html").send("<html>admin</html>"));

@@ -7,10 +7,12 @@
 
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { User } from "../../../domain/entities/User";
+import { UserSession } from "../../../domain/entities/UserSession";
 import {
   IUserRepository,
   UserChanges,
   UserFilter,
+  UserWithSession,
   PaginatedUsers,
   LAST_SUPERADMIN,
   USER_EMAIL_TAKEN,
@@ -23,6 +25,7 @@ import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 import { isUuid } from "./isUuid";
 import { anonymiseUserRecords } from "./anonymiseUserRecords";
+import { endUserSessions, insertSession, mapRowToSession, SESSION_COLUMNS } from "./PostgresSessionRepository";
 import { isUniqueViolation } from "./pgErrors";
 import { describeError } from "../../../shared/describeError";
 
@@ -83,6 +86,28 @@ export class PostgresUserRepository implements IUserRepository {
       return Result.ok(user);
     } catch (error) {
       console.error("Error finding user by id:", describeError(error));
+      return Result.fail("Failed to find user");
+    }
+  }
+
+  async findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>> {
+    if (!isUuid(id)) return Result.ok(null);
+    try {
+      const { rows } = await this.pool.query(
+        `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.group_name,
+                u.birth_date, u.phone, u.telegram,
+                u.must_change_password, u.password_changed_at, u.temp_password_expires_at,
+                u.is_active, u.vk_id, u.avatar_url, u.two_factor_enabled, u.created_at, u.updated_at,
+                ${SESSION_COLUMNS}
+         FROM users u
+         LEFT JOIN user_sessions s ON s.id = $2 AND s.user_id = u.id
+         WHERE u.id = $1 AND u.deleted_at IS NULL`,
+        [id, isUuid(sessionId) ? sessionId : null]
+      );
+      if (rows.length === 0) return Result.ok(null);
+      return Result.ok({ user: this.mapRowToUser(rows[0]), session: rows[0].session_id ? mapRowToSession(rows[0]) : null });
+    } catch (error) {
+      console.error("Error finding user with session:", describeError(error));
       return Result.fail("Failed to find user");
     }
   }
@@ -214,7 +239,7 @@ export class PostgresUserRepository implements IUserRepository {
    * Пароль и статус пишутся отдельными точечными UPDATE, а не через save(): иначе параллельное
    * обновление профиля (read-modify-write) могло бы откатить сброс пароля или блокировку.
    */
-  async updatePassword(user: User, expectedRole?: Role): Promise<Result<void>> {
+  async updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>> {
     return this.changeGuarded({
       id: user.id,
       sql: `UPDATE users
@@ -225,6 +250,8 @@ export class PostgresUserRepository implements IUserRepository {
       canRemoveSuperadmin: false,
       failureMessage: "Failed to update password",
       expectedRole,
+      endsSessions: () => true,
+      newSession,
     });
   }
 
@@ -236,6 +263,7 @@ export class PostgresUserRepository implements IUserRepository {
       canRemoveSuperadmin: !isActive,
       failureMessage: "Failed to update user status",
       expectedRole,
+      endsSessions: () => !isActive,
     });
   }
 
@@ -263,6 +291,7 @@ export class PostgresUserRepository implements IUserRepository {
       canRemoveSuperadmin: changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN"),
       failureMessage: "Failed to update user",
       expectedRole,
+      endsSessions: (role) => changes.isActive === false || (changes.role !== undefined && changes.role !== role),
       toValue: (row) => this.mapRowToUser(row),
     });
   }
@@ -280,10 +309,14 @@ export class PostgresUserRepository implements IUserRepository {
     canRemoveSuperadmin: boolean;
     failureMessage: string;
     expectedRole?: Role;
+    /** Закрыть ли сессии пользователя в той же транзакции; аргумент — роль до изменения. */
+    endsSessions: (previousRole: Role) => boolean;
+    /** Сессия, которая создаётся после закрытия прежних. */
+    newSession?: UserSession;
     /** Разбор строки RETURNING. */
     toValue?: (row: QueryResultRow) => T;
   }): Promise<Result<T>> {
-    const { id, sql, params, canRemoveSuperadmin, failureMessage, expectedRole, toValue } = change;
+    const { id, sql, params, canRemoveSuperadmin, failureMessage, expectedRole, endsSessions, newSession, toValue } = change;
     let client: PoolClient | undefined;
     let releaseError: Error | undefined;
     try {
@@ -315,6 +348,10 @@ export class PostgresUserRepository implements IUserRepository {
           await client.query("ROLLBACK");
           return Result.fail(LAST_SUPERADMIN);
         }
+      }
+      if (endsSessions(before.rows[0].role)) await endUserSessions(client, id);
+      if (newSession && !(await insertSession(client, newSession))) {
+        throw new Error("Session was not created: account is not active");
       }
       await client.query("COMMIT");
       return Result.ok(value);
@@ -415,6 +452,7 @@ export class PostgresUserRepository implements IUserRepository {
       canRemoveSuperadmin: true,
       failureMessage: "Failed to delete user",
       expectedRole,
+      endsSessions: () => true,
     });
   }
 

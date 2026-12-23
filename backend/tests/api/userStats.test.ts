@@ -3,6 +3,7 @@ import request from "supertest";
 import express from "express";
 import { userRoutes } from "../../src/presentation/routes/userRoutes";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
 import { MockDeadlineRepository } from "../../src/infrastructure/database/memory/MockDeadlineRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
@@ -21,7 +22,7 @@ function setup() {
   const deadlines = new MockDeadlineRepository();
   const app = express();
   app.use(express.json());
-  app.use("/api/users", userRoutes(new MockUserRepository(), { gradeRepository: grades, deadlineRepository: deadlines }));
+  app.use("/api/users", userRoutes(new MockUserRepository(), { sessionRepository: new MockSessionRepository(), gradeRepository: grades, deadlineRepository: deadlines }));
   app.use(errorHandlerMiddleware);
   const token = signToken({ userId: ME, email: "me@primakov.school", role: "STUDENT", permissions: [] });
   const stats = () => request(app).get("/api/users/me/stats").set("Authorization", `Bearer ${token}`);

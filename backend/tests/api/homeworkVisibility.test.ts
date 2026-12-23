@@ -44,7 +44,7 @@ async function createApp() {
   const app = express();
   app.use(express.json());
   app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
-  app.use("/api/users", userRoutes(userRepository, { scheduleRepository }));
+  app.use("/api/users", userRoutes(userRepository, { sessionRepository: userRepository.sessions, scheduleRepository }));
   app.use(errorHandlerMiddleware);
   return app;
 }

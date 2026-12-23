@@ -16,7 +16,7 @@ export class AuthController {
   public login = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { email, password } = req.body;
-      const result = await this.loginUseCase.execute(email, password);
+      const result = await this.loginUseCase.execute(email, password, req.headers["user-agent"]);
       if (result.isFailure) {
         if (result.error === STORAGE_FAILURE) return respondWithError(res, next, result.error);
         const code = LOGIN_ERROR_CODES[result.error as string] ?? "INVALID_CREDENTIALS";

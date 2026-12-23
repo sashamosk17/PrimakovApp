@@ -1,8 +1,10 @@
 import { User } from "../../../domain/entities/User";
+import { UserSession } from "../../../domain/entities/UserSession";
 import {
   IUserRepository,
   UserChanges,
   UserFilter,
+  UserWithSession,
   PaginatedUsers,
   LAST_SUPERADMIN, USER_EMAIL_TAKEN,
   USER_NOT_FOUND,
@@ -12,6 +14,7 @@ import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
+import { MockSessionRepository } from "./MockSessionRepository";
 
 // bcrypt-хеш "password123" — посчитан заранее, чтобы мок не хешировал при каждом создании
 const SEED_PASSWORD_HASH = "$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWevjoa3tnC";
@@ -26,6 +29,8 @@ const byLastThenFirstName = (a: User, b: User): number =>
 
 export class MockUserRepository implements IUserRepository {
   private users: User[] = [];
+  /** Как в Postgres: учётка и её сессии меняются вместе. */
+  public readonly sessions = new MockSessionRepository();
 
   /** Без аргумента — набор тестовых учёток; с аргументом — только переданные. */
   constructor(initialUsers?: User[]) {
@@ -189,6 +194,11 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok(user);
   }
 
+  async findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>> {
+    const user = this.users.find((u) => u.id === id && !u.deletedAt);
+    return Result.ok(user ? { user, session: this.sessions.findOwn(id, sessionId) } : null);
+  }
+
   async findByEmail(email: string): Promise<Result<User | null>> {
     const user = this.users.find((u) => u.email.value === email.toLowerCase() && !u.deletedAt) || null;
     return Result.ok(user);
@@ -213,7 +223,7 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok();
   }
 
-  async updatePassword(user: User, expectedRole?: Role): Promise<Result<void>> {
+  async updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>> {
     const stored = this.users.find((u) => u.id === user.id && !u.deletedAt);
     if (!stored) return Result.fail(USER_NOT_FOUND);
     if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
@@ -221,6 +231,8 @@ export class MockUserRepository implements IUserRepository {
     stored.mustChangePassword = user.mustChangePassword;
     stored.passwordChangedAt = user.passwordChangedAt;
     stored.tempPasswordExpiresAt = user.tempPasswordExpiresAt;
+    this.sessions.endAll(user.id);
+    if (newSession) await this.sessions.create(newSession);
     return Result.ok();
   }
 
@@ -230,6 +242,7 @@ export class MockUserRepository implements IUserRepository {
     if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     if (!isActive && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
     stored.isActive = isActive;
+    if (!isActive) this.sessions.endAll(id);
     return Result.ok();
   }
 
@@ -242,6 +255,8 @@ export class MockUserRepository implements IUserRepository {
 
     const email = changes.email === undefined ? undefined : Email.create(changes.email).value;
     if (email && this.isEmailTaken(email, id)) return Result.fail(USER_EMAIL_TAKEN);
+    const roleChanged = changes.role !== undefined && changes.role !== stored.role;
+    if (roleChanged || changes.isActive === false) this.sessions.endAll(id);
     if (email) stored.email = email;
     if (changes.role !== undefined) stored.role = changes.role;
     if (changes.isActive !== undefined) stored.isActive = changes.isActive;
@@ -319,6 +334,7 @@ export class MockUserRepository implements IUserRepository {
     if (expectedRole !== undefined && user.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     if (this.isLastActiveSuperadmin(user)) return Result.fail(LAST_SUPERADMIN);
     user.softDelete();
+    this.sessions.endAll(id);
     return Result.ok();
   }
 

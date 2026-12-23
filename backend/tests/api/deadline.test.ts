@@ -23,7 +23,7 @@ function createApp() {
   const userRepo = new MockUserRepository();
   const app = express();
   app.use(express.json());
-  app.use("/api/auth", authRoutes(userRepo));
+  app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
   app.use("/api/deadlines", deadlineRoutes(deadlineRepo));
   app.use(errorHandlerMiddleware);
   return { app, deadlineRepo };

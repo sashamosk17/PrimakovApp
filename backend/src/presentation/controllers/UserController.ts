@@ -5,14 +5,13 @@ import { GetCurrentUserUseCase } from "../../application/user/GetCurrentUserUseC
 import { UpdateProfileUseCase } from "../../application/user/UpdateProfileUseCase";
 import { ChangePasswordUseCase } from "../../application/user/ChangePasswordUseCase";
 import { GetUserSessionsUseCase } from "../../application/user/GetUserSessionsUseCase";
-import { RevokeSessionUseCase, SESSION_FORBIDDEN } from "../../application/user/RevokeSessionUseCase";
+import { RevokeSessionUseCase } from "../../application/user/RevokeSessionUseCase";
 import { GetNotificationSettingsUseCase } from "../../application/user/GetNotificationSettingsUseCase";
 import { UpdateNotificationSettingsUseCase } from "../../application/user/UpdateNotificationSettingsUseCase";
 import { GetUserStatsUseCase } from "../../application/user/GetUserStatsUseCase";
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { SearchUsersDirectoryUseCase } from "../../application/user/SearchUsersDirectoryUseCase";
 import { Role } from "../../shared/types";
-import { AuthorizationError } from "../../shared/errors/AuthorizationError";
 import { respondWithError } from "./respondWithError";
 
 export class UserController {
@@ -21,8 +20,8 @@ export class UserController {
     private readonly getCurrentUserUseCase: GetCurrentUserUseCase,
     private readonly updateProfileUseCase: UpdateProfileUseCase,
     private readonly changePasswordUseCase: ChangePasswordUseCase,
-    private readonly getUserSessionsUseCase: GetUserSessionsUseCase | undefined,
-    private readonly revokeSessionUseCase: RevokeSessionUseCase | undefined,
+    private readonly getUserSessionsUseCase: GetUserSessionsUseCase,
+    private readonly revokeSessionUseCase: RevokeSessionUseCase,
     private readonly getNotificationSettingsUseCase: GetNotificationSettingsUseCase | undefined,
     private readonly updateNotificationSettingsUseCase: UpdateNotificationSettingsUseCase | undefined,
     private readonly getUserStatsUseCase: GetUserStatsUseCase,
@@ -111,6 +110,7 @@ export class UserController {
         userId,
         currentPassword,
         newPassword,
+        userAgent: req.headers["user-agent"],
       });
 
       if (result.isFailure) {
@@ -129,12 +129,8 @@ export class UserController {
   // --- GET /api/users/me/sessions ---
   public getSessions = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      if (!this.getUserSessionsUseCase) {
-        return res.json({ status: "success", data: [] });
-      }
-
-      const userId = req.user!.userId;
-      const result = await this.getUserSessionsUseCase.execute(userId);
+      const { userId, jti } = req.user!;
+      const result = await this.getUserSessionsUseCase.execute(userId, jti);
 
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
@@ -142,7 +138,7 @@ export class UserController {
 
       return res.json({
         status: "success",
-        data: result.value?.map(s => s.toJSON()) || []
+        data: result.value
       });
     } catch (error) {
       return next(error);
@@ -152,20 +148,13 @@ export class UserController {
   // --- DELETE /api/users/me/sessions/:sessionId ---
   public revokeSession = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      if (!this.revokeSessionUseCase) {
-        return res.status(400).json({ status: "error", error: { message: "Sessions not supported" } });
-      }
-
       const userId = req.user!.userId;
       const sessionId = req.params.sessionId;
 
       const result = await this.revokeSessionUseCase.execute(userId, sessionId);
 
-      if (result.error === SESSION_FORBIDDEN) {
-        return next(new AuthorizationError(SESSION_FORBIDDEN));
-      }
       if (result.isFailure) {
-        return respondWithError(res, next, result.error);
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.json({

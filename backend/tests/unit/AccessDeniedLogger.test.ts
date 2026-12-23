@@ -5,6 +5,7 @@ import http from "http";
 import { EventEmitter, once } from "events";
 import { AddressInfo } from "net";
 import { sessionGuard } from "../../src/presentation/middleware/sessionGuardMiddleware";
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
 import type { IUserRepository } from "../../src/domain/repositories/IUserRepository";
 import type { AuthenticatedRequest } from "../../src/presentation/types";
 import { Result } from "../../src/shared/Result";
@@ -92,7 +93,7 @@ describe("accessDeniedLogger (BE-95)", () => {
 
     function createGuardedApp() {
       const app = express();
-      app.use("/api", accessDeniedLogger, sessionGuard(userRepository));
+      app.use("/api", accessDeniedLogger, sessionGuard(userRepository, new MockSessionRepository()));
       app.get("/api/users/me", (req: AuthenticatedRequest, res: Response) => res.json({ user: req.user ?? null }));
       app.use(errorHandlerMiddleware);
       return app;

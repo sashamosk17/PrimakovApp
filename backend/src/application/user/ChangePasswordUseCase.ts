@@ -1,4 +1,5 @@
 import { IUserRepository, USER_NOT_FOUND } from "../../domain/repositories/IUserRepository";
+import { UserSession } from "../../domain/entities/UserSession";
 import { Password } from "../../domain/value-objects/Password";
 import { passwordPolicySchema } from "../../domain/validation/passwordPolicy";
 import { issueAuthToken, TEMPORARY_PASSWORD_EXPIRED } from "../../domain/services/AuthService";
@@ -9,10 +10,12 @@ export interface ChangePasswordInput {
   userId: string;
   currentPassword: string;
   newPassword: string;
+  /** Для подписи устройства у новой сессии. */
+  userAgent?: string;
 }
 
 export interface ChangePasswordOutput {
-  /** Новый токен: старые токены пользователя после смены пароля отозваны. */
+  /** Новый токен: старые токены и сессии пользователя после смены пароля закрыты. */
   token: string;
 }
 
@@ -48,12 +51,14 @@ export class ChangePasswordUseCase {
 
     user.changePassword(await Password.create(newPassword));
 
-    const saveResult = await this.userRepository.updatePassword(user);
+    // Пароль и новая сессия пишутся вместе: при сбое прежние пароль и сессии остаются в силе
+    const session = UserSession.start(user.id, input.userAgent);
+    const saveResult = await this.userRepository.updatePassword(user, undefined, session);
     if (saveResult.isFailure) {
       if (saveResult.error === USER_NOT_FOUND) return Result.fail(USER_NOT_FOUND);
       return storageFailure("Failed to save new password", saveResult.error);
     }
 
-    return Result.ok({ token: issueAuthToken(user) });
+    return Result.ok({ token: issueAuthToken(user, session) });
   }
 }

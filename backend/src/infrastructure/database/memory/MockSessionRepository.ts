@@ -2,66 +2,52 @@ import { ISessionRepository } from "../../../domain/repositories/ISessionReposit
 import { UserSession } from "../../../domain/entities/UserSession";
 import { Result } from "../../../shared/Result";
 
+/** Только для тестов: `main.ts` передаёт `PostgresSessionRepository`. */
 export class MockSessionRepository implements ISessionRepository {
   private sessions: UserSession[] = [];
 
-  constructor() {
-    this.initializeTestData();
-  }
-
-  private initializeTestData(): void {
-    // Seed test sessions for user-1
-    this.sessions.push(
-      new UserSession(
-        "session-1",
-        "user-1",
-        "iPhone 15 Pro",
-        "iOS",
-        "185.221.198.10",
-        "Москва, Россия",
-        new Date(),
-        new Date("2026-10-01"),
-        true
-      ),
-      new UserSession(
-        "session-2",
-        "user-1",
-        "MacBook Pro 16",
-        "macOS",
-        "185.221.198.12",
-        "Москва, Россия",
-        new Date(Date.now() - 3600000 * 5),
-        new Date("2026-09-15"),
-        false
-      )
-    );
-  }
-
-  async findByUserId(userId: string): Promise<Result<UserSession[]>> {
-    const list = this.sessions
-      .filter(s => s.userId === userId)
-      .sort((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime());
-    return Result.ok(list);
-  }
-
-  async findById(sessionId: string): Promise<Result<UserSession | null>> {
-    const session = this.sessions.find(s => s.id === sessionId) || null;
-    return Result.ok(session);
-  }
-
-  async save(session: UserSession): Promise<Result<void>> {
-    const idx = this.sessions.findIndex(s => s.id === session.id);
-    if (idx >= 0) {
-      this.sessions[idx] = session;
-    } else {
-      this.sessions.push(session);
-    }
+  async create(session: UserSession): Promise<Result<void>> {
+    this.sessions.push(session);
     return Result.ok();
   }
 
-  async delete(sessionId: string): Promise<Result<void>> {
-    this.sessions = this.sessions.filter(s => s.id !== sessionId);
+  async findActiveByUserId(userId: string, now: Date): Promise<Result<UserSession[]>> {
+    const active = this.sessions.filter((s) => s.userId === userId && s.isActive(now));
+    return Result.ok(active.sort((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime()));
+  }
+
+  async revoke(userId: string, sessionId: string, now: Date): Promise<Result<boolean>> {
+    const session = this.sessions.find((s) => s.id === sessionId && s.userId === userId && s.isActive(now));
+    if (session) this.change(session, { revokedAt: now });
+    return Result.ok(session !== undefined);
+  }
+
+  async touch(sessionId: string, now: Date): Promise<Result<void>> {
+    const session = this.sessions.find((s) => s.id === sessionId);
+    if (session?.needsTouch(now)) this.change(session, { lastActiveAt: now });
     return Result.ok();
+  }
+
+  async deleteInactive(now: Date): Promise<Result<number>> {
+    const before = this.sessions.length;
+    this.sessions = this.sessions.filter((s) => s.isActive(now));
+    return Result.ok(before - this.sessions.length);
+  }
+
+  /** Для MockUserRepository: чтение вместе с учёткой. */
+  findOwn(userId: string, sessionId: string): UserSession | null {
+    return this.sessions.find((s) => s.id === sessionId && s.userId === userId) ?? null;
+  }
+
+  /** Для MockUserRepository: закрыть все сессии пользователя. */
+  endAll(userId: string): void {
+    this.sessions.filter((s) => s.userId === userId && !s.revokedAt).forEach((s) => this.change(s, { revokedAt: new Date() }));
+  }
+
+  private change(session: UserSession, changes: { lastActiveAt?: Date; revokedAt?: Date }): void {
+    const { id, userId, device, platform, createdAt, expiresAt } = session;
+    const lastActiveAt = changes.lastActiveAt ?? session.lastActiveAt;
+    const updated = new UserSession(id, userId, device, platform, createdAt, lastActiveAt, expiresAt, changes.revokedAt ?? session.revokedAt);
+    this.sessions = this.sessions.map((s) => (s.id === id ? updated : s));
   }
 }
-

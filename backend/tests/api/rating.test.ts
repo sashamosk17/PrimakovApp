@@ -39,7 +39,7 @@ function createApp(userRepo = new MockUserRepository(), ratingRepo = new MockRat
   void userRepo.save(makeUser(STUDENT_ID, "STUDENT"));
   const app = express();
   app.use(express.json());
-  app.use("/api/auth", authRoutes(userRepo));
+  app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
   app.use("/api/ratings", ratingRoutes(ratingRepo, userRepo));
   app.use(errorHandlerMiddleware);
   return app;

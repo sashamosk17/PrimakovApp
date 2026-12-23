@@ -84,7 +84,7 @@
   }
   ```
 - **Ошибки**: `400 Bad Request` (ошибка валидации Zod, в том числе неверный формат email), `401 Unauthorized` с `error.code`: `INVALID_CREDENTIALS` (неверный логин/пароль), `ACCOUNT_DISABLED`, `TEMPORARY_PASSWORD_EXPIRED`; `429 Too Many Requests`; `500` `INTERNAL_ERROR` — сбой БД, без текста ошибки (BE-201).
-- **Токен** (JWT, 7 дней, подпись HS256 — другие алгоритмы отклоняются) содержит `userId`, `email`, `role`, `permissions` и `pv` — версию пароля (время последней смены/сброса в мс). Токен с устаревшей версией отклоняется.
+- **Токен** (JWT, 7 дней, подпись HS256 — другие алгоритмы отклоняются) содержит `userId`, `email`, `role`, `permissions`, `pv` — версию пароля (время последней смены/сброса в мс) и `jti` — id сессии (BE-164). Токен с устаревшей версией или закрытой сессией отклоняется. Сессия записывается до выдачи токена: не записалась — `500`, токена нет.
 
 #### Публичные маршруты (BE-34)
 Без токена доступны только `GET /health`, `GET /api/health`, `GET /api/version`, `POST /api/auth/login` (и `POST /api/auth/register`, который всегда отвечает `403 REGISTRATION_DISABLED`). Все остальные маршруты `/api/*` требуют JWT: без токена или с невалидным токеном → `401` (объявления — BE-32, список учителей — BE-33, столовая, аудитории и сторис — BE-34).
@@ -107,10 +107,12 @@
 
 #### Проверка сессии (`sessionGuard`, ACC-01)
 Middleware смонтирован на `/api` до всех роутов (кроме `/api/auth/*`, `/api/health` и `/api/version`). Для запросов с валидным `Authorization: Bearer <token>` он загружает учётку и:
-- `401` `SESSION_REVOKED` — учётка удалена или заблокирована, роль в токене не совпадает с текущей ролью учётки (например, после понижения администратора), либо пароль сменён/сброшен после выдачи токена (`pv` не совпадает);
+- `401` `SESSION_REVOKED` — учётка удалена или заблокирована, роль в токене не совпадает с текущей ролью учётки (например, после понижения администратора), пароль сменён/сброшен после выдачи токена (`pv` не совпадает), либо сессия из `jti` отозвана, истекла, не найдена или принадлежит другому пользователю (BE-164). Токены без `jti`, выданные до BE-164, действуют до истечения;
 - `401` `TEMPORARY_PASSWORD_EXPIRED` — срок временного пароля истёк (в том числе уже после входа);
 - `500` — учётку не удалось загрузить из БД (запрос не пропускается без проверки);
 - `403` `PASSWORD_CHANGE_REQUIRED` — учётка с временным паролем: до смены доступны только `GET /api/users/me` и `PUT /api/users/me/password`.
+
+Учётка и сессия читаются одним запросом. `last_active` обновляется не чаще раза в 5 минут, ответ этого не ждёт. Смена и сброс пароля, смена роли, блокировка и удаление учётки закрывают все её сессии в той же транзакции. Отдельного маршрута выхода нет: выход на сервере — отзыв текущей сессии.
 
 Заголовок `Authorization` разбирается одинаково в `sessionGuard` и `authMiddleware`: принимается только схема `Bearer` (регистр не важен).
 
@@ -126,9 +128,10 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/users/:id/profile` | Да | Получение детального профиля пользователя (возраст, расписание дня; ДР, `isBirthdayToday` и контакты `phone`, `telegram`, `vkId` — только для себя и `ADMIN`/`SUPERADMIN`; профиль деактивированного пользователя для остальных — `404`; `todayLessons` — уроки за `?date=YYYY-MM-DD`, без параметра — за сегодня по Москве; у учителя — только его уроки (по `lessons.teacher_id`) во всех классах по времени начала (BE-167), у ученика — только ему самому, учителям и администрации, остальным — пустой список) |
 | `GET` | `/api/users/me` | Да | Получение профиля текущего пользователя |
 | `PUT` | `/api/users/me` | Да | Редактирование личных данных (имя, фамилия, ДР, телефон, telegram) |
-| `PUT` | `/api/users/me/password` | Да | Смена пароля текущего пользователя |
+| `PUT` | `/api/users/me/password` | Да | Смена пароля текущего пользователя. Закрывает все сессии, в ответе `token` — токен новой сессии; клиент должен заменить им прежний |
 | `GET` / `PUT` | `/api/users/me/notifications` | Да | Настройки уведомлений текущего пользователя; хранятся в БД, их же проверяет воркер дедлайнов (BE-166) |
-| `DELETE` | `/api/users/me/sessions/:sessionId` | Да | Отзыв своей сессии. Чужая сессия — `403` `AUTHZ_ERROR` (BE-192), несуществующая или уже отозванная — `400` |
+| `GET` | `/api/users/me/sessions` | Да | Свои активные сессии, от недавно активных: `id`, `userId`, `device`, `platform`, `lastActiveAt`, `createdAt`, `isCurrent`. `ipAddress` и `location` всегда `""`: не хранятся, поля оставлены для приложения. У токена без `jti` текущая не помечается (BE-164) |
+| `DELETE` | `/api/users/me/sessions/:sessionId` | Да | Отзыв своей сессии, её токен сразу получает `401`. Текущую тоже можно отозвать — это выход. Чужая, несуществующая и уже закрытая — одинаковый `404` (BE-164) |
 | `GET` | `/api/users/me/stats` | Да | Показатели текущего пользователя: `gpa` — среднее средних баллов по предметам за все периоды (до сотых), `completedDeadlines`, `pendingDeadlines`. Чего посчитать нечем — `null`: `gpa` без оценок, `attendanceRate` и `totalLessons` всегда (учёта нет). Сбой хранилища — `500` (BE-165) |
 
 #### `GET /api/users/directory`
@@ -694,12 +697,13 @@ Middleware смонтирован на `/api` до всех роутов (кро
 ```typescript
 export interface IUserRepository {
   findById(id: string): Promise<Result<User | null>>;
+  findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>>; // для sessionGuard, один запрос (BE-164)
   findByEmail(email: string): Promise<Result<User | null>>;
   findByRole(role: Role): Promise<Result<User[]>>;
   save(user: User): Promise<Result<void>>; // создание учётки
   update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>>; // только переданные поля (BE-139)
   // expectedRole — роль, по которой проверены права; сверяется под FOR UPDATE (BE-180)
-  updatePassword(user: User, expectedRole?: Role): Promise<Result<void>>;
+  updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>>;
   setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>>;
   delete(id: string, expectedRole?: Role): Promise<Result<void>>;
   // … findAll, countByRole, findPasswordHashes, purgeDeletedBefore

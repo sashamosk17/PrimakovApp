@@ -15,6 +15,7 @@ import {
   seedDemo,
 } from "../../src/infrastructure/database/demo/seedDemo";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
+import { PostgresSessionRepository } from "../../src/infrastructure/database/postgres/PostgresSessionRepository";
 import { AuthService } from "../../src/domain/services/AuthService";
 
 const migrationsDir = path.join(__dirname, "../../src/infrastructure/database/migrations");
@@ -97,7 +98,7 @@ describeWithDb("seedDemo на чистой БД", () => {
     expect(rows).toHaveLength(DEMO_ACCOUNTS.length);
     expect(rows.every((r) => r.n === 1)).toBe(true);
 
-    const login = await new AuthService(new PostgresUserRepository(pool)).login("admin@primakov.school", DEMO_PASSWORD);
+    const login = await new AuthService(new PostgresUserRepository(pool), new PostgresSessionRepository(pool)).login("admin@primakov.school", DEMO_PASSWORD);
     expect(login.isSuccess).toBe(true);
     expect(login.value!.user.role).toBe("ADMIN");
   });
@@ -108,7 +109,7 @@ describeWithDb("seedDemo на чистой БД", () => {
 
     const summary = await seedDemo(pool, true);
 
-    const auth = new AuthService(new PostgresUserRepository(pool));
+    const auth = new AuthService(new PostgresUserRepository(pool), new PostgresSessionRepository(pool));
     expect((await auth.login("elena.sokolova@primakov.school", DEMO_PASSWORD)).isSuccess).toBe(true);
     const { rows } = await pool.query("SELECT password_hash FROM users WHERE email = 'anna.kovaleva@primakov.school'");
     expect(rows[0].password_hash).toBe("own-hash");
@@ -243,7 +244,7 @@ describeWithDb("seedDemo на чистой БД", () => {
 
     await seedDemo(pool, true);
 
-    const login = await new AuthService(new PostgresUserRepository(pool)).login("teacher.ivanov@primakov.school", DEMO_PASSWORD);
+    const login = await new AuthService(new PostgresUserRepository(pool), new PostgresSessionRepository(pool)).login("teacher.ivanov@primakov.school", DEMO_PASSWORD);
     expect(login.isSuccess).toBe(true);
     expect(login.value!.user.mustChangePassword).toBe(false);
   });

@@ -1,10 +1,22 @@
 import { UserSession } from "../entities/UserSession";
 import { Result } from "../../shared/Result";
 
-export interface ISessionRepository {
-  findByUserId(userId: string): Promise<Result<UserSession[]>>;
-  findById(sessionId: string): Promise<Result<UserSession | null>>;
-  save(session: UserSession): Promise<Result<void>>;
-  delete(sessionId: string): Promise<Result<void>>;
-}
+/** Учётку заблокировали или удалили, пока шёл вход: сессия не создана. */
+export const SESSION_ACCOUNT_INACTIVE = "Account is not active";
 
+/**
+ * Сессии пользователя закрывает и `IUserRepository` — в одной транзакции со сменой пароля,
+ * блокировкой, сменой роли и удалением учётки.
+ */
+export interface ISessionRepository {
+  /** Неактивная учётка — Result.fail(SESSION_ACCOUNT_INACTIVE). */
+  create(session: UserSession): Promise<Result<void>>;
+  /** Не отозванные и не истёкшие, от недавно активных к давним. */
+  findActiveByUserId(userId: string, now: Date): Promise<Result<UserSession[]>>;
+  /** Отзывает активную сессию этого пользователя; false — такой нет (в том числе если она чужая). */
+  revoke(userId: string, sessionId: string, now: Date): Promise<Result<boolean>>;
+  /** Записывает активность, если прошлая запись старше SESSION_TOUCH_INTERVAL_MS. */
+  touch(sessionId: string, now: Date): Promise<Result<void>>;
+  /** Удаляет истёкшие и отозванные. Возвращает число удалённых. */
+  deleteInactive(now: Date): Promise<Result<number>>;
+}

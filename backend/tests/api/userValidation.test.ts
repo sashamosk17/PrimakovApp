@@ -13,7 +13,7 @@ function createApp() {
   const notifRepo = new MockNotificationPreferencesRepository();
   const app = express();
   app.use(express.json({ limit: "1mb" }));
-  app.use("/api/users", userRoutes(repo, { notificationRepository: notifRepo }));
+  app.use("/api/users", userRoutes(repo, { sessionRepository: repo.sessions, notificationRepository: notifRepo }));
   app.use(errorHandlerMiddleware);
   return { app, repo, notifRepo };
 }

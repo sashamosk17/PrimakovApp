@@ -88,7 +88,7 @@ describe("POST /api/auth/login — заблокированная учётка",
     user.toggleActive(false);
     const app = express();
     app.use(express.json());
-    app.use("/api/auth", authRoutes(userRepo));
+    app.use("/api/auth", authRoutes(userRepo, userRepo.sessions));
     app.use(errorHandlerMiddleware);
 
     const res = await request(app).post("/api/auth/login").send({ email: "ivan.petrov@primakov.school", password: "password123" });

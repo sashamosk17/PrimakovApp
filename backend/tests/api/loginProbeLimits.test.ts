@@ -48,7 +48,7 @@ describe("Запасные пределы входа на IP (BE-248)", () => {
     app.set("trust proxy", "loopback");
     app.use(createGeneralRateLimiter());
     app.use(jsonBodyParser());
-    app.use("/api/auth", authRoutes(repository));
+    app.use("/api/auth", authRoutes(repository, repository.sessions));
     app.use(errorHandlerMiddleware);
     server = createServer(app);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

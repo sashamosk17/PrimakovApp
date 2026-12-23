@@ -8,7 +8,7 @@ import { MockUserRepository } from "../../src/infrastructure/database/mock/MockU
 
 function makeAuthService(): { service: AuthService; repo: MockUserRepository } {
   const repo = new MockUserRepository();
-  const service = new AuthService(repo);
+  const service = new AuthService(repo, repo.sessions);
   return { service, repo };
 }
 

@@ -19,6 +19,7 @@ import { PostgresDeadlineRepository } from "../../src/infrastructure/database/po
 import { AutoHomeworkSyncUseCase } from "../../src/application/schedule/AutoHomeworkSyncUseCase";
 import { Schedule } from "../../src/domain/entities/Schedule";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
+import { PostgresSessionRepository } from "../../src/infrastructure/database/postgres/PostgresSessionRepository";
 import { AuthService, INVALID_CREDENTIALS } from "../../src/domain/services/AuthService";
 import { Password } from "../../src/domain/value-objects/Password";
 import { listUserForeignKeys } from "./helpers/userForeignKeys";
@@ -136,6 +137,17 @@ async function expectAuthorsSetNull(pool: Pool): Promise<void> {
       table_name, confdeltype: "n", convalidated: true, attnotnull: false,
     }))
   );
+}
+
+/** BE-164: таблица сессий без IP; миграция повторяется без ошибок. */
+async function expectUserSessions(pool: Pool): Promise<void> {
+  await pool.query(fs.readFileSync(path.join(migrationsDir, "053_CreateUserSessions.sql"), "utf-8"));
+  const { rows } = await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_name = 'user_sessions' ORDER BY ordinal_position"
+  );
+  expect(rows.map((r) => r.column_name)).toEqual([
+    "id", "user_id", "device", "platform", "created_at", "last_active", "expires_at", "revoked_at",
+  ]);
 }
 
 let clockShift = 0;
@@ -336,6 +348,10 @@ describeWithDb("Миграции на чистой БД", () => {
     await expectRequestViewsDropped(pool);
   });
 
+  it("BE-164: таблица user_sessions создана", async () => {
+    await expectUserSessions(pool);
+  });
+
   it("BE-105: миграция 041 приводит старые значения заявок к допустимым и повторно не падает", async () => {
     await pool.query(
       `ALTER TABLE requests DROP CONSTRAINT requests_type_check,
@@ -373,7 +389,7 @@ describeWithDb("Миграции на чистой БД", () => {
   });
 
   it("вход admin@primakov.school / password123 после всех миграций невозможен", async () => {
-    const auth = new AuthService(new PostgresUserRepository(pool));
+    const auth = new AuthService(new PostgresUserRepository(pool), new PostgresSessionRepository(pool));
 
     const result = await auth.login("admin@primakov.school", "password123");
 
@@ -514,6 +530,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {
     await expectRequestViewsDropped(pool);
+  });
+
+  it("BE-164: таблица user_sessions создана и на прод-томе из init.sql", async () => {
+    await expectUserSessions(pool);
   });
 
   it("BE-70: частичные индексы из init.sql не мешают проиндексировать ключи на users", async () => {

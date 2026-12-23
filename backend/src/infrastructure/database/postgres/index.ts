@@ -5,6 +5,7 @@
  */
 
 export { PostgresUserRepository } from "./PostgresUserRepository";
+export { PostgresSessionRepository } from "./PostgresSessionRepository";
 export { PostgresScheduleRepository } from "./PostgresScheduleRepository";
 export { PostgresDeadlineRepository } from "./PostgresDeadlineRepository";
 export { PostgresRatingRepository } from "./PostgresRatingRepository";

@@ -44,6 +44,22 @@
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время последнего обновления профиля |
 | `deleted_at` | `TIMESTAMPTZ` | Да | `NULL` | Метка мягкого удаления |
 
+#### Таблица `user_sessions` (Сессии входа, BE-164)
+Миграция: `053_CreateUserSessions.sql`. IP и сам `User-Agent` не хранятся.
+
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор сессии, он же `jti` токена |
+| `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Владелец |
+| `device` | `VARCHAR(100)` | Нет | — | Подпись из известных значений, например `Chrome, Windows` |
+| `platform` | `VARCHAR(20)` | Нет | — | `iOS`, `Android`, `Windows`, `macOS`, `Linux` или `unknown` |
+| `created_at` | `TIMESTAMPTZ` | Нет | — | Время входа |
+| `last_active` | `TIMESTAMPTZ` | Нет | — | Последняя активность, точность — 5 минут |
+| `expires_at` | `TIMESTAMPTZ` | Нет | — | Окончание, 7 дней от входа |
+| `revoked_at` | `TIMESTAMPTZ` | Да | `NULL` | Когда сессию закрыли |
+
+*Индексы*: `idx_user_sessions_user (user_id)`. Истёкшие и закрытые строки раз в сутки удаляет `DataRetentionWorker`.
+
 ---
 
 ### 2.2. Таблица `schedules` (Заголовки расписаний)
@@ -543,5 +559,6 @@
 | `050` | `050_CreateRequestComments.sql` | BE-131: таблица `request_comments` — история заметок заявки; непустые `requests.notes` переносятся первой записью без автора, со временем `updated_at`. |
 | `051` | `051_RemoveExternalAvatars.sql` | BE-184: `users.avatar_url`, который не является `data:image` в base64 (png, jpeg, webp, gif, до 200 000 символов), → `NULL`; картинки сторис не меняются. Необратимо. |
 | `052` | `052_AnonymisePurgedUserRecords.sql` | BE-68: `announcements.author_id` и `requests.creator_id` — nullable, ключи на `users` пересозданы как `ON DELETE SET NULL` вместо `CASCADE` (старые находятся по столбцу). Из `audit_logs.details` записей `BOARDING_CURFEW_VIOLATION` и `SLA_BREACH_DETECTED` необратимо удалены `studentName`, `groupName`, `roomNumber`, `title`. |
+| `053` | `053_CreateUserSessions.sql` | BE-164: таблица `user_sessions` — сессии входа, которые можно отозвать; существующие данные не меняются. |
 | `054` | `054_AddDeadlineSourceLesson.sql` | BE-153: колонка `deadlines.source_lesson_id` и уникальный частичный индекс «урок + ученик». Существующие дедлайны не меняются, по старым ДЗ дедлайны не создаются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

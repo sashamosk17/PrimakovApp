@@ -7,8 +7,6 @@ import { Schedule } from "../../src/domain/entities/Schedule";
 import { Lesson } from "../../src/domain/entities/Lesson";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { Room } from "../../src/domain/value-objects/Room";
-import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
-import { accessDeniedLogger } from "../../src/presentation/middleware/accessDeniedLogger";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
 import { TEACHER_1, USER_1, USER_2, withUuidIds } from "../helpers/uuidIds";
@@ -17,7 +15,7 @@ function createApp() {
   const repo = withUuidIds(new MockUserRepository(), "users");
   const app = express();
   app.use(express.json());
-  app.use("/api/users", userRoutes(repo));
+  app.use("/api/users", userRoutes(repo, { sessionRepository: repo.sessions }));
   app.use(errorHandlerMiddleware);
   return { app, repo };
 }
@@ -201,87 +199,12 @@ describe("Profile extensions: avatarUrl and twoFactorEnabled", () => {
   });
 });
 
-describe("GET /api/users/me/sessions", () => {
-  it("401 без токена", async () => {
+// Остальное поведение сессий — в userSessions.test.ts
+describe("Сессии без токена", () => {
+  it.each(["get", "delete"] as const)("%s → 401", async (method) => {
     const { app } = createApp();
-    const res = await request(app).get("/api/users/me/sessions");
+    const res = await request(app)[method](`/api/users/me/sessions${method === "delete" ? `/${USER_1}` : ""}`);
     expect(res.status).toBe(401);
-  });
-
-  it("200 возвращает активные сессии пользователя", async () => {
-    const { app } = createApp();
-    const res = await request(app)
-      .get("/api/users/me/sessions")
-      .set("Authorization", `Bearer ${makeToken("user-1")}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe("success");
-    expect(Array.isArray(res.body.data)).toBe(true);
-    expect(res.body.data.length).toBeGreaterThan(0);
-    expect(res.body.data[0]).toHaveProperty("device");
-    expect(res.body.data[0]).toHaveProperty("ipAddress");
-  });
-});
-
-describe("DELETE /api/users/me/sessions/:sessionId", () => {
-  it("401 без токена", async () => {
-    const { app } = createApp();
-    const res = await request(app).delete("/api/users/me/sessions/session-2");
-    expect(res.status).toBe(401);
-  });
-
-  it("200 отзывает сессию", async () => {
-    const { app } = createApp();
-    const res = await request(app)
-      .delete("/api/users/me/sessions/session-2")
-      .set("Authorization", `Bearer ${makeToken("user-1")}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe("success");
-  });
-});
-
-describe("DELETE /api/users/me/sessions/:sessionId: чужая сессия (BE-192)", () => {
-  let warn: jest.SpyInstance;
-  beforeEach(() => {
-    warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-  });
-  afterEach(() => warn.mockRestore());
-
-  function createSessionApp() {
-    const sessions = new MockSessionRepository();
-    const app = express();
-    app.use(express.json());
-    app.use("/api", accessDeniedLogger);
-    app.use("/api/users", userRoutes(new MockUserRepository(), { sessionRepository: sessions }));
-    app.use(errorHandlerMiddleware);
-    return { app, sessions };
-  }
-
-  const revoke = (app: express.Express, userId: string, sessionId = "session-2") =>
-    request(app).delete(`/api/users/me/sessions/${sessionId}`).set("Authorization", `Bearer ${makeToken(userId)}`);
-
-  it("403, сессия остаётся активной, отказ записан в лог", async () => {
-    const { app, sessions } = createSessionApp();
-
-    const res = await revoke(app, USER_2);
-
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe("AUTHZ_ERROR");
-    expect((await sessions.findById("session-2")).value).not.toBeNull();
-    const entry = { userId: USER_2, role: "STUDENT", method: "DELETE", path: "/api/users/me/sessions/session-2" };
-    expect(warn.mock.calls).toEqual([[`[ACCESS_DENIED] ${JSON.stringify(entry)}`]]);
-  });
-
-  it("своя — 200, уже отозванная и несуществующая — 400 без записи в лог", async () => {
-    const { app } = createSessionApp();
-
-    const own = await revoke(app, "user-1");
-    const again = await revoke(app, "user-1");
-    const missing = await revoke(app, "user-1", "no-such");
-
-    expect([own.status, again.status, missing.status]).toEqual([200, 400, 400]);
-    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -543,7 +466,7 @@ describe("Профиль учителя: только его уроки за д�
     await schedules.save(new Schedule("s2", "9B", new Date("2027-03-01"), [lesson("namesake", USER_2, name)], new Date()));
     await schedules.save(new Schedule("s3", "9A", new Date("2027-03-02"), [lesson("other-day", TEACHER_1, name)], new Date()));
     const app = express();
-    app.use("/api/users", userRoutes(users, { scheduleRepository: schedules }));
+    app.use("/api/users", userRoutes(users, { sessionRepository: users.sessions, scheduleRepository: schedules }));
     app.use(errorHandlerMiddleware);
 
     const res = await request(app)

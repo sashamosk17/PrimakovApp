@@ -48,6 +48,7 @@ import { createGracefulShutdown } from "./infrastructure/config/gracefulShutdown
 import { registerProcessErrorHandlers } from "./infrastructure/config/processErrorHandlers";
 import {
   PostgresUserRepository,
+  PostgresSessionRepository,
   PostgresScheduleRepository,
   PostgresDeadlineRepository,
   PostgresRatingRepository,
@@ -73,6 +74,7 @@ import { LeaveRequestExpiryWorker } from "./application/boarding/LeaveRequestExp
 import { DataRetentionWorker } from "./application/audit/DataRetentionWorker";
 import { PurgeExpiredAuditLogsUseCase } from "./application/audit/PurgeExpiredAuditLogsUseCase";
 import { PurgeExpiredRatingsUseCase } from "./application/rating/PurgeExpiredRatingsUseCase";
+import { PurgeInactiveSessionsUseCase } from "./application/user/PurgeInactiveSessionsUseCase";
 import { PurgeDeletedUsersUseCase } from "./application/user/PurgeDeletedUsersUseCase";
 import { describeError } from "./shared/describeError";
 
@@ -90,6 +92,7 @@ async function startServer() {
 
     console.log("Creating repository instances...");
     const userRepository = new PostgresUserRepository(pool);
+    const sessionRepository = new PostgresSessionRepository(pool);
 
     // BE-08: в production не стартуем, если у учёток остался демо-пароль
     const demoGuard = await checkNoDemoPasswords(userRepository, isDemoMode(), DEMO_PASSWORD);
@@ -146,10 +149,12 @@ async function startServer() {
     const purgeDeletedUsers = new PurgeDeletedUsersUseCase(userRepository, {
       retentionDays: getDeletedUserRetentionDays(),
     });
+    const purgeSessions = new PurgeInactiveSessionsUseCase(sessionRepository);
     const dataRetentionWorker = new DataRetentionWorker([
       { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
       { name: "ratings", execute: () => purgeRatings.execute() },
       { name: "deleted_users", execute: () => purgeDeletedUsers.execute() },
+      { name: "user_sessions", execute: () => purgeSessions.execute() },
     ]);
     dataRetentionWorker.start(); // At startup, then once a day
 
@@ -193,12 +198,13 @@ async function startServer() {
     // Остановка сервера ждёт начатые изменения и их записи в аудит (BE-226)
     app.use("/api", trackPendingMutations);
 
-    // Проверка сессии по актуальному состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01)
-    app.use("/api", sessionGuard(userRepository));
+    // Проверка сессии по состоянию учётки: блокировка, сброс пароля, обязательная смена (ACC-01), отзыв сессии (BE-164)
+    app.use("/api", sessionGuard(userRepository, sessionRepository));
 
     // Routes - using PostgreSQL repositories
-    app.use("/api/auth", authRoutes(userRepository));
+    app.use("/api/auth", authRoutes(userRepository, sessionRepository));
     app.use("/api/users", userRoutes(userRepository, {
+      sessionRepository,
       notificationRepository: notificationPreferencesRepository,
       scheduleRepository,
       gradeRepository,

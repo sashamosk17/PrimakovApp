@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction, RequestHandler } from "express";
-import type { IUserRepository } from "../../domain/repositories/IUserRepository";
+import type { ISessionRepository } from "../../domain/repositories/ISessionRepository";
+import type { IUserRepository, UserWithSession } from "../../domain/repositories/IUserRepository";
+import { describeError } from "../../shared/describeError";
+import { Result } from "../../shared/Result";
 import { verifyToken } from "../../shared/utils/jwt";
 import { AuthPayload } from "../../shared/types";
 import { AuthenticatedRequest } from "../types";
@@ -25,12 +28,30 @@ function routeKey(req: Request): string {
   return `${req.method} ${path}`;
 }
 
+/** Токены, выданные до BE-164, не содержат jti и действуют до истечения: для них читается только учётка. */
+async function loadAccount(users: IUserRepository, payload: AuthPayload): Promise<Result<UserWithSession | null>> {
+  if (payload.jti !== undefined) return users.findByIdWithSession(payload.userId, payload.jti);
+  const found = await users.findById(payload.userId);
+  if (found.isFailure) return Result.fail(found.error!);
+  return Result.ok(found.value ? { user: found.value, session: null } : null);
+}
+
+/** Запрос её не ждёт, и сбой его не ломает: время активности — только справка для пользователя. */
+async function recordActivity(sessions: ISessionRepository, sessionId: string, now: Date): Promise<void> {
+  try {
+    await sessions.touch(sessionId, now);
+  } catch (error) {
+    console.error("Failed to update session activity:", describeError(error));
+  }
+}
+
 /**
  * Проверка сессии по актуальному состоянию учётки, монтируется на `/api` до роутов.
  * Токен отклоняется, если учётка удалена или заблокирована либо пароль сменён или сброшен
- * после выдачи токена (версия пароля `pv`). Пока временный пароль не сменён — только смена пароля.
+ * после выдачи токена (версия пароля `pv`), либо сессия из `jti` отозвана, истекла или не найдена
+ * у этого пользователя. Учётка и сессия читаются одним запросом. Пока временный пароль не сменён — только смена пароля.
  */
-export const sessionGuard = (userRepository: IUserRepository): RequestHandler =>
+export const sessionGuard = (userRepository: IUserRepository, sessionRepository: ISessionRepository): RequestHandler =>
   async (req: Request, _res: Response, next: NextFunction) => {
     // Вход не зависит от старой сессии: клиент может прислать устаревший токен
     if (req.path.startsWith("/auth/")) return next();
@@ -40,13 +61,16 @@ export const sessionGuard = (userRepository: IUserRepository): RequestHandler =>
     if (!payload) return next();
 
     try {
-      const found = await userRepository.findById(payload.userId);
+      const found = await loadAccount(userRepository, payload);
       if (found.isFailure) {
         // Без проверки сессии запрос не пропускаем
         return next(new Error(`Session check failed: ${found.error}`));
       }
-      const user = found.value;
-      if (!user || !user.isActive) {
+      const now = new Date();
+      const user = found.value?.user;
+      const session = found.value?.session;
+      const isSessionValid = payload.jti === undefined || session?.isActive(now);
+      if (!user || !user.isActive || !isSessionValid) {
         return next(new AuthenticationError("Session is no longer valid", "SESSION_REVOKED"));
       }
       // Роль в токене должна совпадать с текущей: после понижения старый токен не даёт прежних прав
@@ -65,6 +89,7 @@ export const sessionGuard = (userRepository: IUserRepository): RequestHandler =>
         (req as AuthenticatedRequest).user = payload;
         return next(new AuthorizationError("Password change required", "PASSWORD_CHANGE_REQUIRED"));
       }
+      if (session?.needsTouch(now)) void recordActivity(sessionRepository, session.id, now);
       return next();
     } catch (error) {
       return next(error);

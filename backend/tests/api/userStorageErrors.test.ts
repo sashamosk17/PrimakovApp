@@ -49,8 +49,8 @@ describe("Сбой хранилища на /api/users (BE-140)", () => {
     ["get", "/directory", "findAll (исключение)", undefined, (c) => jest.spyOn(c.users, "findAll").mockRejectedValue(new Error(DB_ERROR))],
     ["get", `/${USER_2}/profile`, "findById", undefined, (c) => jest.spyOn(c.users, "findById").mockResolvedValue(failed())],
     ["get", `/${USER_2}/profile`, "findById (исключение)", undefined, (c) => jest.spyOn(c.users, "findById").mockRejectedValue(new Error(DB_ERROR))],
-    ["get", "/me/sessions", "findByUserId", undefined, (c) => jest.spyOn(c.sessions, "findByUserId").mockResolvedValue(failed())],
-    ["delete", "/me/sessions/s-1", "findById", undefined, (c) => jest.spyOn(c.sessions, "findById").mockResolvedValue(failed())],
+    ["get", "/me/sessions", "findActiveByUserId", undefined, (c) => jest.spyOn(c.sessions, "findActiveByUserId").mockResolvedValue(failed())],
+    ["delete", "/me/sessions/s-1", "revoke", undefined, (c) => jest.spyOn(c.sessions, "revoke").mockResolvedValue(failed())],
     ["get", "/me/notifications", "findByUserId", undefined, (c) => jest.spyOn(c.notifications, "findByUserId").mockResolvedValue(failed())],
     ["put", "/me/notifications", "update", { pushEnabled: false }, (c) => jest.spyOn(c.notifications, "update").mockResolvedValue(failed())],
   ];
@@ -73,13 +73,13 @@ describe("Сбой хранилища на /api/users (BE-140)", () => {
     expect(res.status).toBe(404);
   });
 
-  it("ошибки ввода остаются 400: неверный текущий пароль, чужая и несуществующая сессия", async () => {
+  it("ошибки ввода — не 500: неверный текущий пароль — 400, несуществующая сессия — 404", async () => {
     const { app } = createContext();
 
     const wrongPassword = await request(app).put("/api/users/me/password").set(auth()).send({ ...PASSWORDS, currentPassword: "nope" });
     const missingSession = await request(app).delete("/api/users/me/sessions/no-such").set(auth());
 
-    expect([wrongPassword.status, missingSession.status]).toEqual([400, 400]);
+    expect([wrongPassword.status, missingSession.status]).toEqual([400, 404]);
     expect(wrongPassword.body.error.message).toBe("Current password is incorrect");
   });
 });

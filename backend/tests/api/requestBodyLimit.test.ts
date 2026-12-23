@@ -88,7 +88,7 @@ describe("Фото профиля и лимит тела (BE-85)", () => {
     const repo = new MockUserRepository();
     const app = express();
     app.use(jsonBodyParser());
-    app.use("/api/users", userRoutes(repo));
+    app.use("/api/users", userRoutes(repo, { sessionRepository: repo.sessions }));
     app.use(errorHandlerMiddleware);
     return { app, repo };
   }

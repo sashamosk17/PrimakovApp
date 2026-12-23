@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import express from "express";
 import request from "supertest";
 import {
+  PostgresSessionRepository,
   PostgresDeadlineNotificationLogRepository,
   PostgresDeadlineRepository,
   PostgresNotificationPreferencesRepository,
@@ -39,7 +40,7 @@ describeWithDb("PostgresNotificationPreferencesRepository (Postgres)", () => {
   const putSettings = (settings: object) => {
     const app = express();
     app.use(express.json());
-    app.use("/api/users", userRoutes(new PostgresUserRepository(db.pool), { notificationRepository: repo }));
+    app.use("/api/users", userRoutes(new PostgresUserRepository(db.pool), { sessionRepository: new PostgresSessionRepository(db.pool), notificationRepository: repo }));
     const token = signToken({ userId, email: "me@primakov.school", role: "STUDENT", permissions: [] });
     return request(app).put("/api/users/me/notifications").set("Authorization", `Bearer ${token}`).send(settings);
   };

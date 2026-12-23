@@ -5,6 +5,7 @@ import { AddressInfo } from "net";
 import { authRoutes } from "../../src/presentation/routes/authRoutes";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
 
 const EMAIL = "ivan.petrov@primakov.school";
 const PASSWORD = "password123";
@@ -51,7 +52,7 @@ async function start() {
     next();
   });
   app.use(express.json());
-  app.use("/api/auth", authRoutes(new HeldUserRepository()));
+  app.use("/api/auth", authRoutes(new HeldUserRepository(), new MockSessionRepository()));
   app.use(errorHandlerMiddleware);
 
   server = app.listen(0, "127.0.0.1");

@@ -30,7 +30,7 @@ function createApp(repository = new MockUserRepository()) {
   app.set("trust proxy", "loopback");
   app.use(createGeneralRateLimiter());
   app.use(express.json());
-  app.use("/api/auth", authRoutes(repository));
+  app.use("/api/auth", authRoutes(repository, repository.sessions));
   app.use(errorHandlerMiddleware);
 
   const login = async (email: string, password: string, ip = HOME_IP) =>

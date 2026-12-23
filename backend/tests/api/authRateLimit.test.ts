@@ -27,8 +27,8 @@ function createApp(repository = new MockUserRepository()) {
   const app = express();
   app.set("trust proxy", "loopback");
   app.use(express.json());
-  app.use("/api/auth", authRoutes(repository));
-  app.use("/api/users", userRoutes(repository));
+  app.use("/api/auth", authRoutes(repository, repository.sessions));
+  app.use("/api/users", userRoutes(repository, { sessionRepository: repository.sessions }));
   app.use(errorHandlerMiddleware);
 
   const login = async (email: string, password: string, ip = SCHOOL_IP) =>

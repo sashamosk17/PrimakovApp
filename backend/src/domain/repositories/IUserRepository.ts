@@ -1,4 +1,5 @@
 import { User } from "../entities/User";
+import { UserSession } from "../entities/UserSession";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 
@@ -32,6 +33,12 @@ export interface UserChanges {
   twoFactorEnabled?: boolean;
 }
 
+/** Учётка и сессия запроса; session — null, если такой сессии у этого пользователя нет. */
+export interface UserWithSession {
+  user: User;
+  session: UserSession | null;
+}
+
 export interface UserFilter {
   page?: number;
   limit?: number;
@@ -52,9 +59,13 @@ export interface PaginatedUsers {
 /**
  * expectedRole в методах записи — роль, по которой проверены права. Она сверяется с текущей атомарно с записью:
  * не совпала → Result.fail(USER_ROLE_CHANGED), учётка не меняется.
+ *
+ * Смена пароля и роли, блокировка и удаление в той же транзакции закрывают сессии пользователя (BE-164).
  */
 export interface IUserRepository {
   findById(id: string): Promise<Result<User | null>>;
+  /** Учётка вместе с сессией одним запросом — для sessionGuard. Сессия любая, в том числе отозванная или истёкшая. */
+  findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>>;
   findByEmail(email: string): Promise<Result<User | null>>;
   findByRole(role: Role): Promise<Result<User[]>>;
   /**
@@ -63,8 +74,11 @@ export interface IUserRepository {
    * Email занят — Result.fail(USER_EMAIL_TAKEN).
    */
   save(user: User): Promise<Result<void>>;
-  /** Атомарно записывает только состояние пароля (хеш, обязательная смена, версия, срок временного пароля). */
-  updatePassword(user: User, expectedRole?: Role): Promise<Result<void>>;
+  /**
+   * Атомарно записывает только состояние пароля (хеш, обязательная смена, версия, срок временного пароля).
+   * newSession создаётся в той же транзакции, после закрытия прежних.
+   */
+  updatePassword(user: User, expectedRole?: Role, newSession?: UserSession): Promise<Result<void>>;
   /** Атомарно меняет только статус активности учётки. Блокировка последнего активного SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
   setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>>;
   /**

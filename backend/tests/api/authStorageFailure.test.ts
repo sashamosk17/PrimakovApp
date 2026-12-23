@@ -21,8 +21,8 @@ function createApp() {
   const repository = new MockUserRepository();
   const app = express();
   app.use(express.json());
-  app.use("/api/auth", authRoutes(repository));
-  app.use("/api/users", userRoutes(repository));
+  app.use("/api/auth", authRoutes(repository, repository.sessions));
+  app.use("/api/users", userRoutes(repository, { sessionRepository: repository.sessions }));
   app.use(errorHandlerMiddleware);
 
   const login = async (password = PASSWORD, email = EMAIL) =>

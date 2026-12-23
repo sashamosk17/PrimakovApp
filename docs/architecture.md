@@ -267,6 +267,7 @@ erDiagram
     users ||--o{ requests : "creates"
     users ||--o{ requests : "assigned_to"
     users ||--o{ request_comments : "writes"
+    users ||--o{ user_sessions : "signs in"
     requests ||--o{ request_comments : "has"
     users ||--o{ grades : "has"
     users ||--o{ house_point_transactions : "awarded_to"
@@ -412,6 +413,17 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz completed_at
+    }
+
+    user_sessions {
+        uuid id PK "jti токена"
+        uuid user_id FK
+        varchar device
+        varchar platform
+        timestamptz created_at
+        timestamptz last_active
+        timestamptz expires_at
+        timestamptz revoked_at
     }
 
     request_comments {

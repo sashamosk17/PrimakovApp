@@ -23,24 +23,22 @@ import type { INotificationRepository } from "../../domain/repositories/INotific
 import type { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
 import type { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import type { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
-import { MockSessionRepository } from "../../infrastructure/database/memory/MockSessionRepository";
 import { MockNotificationPreferencesRepository } from "../../infrastructure/database/memory/MockNotificationPreferencesRepository";
 import { MockScheduleRepository } from "../../infrastructure/database/memory/MockScheduleRepository";
 import { MockGradeRepository } from "../../infrastructure/database/memory/MockGradeRepository";
 import { MockDeadlineRepository } from "../../infrastructure/database/memory/MockDeadlineRepository";
 
-/** Без репозитория маршруты работают на моке — так собираются тесты; `main.ts` передаёт настоящие. */
+/** Сессии обязательны (BE-164). Без остальных репозиториев маршруты работают на моке — так собираются тесты; `main.ts` передаёт настоящие. */
 export interface UserRoutesDependencies {
-  sessionRepository?: ISessionRepository;
+  sessionRepository: ISessionRepository;
   notificationRepository?: INotificationRepository;
   scheduleRepository?: IScheduleRepository;
   gradeRepository?: IGradeRepository;
   deadlineRepository?: IDeadlineRepository;
 }
 
-export const userRoutes = (repository: IUserRepository, deps: UserRoutesDependencies = {}) => {
+export const userRoutes = (repository: IUserRepository, deps: UserRoutesDependencies) => {
   const router = Router();
-  const sessionRepo = deps.sessionRepository || new MockSessionRepository();
   const notifRepo = deps.notificationRepository || new MockNotificationPreferencesRepository();
   const schedRepo = deps.scheduleRepository || new MockScheduleRepository();
   const gradeRepo = deps.gradeRepository || new MockGradeRepository();
@@ -51,8 +49,8 @@ export const userRoutes = (repository: IUserRepository, deps: UserRoutesDependen
     new GetCurrentUserUseCase(repository),
     new UpdateProfileUseCase(repository),
     new ChangePasswordUseCase(repository),
-    new GetUserSessionsUseCase(sessionRepo),
-    new RevokeSessionUseCase(sessionRepo),
+    new GetUserSessionsUseCase(deps.sessionRepository),
+    new RevokeSessionUseCase(deps.sessionRepository),
     new GetNotificationSettingsUseCase(notifRepo),
     new UpdateNotificationSettingsUseCase(notifRepo),
     new GetUserStatsUseCase(gradeRepo, deadlineRepo),
