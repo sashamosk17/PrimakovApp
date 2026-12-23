@@ -1,4 +1,4 @@
-import { rosterCheckInCutoff } from "../boarding/curfewClock";
+import { BoardingHours, rosterCheckInCutoff } from "../boarding/curfewClock";
 import { isOnCampus } from "../../domain/entities/BoardingCheckIn";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
@@ -48,7 +48,8 @@ export class AdminGetDashboardStatsUseCase {
     private readonly ratingRepo: IRatingRepository,
     private readonly announcementRepo?: IAnnouncementRepository,
     private readonly scheduleRepo?: IScheduleRepository,
-    private readonly boardingRepo?: IBoardingRepository
+    private readonly boardingRepo?: IBoardingRepository,
+    private readonly boardingHours?: BoardingHours
   ) {}
 
   async execute(): Promise<Result<DashboardStatsOutput>> {
@@ -103,7 +104,7 @@ export class AdminGetDashboardStatsUseCase {
       let boardingPresentRate = 98.6;
       if (this.boardingRepo) {
         const now = new Date();
-        const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(now), now);
+        const roster = await this.boardingRepo.getBoardingRoster(rosterCheckInCutoff(now, this.boardingHours), now);
         if (roster.length > 0) {
           const presentCount = roster.filter((r) => isOnCampus(r.status)).length;
           boardingPresentRate = Math.round((presentCount / roster.length) * 1000) / 10;

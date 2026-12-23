@@ -47,6 +47,7 @@ import { IBoardingRepository } from "../../domain/repositories/IBoardingReposito
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { BoardingHours } from "../../application/boarding/curfewClock";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
 import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 
@@ -61,6 +62,7 @@ export interface AdminRoutesDependencies {
   gradeRepository?: IGradeRepository;
   boardingRepository?: IBoardingRepository;
   auditRepository?: IAuditRepository;
+  boardingHours?: BoardingHours;
 }
 
 export function adminRoutes(deps: AdminRoutesDependencies): Router {
@@ -75,7 +77,8 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     deps.canteenMenuRepository,
     deps.gradeRepository,
     deps.boardingRepository,
-    deps.auditRepository
+    deps.auditRepository,
+    deps.boardingHours
   );
 
   const audit: RequestHandler[] = deps.auditRepository

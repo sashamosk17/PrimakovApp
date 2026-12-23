@@ -38,6 +38,7 @@ import { sanitizeInput } from "./presentation/middleware/sanitizationMiddleware"
 import { createDatabasePool, closeDatabasePool } from "./infrastructure/config/database";
 import { runMigrations } from "./infrastructure/database/migrations/migrationRunner";
 import { getAuditRetentionDays, getDeletedUserRetentionDays, getReviewRetentionDays, isDemoMode, validateEnvironment } from "./infrastructure/config/validateEnv";
+import { getBoardingHours } from "./infrastructure/config/boardingConfig";
 import { getTrustProxySetting } from "./infrastructure/config/trustProxy";
 import { DEMO_PASSWORD } from "./infrastructure/database/demo/demoPassword";
 import { checkNoDemoPasswords } from "./application/auth/DemoPasswordGuard";
@@ -129,7 +130,8 @@ async function startServer() {
     const slaWorker = new ServiceDeskSLAWorker(requestRepository, auditRepository);
     slaWorker.start(60000);
 
-    const boardingCurfewWorker = new BoardingCurfewWorker(boardingRepository, auditRepository);
+    const boardingHours = getBoardingHours();
+    const boardingCurfewWorker = new BoardingCurfewWorker(boardingRepository, auditRepository, boardingHours);
     boardingCurfewWorker.start(300000); // Check every 5 minutes
 
     const leaveRequestExpiryWorker = new LeaveRequestExpiryWorker(boardingRepository, auditRepository);
@@ -212,7 +214,7 @@ async function startServer() {
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
     app.use("/api/grades", gradeRoutes(gradeRepository));
     app.use("/api/houses", houseRoutes(houseRepository));
-    app.use("/api/boarding", boardingRoutes(boardingRepository, auditRepository));
+    app.use("/api/boarding", boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours }));
     app.use(
       "/api/admin",
       adminRoutes({
@@ -226,6 +228,7 @@ async function startServer() {
         gradeRepository,
         boardingRepository,
         auditRepository,
+        boardingHours,
       })
     );
 

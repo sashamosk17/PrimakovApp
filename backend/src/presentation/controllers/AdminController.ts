@@ -52,6 +52,7 @@ import { MockCanteenMenuRepository } from "../../infrastructure/database/memory/
 import { MockGradeRepository } from "../../infrastructure/database/memory/MockGradeRepository";
 import { MockBoardingRepository } from "../../infrastructure/database/memory/MockBoardingRepository";
 import { AdminImportMeshGradesUseCase } from "../../application/grades/AdminImportMeshGradesUseCase";
+import { BoardingHours } from "../../application/boarding/curfewClock";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
 import { AdminCreateOrUpdateMenuUseCase } from "../../application/admin/canteen/AdminCreateOrUpdateMenuUseCase";
 import { AdminAddMenuItemUseCase } from "../../application/admin/canteen/AdminAddMenuItemUseCase";
@@ -131,7 +132,8 @@ export class AdminController {
     canteenMenuRepository?: ICanteenMenuRepository,
     gradeRepository?: IGradeRepository,
     boardingRepository?: IBoardingRepository,
-    auditRepository?: IAuditRepository
+    auditRepository?: IAuditRepository,
+    private readonly boardingHours?: BoardingHours
   ) {
     this.subjectRepo = subjectRepository || new MockSubjectRepository();
     this.scheduleRepo = scheduleRepository || new MockScheduleRepository();
@@ -147,7 +149,8 @@ export class AdminController {
       ratingRepo,
       announcementRepo,
       this.scheduleRepo,
-      this.boardingRepo
+      this.boardingRepo,
+      this.boardingHours
     );
     this.getUsersUseCase = new AdminGetUsersUseCase(userRepo);
     this.createUserUseCase = new AdminCreateUserUseCase(userRepo);
@@ -913,7 +916,7 @@ export class AdminController {
 
   getBoardingRoster = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const useCase = new GetBoardingRosterUseCase(this.boardingRepo);
+      const useCase = new GetBoardingRosterUseCase(this.boardingRepo, undefined, this.boardingHours);
       const result = await useCase.execute();
 
       if (result.isFailure) {

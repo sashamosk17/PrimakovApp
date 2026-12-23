@@ -9,15 +9,18 @@ import { MockBoardingRepository } from "../../src/infrastructure/database/memory
 
 const utc = (iso: string) => new Date(iso);
 
+// BE-137: during curfew only this evening's check-ins count (since 20:00 = 17:00 UTC).
+
 describe("rosterCheckInCutoff (07:00 Europe/Moscow = 04:00 UTC)", () => {
   it.each([
-    ["evening", "2026-12-08T20:00:00Z", "2026-12-08T04:00:00.000Z"],
-    ["after midnight", "2026-12-08T23:30:00Z", "2026-12-08T04:00:00.000Z"],
-    ["a minute before wake-up", "2026-12-09T03:59:59.999Z", "2026-12-08T04:00:00.000Z"],
+    ["evening before curfew", "2026-12-08T18:29:59Z", "2026-12-08T04:00:00.000Z"],
+    ["curfew starts", "2026-12-08T18:30:00Z", "2026-12-08T17:00:00.000Z"],
+    ["after midnight", "2026-12-08T23:30:00Z", "2026-12-08T17:00:00.000Z"],
+    ["a minute before wake-up", "2026-12-09T03:59:59.999Z", "2026-12-08T17:00:00.000Z"],
     ["at wake-up", "2026-12-09T04:00:00Z", "2026-12-09T04:00:00.000Z"],
     ["seconds are dropped", "2026-12-09T12:34:56.789Z", "2026-12-09T04:00:00.000Z"],
   ])("%s", (_name, now, expected) => {
-    expect(rosterCheckInCutoff(utc(now), "07:00").toISOString()).toBe(expected);
+    expect(rosterCheckInCutoff(utc(now)).toISOString()).toBe(expected);
   });
 });
 

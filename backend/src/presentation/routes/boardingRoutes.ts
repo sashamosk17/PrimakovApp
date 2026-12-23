@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { BoardingController } from "../controllers/BoardingController";
+import { BoardingController, BoardingSettings } from "../controllers/BoardingController";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
@@ -15,9 +15,13 @@ import {
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { asyncHandler } from "../middleware/asyncHandler";
 
-export function boardingRoutes(boardingRepository: IBoardingRepository, auditRepository?: IAuditRepository): Router {
+export function boardingRoutes(
+  boardingRepository: IBoardingRepository,
+  auditRepository?: IAuditRepository,
+  settings?: BoardingSettings
+): Router {
   const router = Router();
-  const controller = new BoardingController(boardingRepository, auditRepository);
+  const controller = new BoardingController(boardingRepository, auditRepository, settings);
   // Воспитатели и хаус-мастеры (STAFF) ведут пансион наравне с администрацией (BE-24a); учителям он закрыт (BE-83).
   const boardingStaffOnly = requireRoles("STAFF", "ADMIN", "SUPERADMIN");
   // Отметка и заявка — только ученик: иначе сотрудник одобрил бы собственную заявку (BE-78).

@@ -1,4 +1,6 @@
 import { isValidAppVersion } from './appVersion';
+import { errorMessage } from '../../shared/errorMessage';
+import { getBoardingHours } from './boardingConfig';
 import { isAllowedOriginsRequired } from './nodeEnv';
 import { parseTrustProxyIps } from './trustProxy';
 
@@ -102,6 +104,12 @@ export const validateEnvironment = (): void => {
   const minAppVersion = process.env.MIN_APP_VERSION;
   if (minAppVersion && !isValidAppVersion(minAppVersion)) {
     errors.push('MIN_APP_VERSION must be a version like 1.2.3 (or not set)');
+  }
+
+  try {
+    getBoardingHours();
+  } catch (error) {
+    errors.push(`BOARDING_EVENING_CHECK_IN_FROM: ${errorMessage(error)}`);
   }
 
   if (errors.length > 0) {

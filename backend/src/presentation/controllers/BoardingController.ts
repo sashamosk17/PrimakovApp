@@ -10,6 +10,7 @@ import {
   LEAVE_OVERLAPS,
   LEAVE_PENDING_LIMIT,
 } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
+import { BoardingHours } from "../../application/boarding/curfewClock";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
 import { GetLeaveRequestsUseCase } from "../../application/boarding/GetLeaveRequestsUseCase";
 import {
@@ -25,10 +26,15 @@ const LEAVE_DECISION_ERROR_STATUS: Record<string, number> = {
   [LEAVE_REQUEST_OWN]: 403,
 };
 
+export interface BoardingSettings {
+  hours?: BoardingHours;
+}
+
 export class BoardingController {
   constructor(
     private readonly boardingRepository: IBoardingRepository,
-    private readonly auditRepository?: IAuditRepository
+    private readonly auditRepository?: IAuditRepository,
+    private readonly settings: BoardingSettings = {}
   ) {}
 
   checkIn = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -118,7 +124,7 @@ export class BoardingController {
   };
 
   getRoster = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    const useCase = new GetBoardingRosterUseCase(this.boardingRepository);
+    const useCase = new GetBoardingRosterUseCase(this.boardingRepository, undefined, this.settings.hours);
     const result = await useCase.execute();
 
     // Входных данных нет, неудача — только сбой хранилища: 500 через errorHandlerMiddleware

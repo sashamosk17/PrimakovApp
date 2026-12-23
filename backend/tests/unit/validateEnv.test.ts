@@ -8,6 +8,7 @@ import {
   isDemoMode,
   validateEnvironment,
 } from '../../src/infrastructure/config/validateEnv';
+import { getBoardingHours } from '../../src/infrastructure/config/boardingConfig';
 
 describe('validateEnvironment', () => {
   const originalEnv = process.env;
@@ -197,6 +198,29 @@ describe('validateEnvironment', () => {
       process.env.DELETED_USER_RETENTION_DAYS = '90';
 
       expect(getDeletedUserRetentionDays()).toBe(90);
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
+  describe('BOARDING_EVENING_CHECK_IN_FROM (BE-137)', () => {
+    it.each(['8pm', '20', '24:00', ' 20:00', '21:31', '06:59', '00:00'])('отклоняет "%s"', (value) => {
+      process.env.BOARDING_EVENING_CHECK_IN_FROM = value;
+
+      expect(() => validateEnvironment()).toThrow('BOARDING_EVENING_CHECK_IN_FROM');
+    });
+
+    it.each([undefined, ''])('по умолчанию 20:00 (значение %p)', (value) => {
+      if (value === undefined) delete process.env.BOARDING_EVENING_CHECK_IN_FROM;
+      else process.env.BOARDING_EVENING_CHECK_IN_FROM = value;
+
+      expect(getBoardingHours().eveningCheckInFrom).toBe('20:00');
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it.each(['07:00', '19:30', '21:30'])('берёт значение %s', (value) => {
+      process.env.BOARDING_EVENING_CHECK_IN_FROM = value;
+
+      expect(getBoardingHours().eveningCheckInFrom).toBe(value);
       expect(() => validateEnvironment()).not.toThrow();
     });
   });

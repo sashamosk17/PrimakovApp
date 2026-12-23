@@ -212,7 +212,7 @@ sequenceDiagram
     API-->>App: Статус подтвержден (зеленый бейдж)
 
     Note over Worker,DB: 21:30 • Срабатывание комендантского часа
-    Worker->>DB: SELECT students WHERE is_boarding = true AND NOT checked_in_today
+    Worker->>DB: SELECT students WHERE is_boarding = true AND NOT checked_in_since_20_00
     DB-->>Worker: Список отсутствующих воспитанников (status = 'ABSENT')
     Worker->>DB: Массовая фиксация статуса ABSENT
     Worker->>Master: Срочный системный алерт в Web Admin Dashboard!
