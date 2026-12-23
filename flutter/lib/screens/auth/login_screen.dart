@@ -15,9 +15,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _emailController = TextEditingController(
-    text: 'ivan.petrov@primakov.school',
-  );
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   String? _error;
@@ -65,8 +63,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final isLoading = ref.watch(authLoadingProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final label = TextStyle(
+      color: isDark ? AppColors.darkTextSecondary : AppColors.onSurfaceVariant,
+    );
+
     return Scaffold(
-      backgroundColor: isDark ? AppColors.darkBackground : AppColors.backgroundPrimary,
+      backgroundColor:
+          isDark ? AppColors.darkBackground : AppColors.backgroundPrimary,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -84,12 +87,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     },
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkSurfaceContainer : Colors.white,
+                        color: isDark
+                            ? AppColors.darkSurfaceContainer
+                            : Colors.white,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
+                          color: isDark
+                              ? AppColors.darkSubtleBorder
+                              : AppColors.subtleBorder,
                           width: 1,
                         ),
                       ),
@@ -99,7 +107,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           Icon(
                             LucideIcons.globe,
                             size: 14,
-                            color: isDark ? AppColors.darkPrimary : AppColors.primaryRed,
+                            color: isDark
+                                ? AppColors.darkPrimary
+                                : AppColors.primaryRed,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -108,7 +118,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               fontFamily: 'Manrope',
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                              color: isDark
+                                  ? AppColors.darkTextPrimary
+                                  : AppColors.textPrimary,
                             ),
                           ),
                         ],
@@ -140,7 +152,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   style: TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
-                    color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -150,7 +164,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   loc.welcome,
                   style: TextStyle(
                     fontSize: 16,
-                    color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 48),
@@ -158,39 +174,48 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 // Email Field
                 Container(
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurfaceContainer : Colors.white,
+                    color:
+                        isDark ? AppColors.darkSurfaceContainer : Colors.white,
                     borderRadius: BorderRadius.circular(12),
-                    boxShadow: isDark ? [] : const [
-                      BoxShadow(
-                        color: Color(0x08000000),
-                        blurRadius: 10,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
+                    boxShadow: isDark
+                        ? []
+                        : const [
+                            BoxShadow(
+                              color: Color(0x08000000),
+                              blurRadius: 10,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
                   ),
                   child: TextField(
                     controller: _emailController,
                     enabled: !isLoading,
                     keyboardType: TextInputType.emailAddress,
                     style: TextStyle(
-                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                      color: isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.textPrimary,
                     ),
                     decoration: InputDecoration(
-                      hintText: loc.email,
-                      hintStyle: TextStyle(
-                        color: isDark ? AppColors.darkTextSecondary : const Color(0xFF999999),
-                      ),
+                      labelText: loc.email,
+                      labelStyle: label,
+                      floatingLabelStyle: label,
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       prefixIcon: Icon(
                         LucideIcons.mail,
                         size: 20,
-                        color: isDark ? AppColors.darkPrimary : AppColors.primaryRed,
+                        color: isDark
+                            ? AppColors.darkPrimary
+                            : AppColors.primaryRed,
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
                       ),
                       filled: true,
-                      fillColor: isDark ? AppColors.darkSurfaceContainer : Colors.white,
+                      fillColor: isDark
+                          ? AppColors.darkSurfaceContainer
+                          : Colors.white,
                       contentPadding: const EdgeInsets.all(16),
                     ),
                   ),
@@ -200,32 +225,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 // Password Field
                 Container(
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurfaceContainer : Colors.white,
+                    color:
+                        isDark ? AppColors.darkSurfaceContainer : Colors.white,
                     borderRadius: BorderRadius.circular(12),
-                    boxShadow: isDark ? [] : const [
-                      BoxShadow(
-                        color: Color(0x08000000),
-                        blurRadius: 10,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
+                    boxShadow: isDark
+                        ? []
+                        : const [
+                            BoxShadow(
+                              color: Color(0x08000000),
+                              blurRadius: 10,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
                   ),
                   child: TextField(
                     controller: _passwordController,
                     enabled: !isLoading,
                     obscureText: _obscurePassword,
                     style: TextStyle(
-                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                      color: isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.textPrimary,
                     ),
                     decoration: InputDecoration(
-                      hintText: loc.password,
-                      hintStyle: TextStyle(
-                        color: isDark ? AppColors.darkTextSecondary : const Color(0xFF999999),
-                      ),
+                      labelText: loc.password,
+                      labelStyle: label,
+                      floatingLabelStyle: label,
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       prefixIcon: Icon(
                         LucideIcons.lock,
                         size: 20,
-                        color: isDark ? AppColors.darkPrimary : AppColors.primaryRed,
+                        color: isDark
+                            ? AppColors.darkPrimary
+                            : AppColors.primaryRed,
                       ),
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -233,7 +265,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ? LucideIcons.eye
                               : LucideIcons.eyeOff,
                           size: 20,
-                          color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                          color: isDark
+                              ? AppColors.darkTextPrimary
+                              : AppColors.textPrimary,
                         ),
                         onPressed: () {
                           setState(() {
@@ -246,7 +280,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         borderSide: BorderSide.none,
                       ),
                       filled: true,
-                      fillColor: isDark ? AppColors.darkSurfaceContainer : Colors.white,
+                      fillColor: isDark
+                          ? AppColors.darkSurfaceContainer
+                          : Colors.white,
                       contentPadding: const EdgeInsets.all(16),
                     ),
                   ),
@@ -259,14 +295,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onPressed: () {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(loc.translate('passwordRecoverySoon')),
+                          content: Text(loc.translate('passwordRecoveryHelp')),
                         ),
                       );
                     },
                     child: Text(
                       loc.forgotPassword,
                       style: TextStyle(
-                        color: isDark ? AppColors.darkPrimary : AppColors.primaryRed,
+                        color: isDark
+                            ? AppColors.darkPrimary
+                            : AppColors.primaryRed,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -278,17 +316,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? AppColors.darkErrorContainer : const Color(0xFFFFEBEE),
+                      color: isDark
+                          ? AppColors.darkErrorContainer
+                          : const Color(0xFFFFEBEE),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: isDark ? AppColors.darkError : const Color(0xFFD32F2F),
+                        color: isDark
+                            ? AppColors.darkError
+                            : const Color(0xFFD32F2F),
                       ),
                     ),
                     child: Row(
                       children: [
                         Icon(
                           LucideIcons.alertCircle,
-                          color: isDark ? AppColors.darkError : const Color(0xFFD32F2F),
+                          color: isDark
+                              ? AppColors.darkError
+                              : const Color(0xFFD32F2F),
                           size: 20,
                         ),
                         const SizedBox(width: 8),
@@ -296,7 +340,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           child: Text(
                             _error!,
                             style: TextStyle(
-                              color: isDark ? AppColors.darkOnErrorContainer : const Color(0xFFD32F2F),
+                              color: isDark
+                                  ? AppColors.darkOnErrorContainer
+                                  : AppColors.primaryRed,
                               fontSize: 13,
                             ),
                           ),
@@ -314,8 +360,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: ElevatedButton(
                     onPressed: isLoading ? null : () => _handleLogin(loc),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark ? AppColors.darkPrimary : AppColors.primaryRed,
-                      foregroundColor: Colors.white,
+                      backgroundColor:
+                          isDark ? AppColors.darkPrimary : AppColors.primaryRed,
+                      foregroundColor:
+                          isDark ? AppColors.darkSurface : Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -347,7 +395,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   loc.accountIssuedBySchool,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.textPrimary,
                   ),
                 ),
 
@@ -358,7 +408,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   'ACADEMIC CURATOR SYSTEM V2.4',
                   style: TextStyle(
                     fontSize: 11,
-                    color: (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary).withOpacity(0.6),
+                    color: label.color,
                     letterSpacing: 1.2,
                   ),
                 ),
@@ -370,4 +420,3 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 }
-

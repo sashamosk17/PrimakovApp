@@ -11,6 +11,7 @@ import '../../providers/deadline_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/api_models.dart';
 import '../../widgets/notification_bell_icon.dart';
+import 'notification_center_screen.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'add_deadline_screen.dart';
 
@@ -120,7 +121,7 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
                   ],
                 ),
                 actions: [
-                  const NotificationBellIcon(),
+                  NotificationBellIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationCenterScreen()))),
                 ],
                 bottom: PreferredSize(
                   preferredSize: const Size.fromHeight(50),

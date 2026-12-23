@@ -4,13 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:primakov_app/widgets/notification_bell_icon.dart';
 import 'package:primakov_app/screens/main/notification_center_screen.dart';
 
+void _ignore() {}
+
 void main() {
   testWidgets('NotificationBellIcon shows unread count badge', (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(
           home: Scaffold(
-            body: NotificationBellIcon(),
+            body: NotificationBellIcon(onPressed: _ignore),
           ),
         ),
       ),

@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { useState, useMemo } from "react";
 import type { BoardingRosterItem, WeekendLeaveRequest } from "../types";
 import { useToast } from "../context/ToastContext";
@@ -71,7 +72,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h3 className="text-3xl font-extrabold text-on-surface font-display tracking-tight flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-3xl">hotel</span>
+            <Icon className="text-primary text-3xl" name="hotel" />
             {t("boarding.title")}
           </h3>
           <p className="text-xs text-secondary mt-1">
@@ -83,7 +84,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
           onClick={() => onRefresh()}
           className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs cursor-pointer transition-colors"
         >
-          <span className="material-symbols-outlined text-base">refresh</span>
+          <Icon className="text-base" name="refresh" />
           {t("boarding.refresh")}
         </button>
       </div>
@@ -99,7 +100,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
 
         <div className="bg-surface-container-lowest p-5 rounded-3xl border border-slate-100 shadow-xs">
           <p className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider flex items-center gap-1">
-            <span className="material-symbols-outlined text-sm">check_circle</span>
+            <Icon className="text-sm" name="check_circle" />
             {t("boarding.inCampus")}
           </p>
           <p className="text-2xl font-black text-emerald-600 mt-1">{presentCount}</p>
@@ -107,7 +108,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
 
         <div className="bg-surface-container-lowest p-5 rounded-3xl border border-slate-100 shadow-xs">
           <p className="text-[11px] font-bold text-amber-600 uppercase tracking-wider flex items-center gap-1">
-            <span className="material-symbols-outlined text-sm">schedule</span>
+            <Icon className="text-sm" name="schedule" />
             {t("boarding.late")}
           </p>
           <p className="text-2xl font-black text-amber-600 mt-1">{lateCount}</p>
@@ -115,7 +116,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
 
         <div className="bg-surface-container-lowest p-5 rounded-3xl border border-slate-100 shadow-xs">
           <p className="text-[11px] font-bold text-blue-600 uppercase tracking-wider flex items-center gap-1">
-            <span className="material-symbols-outlined text-sm">flight_takeoff</span>
+            <Icon className="text-sm" name="flight_takeoff" />
             {t("boarding.onLeave")}
           </p>
           <p className="text-2xl font-black text-blue-600 mt-1">{onLeaveCount}</p>
@@ -132,7 +133,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
               : "text-slate-500 hover:text-slate-800"
           }`}
         >
-          <span className="material-symbols-outlined text-lg">badge</span>
+          <Icon className="text-lg" name="badge" />
           {t("boarding.tabRoster")} ({roster.length})
         </button>
 
@@ -144,7 +145,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
               : "text-slate-500 hover:text-slate-800"
           }`}
         >
-          <span className="material-symbols-outlined text-lg">assignment</span>
+          <Icon className="text-lg" name="assignment" />
           {t("boarding.tabLeaves")} ({leaveRequests.length})
           {leaveRequests.some((l) => l.status === "PENDING") && (
             <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
@@ -162,9 +163,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
             placeholder={t("boarding.searchPlaceholder")}
             className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium"
           />
-          <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-slate-400 text-sm">
-            search
-          </span>
+          <Icon className="absolute left-2.5 top-2.5 text-slate-400 text-sm" name="search" />
         </div>
       </div>
 
@@ -229,7 +228,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
                       <td className="py-3 px-4">
                         {r.hasActiveLeave ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600">
-                            <span className="material-symbols-outlined text-xs">flight</span>
+                            <Icon className="text-xs" name="flight" />
                             {t("boarding.passApproved")}
                           </span>
                         ) : (
@@ -295,12 +294,12 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
                         <td className="py-3 px-4">
                           {l.guardianConfirmed ? (
                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600">
-                              <span className="material-symbols-outlined text-xs">verified</span>
+                              <Icon className="text-xs" name="verified" />
                               {language === "en" ? "Confirmed" : "Подтверждено"}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600">
-                              <span className="material-symbols-outlined text-xs">warning</span>
+                              <Icon className="text-xs" name="warning" />
                               {language === "en" ? "Awaiting Call" : "Ожидает звонка"}
                             </span>
                           )}

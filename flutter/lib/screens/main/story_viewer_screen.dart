@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/story_provider.dart';
 
@@ -30,7 +31,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   late PageController _pageController;
   late int _currentIndex;
   Timer? _progressTimer;
-  double _progress = 0.0;
+  final _progress = ValueNotifier<double>(0);
+  bool _holdStartedPlaying = false;
   bool _isPaused = false;
   static const _storyDuration = 6; // seconds per story
 
@@ -40,18 +42,21 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: _currentIndex);
     _startProgress();
-    _markCurrentAsViewed();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _markCurrentAsViewed();
+    });
   }
 
   @override
   void dispose() {
     _progressTimer?.cancel();
+    _progress.dispose();
     _pageController.dispose();
     super.dispose();
   }
 
   void _startProgress() {
-    _progress = 0.0;
+    _progress.value = 0;
     _progressTimer?.cancel();
 
     _progressTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
@@ -61,11 +66,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
       }
 
       if (!_isPaused) {
-        setState(() {
-          _progress += 0.05 / _storyDuration;
-        });
-
-        if (_progress >= 1.0) {
+        _progress.value += 0.05 / _storyDuration;
+        if (_progress.value >= 1.0) {
           timer.cancel();
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
@@ -131,19 +133,22 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   }
 
   Future<void> _launchURL(String url) async {
+    final wasPlaying = !_isPaused;
     _pause();
-    final uri = Uri.parse(url);
     try {
+      final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text('Не удалось открыть ссылку'),
+              content: Text(
+                  AppLocalizations.of(context).translate('storyLinkError')),
               backgroundColor: AppColors.primaryRed,
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
             ),
           );
         }
@@ -152,15 +157,17 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Некорректный адрес ссылки'),
+            content: Text(
+                AppLocalizations.of(context).translate('storyLinkInvalid')),
             backgroundColor: AppColors.primaryRed,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
       }
     } finally {
-      if (mounted) _resume();
+      if (mounted && wasPlaying) _resume();
     }
   }
 
@@ -175,11 +182,18 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
-        onLongPressStart: (_) => _pause(),
-        onLongPressEnd: (_) => _resume(),
+        excludeFromSemantics: true,
+        onLongPressStart: (_) {
+          _holdStartedPlaying = !_isPaused;
+          _pause();
+        },
+        onLongPressEnd: (_) {
+          if (_holdStartedPlaying) _resume();
+        },
         onVerticalDragEnd: (details) {
           // Swipe down to dismiss
-          if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
+          if (details.primaryVelocity != null &&
+              details.primaryVelocity! > 300) {
             HapticFeedback.lightImpact();
             Navigator.of(context).pop();
           }
@@ -207,7 +221,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
             PageView.builder(
               controller: _pageController,
               onPageChanged: _onPageChanged,
-              physics: const NeverScrollableScrollPhysics(), // Managed via tap & controller
+              physics:
+                  const NeverScrollableScrollPhysics(), // Managed via tap & controller
               itemCount: widget.stories.length,
               itemBuilder: (context, index) {
                 return _buildStoryVisual(widget.stories[index]);
@@ -260,45 +275,52 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                 children: [
                   // Progress Bars
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    child: Row(
-                      children: List.generate(
-                        widget.stories.length,
-                        (index) => Expanded(
-                          child: Container(
-                            height: 3.5,
-                            margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.3),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                            child: FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: index == _currentIndex
-                                  ? _progress.clamp(0.0, 1.0)
-                                  : (index < _currentIndex ? 1.0 : 0.0),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(3),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.white.withOpacity(0.5),
-                                      blurRadius: 4,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: ValueListenableBuilder<double>(
+                        valueListenable: _progress,
+                        builder: (context, progress, _) => Row(
+                              children: List.generate(
+                                widget.stories.length,
+                                (index) => Expanded(
+                                  child: Container(
+                                    height: 3.5,
+                                    margin: const EdgeInsets.symmetric(
+                                        horizontal: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.3),
+                                      borderRadius: BorderRadius.circular(3),
                                     ),
-                                  ],
+                                    child: FractionallySizedBox(
+                                      alignment: Alignment.centerLeft,
+                                      widthFactor: index == _currentIndex
+                                          ? progress.clamp(0.0, 1.0)
+                                          : (index < _currentIndex ? 1.0 : 0.0),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color:
+                                                  Colors.white.withOpacity(0.5),
+                                              blurRadius: 4,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                            )),
                   ),
 
                   // Header Info & Close
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: Row(
                       children: [
                         Container(
@@ -309,7 +331,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                             gradient: const LinearGradient(
                               colors: [Color(0xFFBA1A1A), Color(0xFF6B0000)],
                             ),
-                            border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                            border: Border.all(
+                                color: Colors.white.withOpacity(0.6),
+                                width: 1.5),
                           ),
                           child: const Icon(
                             LucideIcons.graduationCap,
@@ -322,8 +346,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Гимназия им. Е. М. Примакова',
+                              Text(
+                                AppLocalizations.of(context)
+                                    .translate('appName'),
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 14,
@@ -332,7 +357,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                                 ),
                               ),
                               Text(
-                                'Официальные истории',
+                                AppLocalizations.of(context)
+                                    .translate('storyOfficial'),
                                 style: TextStyle(
                                   color: Colors.white.withOpacity(0.75),
                                   fontSize: 11,
@@ -343,14 +369,18 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                           ),
                         ),
                         IconButton(
+                          tooltip:
+                              AppLocalizations.of(context).translate('close'),
                           icon: Container(
                             padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
                               color: Colors.black.withOpacity(0.4),
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white.withOpacity(0.2)),
+                              border: Border.all(
+                                  color: Colors.white.withOpacity(0.2)),
                             ),
-                            child: const Icon(LucideIcons.x, color: Colors.white, size: 18),
+                            child: const Icon(LucideIcons.x,
+                                color: Colors.white, size: 18),
                           ),
                           onPressed: () {
                             HapticFeedback.lightImpact();
@@ -359,6 +389,32 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  Material(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(24),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                          tooltip: AppLocalizations.of(context)
+                              .translate('storyPrevious'),
+                          color: Colors.white,
+                          disabledColor: Colors.white54,
+                          onPressed: _currentIndex > 0 ? _previousStory : null,
+                          icon: const Icon(Icons.skip_previous)),
+                      IconButton(
+                          tooltip: AppLocalizations.of(context).translate(
+                              _isPaused ? 'storyResume' : 'storyPause'),
+                          color: Colors.white,
+                          onPressed: _isPaused ? _resume : _pause,
+                          icon:
+                              Icon(_isPaused ? Icons.play_arrow : Icons.pause)),
+                      IconButton(
+                          tooltip: AppLocalizations.of(context)
+                              .translate('storyNext'),
+                          color: Colors.white,
+                          onPressed: _nextStory,
+                          icon: const Icon(Icons.skip_next)),
+                    ]),
                   ),
                 ],
               ),
@@ -423,17 +479,21 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                           ],
 
                           // Interactive Link Button (if link present)
-                          if (story.linkUrl != null && story.linkUrl!.trim().isNotEmpty) ...[
+                          if (story.linkUrl != null &&
+                              story.linkUrl!.trim().isNotEmpty) ...[
                             const SizedBox(height: 16),
                             SizedBox(
                               width: double.infinity,
                               child: ElevatedButton.icon(
-                                onPressed: () => _launchURL(story.linkUrl!.trim()),
-                                icon: const Icon(LucideIcons.arrowUpRight, size: 16),
+                                onPressed: () =>
+                                    _launchURL(story.linkUrl!.trim()),
+                                icon: const Icon(LucideIcons.arrowUpRight,
+                                    size: 16),
                                 label: Text(
                                   story.linkText?.trim().isNotEmpty == true
                                       ? story.linkText!.trim()
-                                      : 'Узнать подробнее',
+                                      : AppLocalizations.of(context)
+                                          .translate('storyMore'),
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -443,9 +503,11 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: const Color(0xFFBA1A1A),
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 13, horizontal: 16),
                                   elevation: 4,
-                                  shadowColor: const Color(0xFFBA1A1A).withOpacity(0.4),
+                                  shadowColor:
+                                      const Color(0xFFBA1A1A).withOpacity(0.4),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16),
                                   ),

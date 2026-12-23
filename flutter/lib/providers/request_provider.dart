@@ -1,9 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/api_models.dart';
 import '../../services/api/request_service.dart';
-import '../../config/api_config.dart';
-import 'package:dio/dio.dart';
-import 'auth_provider.dart';
+import 'session_client_provider.dart';
 
 class RequestState {
   final List<SupportRequest> requests;
@@ -38,9 +36,9 @@ class RequestNotifier extends StateNotifier<RequestState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final requests = await _requestService.getUserRequests();
-      state = state.copyWith(requests: requests, isLoading: false);
+      if (mounted) state = state.copyWith(requests: requests, isLoading: false);
     } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
+      if (mounted) state = state.copyWith(error: e.toString(), isLoading: false);
     }
   }
 
@@ -60,36 +58,19 @@ class RequestNotifier extends StateNotifier<RequestState> {
         priority: priority,
         roomId: roomId,
       );
-      state = state.copyWith(
+      if (mounted) state = state.copyWith(
         requests: [...state.requests, request],
         isLoading: false,
       );
     } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
+      if (mounted) state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 }
 
 final requestServiceProvider = Provider<RequestService>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: ApiConfig.baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
-  
-  // Inject token dynamically
-  dio.interceptors.add(InterceptorsWrapper(
-    onRequest: (options, handler) {
-      final token = ref.read(tokenProvider);
-      if (token != null) {
-        options.headers['Authorization'] = 'Bearer $token';
-      }
-      return handler.next(options);
-    },
-  ));
-
-  return RequestService(dio);
+  return RequestService(ref.watch(sessionClientProvider));
 });
 
 final requestProvider = StateNotifierProvider<RequestNotifier, RequestState>((ref) {

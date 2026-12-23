@@ -21,7 +21,7 @@ test("story badges use the aggregate count, even when viewedBy contains only me"
     const html = renderToStaticMarkup(
       createElement(ToastProvider, null, createElement(StoriesView, { stories })),
     );
-    const counts = [...html.matchAll(/visibility<\/span>\s*<span>(\d+)<\/span>/g)];
+    const counts = [...html.matchAll(/aria-label="(?:Views|Просмотры)">(\d+)<\/output>/g)];
     assert.deepEqual(counts.map(match => match[1]), ["42", "0"]);
   } finally {
     await vite.close();

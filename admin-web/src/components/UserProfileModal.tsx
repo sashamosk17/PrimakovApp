@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import React, { useEffect, useState } from "react";
 import type { User, UserProfileDTO, LessonProfileDTO } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -152,7 +153,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             onClick={onClose}
             className="absolute top-5 right-5 text-slate-300 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <Icon className="text-xl" name="close" />
           </button>
 
           <div className="flex items-start gap-4">
@@ -209,7 +210,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </h2>
 
               <p className="text-xs text-slate-300 flex items-center gap-1.5 mt-0.5">
-                <span className="material-symbols-outlined text-sm text-slate-400">school</span>
+                <Icon className="text-sm text-slate-400" name="school" />
                 {user.groupName ? (
                   <span className="font-semibold text-white">{user.groupName}</span>
                 ) : (
@@ -227,7 +228,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             {/* Birth Date & Age */}
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-red-50 text-primary flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-lg">cake</span>
+                <Icon className="text-lg" name="cake" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -248,7 +249,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-lg">mail</span>
+                  <Icon className="text-lg" name="mail" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -267,7 +268,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
                 title="Копировать"
               >
-                <span className="material-symbols-outlined text-sm">content_copy</span>
+                <Icon className="text-sm" name="content_copy" />
               </button>
             </div>
 
@@ -275,7 +276,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-lg">call</span>
+                  <Icon className="text-lg" name="call" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -299,7 +300,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
                   title="Копировать"
                 >
-                  <span className="material-symbols-outlined text-sm">content_copy</span>
+                  <Icon className="text-sm" name="content_copy" />
                 </button>
               )}
             </div>
@@ -308,7 +309,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-500 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-lg">send</span>
+                  <Icon className="text-lg" name="send" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -335,7 +336,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-lg">calendar_today</span>
+                <Icon className="text-primary text-lg" name="calendar_today" />
                 <h4 className="text-sm font-bold text-slate-800">
                   {t("users.scheduleTitle")}
                 </h4>
@@ -403,7 +404,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               onClick={() => onEdit(user)}
               className="px-3.5 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-bold text-slate-700 shadow-2xs cursor-pointer flex items-center gap-1.5"
             >
-              <span className="material-symbols-outlined text-sm">edit</span>
+              <Icon className="text-sm" name="edit" />
               {t("users.editUser")}
             </button>
 
@@ -411,7 +412,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               onClick={() => onResetPassword(user)}
               className="px-3.5 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-bold text-amber-700 shadow-2xs cursor-pointer flex items-center gap-1.5"
             >
-              <span className="material-symbols-outlined text-sm">lock_reset</span>
+              <Icon className="text-sm" name="lock_reset" />
               {t("users.resetPass")}
             </button>
 
@@ -423,9 +424,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
               }`}
             >
-              <span className="material-symbols-outlined text-sm">
-                {user.isActive ? "block" : "check_circle"}
-              </span>
+              <Icon className="text-sm" name={user.isActive ? "block" : "check_circle"} />
               {user.isActive ? "Отключить" : "Активировать"}
             </button>
           </div>

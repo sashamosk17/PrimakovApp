@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { latest, schoolDate } from "../api/snapshot";
+import { Icon } from "../components/ui/Icon";
+import React, { useState, useCallback } from "react";
 import { apiClient } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -43,7 +45,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
   };
 
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
+    return schoolDate();
   });
   const [activeMealType, setActiveMealType] = useState<MealType | "ALL">("ALL");
   const [menus, setMenus] = useState<CanteenMenu[]>([]);
@@ -79,8 +81,16 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
   const [toWeekStart, setToWeekStart] = useState("");
   const [isCopying, setIsCopying] = useState(false);
 
+  const [nextRequest] = useState(latest);
+  const [failed, setFailed] = useState(false);
+  const currentDate = React.useRef(selectedDate);
   const fetchMenu = useCallback(
     async (date: string) => {
+      if (date !== currentDate.current) return;
+      const current = nextRequest();
+      setMenus([]);
+      setFailed(false);
+      if (!date) { setIsLoading(false); return; }
       setIsLoading(true);
       try {
         if (isDemoMode) {
@@ -177,21 +187,24 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
         }
 
         const res = await apiClient.get(`/canteen/menu/${date}`);
-        if (res.data?.status === "success") {
-          setMenus(res.data.data || []);
-        }
-      } catch (err: any) {
-        console.error("Failed to fetch canteen menu:", err);
+        if (!current()) return;
+        if (res.data?.status !== "success" || !Array.isArray(res.data.data)) throw new Error();
+        setMenus(res.data.data);
+      } catch {
+        if (current()) setFailed(true);
       } finally {
-        setIsLoading(false);
+        if (current()) setIsLoading(false);
       }
     },
-    [isDemoMode]
+    [isDemoMode, nextRequest]
   );
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
+    currentDate.current = selectedDate;
+    setIsDishModalOpen(false);
     fetchMenu(selectedDate);
-  }, [fetchMenu, selectedDate]);
+    return () => { nextRequest(); };
+  }, [fetchMenu, selectedDate, nextRequest]);
 
   const handleOpenAddDish = (mealType: MealType = "LUNCH", menuId?: string) => {
     setEditingItem(null);
@@ -423,13 +436,13 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
   const handleOpenCopyWeek = () => {
     // Current date week Monday
     const curr = new Date(selectedDate);
-    const day = curr.getDay();
+    const day = curr.getUTCDay();
     const diff = day === 0 ? -6 : 1 - day;
     const monday = new Date(curr);
-    monday.setDate(curr.getDate() + diff);
+    monday.setUTCDate(curr.getUTCDate() + diff);
 
     const nextMonday = new Date(monday);
-    nextMonday.setDate(monday.getDate() + 7);
+    nextMonday.setUTCDate(monday.getUTCDate() + 7);
 
     setFromWeekStart(monday.toISOString().split("T")[0]);
     setToWeekStart(nextMonday.toISOString().split("T")[0]);
@@ -491,7 +504,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-amber-300 text-xs font-bold tracking-wider uppercase">
-              <span className="material-symbols-outlined text-sm">restaurant</span>
+              <Icon className="text-sm" name="restaurant" />
               {language === "en" ? "Gymnasium Food Service" : "Комбинат питания гимназии"}
             </div>
             <h2 className="text-2xl lg:text-3xl font-black font-headline tracking-tight">
@@ -507,7 +520,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
               onClick={handleOpenCopyWeek}
               className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold border border-white/20 backdrop-blur-md transition-all cursor-pointer flex items-center gap-2"
             >
-              <span className="material-symbols-outlined text-sm">content_copy</span>
+              <Icon className="text-sm" name="content_copy" />
               {t("canteen.copyWeek")}
             </button>
 
@@ -515,7 +528,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
               onClick={() => handleOpenAddDish("LUNCH")}
               className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black shadow-lg shadow-amber-500/30 transition-all cursor-pointer flex items-center gap-2"
             >
-              <span className="material-symbols-outlined text-sm">add</span>
+              <Icon className="text-sm" name="add" />
               {t("canteen.addDish")}
             </button>
           </div>
@@ -527,7 +540,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
         {/* Date Selector */}
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex flex-col justify-between gap-3">
           <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-primary text-base">calendar_today</span>
+            <Icon className="text-primary text-base" name="calendar_today" />
             {language === "en" ? "Select Meal Date:" : "Выбор даты рациона:"}
           </label>
           <div className="flex items-center gap-2">
@@ -538,7 +551,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
               className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary"
             />
             <button
-              onClick={() => setSelectedDate(new Date().toISOString().split("T")[0])}
+              onClick={() => setSelectedDate(schoolDate())}
               className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               {language === "en" ? "Today" : "Сегодня"}
@@ -550,7 +563,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
         <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-emerald-600 text-base">nutrition</span>
+              <Icon className="text-emerald-600 text-base" name="nutrition" />
               {language === "en" ? `Daily Nutrition Totals (${allCurrentItems.length} items):` : `Суммарные показатели КБЖУ дня (${allCurrentItems.length} позиций):`}
             </span>
             <span className="text-[11px] text-slate-400 font-medium">SanPiN / Healthy Standards</span>
@@ -610,7 +623,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                   : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
-              <span className="material-symbols-outlined text-sm">{info.icon}</span>
+              <Icon className="text-sm" name={info.icon} />
               <span>{info.label}</span>
               <span
                 className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
@@ -625,9 +638,9 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
       </div>
 
       {/* Menus List */}
-      {isLoading ? (
+      {failed ? <button role="alert" onClick={() => fetchMenu(selectedDate)}>Меню недоступно. Повторить</button> : isLoading ? (
         <div className="py-16 text-center text-slate-400">
-          <span className="material-symbols-outlined text-4xl animate-spin">progress_activity</span>
+          <Icon className="text-4xl animate-spin" name="progress_activity" />
           <p className="text-xs font-bold mt-2">{language === "en" ? "Loading menu..." : "Загрузка меню столовой..."}</p>
         </div>
       ) : filteredMenus.length === 0 ? (
@@ -651,7 +664,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-red-50 text-red-900 flex items-center justify-center">
-                      <span className="material-symbols-outlined text-xl">{mealInfo.icon}</span>
+                      <Icon className="text-xl" name={mealInfo.icon} />
                     </div>
                     <div>
                       <h3 className="text-base font-black text-slate-800 flex items-center gap-2">
@@ -670,7 +683,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                     onClick={() => handleOpenAddDish(menu.mealType, menu.id)}
                     className="self-start sm:self-center px-3.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-900 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
                   >
-                    <span className="material-symbols-outlined text-sm">add</span>
+                    <Icon className="text-sm" name="add" />
                     {language === "en" ? `Add to ${mealInfo.label}` : `Добавить в ${mealInfo.label.toLowerCase()}`}
                   </button>
                 </div>
@@ -750,14 +763,14 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                               className="p-1 hover:bg-slate-200 rounded-lg text-slate-600 transition-colors cursor-pointer"
                               title={t("canteen.editDish")}
                             >
-                              <span className="material-symbols-outlined text-sm">edit</span>
+                              <Icon className="text-sm" name="edit" />
                             </button>
                             <button
                               onClick={() => handleDeleteDish(item.id, item.name)}
                               className="p-1 hover:bg-red-100 rounded-lg text-red-600 transition-colors cursor-pointer"
                               title={t("canteen.deleteDish")}
                             >
-                              <span className="material-symbols-outlined text-sm">delete</span>
+                              <Icon className="text-sm" name="delete" />
                             </button>
                           </div>
                         </div>
@@ -777,7 +790,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
           <div className="glass-modal animate-modal-pop rounded-3xl p-6 max-w-lg w-full space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h4 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">restaurant</span>
+                <Icon className="text-primary" name="restaurant" />
                 {editingItem ? (language === "en" ? "Edit Dish" : "Редактирование блюда") : (language === "en" ? "New Dish in Menu" : "Новое блюдо в меню")}
               </h4>
               <button
@@ -1017,14 +1030,12 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                 >
                   {isSubmitting ? (
                     <>
-                      <span className="material-symbols-outlined text-sm animate-spin">
-                        progress_activity
-                      </span>
+                      <Icon className="text-sm animate-spin" name="progress_activity" />
                       {language === "en" ? "Saving..." : "Сохранение..."}
                     </>
                   ) : (
                     <>
-                      <span className="material-symbols-outlined text-sm">check</span>
+                      <Icon className="text-sm" name="check" />
                       {editingItem ? (language === "en" ? "Save Changes" : "Сохранить изменения") : t("canteen.addDish")}
                     </>
                   )}
@@ -1041,7 +1052,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
           <div className="glass-modal animate-modal-pop rounded-3xl p-6 max-w-md w-full space-y-5">
             <div className="flex items-center justify-between">
               <h4 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">content_copy</span>
+                <Icon className="text-primary" name="content_copy" />
                 {t("canteen.copyWeek")}
               </h4>
               <button
@@ -1100,14 +1111,12 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
                 >
                   {isCopying ? (
                     <>
-                      <span className="material-symbols-outlined text-sm animate-spin">
-                        progress_activity
-                      </span>
+                      <Icon className="text-sm animate-spin" name="progress_activity" />
                       {language === "en" ? "Copying..." : "Копирование..."}
                     </>
                   ) : (
                     <>
-                      <span className="material-symbols-outlined text-sm">content_copy</span>
+                      <Icon className="text-sm" name="content_copy" />
                       {language === "en" ? "Duplicate Ration" : "Скопировать рацион"}
                     </>
                   )}

@@ -1,9 +1,8 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../config/api_config.dart';
-import '../../models/api_models.dart';
+import 'package:primakov_app/models/grades.dart';
 import '../services/api/grades_service.dart';
 import '../services/cache/offline_cache_service.dart';
+import 'session_client_provider.dart';
 import 'auth_provider.dart';
 
 class GradesNotifier
@@ -14,22 +13,43 @@ class GradesNotifier
   bool isServedFromCache = false;
   final String? userId;
   DateTime? lastUpdated;
-  String currentPeriod = '1 триместр';
+  String _period = '1 триместр';
+  String get currentPeriod => _period;
+  final _pending = <String, Future<void>>{};
+  final _results = <String, AsyncValue<List<SubjectGradeSummary>>>{};
+  final _cached = <String, DateTime?>{};
+
+  void _publish(String key, AsyncValue<List<SubjectGradeSummary>> result) {
+    _results[key] = result;
+    if (mounted && key == _period) {
+      isServedFromCache = _cached.containsKey(key);
+      lastUpdated = _cached[key];
+      state = result;
+    }
+  }
 
   GradesNotifier(this._service, this._cacheService, this.userId)
       : super(const AsyncValue.loading());
 
-  Future<void> loadGrades({String? period}) async {
-    final targetPeriod = period ?? currentPeriod;
-    currentPeriod = targetPeriod;
+  Future<void> loadGrades({String? period}) {
+    final key = _period = period ?? currentPeriod;
+    if (_pending.containsKey(key)) {
+      _publish(key, _results[key] ?? const AsyncValue.loading());
+      return _pending[key]!;
+    }
+    return _pending[key] = _load(key).whenComplete(() {
+      _pending.remove(key);
+    });
+  }
 
+  Future<void> _load(String targetPeriod) async {
     final owner = userId;
-    isServedFromCache = false;
+    _cached.remove(targetPeriod);
     if (owner == null || owner.isEmpty) {
       state = const AsyncValue.data([]);
       return;
     }
-    state = const AsyncValue.loading();
+    _publish(targetPeriod, const AsyncValue.loading());
     List<SubjectGradeSummary>? cached;
     try {
       cached = await _cacheService?.getCachedGrades(owner, targetPeriod);
@@ -38,21 +58,22 @@ class GradesNotifier
     }
     if (!mounted) return;
     if (cached != null) {
-      lastUpdated = _cacheService?.getGradesLastUpdated(owner, targetPeriod);
-      isServedFromCache = true;
-      state = AsyncValue.data(cached);
+      _cached[targetPeriod] =
+          _cacheService?.getGradesLastUpdated(owner, targetPeriod);
+      _publish(targetPeriod, AsyncValue.data(cached));
     }
 
     final List<SubjectGradeSummary> fresh;
     try {
       fresh = await _service.getMyGrades(period: targetPeriod);
     } catch (error, stack) {
-      if (mounted && cached == null) state = AsyncValue.error(error, stack);
+      if (mounted && cached == null)
+        _publish(targetPeriod, AsyncValue.error(error, stack));
       return;
     }
     if (!mounted) return;
-    isServedFromCache = false;
-    state = AsyncValue.data(fresh);
+    _cached.remove(targetPeriod);
+    _publish(targetPeriod, AsyncValue.data(fresh));
     try {
       await _cacheService?.saveCachedGrades(owner, targetPeriod, fresh);
     } catch (_) {
@@ -77,16 +98,7 @@ class GradesNotifier
 }
 
 final gradesServiceProvider = Provider<GradesService>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: ApiConfig.baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
-
-  final token = ref.watch(tokenProvider);
-  if (token != null) dio.options.headers['Authorization'] = 'Bearer $token';
-
-  return GradesService(dio);
+  return GradesService(ref.watch(sessionClientProvider));
 });
 
 final gradesProvider = StateNotifierProvider<GradesNotifier,

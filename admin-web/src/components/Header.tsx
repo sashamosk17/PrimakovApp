@@ -1,8 +1,10 @@
+import { Icon } from "./ui/Icon";
 import React, { useState, useRef, useEffect } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import type { ServiceRequest } from "../types";
 
 interface HeaderProps {
+  showSearch: boolean;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   adminName?: string;
@@ -14,6 +16,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  showSearch,
   searchQuery,
   onSearchChange,
   adminName = "Администратор",
@@ -40,9 +43,9 @@ export const Header: React.FC<HeaderProps> = ({
   const urgentCount = urgentRequests.filter((r) => r.status !== "COMPLETED").length;
 
   return (
-    <header className="flex justify-between items-center w-full px-4 sm:px-8 py-3.5 sticky top-0 bg-white/95 backdrop-blur-lg z-40 border-b border-slate-100 shadow-xs">
+    <header className="flex flex-wrap gap-2 justify-between items-center w-full px-4 sm:px-8 py-3.5 sticky top-0 bg-white/95 backdrop-blur-lg z-40 border-b border-slate-100 shadow-xs">
       {/* Search Input with Mobile Hamburger */}
-      <div className="flex items-center gap-2.5 flex-1 max-w-md">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1 max-w-md">
         {onToggleMobileMenu && (
           <button
             onClick={onToggleMobileMenu}
@@ -50,36 +53,32 @@ export const Header: React.FC<HeaderProps> = ({
             title="Меню навигации"
             aria-label="Открыть меню"
           >
-            <span className="material-symbols-outlined text-2xl">menu</span>
+            <Icon className="text-2xl" name="menu" />
           </button>
         )}
-        <div className="flex bg-slate-100/80 dark:bg-slate-800/70 rounded-full px-4 py-2 items-center gap-2.5 w-full border border-slate-200/60 dark:border-slate-700/60 focus-within:border-red-900/40 dark:focus-within:border-red-500/40 focus-within:bg-white dark:focus-within:bg-slate-800 transition-all shadow-xs">
-          <span className="material-symbols-outlined text-slate-400 text-base">
-            search
-          </span>
+        {showSearch && <div className="flex min-w-0 bg-slate-100/80 dark:bg-slate-800/70 rounded-full px-4 py-2 items-center gap-2.5 w-full border border-slate-200/60 dark:border-slate-700/60 focus-within:border-red-900/40 dark:focus-within:border-red-500/40 focus-within:bg-white dark:focus-within:bg-slate-800 transition-all shadow-xs">
+          <Icon className="text-slate-400 text-base" name="search" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={t("header.searchPlaceholder")}
-            className="bg-transparent border-none text-xs text-slate-800 dark:text-slate-200 focus:ring-0 focus:outline-none w-full placeholder:text-slate-400 font-body"
+            aria-label={language === "en" ? "Search users" : "Поиск пользователей"}
+            placeholder={language === "en" ? "Search users" : "Поиск пользователей"}
+            className="min-w-0 bg-transparent border-none text-xs text-slate-800 dark:text-slate-200 focus:ring-0 focus:outline-none w-full placeholder:text-slate-400 font-body"
           />
           {searchQuery ? (
             <button
+              aria-label={language === "en" ? "Clear search" : "Очистить поиск"}
               onClick={() => onSearchChange("")}
               className="text-slate-400 hover:text-slate-600 text-xs px-1 cursor-pointer"
             >
               ✕
             </button>
-          ) : (
-            <span className="text-[10px] font-semibold text-slate-400 bg-slate-200/70 dark:bg-slate-700 px-1.5 py-0.5 rounded font-mono">
-              ⌘K
-            </span>
-          )}
-        </div>
+          ) : null}
+        </div>}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-1 sm:gap-4">
         {/* Language Switcher RU / EN */}
         <div className="flex items-center bg-slate-100 rounded-full p-0.5 border border-slate-200">
           <button
@@ -108,10 +107,11 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="relative" ref={alertsRef}>
           <button
             onClick={() => setIsAlertsOpen((prev) => !prev)}
+            aria-label={t("header.notifications")}
             title={t("header.notifications")}
             className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors relative cursor-pointer"
           >
-            <span className="material-symbols-outlined text-xl">notifications</span>
+            <Icon className="text-xl" name="notifications" />
             {urgentCount > 0 && (
               <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 bg-primary text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-white animate-pulse">
                 {urgentCount}
@@ -121,12 +121,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Urgent Alerts Popover */}
           {isAlertsOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-3xl shadow-xl border border-slate-100 p-4 z-50 animate-in fade-in slide-in-from-top-2">
+            <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-96 bg-white rounded-3xl shadow-xl border border-slate-100 p-4 z-50 animate-in fade-in slide-in-from-top-2">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-red-700 text-lg">
-                    notification_important
-                  </span>
+                  <Icon className="text-red-700 text-lg" name="notification_important" />
                   <h4 className="font-bold text-xs text-on-surface font-headline uppercase tracking-wider">
                     {t("header.notifications")}
                   </h4>
@@ -186,11 +184,11 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Admin Profile Chip */}
-        <div className="flex items-center gap-3 pl-2 border-l border-slate-200">
+        <div className="hidden md:flex items-center gap-3 pl-2 border-l border-slate-200">
           <div className="h-9 w-9 rounded-xl overflow-hidden border border-slate-200 bg-red-100 flex items-center justify-center font-headline font-bold text-red-900 text-sm">
             П
           </div>
-          <div className="hidden sm:block text-left">
+          <div className="hidden sm:block text-left max-w-36 [&>p]:truncate">
             <p className="text-xs font-bold text-on-surface leading-tight font-headline">
               {adminName}
             </p>

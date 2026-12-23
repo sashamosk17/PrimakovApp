@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { useState } from "react";
 import type { ServiceRequest } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -170,18 +171,18 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   <div className="mt-3 space-y-1">
                     {req.roomId && (
                       <p className="text-[11px] text-slate-500 flex items-center gap-1 font-medium">
-                        <span className="material-symbols-outlined text-xs">meeting_room</span>
+                        <Icon className="text-xs" name="meeting_room" />
                         Аудитория: {req.roomId}
                       </p>
                     )}
                     {isQueueOnly ? null : assignee ? (
                       <p className="text-[11px] text-primary flex items-center gap-1 font-bold">
-                        <span className="material-symbols-outlined text-xs">engineering</span>
+                        <Icon className="text-xs" name="engineering" />
                         {assignee.name.split(" ")[0]} {assignee.name.split(" ")[1]}
                       </p>
                     ) : (
                       <p className="text-[11px] text-slate-400 italic flex items-center gap-1">
-                        <span className="material-symbols-outlined text-xs">person_add</span>
+                        <Icon className="text-xs" name="person_add" />
                         Исполнитель не назначен
                       </p>
                     )}
@@ -212,7 +213,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                       title="Управление заявкой"
                       className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1"
                     >
-                      <span className="material-symbols-outlined text-xs">tune</span>
+                      <Icon className="text-xs" name="tune" />
                       {isQueueOnly ? "Статус / Заметка" : "Назначить / Заметка"}
                     </button>
 
@@ -249,7 +250,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                 onClick={() => setEditingRequest(null)}
                 className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"
               >
-                <span className="material-symbols-outlined text-base">close</span>
+                <Icon className="text-base" name="close" />
               </button>
             </div>
 

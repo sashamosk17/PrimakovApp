@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { useState, useMemo } from "react";
 import type { TeacherRating, User } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -236,7 +237,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
                           title={t("ratings.delete")}
                           className="p-1 text-slate-400 hover:text-red-700 transition-colors rounded-lg hover:bg-slate-100 cursor-pointer"
                         >
-                          <span className="material-symbols-outlined text-base">delete</span>
+                          <Icon className="text-base" name="delete" />
                         </button>
                       </div>
                     </td>

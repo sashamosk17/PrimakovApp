@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import React, { useState, useMemo, useCallback } from "react";
 import type { Schedule, Lesson, Subject, User, TeacherAssignment, LessonType } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -643,7 +644,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             className="flex items-center gap-2 px-4 py-2 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 transition-all cursor-pointer shadow-sm disabled:opacity-50"
             title={language === "en" ? "Check deadlines due in 24h & 2h and dispatch push notifications" : "Проверить дедлайны через 24ч и 2ч и разослать push-уведомления"}
           >
-            <span className="material-symbols-outlined text-amber-500 text-sm">notifications_active</span>
+            <Icon className="text-amber-500 text-sm" name="notifications_active" />
             {isProcessingPush ? (language === "en" ? "Dispatching..." : "Рассылка...") : t("schedule.pushAlerts")}
           </button>
 
@@ -653,7 +654,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               className="flex items-center gap-2 px-4 py-2 bg-red-50 border border-red-200 text-red-900 rounded-xl text-xs font-bold hover:bg-red-100 transition-all cursor-pointer shadow-sm"
               title={language === "en" ? "Import MES Grade Books (CSV)" : "Импорт ведомостей оценок МЭШ (CSV)"}
             >
-              <span className="material-symbols-outlined text-primary text-sm">grade</span>
+              <Icon className="text-primary text-sm" name="grade" />
               {t("schedule.importMesh")}
             </button>
           )}
@@ -664,7 +665,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {pushStatusMessage && (
         <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center justify-between">
           <span className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-emerald-600 text-sm">check_circle</span>
+            <Icon className="text-emerald-600 text-sm" name="check_circle" />
             {pushStatusMessage}
           </span>
           <button onClick={() => setPushStatusMessage(null)} className="text-emerald-700 hover:text-emerald-900 font-bold">
@@ -677,7 +678,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {actionError && (
         <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 flex items-center justify-between">
           <span className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-red-600 text-sm">error</span>
+            <Icon className="text-red-600 text-sm" name="error" />
             {actionError}
           </span>
           <button onClick={() => setActionError(null)} className="text-red-700 hover:text-red-900 font-bold">
@@ -696,7 +697,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               : "text-slate-500 hover:text-slate-800"
           }`}
         >
-          <span className="material-symbols-outlined text-base">calendar_month</span>
+          <Icon className="text-base" name="calendar_month" />
           {t("schedule.tabTimetable")}
         </button>
 
@@ -708,7 +709,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               : "text-slate-500 hover:text-slate-800"
           }`}
         >
-          <span className="material-symbols-outlined text-base">auto_stories</span>
+          <Icon className="text-base" name="auto_stories" />
           {t("schedule.tabSubjects")} ({subjects.length})
         </button>
 
@@ -720,7 +721,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               : "text-slate-500 hover:text-slate-800"
           }`}
         >
-          <span className="material-symbols-outlined text-base">assignment_ind</span>
+          <Icon className="text-base" name="assignment_ind" />
           {t("schedule.tabAssignments")} ({assignments.length})
         </button>
       </div>
@@ -753,7 +754,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">school</span>
+                  <Icon className="text-[14px]" name="school" />
                   {t("schedule.byStudents")}
                 </button>
 
@@ -765,7 +766,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">badge</span>
+                  <Icon className="text-[14px]" name="badge" />
                   {t("schedule.byTeachers")}
                 </button>
 
@@ -777,7 +778,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">grid_view</span>
+                  <Icon className="text-[14px]" name="grid_view" />
                   {language === "en" ? "Day Matrix" : "Шахматка дня (Matrix)"}
                 </button>
               </div>
@@ -897,7 +898,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             {viewMode === "TEACHERS" && (
               <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row items-center gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-blue-600 text-sm">school</span>
+                  <Icon className="text-blue-600 text-sm" name="school" />
                   <span className="text-xs font-bold text-slate-700">Преподаватель:</span>
                 </div>
                 <select
@@ -995,9 +996,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                   <div className="font-bold text-[11px] leading-tight flex items-start justify-between gap-1">
                                     <span className="truncate">{lesson.subject}</span>
                                     {hasTeacherCollision && (
-                                      <span title="Конфликт преподавателя в этот слот" className="material-symbols-outlined text-xs text-red-600 flex-shrink-0">
-                                        warning
-                                      </span>
+                                      <span title="Конфликт преподавателя в этот слот"><Icon name="warning" className="text-xs text-red-600 flex-shrink-0" /></span>
                                     )}
                                   </div>
                                   <div className="text-[10px] text-slate-500 leading-tight truncate">
@@ -1051,7 +1050,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700 font-black text-sm">
-                    <span className="material-symbols-outlined text-amber-600">school</span>
+                    <Icon className="text-amber-600" name="school" />
                   </div>
                   <div>
                     <h2 className="text-base font-bold text-slate-800">
@@ -1072,9 +1071,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     onClick={toggleExpandAllStudents}
                     className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
                   >
-                    <span className="material-symbols-outlined text-sm">
-                      {isAllStudentsExpanded ? "unfold_less" : "unfold_more"}
-                    </span>
+                    <Icon className="text-sm" name={isAllStudentsExpanded ? "unfold_less" : "unfold_more"} />
                     {isAllStudentsExpanded ? "Свернуть все" : "Раскрыть для всех"}
                   </button>
                 </div>
@@ -1082,9 +1079,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
               {/* Live Search Input for ANY Student in Gymnasium */}
               <div className="relative w-full">
-                <span className="material-symbols-outlined absolute left-3.5 top-2.5 text-slate-400 text-base">
-                  person_search
-                </span>
+                <Icon className="absolute left-3.5 top-2.5 text-slate-400 text-base" name="person_search" />
                 <input
                   type="text"
                   placeholder="Введите фамилию или имя любого ученика гимназии (например: Морозов, Попов, Анна)..."
@@ -1106,7 +1101,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               {matchingStudents.length === 0 ? (
                 <div className="py-16 text-center">
                   <div className="w-16 h-16 mx-auto mb-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-center text-slate-400">
-                    <span className="material-symbols-outlined text-3xl">person_off</span>
+                    <Icon className="text-3xl" name="person_off" />
                   </div>
                   <h3 className="text-sm font-bold text-slate-700 mb-1">Ученики не найдены</h3>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
@@ -1161,9 +1156,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                               {stLessons.length} {stLessons.length === 1 ? "урок" : stLessons.length >= 2 && stLessons.length <= 4 ? "урока" : "уроков"} на {selectedDate}
                             </span>
 
-                            <span className="material-symbols-outlined text-slate-400 text-lg transition-transform duration-200">
-                              {isExpanded ? "expand_less" : "expand_more"}
-                            </span>
+                            <Icon className="text-slate-400 text-lg transition-transform duration-200" name={isExpanded ? "expand_less" : "expand_more"} />
                           </div>
                         </div>
 
@@ -1182,7 +1175,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                   }}
                                   className="px-3 py-1.5 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-hover transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
                                 >
-                                  <span className="material-symbols-outlined text-sm">add</span>
+                                  <Icon className="text-sm" name="add" />
                                   Добавить урок в ИУП ученика
                                 </button>
                               </div>
@@ -1212,11 +1205,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                         </div>
                                         <div className="flex flex-wrap items-center gap-3 text-[11.5px] text-slate-500">
                                           <span className="flex items-center gap-1 font-semibold text-slate-700">
-                                            <span className="material-symbols-outlined text-xs text-slate-400">person</span>
+                                            <Icon className="text-xs text-slate-400" name="person" />
                                             {lesson.teacherName || getTeacherName(lesson.teacherId)}
                                           </span>
                                           <span className="flex items-center gap-1">
-                                            <span className="material-symbols-outlined text-xs text-slate-400">meeting_room</span>
+                                            <Icon className="text-xs text-slate-400" name="meeting_room" />
                                             Каб. {lesson.room} (эт. {lesson.floor || 1})
                                           </span>
                                           {lesson.homeworkDescription && (
@@ -1234,7 +1227,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                         }}
                                         className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
                                       >
-                                        <span className="material-symbols-outlined text-xs text-amber-600">published_with_changes</span>
+                                        <Icon className="text-xs text-amber-600" name="published_with_changes" />
                                         Замена
                                       </button>
                                       {onDeleteLesson && (
@@ -1248,7 +1241,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                           title="Отменить урок"
                                           className="p-1 hover:bg-red-50 text-slate-400 hover:text-red-700 rounded-lg transition-colors cursor-pointer"
                                         >
-                                          <span className="material-symbols-outlined text-xs">delete</span>
+                                          <Icon className="text-xs" name="delete" />
                                         </button>
                                       )}
                                     </div>
@@ -1263,7 +1256,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                                     }}
                                     className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
                                   >
-                                    <span className="material-symbols-outlined text-xs">add</span>
+                                    <Icon className="text-xs" name="add" />
                                     Добавить урок ученику
                                   </button>
                                 </div>
@@ -1286,7 +1279,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-primary font-black text-sm">
                     {viewMode === "TEACHERS" ? (
-                      <span className="material-symbols-outlined text-primary">badge</span>
+                      <Icon className="text-primary" name="badge" />
                     ) : (
                       selectedClassId
                     )}
@@ -1311,7 +1304,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       disabled={isCreatingSchedule}
                       className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                     >
-                      <span className="material-symbols-outlined text-sm">add_circle</span>
+                      <Icon className="text-sm" name="add_circle" />
                       {isCreatingSchedule ? "Создание..." : "Инициализировать день"}
                     </button>
                   )}
@@ -1320,7 +1313,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     onClick={handleOpenAddLessonModal}
                     className="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
                   >
-                    <span className="material-symbols-outlined text-sm">add</span>
+                    <Icon className="text-sm" name="add" />
                     Добавить урок в этот день
                   </button>
                 </div>
@@ -1331,7 +1324,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             {displayedLessons.length === 0 ? (
               <div className="py-16 text-center">
                 <div className="w-16 h-16 mx-auto mb-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-center text-slate-400">
-                  <span className="material-symbols-outlined text-3xl">event_busy</span>
+                  <Icon className="text-3xl" name="event_busy" />
                 </div>
                 <h3 className="text-sm font-bold text-slate-700 mb-1">На эту дату уроков нет</h3>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto mb-6">
@@ -1344,7 +1337,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     onClick={handleOpenAddLessonModal}
                     className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-hover transition-all cursor-pointer inline-flex items-center gap-2"
                   >
-                    <span className="material-symbols-outlined text-sm">add</span>
+                    <Icon className="text-sm" name="add" />
                     Добавить первый урок
                   </button>
                 )}
@@ -1380,20 +1373,20 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
                         <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
                           <span className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">person</span>
+                            <Icon className="text-[14px] text-slate-400" name="person" />
                             <span className="font-semibold text-slate-700">
                               {lesson.teacherName || getTeacherName(lesson.teacherId)}
                             </span>
                           </span>
 
                           <span className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">meeting_room</span>
+                            <Icon className="text-[14px] text-slate-400" name="meeting_room" />
                             Кабинет {lesson.room} (этаж {lesson.floor || 1})
                           </span>
 
                           {lesson.homeworkDescription && (
                             <span className="flex items-center gap-1 text-slate-400">
-                              <span className="material-symbols-outlined text-[14px]">assignment</span>
+                              <Icon className="text-[14px]" name="assignment" />
                               ДЗ: {lesson.homeworkDescription}
                             </span>
                           )}
@@ -1412,7 +1405,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         }
                         className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
                       >
-                        <span className="material-symbols-outlined text-sm text-amber-600">published_with_changes</span>
+                        <Icon className="text-sm text-amber-600" name="published_with_changes" />
                         Оформить замену
                       </button>
                       {onDeleteLesson && (
@@ -1428,7 +1421,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           title="Отменить/удалить урок"
                           className="p-1.5 hover:bg-red-50 text-slate-400 hover:text-red-700 rounded-xl transition-colors cursor-pointer"
                         >
-                          <span className="material-symbols-outlined text-base">delete</span>
+                          <Icon className="text-base" name="delete" />
                         </button>
                       )}
                     </div>
@@ -1464,7 +1457,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 onClick={() => setIsAddSubjectOpen(true)}
                 className="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-sm">add</span>
+                <Icon className="text-sm" name="add" />
                 Новый предмет
               </button>
             </div>
@@ -1487,7 +1480,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         className="text-slate-300 hover:text-red-500 transition-colors p-1"
                         title="Удалить предмет"
                       >
-                        <span className="material-symbols-outlined text-sm">delete</span>
+                        <Icon className="text-sm" name="delete" />
                       </button>
                     </div>
                     {subj.description && (
@@ -1564,7 +1557,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 type="submit"
                 className="w-full md:w-auto px-5 py-2 bg-primary hover:bg-primary-hover text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
               >
-                <span className="material-symbols-outlined text-sm">link</span>
+                <Icon className="text-sm" name="link" />
                 Закрепить предмет
               </button>
             </div>
@@ -1807,7 +1800,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 if (teacherCol.hasConflict) {
                   return (
                     <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-amber-600 text-sm">warning</span>
+                      <Icon className="text-amber-600 text-sm" name="warning" />
                       <span>
                         Преподаватель уже ведет урок в этот слот в классе <strong>{teacherCol.conflictingGroup}</strong>
                       </span>
@@ -1818,7 +1811,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 if (roomCol.hasConflict) {
                   return (
                     <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-amber-600 text-sm">warning</span>
+                      <Icon className="text-amber-600 text-sm" name="warning" />
                       <span>
                         Кабинет {newLessonRoom} уже занят в этот слот классом <strong>{roomCol.conflictingGroup}</strong>
                       </span>

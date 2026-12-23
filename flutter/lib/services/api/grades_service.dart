@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import '../../models/api_models.dart';
+import 'package:primakov_app/models/grades.dart';
 
 class GradesService {
   final Dio? _dio;

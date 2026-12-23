@@ -1,3 +1,4 @@
+import '../../config/school_time.dart';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive/hive.dart';
@@ -80,25 +81,8 @@ class OfflineCacheService {
     return DateTime.tryParse(raw as String);
   }
 
-  Future<void> saveTodaysMenu(List<CanteenMenu> menus) async {
-    await _ensureInit();
-    final listJson = menus.map((m) => m.toJson()).toList();
-    await _canteenBox!.put('today', jsonEncode(listJson));
-    await _metaBox!.put('meta_canteen_today', DateTime.now().toIso8601String());
-  }
-
-  Future<List<CanteenMenu>?> getTodaysMenu() async {
-    await _ensureInit();
-    final raw = _canteenBox!.get('today');
-    if (raw == null) return null;
-
-    try {
-      final decoded = jsonDecode(raw as String) as List<dynamic>;
-      return decoded.map((e) => CanteenMenu.fromJson(e as Map<String, dynamic>)).toList();
-    } catch (e) {
-      return null;
-    }
-  }
+  Future<void> saveTodaysMenu(List<CanteenMenu> menus) => saveMenuForDate(schoolDate(),menus);
+  Future<List<CanteenMenu>?> getTodaysMenu() => getMenuForDate(schoolDate());
 
   Future<void> saveMenuForDate(String date, List<CanteenMenu> menus) async {
     await _ensureInit();
@@ -122,7 +106,7 @@ class OfflineCacheService {
 
   DateTime? getCanteenLastUpdated([String? date]) {
     if (_metaBox == null) return null;
-    final key = date == null ? 'meta_canteen_today' : 'meta_canteen_$date';
+    final key = 'meta_canteen_${date ?? schoolDate()}';
     final raw = _metaBox!.get(key);
     if (raw == null) return null;
     return DateTime.tryParse(raw as String);

@@ -3,36 +3,32 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_colors.dart';
 import '../providers/notification_provider.dart';
-import '../screens/main/notification_center_screen.dart';
+import '../config/app_localizations.dart';
 
 class NotificationBellIcon extends ConsumerWidget {
   final Color? color;
+  final VoidCallback onPressed;
 
-  const NotificationBellIcon({Key? key, this.color}) : super(key: key);
+  const NotificationBellIcon({Key? key, this.color, required this.onPressed})
+      : super(key: key);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(notificationProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconColor = color ??
-        (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary);
-    final badgeColor =
-        isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed;
+    final iconColor =
+        color ?? (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary);
+    final badgeColor = isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed;
 
     return Stack(
       alignment: Alignment.center,
       children: [
         IconButton(
           icon: Icon(Icons.notifications_outlined, color: iconColor, size: 26),
-          tooltip: 'Уведомления',
+          tooltip: AppLocalizations.of(context).translate('notifications'),
           onPressed: () {
             HapticFeedback.lightImpact();
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const NotificationCenterScreen(),
-              ),
-            );
+            onPressed();
           },
         ),
         if (state.unreadCount > 0)
@@ -44,10 +40,14 @@ class NotificationBellIcon extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 decoration: BoxDecoration(
                   color: badgeColor,
-                  shape: state.unreadCount > 9 ? BoxShape.rectangle : BoxShape.circle,
-                  borderRadius: state.unreadCount > 9 ? BorderRadius.circular(10) : null,
+                  shape: state.unreadCount > 9
+                      ? BoxShape.rectangle
+                      : BoxShape.circle,
+                  borderRadius:
+                      state.unreadCount > 9 ? BorderRadius.circular(10) : null,
                   border: Border.all(
-                    color: isDark ? AppColors.darkBackgroundPrimary : Colors.white,
+                    color:
+                        isDark ? AppColors.darkBackgroundPrimary : Colors.white,
                     width: 1.5,
                   ),
                 ),
@@ -73,4 +73,3 @@ class NotificationBellIcon extends ConsumerWidget {
     );
   }
 }
-

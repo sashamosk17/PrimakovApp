@@ -1,3 +1,4 @@
+import 'auth_provider.dart' show tokenProvider;
 /// UI State Management
 /// Converted from Redux uiSlice.ts
 
@@ -54,6 +55,7 @@ class UINotifier extends StateNotifier<UIState> {
     
     try {
       final prefs = await SharedPreferences.getInstance();
+      if(!mounted)return;
       final isDarkMode = prefs.getBool(_darkModeKey) ?? false;
       
       // Load notification settings from local cache
@@ -74,6 +76,7 @@ class UINotifier extends StateNotifier<UIState> {
       if (_userService != null) {
         try {
           final remoteSettings = await _userService!.getNotificationSettings();
+          if(!mounted)return;
           state = state.copyWith(notificationSettings: remoteSettings);
           await prefs.setString(_notificationSettingsKey, jsonEncode(remoteSettings.toJson()));
         } catch (_) {
@@ -81,6 +84,7 @@ class UINotifier extends StateNotifier<UIState> {
         }
       }
     } catch (e) {
+      if(!mounted)return;
       // If loading fails, use default values
       state = state.copyWith(
         isDarkMode: false,
@@ -174,7 +178,7 @@ class UINotifier extends StateNotifier<UIState> {
 
 /// UI State Provider
 final uiProvider = StateNotifierProvider<UINotifier, UIState>((ref) {
-  final userService = ref.watch(userServiceProvider);
+  final userService = ref.watch(tokenProvider)==null?null:ref.watch(userServiceProvider);
   return UINotifier(userService);
 });
 

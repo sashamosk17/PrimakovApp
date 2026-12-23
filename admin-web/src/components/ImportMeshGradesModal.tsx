@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import React, { useState, useMemo } from "react";
 import { ALL_GYMNASIUM_CLASSES } from "../pages/ScheduleView";
 import { apiClient } from "../api/client";
@@ -182,7 +183,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
         <div className="flex justify-between items-center pb-4 border-b border-slate-100">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-red-50 flex items-center justify-center text-primary font-bold">
-              <span className="material-symbols-outlined text-2xl">grade</span>
+              <Icon className="text-2xl" name="grade" />
             </div>
             <div>
               <h3 className="text-xl font-extrabold font-headline text-on-surface">
@@ -210,9 +211,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
             }`}
           >
             <div className="flex items-center gap-2 font-bold text-sm">
-              <span className="material-symbols-outlined text-lg">
-                {resultAlert.type === "success" ? "check_circle" : "error"}
-              </span>
+              <Icon className="text-lg" name={resultAlert.type === "success" ? "check_circle" : "error"} />
               <span>{resultAlert.message}</span>
             </div>
             {resultAlert.details && resultAlert.details.length > 0 && (
@@ -277,9 +276,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
                 : "border-slate-200 hover:border-slate-300 bg-slate-50/50"
             }`}
           >
-            <span className="material-symbols-outlined text-3xl text-slate-400 mb-1">
-              upload_file
-            </span>
+            <Icon className="text-3xl text-slate-400 mb-1" name="upload_file" />
             <p className="text-xs font-semibold text-slate-600">
               {language === "en" ? "Drag & drop MES CSV file here or " : "Перетащите CSV-файл отчета МЭШ сюда или "}
               <label className="text-primary hover:underline cursor-pointer">
@@ -388,7 +385,7 @@ export const ImportMeshGradesModal: React.FC<ImportMeshGradesModalProps> = ({
                 </>
               ) : (
                 <>
-                  <span className="material-symbols-outlined text-sm">cloud_upload</span>
+                  <Icon className="text-sm" name="cloud_upload" />
                   {language === "en" ? "Import into System" : "Импортировать в систему"}
                 </>
               )}

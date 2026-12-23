@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 interface Props {
@@ -38,7 +39,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="min-h-[360px] flex items-center justify-center p-6">
           <div className="bg-white rounded-3xl p-8 max-w-lg w-full text-center border border-red-100 shadow-xl space-y-4">
             <div className="w-16 h-16 bg-red-50 text-[#BA1A1A] rounded-2xl flex items-center justify-center mx-auto shadow-inner">
-              <span className="material-symbols-outlined text-3xl">error_outline</span>
+              <Icon className="text-3xl" name="error_outline" />
             </div>
             <h3 className="text-lg font-bold text-slate-800">
               {this.props.fallbackMessage || "Произошла непредвиденная ошибка в интерфейсе"}
@@ -52,7 +53,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 onClick={this.handleRetry}
                 className="px-6 py-2.5 bg-[#BA1A1A] hover:bg-red-800 text-white rounded-xl text-xs font-bold shadow-md shadow-red-900/20 transition-all cursor-pointer flex items-center gap-2"
               >
-                <span className="material-symbols-outlined text-sm">refresh</span>
+                <Icon className="text-sm" name="refresh" />
                 Повторить попытку
               </button>
             </div>
