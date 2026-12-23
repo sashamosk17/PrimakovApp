@@ -47,6 +47,7 @@ import {
   MENU_SLOT_TAKEN,
 } from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
+import { ISessionRepository } from "../../domain/repositories/ISessionRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { MockSubjectRepository } from "../../infrastructure/database/memory/MockSubjectRepository";
 import { MockScheduleRepository } from "../../infrastructure/database/memory/MockScheduleRepository";
@@ -139,7 +140,8 @@ export class AdminController {
     auditRepository?: IAuditRepository,
     private readonly boardingHours?: BoardingHours,
     deadlineRepository?: IDeadlineRepository,
-    notifySubstitution?: NotifySubstitutionUseCase
+    notifySubstitution?: NotifySubstitutionUseCase,
+    sessionRepository?: ISessionRepository
   ) {
     this.subjectRepo = subjectRepository || new MockSubjectRepository();
     this.scheduleRepo = scheduleRepository || new MockScheduleRepository();
@@ -154,9 +156,9 @@ export class AdminController {
       requestRepo,
       ratingRepo,
       announcementRepo,
-      this.scheduleRepo,
       this.boardingRepo,
-      this.boardingHours
+      this.boardingHours,
+      sessionRepository
     );
     this.getUsersUseCase = new AdminGetUsersUseCase(userRepo);
     this.createUserUseCase = new AdminCreateUserUseCase(userRepo);

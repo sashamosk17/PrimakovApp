@@ -99,7 +99,6 @@ const cases: Case[] = [
   ["get", "/dashboard", "countByRole", undefined, (c) => jest.spyOn(c.users, "countByRole")],
   ["get", "/dashboard", "requests.getAll", undefined, (c) => jest.spyOn(c.requests, "getAll")],
   ["get", "/dashboard", "ratings.getAll", undefined, (c) => jest.spyOn(c.ratings, "getAll")],
-  ["get", "/dashboard", "schedules.getAll", undefined, (c) => jest.spyOn(c.schedules, "getAll")],
   ["get", "/dashboard", "announcements.getAll", undefined, (c) => jest.spyOn(c.announcements, "getAll")],
   ["get", "/audit-logs", "getRecent", undefined, (c) => jest.spyOn(c.auditLogs, "getRecent")],
   ["get", "/audit-logs", "count", undefined, (c) => jest.spyOn(c.auditLogs, "count")],

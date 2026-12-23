@@ -87,7 +87,6 @@ describe("LATE in the roster is not an absence", () => {
       new MockRequestRepository(),
       new MockRatingRepository(),
       undefined,
-      undefined,
       boardingRepo
     ).execute();
 

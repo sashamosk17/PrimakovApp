@@ -114,6 +114,21 @@ export class PostgresSessionRepository implements ISessionRepository {
     }
   }
 
+  async countActiveUsersSince(since: Date): Promise<Result<number>> {
+    try {
+      const { rows } = await this.pool.query(
+        `SELECT count(DISTINCT s.user_id)::int AS count
+         FROM user_sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.last_active >= $1 AND u.is_active AND u.deleted_at IS NULL`,
+        [since]
+      );
+      return Result.ok(rows[0].count);
+    } catch (error) {
+      return this.failure("Failed to count active users", error);
+    }
+  }
+
   async deleteInactive(now: Date): Promise<Result<number>> {
     try {
       // SKIP LOCKED: очистка не ждёт транзакцию, закрывающую сессии, и не попадает с ней в deadlock

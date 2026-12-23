@@ -28,6 +28,10 @@ export class MockSessionRepository implements ISessionRepository {
     return Result.ok();
   }
 
+  async countActiveUsersSince(since: Date): Promise<Result<number>> {
+    return Result.ok(new Set(this.sessions.filter((s) => s.lastActiveAt >= since).map((s) => s.userId)).size);
+  }
+
   async deleteInactive(now: Date): Promise<Result<number>> {
     const before = this.sessions.length;
     this.sessions = this.sessions.filter((s) => s.isActive(now));

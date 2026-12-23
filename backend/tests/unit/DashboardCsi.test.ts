@@ -11,7 +11,7 @@ const CREATED_AT = new Date("2026-10-01T10:00:00Z");
 const rating = (id: string, value: number, status: RatingStatus) =>
   new Rating(id, "teacher-1", `student-${id}`, value, CREATED_AT, "", CREATED_AT, 1, undefined, status);
 
-async function csiOf(ratings: Rating[]): Promise<number> {
+async function csiOf(ratings: Rating[]): Promise<number | null> {
   const result = await new AdminGetDashboardStatsUseCase(
     new MockUserRepository(),
     new MockRequestRepository(),
@@ -32,7 +32,8 @@ describe("CSI на дашборде (BE-116)", () => {
     expect(csi).toBe(4.5);
   });
 
-  it("если одобренных отзывов нет, CSI такой же, как без отзывов", async () => {
-    expect(await csiOf([rating("a", 1, "HIDDEN")])).toBe(await csiOf([]));
+  it("если одобренных отзывов нет, CSI нет (BE-250)", async () => {
+    expect(await csiOf([rating("a", 1, "HIDDEN")])).toBeNull();
+    expect(await csiOf([])).toBeNull();
   });
 });

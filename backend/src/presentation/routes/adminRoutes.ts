@@ -47,6 +47,7 @@ import { ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRe
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import type { ISessionRepository } from "../../domain/repositories/ISessionRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 import { BoardingHours } from "../../application/boarding/curfewClock";
@@ -67,6 +68,8 @@ export interface AdminRoutesDependencies {
   boardingHours?: BoardingHours;
   deadlineRepository?: IDeadlineRepository;
   notifySubstitution?: NotifySubstitutionUseCase;
+  /** Без него DAU на дашборде — null. */
+  sessionRepository?: ISessionRepository;
 }
 
 export function adminRoutes(deps: AdminRoutesDependencies): Router {
@@ -84,7 +87,8 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     deps.auditRepository,
     deps.boardingHours,
     deps.deadlineRepository,
-    deps.notifySubstitution
+    deps.notifySubstitution,
+    deps.sessionRepository
   );
 
   const audit: RequestHandler[] = deps.auditRepository

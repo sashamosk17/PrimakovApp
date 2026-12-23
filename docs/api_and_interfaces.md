@@ -496,7 +496,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии, график недельной активности, заявки и анонсы |
+| `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии с источниками, заявки и анонсы (BE-250) |
 | `GET` | `/api/admin/audit-logs` | Да (Admin) | Журнал аудита: `limit` 1–200 (по умолчанию 50), `offset` ≥ 0, фильтры `entity`, `action` (до 100 символов), `userId` (UUID); неверное значение → `400 VALIDATION_ERROR` (`auditLogsQuerySchema`, BE-146). Ответ: `logs`, `total` |
 | `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page` ≥ 1, `limit` 1–500, по умолчанию 20), фильтрами `role`, `isActive` (`true`/`false`) и `search` (до 255 символов); неверное значение → `400 VALIDATION_ERROR` (`adminUsersQuerySchema`, BE-146). Вместо фото — `hasAvatar`, сама картинка — `GET /api/users/:id/avatar` (BE-254) |
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
@@ -550,18 +550,43 @@ Middleware смонтирован на `/api` до всех роутов (кро
       "totalTeachers": 86,
       "totalAdmins": 5,
       "activeRequests": 14,
-      "csiIndex": 4.88,
-      "attendanceRate": 96.4
+      "urgentRequestsCount": 2,
+      "slaComplianceRate": 94.1,
+      "csiIndex": 4.6,
+      "boardingPresentRate": 0,
+      "dauCount": 310,
+      "dauPercentage": 23.2,
+      "attendanceRate": null,
+      "canteenOrdersToday": null,
+      "scheduleCoverageRate": null,
+      "meshSyncStatus": null,
+      "meshLastSyncTime": null,
+      "apiLatencyMs": null,
+      "systemUptime": null
     },
-    "weeklyActivity": [
-      { "day": "Пн", "count": 340 },
-      { "day": "Вт", "count": 420 }
-    ],
+    "weeklyActivity": null,
+    "sources": {
+      "dauCount": { "available": true, "source": "user sessions", "period": "today (Europe/Moscow)" },
+      "attendanceRate": { "available": false, "source": null, "period": null }
+    },
     "recentRequests": [],
     "recentAnnouncements": []
   }
 }
 ```
+
+Значения не выдумываются (BE-250): `null` — данных нет, `0` — настоящий ноль. `sources` описывает каждый показатель и `weeklyActivity` (в примере — два из них).
+
+| Показатель | Как считается | Когда `null` |
+| --- | --- | --- |
+| `dauCount` | разные действующие пользователи любой роли, обращавшиеся к API с полуночи по Москве (`user_sessions.last_active`); закрытая сессия считается, пока её не удалила очистка | — |
+| `dauPercentage` | `dauCount` от всех действующих учёток | — |
+| `slaComplianceRate` | доля заявок за всё время без нарушения SLA | заявок нет |
+| `csiIndex` | средний балл одобренных отзывов (BE-116) | таких отзывов нет |
+| `boardingPresentRate` | доля воспитанников, отметившихся за текущую ночь | воспитанников нет |
+| `attendanceRate`, `canteenOrdersToday`, `scheduleCoverageRate`, `meshSyncStatus`, `meshLastSyncTime`, `apiLatencyMs`, `systemUptime`, `weeklyActivity` | данные не собираются | всегда |
+
+Сбой любого чтения → `500` на всю сводку.
 
 ---
 

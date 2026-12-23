@@ -65,6 +65,20 @@ describeWithDb("PostgresSessionRepository", () => {
     expect(found[0]).toEqual(fresh);
   });
 
+  it("countActiveUsersSince: разные действующие учётки, закрытая сессия тоже считается (BE-250)", async () => {
+    const closed = await start();
+    await start();
+    await sessions.revoke(user.id, closed.id, NOW);
+    await start(stranger, after(-DAY));
+
+    expect((await sessions.countActiveUsersSince(NOW)).value).toBe(1);
+    expect((await sessions.countActiveUsersSince(after(-DAY))).value).toBe(2);
+    expect((await sessions.countActiveUsersSince(after(1))).value).toBe(0);
+
+    await users.setActive(user.id, false);
+    expect((await sessions.countActiveUsersSince(NOW)).value).toBe(0);
+  });
+
   it("create: заблокированной и удалённой учётке сессия не создаётся", async () => {
     await users.setActive(user.id, false);
     await users.delete(stranger.id);

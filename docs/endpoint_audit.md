@@ -143,7 +143,7 @@
 | `PUT /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `DELETE /api/admin/canteen/items/:id` | STAFF, ADMIN, SA | BE-90, BE-92, BE-124, BE-173 |
 | `POST /api/admin/canteen/copy-week` | STAFF, ADMIN, SA | BE-94 |
-| `GET /api/admin/dashboard` | ADMIN, SA | BE-116, BE-144 |
+| `GET /api/admin/dashboard` | ADMIN, SA | BE-116, BE-144, BE-250 |
 | `GET /api/admin/audit-logs` | ADMIN, SA | BE-111, BE-144, BE-146 |
 | `GET /api/admin/users` | ADMIN, SA | BE-101, BE-146, BE-172 |
 | `GET /api/admin/users/:id/profile` | ADMIN, SA | BE-90, BE-144 |

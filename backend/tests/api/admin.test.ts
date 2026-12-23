@@ -117,7 +117,8 @@ describe("Admin API - RBAC & Access Control", () => {
     expect(res.body.data.metrics).toHaveProperty("activeRequests");
     expect(res.body.data.metrics).toHaveProperty("csiIndex");
     expect(res.body.data).toHaveProperty("weeklyActivity");
-    expect(Array.isArray(res.body.data.weeklyActivity)).toBe(true);
+    expect(res.body.data.weeklyActivity).toBeNull();
+    expect(res.body.data.sources.weeklyActivity).toEqual({ available: false, source: null, period: null });
   });
 });
 

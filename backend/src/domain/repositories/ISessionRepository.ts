@@ -20,6 +20,8 @@ export interface ISessionRepository {
   revoke(userId: string, sessionId: string, now: Date): Promise<Result<boolean>>;
   /** Записывает активность, если прошлая запись старше SESSION_TOUCH_INTERVAL_MS. */
   touch(sessionId: string, now: Date): Promise<Result<void>>;
+  /** Сколько разных действующих учёток обращались к API не раньше since. Закрытые сессии считаются, пока не удалены. */
+  countActiveUsersSince(since: Date): Promise<Result<number>>;
   /** Удаляет истёкшие и отозванные. Возвращает число удалённых. */
   deleteInactive(now: Date): Promise<Result<number>>;
 }

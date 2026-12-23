@@ -254,6 +254,7 @@ async function startServer() {
       "/api/admin",
       adminRoutes({
         userRepository,
+        sessionRepository,
         requestRepository,
         ratingRepository,
         announcementRepository,

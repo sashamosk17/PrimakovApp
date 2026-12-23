@@ -29,12 +29,11 @@ const repoWithCheckIn = async (at: string): Promise<MockBoardingRepository> => {
   return repo;
 };
 
-const dashboardRate = async (repo: MockBoardingRepository, hours?: BoardingHours): Promise<number> => {
+const dashboardRate = async (repo: MockBoardingRepository, hours?: BoardingHours): Promise<number | null> => {
   const stats = await new AdminGetDashboardStatsUseCase(
     new MockUserRepository(),
     new MockRequestRepository(),
     new MockRatingRepository(),
-    undefined,
     undefined,
     repo,
     hours
