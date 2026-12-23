@@ -629,7 +629,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -639,7 +639,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={handleTriggerPush}
             disabled={isProcessingPush}
@@ -690,7 +690,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       )}
 
       {/* Main Tabs */}
-      <div className="flex border-b border-slate-200 gap-8">
+      <div className="flex flex-wrap border-b border-slate-200 gap-x-8 gap-y-2">
         <button
           onClick={() => setActiveTab("schedules")}
           className={`pb-3 text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
@@ -732,10 +732,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {activeTab === "schedules" && (
         <div className="space-y-6">
           {/* Controls Bar: View Modes & Date */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               {/* View Mode Selector */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">{language === "en" ? "View:" : "Режим:"}</span>
                 <button
                   onClick={() => setViewMode("CLASSES")}
@@ -786,7 +786,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </div>
 
               {/* Date Controls */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{language === "en" ? "Date:" : "Дата:"}</span>
                 <input
                   type="date"
@@ -898,7 +898,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
             {/* Teacher View Subselector */}
             {viewMode === "TEACHERS" && (
-              <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row items-center gap-3">
+              <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center gap-3">
                 <div className="flex items-center gap-2">
                   <Icon className="text-blue-600 text-sm" name="school" />
                   <span className="text-xs font-bold text-slate-700">Преподаватель:</span>
@@ -906,7 +906,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <select
                   value={selectedTeacherId}
                   onChange={(e) => setSelectedTeacherId(e.target.value)}
-                  className="flex-1 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-sm"
+                  className="flex-1 min-w-0 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-primary bg-white shadow-sm"
                 >
                   <option value="">{pickTeacher}</option>
                   {teachers.map((t) => (
@@ -924,7 +924,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
           {/* Schedule Body: Mode-Specific Rendering */}
           {viewMode === "MATRIX" ? (
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 overflow-x-auto">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
                 <div>
                   <h2 className="text-base font-bold text-slate-800">
@@ -934,7 +934,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     Сетка звонков 1–8 гимназии по классам • Проверка коллизий и покрытие уроками
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Ступень:</span>
                   {(["ALL", "HIGH", "MIDDLE", "PRIMARY"] as const).map((st) => (
                     <button
@@ -1048,7 +1048,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             /* ============================================================== */
             /* VIEW MODE: STUDENTS (IUP ACCORDION VIEW)                       */
             /* ============================================================== */
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-4">
               {/* Header with Title and "Раскрыть для всех" button */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
@@ -1283,7 +1283,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             /* ============================================================== */
             /* VIEW MODE: CLASSES & TEACHERS (TIMETABLE VIEW)                */
             /* ============================================================== */
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-primary font-black text-sm">
@@ -1306,7 +1306,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </div>
 
               {viewMode !== "TEACHERS" && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {!currentClassSchedule && (
                     <button
                       onClick={handleCreateScheduleForCurrentDay}
@@ -1451,7 +1451,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
       {/* TAB 2: SUBJECTS DIRECTORY */}
       {activeTab === "subjects" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-800">Справочник учебных дисциплин</h2>
@@ -1460,13 +1460,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <input
                 type="text"
                 placeholder="Поиск предмета..."
                 value={searchSubject}
                 onChange={(e) => setSearchSubject(e.target.value)}
-                className="px-3.5 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white w-64 shadow-xs"
+                className="px-3.5 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-primary bg-white w-full sm:w-64 shadow-xs"
               />
               <button
                 onClick={() => setIsAddSubjectOpen(true)}
@@ -1520,7 +1520,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
       {/* TAB 3: TEACHER ASSIGNMENTS */}
       {activeTab === "assignments" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-800">Матрица закрепления преподавателей</h2>
