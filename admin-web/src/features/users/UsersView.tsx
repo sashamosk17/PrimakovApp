@@ -25,7 +25,6 @@ interface UsersViewProps {
   onResetPassword?: (user: User) => Promise<void>;
   onOpenAddModal: () => void;
   onOpenImportModal: () => void;
-  onOpenImportMeshModal?: () => void;
   selectedRole?: Role;
 }
 
@@ -44,7 +43,6 @@ export const UsersView: React.FC<UsersViewProps> = ({
   onResetPassword,
   onOpenAddModal,
   onOpenImportModal,
-  onOpenImportMeshModal,
   selectedRole,
 }) => {
   const { t } = useLanguage();
@@ -131,17 +129,6 @@ export const UsersView: React.FC<UsersViewProps> = ({
             <Icon className="text-sm text-primary" name="upload_file" />
             {t("users.importCsv")}
           </button>
-
-          {onOpenImportMeshModal && (
-            <button
-              onClick={onOpenImportMeshModal}
-              className="px-4 py-2.5 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-900 hover:bg-red-100 transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
-              title="Импорт оценок и ведомостей МЭШ"
-            >
-              <Icon className="text-sm text-primary" name="grade" />
-              Импорт МЭШ
-            </button>
-          )}
 
           <button
             onClick={onOpenAddModal}

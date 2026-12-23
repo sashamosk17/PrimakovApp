@@ -914,7 +914,6 @@ function Workspace() {
                 onResetPassword={handleResetPassword}
                 onOpenAddModal={() => setIsAddUserOpen(true)}
                 onOpenImportModal={() => setIsImportOpen(true)}
-                onOpenImportMeshModal={() => setIsImportMeshGradesOpen(true)}
               />
             )}
 

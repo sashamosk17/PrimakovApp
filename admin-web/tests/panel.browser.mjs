@@ -76,3 +76,13 @@ test('AW-29 avatars are requested with the token, a failure leaves initials', as
   assert.doesNotMatch(await text(), /Ошибка сервера/);
   assert.deepEqual(errors, []);
 });
+
+test('MES import is offered in the schedule only', async t => {
+  const { page, visible, click, text } = await openPanel(t, { section: 'users' });
+  await visible('Фамилияs1');
+  assert.doesNotMatch(await text(), /Импорт МЭШ/);
+  await page.evaluate(() => { location.hash = '#schedule'; });
+  await visible('Импорт МЭШ');
+  await click('Импорт МЭШ');
+  await page.waitForSelector('.glass-modal textarea');
+});
