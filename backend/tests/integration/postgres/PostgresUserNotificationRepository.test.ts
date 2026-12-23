@@ -26,6 +26,7 @@ import {
   PostgresUserRepository,
 } from "../../../src/infrastructure/database/postgres";
 import { MockPushNotificationService } from "../../../src/infrastructure/external-services/MockPushNotificationService";
+import { Result } from "../../../src/shared/Result";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 const NOW = new Date("2026-10-01T10:00:00.000Z");
@@ -194,6 +195,46 @@ describeWithDb("PostgresUserNotificationRepository (Postgres)", () => {
     for (const id of [...outside, me]) expect(await listOf(id)).toEqual([]);
     expect((await listOf(inClass[0]))[0].body).toContain("05.10.2026");
     expect((await users.findClassStudentIds("—")).value).toEqual([]); // класс без букв не совпадает с учениками без класса
+  });
+
+  it("решения по выезду, о которых не удалось уведомить, досылаются один раз (BE-257)", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const boarding = new PostgresBoardingRepository(db.pool);
+    const at = new Date("2026-09-24T10:00:00.000Z");
+    const make = (student: string, departure: string, back: string) =>
+      new WeekendLeaveRequest(randomUUID(), student, departure, back, "PARENTS", "PENDING", true, at);
+    const approved = make(me, "2026-10-02T16:00", "2026-10-04");
+    const expired = make(other, "2026-09-25T16:00", "2026-09-27");
+    for (const leave of [approved, expired]) await boarding.createLeaveRequest(leave);
+    const notify = new NotifyLeaveDecisionUseCase(boarding, create);
+    const worker = new LeaveRequestExpiryWorker(boarding, new PostgresAuditRepository(db.pool), () => NOW, notify);
+    const save = jest.spyOn(repo, "saveMany").mockResolvedValue(Result.fail("db down"));
+
+    expect(await boarding.updateLeaveRequestStatus(approved.id, "APPROVED", other, NOW)).toBe("UPDATED");
+    await notify.execute({ requestIds: [approved.id] });
+    expect((await worker.tick()).value).toBe(1);
+    expect([...(await listOf(me)), ...(await listOf(other))]).toEqual([]);
+
+    save.mockRestore();
+    await worker.tick();
+    const again = jest.spyOn(repo, "saveMany");
+    await worker.tick();
+
+    expect(again).not.toHaveBeenCalled();
+    expect((await listOf(me)).map((n) => n.title)).toEqual(["Заявка на выезд одобрена"]);
+    const [late] = await listOf(other);
+    expect(late.title).toBe("Заявка на выезд отклонена");
+    expect(late.body).toContain("автоматически");
+  });
+
+  it("решения, принятые до учёта уведомлений, не досылаются (BE-257)", async () => {
+    await db.pool.query(
+      `INSERT INTO weekend_leave_requests (student_id, departure_date, return_date, transport_type, status)
+       VALUES ($1, '2026-10-02', '2026-10-04', 'PARENTS', 'APPROVED')`,
+      [me]
+    );
+
+    expect(await new PostgresBoardingRepository(db.pool).findUnnotifiedDecisions(10)).toEqual([]);
   });
 
   it("просроченная заявка на выезд: ученик получает одну запись", async () => {

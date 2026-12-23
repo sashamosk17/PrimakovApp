@@ -169,9 +169,9 @@ export class ProcessDeadlineNotificationsUseCase {
     }
 
     let sentCount = 0;
-    for (const { payload, deadlineId, threshold, pushEnabled } of reminders) {
+    for (const reminder of reminders) {
       if (shouldStop?.()) break;
-      if (pushEnabled && (await this.sendOnce(payload, deadlineId, threshold, refTime))) sentCount++;
+      if (reminder.pushEnabled && (await this.sendOnce(reminder, refTime))) sentCount++;
     }
     return sentCount;
   }
@@ -179,15 +179,11 @@ export class ProcessDeadlineNotificationsUseCase {
   /**
    * Порог занимается в журнале до отправки: из параллельных запусков (воркер и ручной) шлёт один (BE-152).
    * Неудачная отправка освобождает порог. Падение процесса между записью и отправкой теряет одно
-   * напоминание — это лучше, чем дубль.
+   * напоминание — это лучше, чем дубль. Срок перенесли или дедлайн выполнили — не шлём (BE-257).
    */
-  private async sendOnce(
-    payload: PushNotificationPayload,
-    deadlineId: string,
-    threshold: 24 | 2,
-    sentAt: Date
-  ): Promise<boolean> {
-    const claim = await this.logRepo.markNotificationSent(deadlineId, threshold, sentAt);
+  private async sendOnce(reminder: DeadlineReminder, sentAt: Date): Promise<boolean> {
+    const { payload, deadlineId, threshold, dueDate } = reminder;
+    const claim = await this.logRepo.markNotificationSent(deadlineId, threshold, sentAt, dueDate);
     if (claim.isFailure) {
       console.error(`Deadline notification skipped: log write failed for deadline ${deadlineId} (${threshold}h): ${claim.error}`);
       return false;

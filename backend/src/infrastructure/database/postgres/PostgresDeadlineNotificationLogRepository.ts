@@ -25,16 +25,21 @@ export class PostgresDeadlineNotificationLogRepository implements IDeadlineNotif
   async markNotificationSent(
     deadlineId: string,
     hoursThreshold: 24 | 2,
-    sentAt: Date
+    sentAt: Date,
+    dueDate: Date
   ): Promise<Result<boolean>> {
     try {
       const type = `${hoursThreshold}h`;
+      // FOR SHARE ждёт идущий перенос срока и проверяет срок после него. Точность Date — миллисекунды
       const query = `
         INSERT INTO deadline_notifications (deadline_id, notification_type, sent_at)
-        VALUES ($1, $2, $3)
+        SELECT d.id, $2, $3::timestamptz
+        FROM deadlines d
+        WHERE d.id = $1 AND d.status = 'PENDING' AND date_trunc('milliseconds', d.due_date) = $4
+        FOR SHARE OF d
         ON CONFLICT (deadline_id, notification_type) DO NOTHING
       `;
-      const res = await this.pool.query(query, [deadlineId, type, sentAt]);
+      const res = await this.pool.query(query, [deadlineId, type, sentAt, dueDate]);
       return Result.ok(res.rowCount === 1);
     } catch (error) {
       console.error("Error logging deadline notification:", describeError(error));

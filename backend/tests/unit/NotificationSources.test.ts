@@ -293,6 +293,31 @@ describe("Решение по заявке на выезд", () => {
     expect(await listOf("s-1")).toEqual([]);
   });
 
+  it("после сбоя уведомление досылает следующий тик, причина сохраняется (BE-257)", async () => {
+    await boarding.createLeaveRequest(leave("r-2", "s-2", "2026-09-25T16:00", "2026-09-27"));
+    const worker = new LeaveRequestExpiryWorker(boarding, new MockAuditRepository(), () => NOW, notify);
+    failList();
+    await decide("APPROVED");
+    failList();
+    await notify.resendMissed(); // повтор тоже может не удаться
+    expect(await listOf("s-1")).toEqual([]);
+
+    await worker.tick();
+    await worker.tick();
+
+    expect((await listOf("s-1")).map((n) => n.data.decision)).toEqual(["APPROVED"]);
+    expect((await listOf("s-2"))[0].body).toContain("автоматически");
+    expect(await boarding.findUnnotifiedDecisions(10)).toEqual([]);
+  });
+
+  it("тип выключен в настройках — повторов нет (BE-257)", async () => {
+    jest.spyOn(create, "execute").mockResolvedValue(Result.ok(0));
+
+    await decide("APPROVED");
+
+    expect(await boarding.findUnnotifiedDecisions(10)).toEqual([]);
+  });
+
   it("сбой списка не мешает закрыть просроченную заявку", async () => {
     await boarding.createLeaveRequest(leave("r-2", "s-2", "2026-09-25T16:00", "2026-09-27"));
     failList();

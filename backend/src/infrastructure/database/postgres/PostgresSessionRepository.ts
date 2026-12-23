@@ -1,6 +1,11 @@
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { SESSION_TOUCH_INTERVAL_MS, UserSession } from "../../../domain/entities/UserSession";
-import { ISessionRepository, MAX_ACTIVE_SESSIONS, SESSION_ACCOUNT_INACTIVE } from "../../../domain/repositories/ISessionRepository";
+import {
+  ISessionRepository,
+  MAX_ACTIVE_SESSIONS,
+  SESSION_ACCOUNT_CHANGED,
+  SessionAccount,
+} from "../../../domain/repositories/ISessionRepository";
 import { Result } from "../../../shared/Result";
 import { describeError } from "../../../shared/describeError";
 import { inTransaction } from "./inTransaction";
@@ -25,18 +30,34 @@ export function mapRowToSession(row: QueryResultRow): UserSession {
 }
 
 /**
- * Создаёт сессию только активной учётке; false — учётка неактивна. Блокировка строки ждёт параллельную блокировку
+ * Создаёт сессию только активной учётке, у которой не сменились пароль и роль из `account`; иначе — false. Блокировка строки ждёт параллельную блокировку
  * учётки или удаление: иначе сессия появилась бы после закрытия остальных и ожила бы при разблокировке.
  * NO KEY UPDATE, а не SHARE: параллельные входы идут по очереди, и предел сессий считается верно.
  */
-export async function insertSession(client: PoolClient, session: UserSession): Promise<boolean> {
+export async function insertSession(
+  client: PoolClient,
+  session: UserSession,
+  account?: SessionAccount
+): Promise<boolean> {
   const result = await client.query(
     `INSERT INTO user_sessions (id, user_id, device, platform, created_at, last_active, expires_at)
      SELECT $1::uuid, u.id, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz
      FROM users u
      WHERE u.id = $2 AND u.is_active AND u.deleted_at IS NULL
+       AND ($8::text IS NULL OR u.password_hash = $8)
+       AND ($9::text IS NULL OR u.role::text = $9)
      FOR NO KEY UPDATE OF u`,
-    [session.id, session.userId, session.device, session.platform, session.createdAt, session.lastActiveAt, session.expiresAt]
+    [
+      session.id,
+      session.userId,
+      session.device,
+      session.platform,
+      session.createdAt,
+      session.lastActiveAt,
+      session.expiresAt,
+      account?.passwordHash ?? null,
+      account?.role ?? null,
+    ]
   );
   return result.rowCount === 1;
 }
@@ -63,9 +84,9 @@ export async function endUserSessions(client: PoolClient, userId: string): Promi
 export class PostgresSessionRepository implements ISessionRepository {
   constructor(private readonly pool: Pool) {}
 
-  async create(session: UserSession): Promise<Result<void>> {
+  async create(session: UserSession, account?: SessionAccount): Promise<Result<void>> {
     return inTransaction(this.pool, "Failed to create session", async (client) => {
-      if (!(await insertSession(client, session))) return Result.fail(SESSION_ACCOUNT_INACTIVE);
+      if (!(await insertSession(client, session, account))) return Result.fail(SESSION_ACCOUNT_CHANGED);
       await endExcessSessions(client, session);
       return Result.ok();
     });

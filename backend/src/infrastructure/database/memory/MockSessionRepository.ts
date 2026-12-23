@@ -1,4 +1,4 @@
-import { ISessionRepository } from "../../../domain/repositories/ISessionRepository";
+import { ISessionRepository, SessionAccount } from "../../../domain/repositories/ISessionRepository";
 import { UserSession } from "../../../domain/entities/UserSession";
 import { Result } from "../../../shared/Result";
 
@@ -6,7 +6,7 @@ import { Result } from "../../../shared/Result";
 export class MockSessionRepository implements ISessionRepository {
   private sessions: UserSession[] = [];
 
-  async create(session: UserSession): Promise<Result<void>> {
+  async create(session: UserSession, _account?: SessionAccount): Promise<Result<void>> {
     this.sessions.push(session);
     return Result.ok();
   }

@@ -31,6 +31,12 @@ export interface ClosedLeavesBatch {
   skippedIds: string[];
 }
 
+/** Решение, о котором ученик ещё не уведомлён; `expired` — заявку отклонила система. */
+export interface UnnotifiedDecision {
+  leave: WeekendLeaveRequest;
+  expired: boolean;
+}
+
 export interface LeaveRequestFilter {
   studentId?: string;
   status?: LeaveStatus;
@@ -72,6 +78,9 @@ export interface IBoardingRepository {
    * Решённые заявки не меняет; при одновременных вызовах каждую заявку закрывает только один (BE-219).
    */
   closeEndedPendingLeaves(now: Date, limit: number, excludedIds?: string[]): Promise<ClosedLeavesBatch>;
+  /** Решения, уведомления о которых не сохранились (BE-257), не больше `limit`. */
+  findUnnotifiedDecisions(limit: number): Promise<UnnotifiedDecision[]>;
+  markDecisionsNotified(requestIds: string[]): Promise<void>;
   /** Status, check-in time and `campusPresence` come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
   getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]>;
 }

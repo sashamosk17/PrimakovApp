@@ -9,6 +9,7 @@ import {
 import {
   IBoardingRepository,
   StudentBoardingStatus,
+  UnnotifiedDecision,
   BoardingRosterItem,
   ClosedLeavesBatch,
   LeaveCreationOutcome,
@@ -234,7 +235,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
 
     // Автор и даты заявки не меняются, после чтения мог измениться только статус — его проверяет сам UPDATE
     const updated = await this.pool.query(
-      `UPDATE weekend_leave_requests SET status = $1 WHERE id = $2 AND status = 'PENDING'`,
+      `UPDATE weekend_leave_requests SET status = $1, pending_notice = 'DECIDED' WHERE id = $2 AND status = 'PENDING'`,
       [status, requestId]
     );
     return updated.rowCount ? "UPDATED" : "ALREADY_DECIDED";
@@ -246,7 +247,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     if (ended.length === 0) return { closedIds: [], skippedIds: [] };
     // SKIP LOCKED: заявку, которую прямо сейчас решает сотрудник или другой экземпляр, не ждём и не затираем
     const res = await this.pool.query<{ id: string }>(
-      `UPDATE weekend_leave_requests SET status = 'REJECTED'
+      `UPDATE weekend_leave_requests SET status = 'REJECTED', pending_notice = 'EXPIRED'
        WHERE id IN (
          SELECT id FROM weekend_leave_requests
          WHERE id = ANY($1::uuid[]) AND status = 'PENDING'
@@ -260,6 +261,25 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       closedIds: [...closed],
       skippedIds: ended.map((leave) => leave.id).filter((id) => !closed.has(id)),
     };
+  }
+
+  async findUnnotifiedDecisions(limit: number): Promise<UnnotifiedDecision[]> {
+    const { rows } = await this.pool.query(
+      `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at, pending_notice
+       FROM weekend_leave_requests
+       WHERE pending_notice IS NOT NULL
+       ORDER BY id
+       LIMIT $1`,
+      [limit]
+    );
+    return rows.map((row) => ({ leave: this.mapRowToLeave(row), expired: row.pending_notice === "EXPIRED" }));
+  }
+
+  async markDecisionsNotified(requestIds: string[]): Promise<void> {
+    await this.pool.query(
+      "UPDATE weekend_leave_requests SET pending_notice = NULL WHERE id = ANY($1::uuid[]) AND pending_notice IS NOT NULL",
+      [requestIds]
+    );
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {

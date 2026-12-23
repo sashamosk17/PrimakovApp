@@ -469,7 +469,7 @@
 ---
 
 ### 2.18. Таблица `weekend_leave_requests` (Заявления на выезд из пансиона на выходные)
-Миграции: `027_CreateHouseAndBoardingTables.sql`, `047_AddPendingLeaveIndex.sql`.
+Миграции: `027_CreateHouseAndBoardingTables.sql`, `047_AddPendingLeaveIndex.sql`, `057_AddBoardingHistoryIndexes.sql`, `058_AddLeavePendingNotice.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -481,8 +481,9 @@
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PENDING', 'APPROVED', 'REJECTED')` | Статус согласования |
 | `guardian_confirmed`| `BOOLEAN`| Нет | `DEFAULT false` | Подтверждение законного представителя |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявления |
+| `pending_notice` | `VARCHAR(10)` | Да | `CHECK in ('DECIDED', 'EXPIRED')` | Ученик ещё не уведомлён о решении: сотрудника или автоматическом. `NULL` — досылать нечего (BE-257) |
 
-*Индексы*: `idx_weekend_leave_student ON (student_id)`, частичный `idx_weekend_leave_pending_created ON (created_at DESC, id) WHERE status = 'PENDING'` (страницы нерешённых заявок, BE-233), частичный `idx_weekend_leave_approved_return` по дню возвращения `WHERE status = 'APPROVED'` (выезды, которые ещё могут действовать, BE-253).
+*Индексы*: `idx_weekend_leave_student ON (student_id)`, частичный `idx_weekend_leave_pending_created ON (created_at DESC, id) WHERE status = 'PENDING'` (страницы нерешённых заявок, BE-233), частичный `idx_weekend_leave_approved_return` по дню возвращения `WHERE status = 'APPROVED'` (выезды, которые ещё могут действовать, BE-253), частичный `idx_weekend_leave_pending_notice ON (id) WHERE pending_notice IS NOT NULL`.
 
 ---
 
@@ -583,4 +584,5 @@
 | `055` | `055_CreateNotifications.sql` | BE-176: таблица `notifications` — список уведомлений пользователя на сервере. Прошлые события в неё не переносятся. |
 | `056` | `056_AlignServerSchema.sql` | BE-260: приводит старую базу сервера к схеме миграций: `stories.image_url`, `stories.author_id` и `announcements.content` необязательны, у `story_views` появляются `id` по умолчанию и уникальная пара (повторные просмотры удаляются, остаётся самый ранний), `menu_items.name` — до 255 знаков, удалено неиспользуемое `todays_menu`. На чистой базе ничего не меняет. |
 | `057` | `057_AddBoardingHistoryIndexes.sql` | BE-253: индекс `idx_boarding_checkins_student_date` вместо `idx_boarding_checkins_student` и частичный `idx_weekend_leave_approved_return`. Данные не меняются. |
+| `058` | `058_AddLeavePendingNotice.sql` | BE-257: колонка `weekend_leave_requests.pending_notice` и частичный индекс по ней. Прежние решения (`NULL`) не досылаются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

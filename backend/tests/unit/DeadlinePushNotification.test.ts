@@ -124,7 +124,7 @@ describe("ProcessDeadlineNotificationsUseCase (Push Alerts for 24h and 2h)", () 
     await deadlineRepo.save(deadline);
 
     // Mark 24h alert as already sent
-    await logRepo.markNotificationSent(deadlineId, 24, now);
+    await logRepo.markNotificationSent(deadlineId, 24, now, now);
 
     const result = await useCase.execute({ referenceTime: now });
 
@@ -153,7 +153,7 @@ describe("ProcessDeadlineNotificationsUseCase (Push Alerts for 24h and 2h)", () 
     await deadlineRepo.save(deadline);
 
     // 24h was already sent yesterday
-    await logRepo.markNotificationSent(deadlineId, 24, new Date(now.getTime() - 22 * 60 * 60 * 1000));
+    await logRepo.markNotificationSent(deadlineId, 24, new Date(now.getTime() - 22 * 60 * 60 * 1000), dueDate);
 
     const result = await useCase.execute({ referenceTime: now });
 

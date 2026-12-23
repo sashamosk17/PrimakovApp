@@ -15,7 +15,8 @@ export class MockDeadlineNotificationLogRepository implements IDeadlineNotificat
   async markNotificationSent(
     deadlineId: string,
     hoursThreshold: 24 | 2,
-    sentAt: Date
+    sentAt: Date,
+    _dueDate: Date
   ): Promise<Result<boolean>> {
     const key = this.key(deadlineId, hoursThreshold);
     if (this.logs.has(key)) return Result.ok(false);

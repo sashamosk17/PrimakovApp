@@ -2,7 +2,7 @@
 import { randomUUID } from "crypto";
 import { User } from "../../../src/domain/entities/User";
 import { UserSession } from "../../../src/domain/entities/UserSession";
-import { MAX_ACTIVE_SESSIONS, SESSION_ACCOUNT_INACTIVE } from "../../../src/domain/repositories/ISessionRepository";
+import { MAX_ACTIVE_SESSIONS, SESSION_ACCOUNT_CHANGED } from "../../../src/domain/repositories/ISessionRepository";
 import { USER_PASSWORD_CHANGED } from "../../../src/domain/repositories/IUserRepository";
 import { Email } from "../../../src/domain/value-objects/Email";
 import { Password } from "../../../src/domain/value-objects/Password";
@@ -84,7 +84,7 @@ describeWithDb("PostgresSessionRepository", () => {
     await users.delete(stranger.id);
 
     for (const owner of [user, stranger]) {
-      expect((await sessions.create(UserSession.start(owner.id, undefined, NOW))).error).toBe(SESSION_ACCOUNT_INACTIVE);
+      expect((await sessions.create(UserSession.start(owner.id, undefined, NOW))).error).toBe(SESSION_ACCOUNT_CHANGED);
     }
     expect((await db.pool.query("SELECT 1 FROM user_sessions")).rows).toEqual([]);
   });
@@ -104,10 +104,23 @@ describeWithDb("PostgresSessionRepository", () => {
       }
       await block.query("COMMIT");
 
-      expect((await pending).error).toBe(SESSION_ACCOUNT_INACTIVE);
+      expect((await pending).error).toBe(SESSION_ACCOUNT_CHANGED);
     } finally {
       block.release(true);
     }
+  });
+
+  it("create по учётке из начала входа: сменились пароль или роль — сессии нет (BE-257)", async () => {
+    const before = { passwordHash: HASH, role: "STUDENT" as const };
+    const login = async () => (await sessions.create(UserSession.start(user.id, undefined, NOW), before)).error;
+
+    expect(await login()).toBeUndefined();
+    await db.pool.query("UPDATE users SET role = 'TEACHER' WHERE id = $1", [user.id]);
+    expect(await login()).toBe(SESSION_ACCOUNT_CHANGED);
+    await db.pool.query("UPDATE users SET role = 'STUDENT', password_hash = 'other' WHERE id = $1", [user.id]);
+    expect(await login()).toBe(SESSION_ACCOUNT_CHANGED);
+
+    expect(await activeIds()).toHaveLength(1);
   });
 
   it("create сверх предела закрывает самые давние сессии только этого пользователя", async () => {

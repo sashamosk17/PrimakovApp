@@ -72,6 +72,29 @@ describeWithDb("ДЗ урока → дедлайны (Postgres, BE-153)", () => 
   const complete = (userId: string) =>
     db.pool.query("UPDATE deadlines SET status = 'COMPLETED', completed_at = NOW() WHERE user_id = $1", [userId]);
 
+  it("перенос срока ждёт отметку о напоминании и снимает её: о новом сроке напомнят (BE-257)", async () => {
+    const student = await insertUser(CLASS);
+    const lesson = await insertLesson(await insertSchedule("2026-10-01"), "Упр. 5");
+    await sync.execute(lesson);
+    const [deadline] = await deadlinesOf(student);
+    const claim = await db.pool.connect();
+    try {
+      await claim.query("BEGIN");
+      await claim.query("SELECT 1 FROM deadlines WHERE id = $1 FOR SHARE", [deadline.id]);
+      await claim.query("INSERT INTO deadline_notifications (deadline_id, notification_type) VALUES ($1, '24h')", [deadline.id]);
+      await insertLesson(await insertSchedule("2026-10-20"), null);
+      const moved = sync.execute(lesson);
+      await waitUntilBlocked();
+      await claim.query("COMMIT");
+      expect((await moved).isSuccess).toBe(true);
+    } finally {
+      claim.release(true);
+    }
+
+    expect((await deadlinesOf(student))[0].due_date).not.toEqual(deadline.due_date);
+    expect((await db.pool.query("SELECT 1 FROM deadline_notifications")).rows).toEqual([]);
+  });
+
   async function waitUntilBlocked(): Promise<void> {
     for (let i = 0; i < 200; i++) {
       const { rows } = await db.pool.query(

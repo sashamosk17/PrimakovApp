@@ -200,6 +200,8 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
     groupId: string,
     deadline: HomeworkDeadline
   ): Promise<{ created: number; updated: number }> {
+    // Сначала строки дедлайнов: идущая отметка о напоминании успеет сохраниться и будет снята ниже (BE-257)
+    await client.query("SELECT 1 FROM deadlines WHERE source_lesson_id = $1 ORDER BY id FOR NO KEY UPDATE", [lessonId]);
     // Срок сдвинулся — отправленные напоминания относятся к прежнему сроку
     await client.query(
       `DELETE FROM deadline_notifications n
