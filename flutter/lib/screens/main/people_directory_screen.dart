@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_localizations.dart';
+import '../../widgets/profile_avatar.dart';
 import '../../models/api_models.dart';
 import '../../providers/user_provider.dart';
 import 'user_profile_detail_screen.dart';
@@ -305,31 +306,19 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
                 : (isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed),
           ),
           child: ClipOval(
-            child: user.avatarUrl != null && user.avatarUrl!.isNotEmpty
-                ? Image.network(
-                    user.avatarUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Center(
-                      child: Text(
-                        initials,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                  )
-                : Center(
-                    child: Text(
-                      initials,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
+            child: ProfileAvatar(
+              avatarUrl: user.avatarUrl,
+              fallback: Center(
+                child: Text(
+                  initials,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
                   ),
+                ),
+              ),
+            ),
           ),
         ),
         title: Row(
