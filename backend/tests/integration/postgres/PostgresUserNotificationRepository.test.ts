@@ -184,14 +184,14 @@ describeWithDb("PostgresUserNotificationRepository (Postgres)", () => {
     const schedules = new PostgresScheduleRepository(db.pool);
     const lesson = new Lesson(randomUUID(), "Химия", oldTeacher, TimeSlot.create("10:00", "10:45").value, Room.create("308", "A", 3).value, 3);
     await schedules.save(new Schedule(randomUUID(), "10-А", new Date("2026-10-05T00:00:00.000Z"), [lesson], NOW));
-    const useCase = new SubstituteTeacherUseCase(schedules, users, undefined, new NotifySubstitutionUseCase(users, create));
+    const useCase = new SubstituteTeacherUseCase(schedules, users, undefined, new NotifySubstitutionUseCase(users, create, () => new Date("2026-10-01T10:00:00.000Z")));
 
     for (const id of [newTeacher, newTeacher.toUpperCase()]) {
       expect((await useCase.execute({ lessonId: lesson.id, newTeacherId: id })).isSuccess).toBe(true);
     }
 
-    for (const id of [...inClass, newTeacher]) expect(await listOf(id)).toHaveLength(1);
-    for (const id of [...outside, oldTeacher, me]) expect(await listOf(id)).toEqual([]);
+    for (const id of [...inClass, newTeacher, oldTeacher]) expect(await listOf(id)).toHaveLength(1);
+    for (const id of [...outside, me]) expect(await listOf(id)).toEqual([]);
     expect((await listOf(inClass[0]))[0].body).toContain("05.10.2026");
     expect((await users.findClassStudentIds("—")).value).toEqual([]); // класс без букв не совпадает с учениками без класса
   });

@@ -149,6 +149,7 @@ describe("Замена учителя", () => {
   let schedules: MockScheduleRepository;
   let users: MockUserRepository;
   let substitute: SubstituteTeacherUseCase;
+  let now: Date;
 
   const user = (id: string, role: Role, groupName?: string, isActive = true) =>
     new User(
@@ -158,6 +159,7 @@ describe("Замена учителя", () => {
   const run = (newTeacherId = NEW) => substitute.execute({ lessonId: "l-1", newTeacherId, comment: "болеет ковидом" });
 
   beforeEach(async () => {
+    now = NOW;
     schedules = new MockScheduleRepository();
     users = new MockUserRepository([
       user(OLD, "TEACHER"), user(NEW, "TEACHER"),
@@ -166,21 +168,23 @@ describe("Замена учителя", () => {
     ]);
     const lesson = new Lesson("l-1", "Химия", OLD, TimeSlot.create("10:00", "10:45").value, Room.create("308", "A", 3).value, 3);
     await schedules.save(new Schedule("sch-1", "10-А", new Date("2026-10-05T00:00:00.000Z"), [lesson], NOW));
-    substitute = new SubstituteTeacherUseCase(schedules, users, undefined, new NotifySubstitutionUseCase(users, create));
+    substitute = new SubstituteTeacherUseCase(schedules, users, undefined, new NotifySubstitutionUseCase(users, create, () => now));
   });
 
-  it("получают действующие ученики класса и новый учитель, без причины и ФИО", async () => {
+  it("получают действующие ученики класса, новый и снятый учитель, без причины и ФИО", async () => {
     expect((await run()).isSuccess).toBe(true);
 
     const [student] = await listOf("s-1");
     const [teacher] = await listOf(NEW);
     expect(await listOf("s-2")).toHaveLength(1);
-    for (const id of [OLD, "s-other", "s-none", "s-blocked"]) expect(await listOf(id)).toEqual([]);
+    const [removed] = await listOf(OLD);
+    for (const id of ["s-other", "s-none", "s-blocked"]) expect(await listOf(id)).toEqual([]);
     expect(student).toMatchObject({ type: "SCHEDULE_CHANGE", data: { lessonId: "l-1", subject: "Химия", date: "2026-10-05", startTime: "10:00" } });
     expect(student.body).toContain("05.10.2026");
     expect(teacher.body).toContain("10-А");
     expect(teacher.body).toContain("308");
-    expect(JSON.stringify([student, teacher])).not.toMatch(/ковид|Фамилия/);
+    expect(removed).toMatchObject({ type: "SCHEDULE_CHANGE", title: "Урок передан другому учителю", data: { lessonId: "l-1", groupName: "10-А" } });
+    expect(JSON.stringify([student, teacher, removed])).not.toMatch(/ковид|Фамилия/);
   });
 
   it("повтор той же замены не уведомляет, следующая замена — уведомляет", async () => {
@@ -191,7 +195,20 @@ describe("Замена учителя", () => {
     await run(OLD);
 
     expect(await listOf("s-1")).toHaveLength(2);
-    expect(await listOf(OLD)).toHaveLength(1);
+    // Возврат основного учителя: каждому — о снятии и о назначении, слова «замена» нет
+    const texts = [...(await listOf(OLD)), ...(await listOf(NEW)), ...(await listOf("s-1"))].map((n) => `${n.title} ${n.body}`);
+    expect(texts).toHaveLength(6);
+    expect(texts.join()).not.toMatch(/замен/i);
+  });
+
+  it("прошедший урок правят без уведомлений, сегодняшний по Москве — с ними", async () => {
+    now = new Date("2026-10-05T21:00:00.000Z"); // 6 октября, 00:00 МСК
+    expect((await run()).isSuccess).toBe(true);
+    expect(await listOf("s-1")).toEqual([]);
+
+    now = new Date("2026-10-05T20:59:00.000Z");
+    await run(OLD);
+    expect(await listOf("s-1")).toHaveLength(1);
   });
 
   it("отклонённая замена не уведомляет", async () => {

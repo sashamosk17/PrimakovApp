@@ -38,7 +38,7 @@ export class SubstituteTeacherUseCase {
       const substituted = this.substitute(input, lesson, schedule, sameDay);
       // Тот же учитель — повтор запроса или правка комментария, уведомлять не о чем
       if (substituted.isSuccess && lesson.teacherId.toLowerCase() !== input.newTeacherId.toLowerCase()) {
-        event = { lesson: substituted.value, groupId: schedule.groupId, date: schedule.date };
+        event = { lesson: substituted.value, previousTeacherId: lesson.teacherId, groupId: schedule.groupId, date: schedule.date };
       }
       return substituted;
     });

@@ -134,7 +134,7 @@
 | `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней; общие записи обезличиваются (BE-68). | `class PurgeDeletedUsersUseCase` |
 | `application/user/PurgeInactiveSessionsUseCase.ts` | Retention (BE-164): удаляет истёкшие и закрытые сессии. | `class PurgeInactiveSessionsUseCase` |
 | `application/notification/CreateNotificationsUseCase.ts` | Пишет пачку уведомлений в списки пользователей с учётом настроек; не бросает, сбой — в лог (BE-176). | `class CreateNotificationsUseCase` |
-| `application/notification/NotifySubstitutionUseCase.ts` | Замена учителя → ученикам класса и новому учителю (BE-176). | `class NotifySubstitutionUseCase` |
+| `application/notification/NotifySubstitutionUseCase.ts` | Замена учителя → ученикам класса, новому и снятому учителю; прошедшие уроки пропускаются (BE-176). | `class NotifySubstitutionUseCase` |
 | `application/notification/NotifyLeaveDecisionUseCase.ts` | Решение по заявке на выезд → ученику, в том числе автоматическое (BE-176). | `class NotifyLeaveDecisionUseCase` |
 | `application/notification/GetNotificationsUseCase.ts` | Страница своих уведомлений и число непрочитанных (BE-176). | `class GetNotificationsUseCase` |
 | `application/notification/MarkNotificationsReadUseCase.ts` | Отметка одного или всех своих уведомлений прочитанными (BE-176). | `class MarkNotificationsReadUseCase` |
