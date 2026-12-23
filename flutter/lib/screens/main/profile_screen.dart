@@ -160,12 +160,12 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _ActiveSessionsModalContent(
+      builder: (context) => ActiveSessionsContent(
         theme: Theme.of(context),
         onRevokeSuccess: (deviceName) {
           _showFloatingSnackBar('Сессия "$deviceName" успешно завершена');
         },
-        onError: (err) {
+        onError: () {
           _showFloatingSnackBar('Ошибка управления сессиями', isError: true);
         },
       ),
@@ -1934,12 +1934,13 @@ class _ThemeCard extends StatelessWidget {
 }
 
 // Active Sessions Modal Sheet Content
-class _ActiveSessionsModalContent extends ConsumerWidget {
+class ActiveSessionsContent extends ConsumerWidget {
   final ThemeData theme;
   final ValueChanged<String> onRevokeSuccess;
-  final ValueChanged<String> onError;
+  final VoidCallback onError;
 
-  const _ActiveSessionsModalContent({
+  const ActiveSessionsContent({
+    super.key,
     required this.theme,
     required this.onRevokeSuccess,
     required this.onError,
@@ -1998,27 +1999,29 @@ class _ActiveSessionsModalContent extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Активные сессии',
-                    style: TextStyle(
-                      fontFamily: 'Manrope',
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Активные сессии',
+                      style: TextStyle(
+                        fontFamily: 'Manrope',
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Устройства с доступом к вашему профилю',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Устройства с доступом к вашему профилю',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.refresh),
@@ -2042,7 +2045,7 @@ class _ActiveSessionsModalContent extends ConsumerWidget {
                 children: [
                   const Icon(Icons.error_outline, color: Color(0xFFBA1A1A), size: 36),
                   const SizedBox(height: 8),
-                  Text('Ошибка загрузки сессий: $err'),
+                  Text(AppLocalizations.of(context).loadFailed, textAlign: TextAlign.center),
                   TextButton(
                     onPressed: () {
                       ref.read(sessionsProvider.notifier).loadSessions();
@@ -2184,7 +2187,7 @@ class _ActiveSessionsModalContent extends ConsumerWidget {
                                   await ref.read(sessionsProvider.notifier).revokeSession(session.id);
                                   onRevokeSuccess(session.device);
                                 } catch (e) {
-                                  onError(e.toString());
+                                  onError();
                                 }
                               }
                             },
