@@ -116,7 +116,7 @@
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор оценки |
 | `teacher_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Оцениваемый преподаватель |
-| `user_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | ID ученика (не отдается в API) |
+| `user_id` | `UUID` | Да | `REFERENCES users(id) ON DELETE SET NULL` | ID ученика; в API — только `SUPERADMIN` в `/api/admin/ratings` (BE-57) |
 | `value` | `INTEGER` | Нет | `CHECK (value BETWEEN 1 AND 5)` | Оценка по шкале от 1 до 5 |
 | `comment` | `TEXT` | Да | `NULL` | Текстовый отзыв об уроке |
 | `version` | `INTEGER` | Нет | `DEFAULT 1` | Поле версионирования для OCC |

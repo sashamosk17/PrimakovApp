@@ -131,6 +131,7 @@
 | `application/deadline/CompleteDeadlineUseCase.ts` | Сценарий отметки дедлайна выполненным и снятия отметки (повтор не меняет результат). | `class CompleteDeadlineUseCase` |
 | `application/rating/RateTeacherUseCase.ts` | Сценарий отправки анонимной оценки преподавателю. | `class RateTeacherUseCase` |
 | `application/rating/GetTeacherRatingsUseCase.ts` | Отзывы по учителю; отдаёт только опубликованные (`APPROVED`). | `class GetTeacherRatingsUseCase` |
+| `application/rating/ratingAuthorPolicy.ts` | Отзыв для админки: `userId` автора — только `SUPERADMIN`, остальным подпись «Аноним» (BE-57). | `toModeratedRating()` |
 | `application/rating/PurgeExpiredRatingsUseCase.ts` | Retention (BE-14): удаляет отзывы `ratings`, созданные раньше `REVIEW_RETENTION_DAYS` дней. | `class PurgeExpiredRatingsUseCase` |
 | `application/story/GetStoriesUseCase.ts` | Сценарий выборки актуальных историй гимназии. | `class GetStoriesUseCase` |
 | `application/story/MarkStoryAsViewedUseCase.ts` | Сценарий фиксации факта просмотра истории пользователем. | `class MarkStoryAsViewedUseCase` |
@@ -394,7 +395,7 @@
 | `src/pages/ScheduleView.tsx` | Расписание всех 24 параллелей гимназии (1–11), поддержка ИУП, поиск любого ученика по фамилии, карточки-аккордеоны, «Раскрыть для всех», замена учителей, справочник предметов и матрица закрепления. | `ScheduleView` |
 | `src/pages/CanteenView.tsx` | Управление столовой: меню дней, рационы (Завтрак/Обед/Полдник/Ужин), КБЖУ, аллергены, копирование недель. | `CanteenView` |
 | `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
-| `src/pages/RatingsView.tsx` | Модерация рейтингов учителей с просмотром авторов отзывов для администрации. | `RatingsView` |
+| `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
 | `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, редактирование, удаление. | `StoriesView` |
 | `src/pages/HousesView.tsx` | Управление Лигой Домов: турнирная таблица 4 Домов, начисление баллов по категориям, лог транзакций. | `HousesView` |

@@ -68,7 +68,7 @@ export class RatingController {
         return respondWithError(res, next, result.error);
       }
 
-      // Автор оценки не раскрывается никому (анонимность отзывов, до FB-01 — docs/features.md §3.5)
+      // Автора отзыва здесь нет ни для какой роли; SUPERADMIN видит его в GET /api/admin/ratings (BE-57)
       const ratings = result.value?.map(r => ({
         id: r.id,
         teacherId: r.teacherId,

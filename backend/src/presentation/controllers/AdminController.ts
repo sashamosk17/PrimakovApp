@@ -62,6 +62,7 @@ import { AdminUpdateUserUseCase } from "../../application/admin/AdminUpdateUserU
 import { DeleteLessonFromScheduleUseCase } from "../../application/admin/DeleteLessonFromScheduleUseCase";
 import { ModerateRatingUseCase } from "../../application/admin/ModerateRatingUseCase";
 import { DeleteRatingUseCase } from "../../application/admin/DeleteRatingUseCase";
+import { toModeratedRating } from "../../application/rating/ratingAuthorPolicy";
 import { CreateAnnouncementUseCase } from "../../application/announcement/CreateAnnouncementUseCase";
 import { DeleteAnnouncementUseCase } from "../../application/announcement/DeleteAnnouncementUseCase";
 import { UpdateAnnouncementUseCase } from "../../application/announcement/UpdateAnnouncementUseCase";
@@ -429,12 +430,12 @@ export class AdminController {
     }
   };
 
-  getRatings = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  getRatings = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await this.ratingRepo.getAll();
       if (result.isFailure) return next(new Error(result.error));
 
-      return res.status(200).json({ status: "success", data: result.value.map((r) => r.toJSON()) });
+      return res.status(200).json({ status: "success", data: result.value.map((r) => toModeratedRating(r, req.user!.role)) });
     } catch (error) {
       next(error);
     }
@@ -453,7 +454,7 @@ export class AdminController {
       }
       return res.status(200).json({
         status: "success",
-        data: result.value.toJSON(),
+        data: toModeratedRating(result.value, req.user!.role),
       });
     } catch (error) {
       next(error);

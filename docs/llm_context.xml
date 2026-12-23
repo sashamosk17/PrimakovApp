@@ -69,7 +69,7 @@
 
     <architectural_constraints>
       <constraint>Расписания индивидуальны для каждого ученика: привязка к user_id с fallback на group_id.</constraint>
-      <constraint>Рейтинг учителей анонимен для преподавателей (studentId не отдается в публичный API). Защита от накрутки через SHA-256(ip_hash) и optimistic locking OCC (столбец version).</constraint>
+      <constraint>Рейтинг учителей анонимен для всех, кроме SUPERADMIN (userId отдаётся только ему в /api/admin/ratings). Защита от накрутки через SHA-256(ip_hash) и optimistic locking OCC (столбец version).</constraint>
       <constraint>Мягкое удаление (Soft Delete): пользователи, сторис и объявления помечаются deleted_at, физическое удаление запрещено для сохранения целостности FK.</constraint>
       <constraint>Валидация на двух рубежах: Zod-схемы в middleware на бэкенде + клиентская валидация форм во Flutter.</constraint>
     </architectural_constraints>

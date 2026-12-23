@@ -308,7 +308,7 @@ describe("Admin API - Requests Management (/api/admin/requests)", () => {
 describe("Admin API - Ratings Moderation (/api/admin/ratings)", () => {
   const adminToken = makeToken("admin-1", "ADMIN");
 
-  it("GET /api/admin/ratings returns ratings with detailed student information", async () => {
+  it("GET /api/admin/ratings returns ratings", async () => {
     const { app } = createAdminApp();
     const res = await request(app)
       .get("/api/admin/ratings")
