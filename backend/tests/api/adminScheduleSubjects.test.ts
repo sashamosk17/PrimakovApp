@@ -18,12 +18,21 @@ import { signToken } from "../../src/shared/utils/jwt";
 import { Role } from "../../src/shared/types";
 import { ROLE_PERMISSIONS } from "../../src/shared/constants";
 import { Schedule } from "../../src/domain/entities/Schedule";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
+import { Password } from "../../src/domain/value-objects/Password";
 import { Lesson } from "../../src/domain/entities/Lesson";
 import { TimeSlot } from "../../src/domain/value-objects/TimeSlot";
 import { Room } from "../../src/domain/value-objects/Room";
 import { Deadline } from "../../src/domain/entities/Deadline";
 import { DeadlineStatus } from "../../src/domain/value-objects/DeadlineStatus";
+import { Result } from "../../src/shared/Result";
 import { randomUUID } from "crypto";
+
+/** Вне недель, на которые мок расписания создаёт уроки: занятость учителей не зависит от дня запуска. */
+const LESSON_DAY = new Date("2020-10-01T00:00:00.000Z");
+
+const TEACHER_ID = "5f1f7c7e-4a57-4b5e-9a0e-0c1d2e3f4a5b";
 
 function makeToken(userId = "admin-1", role: Role = "ADMIN") {
   return signToken({
@@ -133,8 +142,11 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
     });
 
     it("POST /api/admin/teachers/:teacherId/subjects assigns teacher to subject", async () => {
-      const { app, subjectRepo } = createFullApp();
+      const { app, subjectRepo, userRepo } = createFullApp();
       const teacherId = randomUUID();
+      await userRepo.save(
+        new User(teacherId, Email.create("new.teacher@primakov.school").value, Password.fromHash("x"), "Имя", "Фамилия", "TEACHER", new Date())
+      );
       const subjects = (await subjectRepo.findAll()).value;
       const targetSubject = subjects[0];
 
@@ -185,16 +197,19 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
     });
 
     it("PATCH /api/admin/schedules/lessons/:id/substitute updates lesson teacher", async () => {
-      const { app, scheduleRepo } = createFullApp();
+      const { app, userRepo, scheduleRepo } = createFullApp();
+      await userRepo.save(
+        new User(TEACHER_ID, Email.create("uuid.teacher@primakov.school").value, Password.fromHash("x"), "Имя", "Фамилия", "TEACHER", new Date(), new Date(), true)
+      );
       const scheduleId = randomUUID();
       const lessonId = randomUUID();
       const origTeacher = randomUUID();
-      const newTeacher = randomUUID();
+      const newTeacher = TEACHER_ID;
 
       const timeSlot = TimeSlot.create("08:30", "09:15").value;
       const room = Room.create("301", "A", 3).value;
       const lesson = new Lesson(lessonId, "Математика", origTeacher, timeSlot, room, 3);
-      const schedule = new Schedule(scheduleId, "10-A", new Date(), [lesson], new Date());
+      const schedule = new Schedule(scheduleId, "10-A", LESSON_DAY, [lesson], new Date());
       await scheduleRepo.save(schedule);
 
       const res = await request(app)
@@ -212,9 +227,12 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
     });
 
     it("POST /api/admin/schedules/lessons adds a lesson to a schedule", async () => {
-      const { app, scheduleRepo } = createFullApp();
+      const { app, userRepo, scheduleRepo } = createFullApp();
+      await userRepo.save(
+        new User(TEACHER_ID, Email.create("uuid.teacher@primakov.school").value, Password.fromHash("x"), "Имя", "Фамилия", "TEACHER", new Date(), new Date(), true)
+      );
       const scheduleId = randomUUID();
-      const schedule = new Schedule(scheduleId, "9-A", new Date(), [], new Date());
+      const schedule = new Schedule(scheduleId, "9-A", LESSON_DAY, [], new Date());
       await scheduleRepo.save(schedule);
 
       const res = await request(app)
@@ -223,7 +241,7 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
         .send({
           scheduleId,
           subject: "Биология",
-          teacherId: randomUUID(),
+          teacherId: TEACHER_ID,
           startTime: "12:00",
           endTime: "12:45",
           roomNumber: "205",
@@ -260,13 +278,38 @@ describe("Admin API - Subjects, Schedules & Push Alerts (Sprint 1)", () => {
 
       const res = await request(app)
         .post("/api/deadlines/check-alerts")
-        .set("Authorization", `Bearer ${adminToken}`)
-        .send({ referenceTime: now.toISOString() });
+        .set("Authorization", `Bearer ${adminToken}`);
 
       expect(res.status).toBe(200);
       expect(res.body.status).toBe("success");
-      expect(res.body.data.sentCount).toBe(1);
+      // Названия личных дедлайнов администратору не отдаются (BE-152)
+      expect(res.body.data).toEqual({ checkedCount: 1, sentCount: 1 });
       expect(pushService.sentNotifications.length).toBe(1);
+    });
+
+    it("400 на referenceTime: проверка всегда идёт по часам сервера (BE-152)", async () => {
+      const { app, pushService } = createFullApp();
+
+      const res = await request(app)
+        .post("/api/deadlines/check-alerts")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ referenceTime: "2030-01-01T00:00:00.000Z" });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_ERROR");
+      expect(pushService.sentNotifications).toHaveLength(0);
+    });
+
+    it("500 без текста БД при сбое (BE-152)", async () => {
+      const { app, deadlineRepo } = createFullApp();
+      const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      jest.spyOn(deadlineRepo, "getPendingDeadlines").mockResolvedValue(Result.fail('relation "deadlines" does not exist'));
+
+      const res = await request(app).post("/api/deadlines/check-alerts").set("Authorization", `Bearer ${adminToken}`);
+
+      expect(res.status).toBe(500);
+      expect(JSON.stringify(res.body)).not.toContain("relation");
+      errorSpy.mockRestore();
     });
   });
 });

@@ -1,15 +1,38 @@
 import { User } from "../../../domain/entities/User";
-import { IUserRepository, UserFilter, PaginatedUsers, LAST_SUPERADMIN } from "../../../domain/repositories/IUserRepository";
+import {
+  IUserRepository,
+  OwnPasswordChange,
+  UserChanges,
+  UserFilter,
+  UserWithSession,
+  PaginatedUsers,
+  LAST_SUPERADMIN, USER_EMAIL_TAKEN,
+  USER_NOT_FOUND,
+  USER_PASSWORD_CHANGED,
+  USER_ROLE_CHANGED,
+} from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
+import { MockSessionRepository } from "./MockSessionRepository";
+import { normalizeName } from "../normalizedName";
 
 // bcrypt-хеш "password123" — посчитан заранее, чтобы мок не хешировал при каждом создании
 const SEED_PASSWORD_HASH = "$2b$10$BenjCmTrTxk9FR3bCsS.SO4JT5b4Gqb.7IPTJXt793XWevjoa3tnC";
 
+/** Порядок списка как в Postgres: `created_at DESC, id`. */
+const byNewestThenId = (a: User, b: User): number =>
+  b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1);
+
+/** Порядок `findByRole` как в Postgres: `last_name, first_name`. */
+const byLastThenFirstName = (a: User, b: User): number =>
+  a.lastName.localeCompare(b.lastName, "ru") || a.firstName.localeCompare(b.firstName, "ru");
+
 export class MockUserRepository implements IUserRepository {
   private users: User[] = [];
+  /** Как в Postgres: учётка и её сессии меняются вместе. */
+  public readonly sessions = new MockSessionRepository();
 
   /** Без аргумента — набор тестовых учёток; с аргументом — только переданные. */
   constructor(initialUsers?: User[]) {
@@ -35,7 +58,7 @@ export class MockUserRepository implements IUserRepository {
         undefined,
         true,
         undefined,
-        "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=250",
+        undefined,
         true,
         undefined,
         "10-А",
@@ -173,6 +196,11 @@ export class MockUserRepository implements IUserRepository {
     return Result.ok(user);
   }
 
+  async findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>> {
+    const user = this.users.find((u) => u.id === id && !u.deletedAt);
+    return Result.ok(user ? { user, session: this.sessions.findOwn(id, sessionId) } : null);
+  }
+
   async findByEmail(email: string): Promise<Result<User | null>> {
     const user = this.users.find((u) => u.email.value === email.toLowerCase() && !u.deletedAt) || null;
     return Result.ok(user);
@@ -180,43 +208,85 @@ export class MockUserRepository implements IUserRepository {
 
   async findByRole(role: Role): Promise<Result<User[]>> {
     const users = this.users.filter((u) => u.role === role && u.isActive && !u.deletedAt);
-    return Result.ok(users);
+    return Result.ok(users.sort(byLastThenFirstName));
+  }
+
+  async findClassStudentIds(groupName: string): Promise<Result<string[]>> {
+    const group = normalizeName(groupName);
+    const students = this.users.filter((u) => u.role === "STUDENT" && u.isActive && !u.deletedAt);
+    return Result.ok(students.filter((u) => group && normalizeName(u.groupName) === group).map((u) => u.id));
   }
 
   async save(user: User): Promise<Result<void>> {
     const existingIndex = this.users.findIndex((u) => u.id === user.id);
     if (existingIndex >= 0) {
+      // Как в Postgres: удалённую учётку save не воскрешает и не меняет (BE-101).
+      if (this.users[existingIndex].deletedAt) return Result.fail(USER_NOT_FOUND);
+      if (this.isEmailTaken(user.email, user.id)) return Result.fail(USER_EMAIL_TAKEN);
       this.users[existingIndex] = user;
     } else {
+      if (this.isEmailTaken(user.email, user.id)) return Result.fail(USER_EMAIL_TAKEN);
       this.users.push(user);
     }
     return Result.ok();
   }
 
-  async updatePassword(user: User): Promise<Result<void>> {
-    const stored = this.users.find((u) => u.id === user.id);
-    if (!stored) return Result.fail("User not found");
+  async updatePassword(user: User, expectedRole?: Role, own?: OwnPasswordChange): Promise<Result<void>> {
+    const stored = this.users.find((u) => u.id === user.id && !u.deletedAt);
+    if (!stored) return Result.fail(USER_NOT_FOUND);
+    if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
+    // findById отдаёт сам хранимый объект: тогда его пароль уже новый и сверять нечего
+    if (own && stored !== user && stored.password.hash !== own.previousHash) return Result.fail(USER_PASSWORD_CHANGED);
     stored.password = user.password;
     stored.mustChangePassword = user.mustChangePassword;
     stored.passwordChangedAt = user.passwordChangedAt;
     stored.tempPasswordExpiresAt = user.tempPasswordExpiresAt;
+    this.sessions.endAll(user.id);
+    if (own) await this.sessions.create(own.session);
     return Result.ok();
   }
 
-  async setActive(id: string, isActive: boolean): Promise<Result<void>> {
+  async setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>> {
     const stored = this.users.find((u) => u.id === id && !u.deletedAt);
-    if (!stored) return Result.fail("User not found");
+    if (!stored) return Result.fail(USER_NOT_FOUND);
+    if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     if (!isActive && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
     stored.isActive = isActive;
+    if (!isActive) this.sessions.endAll(id);
     return Result.ok();
   }
 
-  async setRole(id: string, role: Role): Promise<Result<void>> {
+  async update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>> {
     const stored = this.users.find((u) => u.id === id && !u.deletedAt);
-    if (!stored) return Result.fail("User not found");
-    if (role !== "SUPERADMIN" && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
-    stored.role = role;
-    return Result.ok();
+    if (!stored) return Result.fail(USER_NOT_FOUND);
+    if (expectedRole !== undefined && stored.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
+    const removesSuperadmin = changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN");
+    if (removesSuperadmin && this.isLastActiveSuperadmin(stored)) return Result.fail(LAST_SUPERADMIN);
+
+    const email = changes.email === undefined ? undefined : Email.create(changes.email).value;
+    if (email && this.isEmailTaken(email, id)) return Result.fail(USER_EMAIL_TAKEN);
+    const roleChanged = changes.role !== undefined && changes.role !== stored.role;
+    if (roleChanged || changes.isActive === false) this.sessions.endAll(id);
+    if (email) stored.email = email;
+    if (changes.role !== undefined) stored.role = changes.role;
+    if (changes.isActive !== undefined) stored.isActive = changes.isActive;
+    if (changes.groupName !== undefined) stored.groupName = changes.groupName || undefined;
+    stored.updateProfile(
+      changes.firstName,
+      changes.lastName,
+      undefined,
+      changes.twoFactorEnabled,
+      changes.birthDate === "" ? null : changes.birthDate,
+      changes.phone === "" ? null : changes.phone,
+      changes.telegram === "" ? null : changes.telegram
+    );
+    if (changes.avatarUrl !== undefined) stored.avatarUrl = changes.avatarUrl || undefined;
+    return Result.ok(stored);
+  }
+
+  /** Как UNIQUE в Postgres: удалённая, но не стёртая учётка тоже занимает email. */
+  private isEmailTaken(email: Email, ownerId: string): boolean {
+    return this.users.some((u) => u.id !== ownerId && u.email.value === email.value);
   }
 
   /** Как в Postgres (BE-136): последнего активного SUPERADMIN нельзя удалить, заблокировать или понизить. */
@@ -242,15 +312,13 @@ export class MockUserRepository implements IUserRepository {
       filtered = filtered.filter((u) => u.groupName === filter.groupName);
     }
     if (filter?.search) {
+      // Как ILIKE в Postgres: только эти три поля, каждое отдельно; % и _ — буквально.
       const q = filter.search.toLowerCase();
       filtered = filtered.filter(
         (u) =>
           u.firstName.toLowerCase().includes(q) ||
           u.lastName.toLowerCase().includes(q) ||
-          u.email.value.toLowerCase().includes(q) ||
-          (u.groupName && u.groupName.toLowerCase().includes(q)) ||
-          (u.phone && u.phone.includes(q)) ||
-          (u.telegram && u.telegram.toLowerCase().includes(q))
+          u.email.value.toLowerCase().includes(q)
       );
     }
 
@@ -259,7 +327,7 @@ export class MockUserRepository implements IUserRepository {
     const limit = Math.max(1, filter?.limit || 20);
     const totalPages = Math.ceil(total / limit) || 1;
     const offset = (page - 1) * limit;
-    const users = filtered.slice(offset, offset + limit);
+    const users = [...filtered].sort(byNewestThenId).slice(offset, offset + limit);
 
     return Result.ok({
       users,
@@ -270,14 +338,17 @@ export class MockUserRepository implements IUserRepository {
     });
   }
 
-  async delete(id: string): Promise<Result<void>> {
+  async delete(id: string, expectedRole?: Role): Promise<Result<void>> {
     const user = this.users.find((u) => u.id === id && !u.deletedAt);
-    if (!user) return Result.fail("User not found");
+    if (!user) return Result.fail(USER_NOT_FOUND);
+    if (expectedRole !== undefined && user.role !== expectedRole) return Result.fail(USER_ROLE_CHANGED);
     if (this.isLastActiveSuperadmin(user)) return Result.fail(LAST_SUPERADMIN);
     user.softDelete();
+    this.sessions.endAll(id);
     return Result.ok();
   }
 
+  /** Только учётки: записи других модулей лежат в своих моках, обезличивание есть лишь в Postgres (BE-68). */
   async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {
     const before = this.users.length;
     this.users = this.users.filter((u) => !u.deletedAt || u.deletedAt >= cutoff);

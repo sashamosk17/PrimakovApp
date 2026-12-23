@@ -1,6 +1,7 @@
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
-import { canManageStory, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
+import { canManageStory, isAvailable, StoryActor, STORY_FORBIDDEN, STORY_NOT_FOUND } from "./storyPolicy";
+import { storageFailure } from "../../shared/storageFailure";
 
 export class DeleteStoryUseCase {
   constructor(private readonly storyRepository: IStoryRepository) {}
@@ -12,15 +13,20 @@ export class DeleteStoryUseCase {
 
     const existingResult = await this.storyRepository.getById(id);
     if (existingResult.isFailure) {
-      return Result.fail(existingResult.error || "Failed to load story");
+      return storageFailure("Failed to load story", existingResult.error);
     }
-    if (!existingResult.value) {
+    if (!isAvailable(existingResult.value)) {
       return Result.fail(STORY_NOT_FOUND);
     }
     if (!canManageStory(actor, existingResult.value)) {
       return Result.fail(STORY_FORBIDDEN);
     }
 
-    return this.storyRepository.delete(id);
+    const deleted = await this.storyRepository.delete(id);
+    if (deleted.isFailure) {
+      return storageFailure("Failed to delete story", deleted.error);
+    }
+    // false — сторис удалил параллельный запрос
+    return deleted.value ? Result.ok() : Result.fail(STORY_NOT_FOUND);
   }
 }

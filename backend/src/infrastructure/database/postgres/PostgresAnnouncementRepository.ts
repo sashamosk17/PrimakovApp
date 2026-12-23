@@ -9,6 +9,7 @@ import { Pool, QueryResultRow } from "pg";
 import { Announcement } from "../../../domain/entities/Announcement";
 import { IAnnouncementRepository } from "../../../domain/repositories/IAnnouncementRepository";
 import { Result } from "../../../shared/Result";
+import { describeError } from "../../../shared/describeError";
 
 export class PostgresAnnouncementRepository implements IAnnouncementRepository {
   constructor(private readonly pool: Pool) {}
@@ -18,6 +19,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       const query = `
         SELECT id, title, description, content, image_url, date, category, author_id, created_at
         FROM announcements
+        WHERE deleted_at IS NULL
         ORDER BY date DESC, created_at DESC
       `;
 
@@ -26,7 +28,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
 
       return Result.ok(announcements);
     } catch (error) {
-      console.error("Error getting all announcements:", error);
+      console.error("Error getting all announcements:", describeError(error));
       return Result.fail("Failed to get announcements");
     }
   }
@@ -36,7 +38,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       const query = `
         SELECT id, title, description, content, image_url, date, category, author_id, created_at
         FROM announcements
-        WHERE id = $1
+        WHERE id = $1 AND deleted_at IS NULL
       `;
 
       const result = await this.pool.query(query, [id]);
@@ -48,7 +50,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       const announcement = this.mapRowToAnnouncement(result.rows[0]);
       return Result.ok(announcement);
     } catch (error) {
-      console.error("Error getting announcement by id:", error);
+      console.error("Error getting announcement by id:", describeError(error));
       return Result.fail("Failed to get announcement");
     }
   }
@@ -58,7 +60,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       const query = `
         SELECT id, title, description, content, image_url, date, category, author_id, created_at
         FROM announcements
-        WHERE category = $1
+        WHERE category = $1 AND deleted_at IS NULL
         ORDER BY date DESC, created_at DESC
       `;
 
@@ -67,7 +69,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
 
       return Result.ok(announcements);
     } catch (error) {
-      console.error("Error getting announcements by category:", error);
+      console.error("Error getting announcements by category:", describeError(error));
       return Result.fail("Failed to get announcements");
     }
   }
@@ -124,8 +126,22 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error saving announcement:", error);
+      console.error("Error saving announcement:", describeError(error));
       return Result.fail("Failed to save announcement");
+    }
+  }
+
+  /** Мягкое удаление: строка остаётся, чтения её не видят. Повтор и несуществующий id — успех. */
+  async delete(id: string): Promise<Result<void>> {
+    try {
+      await this.pool.query(
+        "UPDATE announcements SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
+        [id],
+      );
+      return Result.ok();
+    } catch (error) {
+      console.error("Error deleting announcement:", describeError(error));
+      return Result.fail("Failed to delete announcement");
     }
   }
 

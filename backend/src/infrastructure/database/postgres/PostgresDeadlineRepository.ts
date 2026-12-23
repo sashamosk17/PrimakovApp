@@ -4,11 +4,22 @@
  * Handles deadline persistence with PostgreSQL database.
  */
 
-import { Pool, QueryResultRow } from "pg";
+import { Pool, PoolClient, QueryResultRow } from "pg";
 import { Deadline } from "../../../domain/entities/Deadline";
-import { IDeadlineRepository } from "../../../domain/repositories/IDeadlineRepository";
+import {
+  DEADLINE_NOT_FOUND,
+  HomeworkDeadline,
+  HomeworkPlan,
+  HomeworkSyncCounts,
+  IDeadlineRepository,
+  LessonHomework,
+} from "../../../domain/repositories/IDeadlineRepository";
 import { Result } from "../../../shared/Result";
 import { DeadlineStatus } from "../../../domain/value-objects/DeadlineStatus";
+import { describeError } from "../../../shared/describeError";
+import { normalizedNameSql as normalized } from "../normalizedName";
+import { inTransaction } from "./inTransaction";
+import { isUuid } from "./isUuid";
 
 export class PostgresDeadlineRepository implements IDeadlineRepository {
   constructor(private readonly pool: Pool) {}
@@ -28,7 +39,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
 
       return Result.ok(deadlines);
     } catch (error) {
-      console.error("Error getting deadlines by user:", error);
+      console.error("Error getting deadlines by user:", describeError(error));
       return Result.fail("Failed to get deadlines");
     }
   }
@@ -52,7 +63,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
 
       return Result.ok(deadlines);
     } catch (error) {
-      console.error("Error getting pending deadlines:", error);
+      console.error("Error getting pending deadlines:", describeError(error));
       return Result.fail("Failed to get pending deadlines");
     }
   }
@@ -94,7 +105,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error saving deadline:", error);
+      console.error("Error saving deadline:", describeError(error));
       return Result.fail("Failed to save deadline");
     }
   }
@@ -113,7 +124,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
         WHERE id = $1 AND user_id = $8
       `;
 
-      await this.pool.query(query, [
+      const result = await this.pool.query(query, [
         deadline.id,
         deadline.title,
         deadline.description,
@@ -124,11 +135,97 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
         deadline.userId,
       ]);
 
-      return Result.ok();
+      return result.rowCount ? Result.ok() : Result.fail(DEADLINE_NOT_FOUND);
     } catch (error) {
-      console.error("Error updating deadline:", error);
+      console.error("Error updating deadline:", describeError(error));
       return Result.fail("Failed to update deadline");
     }
+  }
+
+  async syncLessonHomework(lessonId: string, plan: HomeworkPlan): Promise<Result<HomeworkSyncCounts>> {
+    const none = { created: 0, updated: 0, removed: 0 };
+    if (!isUuid(lessonId)) return Result.ok(none);
+
+    return inTransaction(this.pool, "Failed to sync homework deadlines", async (client) => {
+      const lesson = await this.lockLessonHomework(client, lessonId);
+      if (!lesson) return Result.ok(none);
+
+      const deadline = plan(lesson.homework);
+      if (!deadline) {
+        const removed = await client.query(
+          "DELETE FROM deadlines WHERE source_lesson_id = $1 AND status <> 'COMPLETED'",
+          [lessonId]
+        );
+        return Result.ok({ ...none, removed: removed.rowCount ?? 0 });
+      }
+      return Result.ok({ ...none, ...(await this.upsertHomework(client, lessonId, lesson.groupId, deadline)) });
+    });
+  }
+
+  /** FOR UPDATE: синхронизации и правки одного урока идут по одной, текст — последний закоммиченный. */
+  private async lockLessonHomework(
+    client: PoolClient,
+    lessonId: string
+  ): Promise<{ groupId: string; homework: LessonHomework } | undefined> {
+    const { rows } = await client.query(
+      `SELECT s.group_id, to_char(s.date, 'YYYY-MM-DD') AS day, l.subject, COALESCE(l.homework_description, '') AS description
+       FROM lessons l
+       JOIN schedules s ON s.id = l.schedule_id
+       WHERE l.id = $1
+       FOR UPDATE OF l`,
+      [lessonId]
+    );
+    if (rows.length === 0) return undefined;
+    const { group_id: groupId, day, subject, description } = rows[0];
+
+    // lpad: `9:30` старых строк и `09:30:00` колонки TIME → HH:MM
+    const next = await client.query(
+      `SELECT to_char(s.date, 'YYYY-MM-DD') AS day, lpad(l.start_time::text, 5, '0') AS start_time
+       FROM schedules s
+       JOIN lessons l ON l.schedule_id = s.id
+       WHERE s.date > $1::date
+         AND ${normalized("s.group_id")} = ${normalized("$2::text")}
+         AND ${normalized("l.subject")} = ${normalized("$3::text")}
+       ORDER BY s.date, 2
+       LIMIT 1`,
+      [day, groupId, subject]
+    );
+    const nextLesson = next.rows[0] && { day: next.rows[0].day, startTime: next.rows[0].start_time };
+    return { groupId, homework: { subject, description, lessonDay: day, nextLesson } };
+  }
+
+  private async upsertHomework(
+    client: PoolClient,
+    lessonId: string,
+    groupId: string,
+    deadline: HomeworkDeadline
+  ): Promise<{ created: number; updated: number }> {
+    // Срок сдвинулся — отправленные напоминания относятся к прежнему сроку
+    await client.query(
+      `DELETE FROM deadline_notifications n
+       USING deadlines d
+       WHERE d.id = n.deadline_id AND d.source_lesson_id = $1 AND d.status <> 'COMPLETED' AND d.due_date <> $2`,
+      [lessonId, deadline.dueDate]
+    );
+    // Условие <> '': класс без букв и цифр совпал бы с учениками без класса
+    const { rows } = await client.query(
+      `INSERT INTO deadlines (id, user_id, title, description, subject, due_date, status, source_lesson_id, created_at, updated_at)
+       SELECT gen_random_uuid(), u.id, $2::text, $3::text, $4::text, $5::timestamptz, 'PENDING', $1::uuid, NOW(), NOW()
+       FROM users u
+       WHERE u.role = 'STUDENT' AND u.is_active AND u.deleted_at IS NULL
+         AND ${normalized("u.group_name")} = ${normalized("$6::text")}
+         AND ${normalized("$6::text")} <> ''
+       ON CONFLICT (source_lesson_id, user_id) WHERE source_lesson_id IS NOT NULL DO UPDATE
+         SET title = EXCLUDED.title, description = EXCLUDED.description, subject = EXCLUDED.subject,
+             due_date = EXCLUDED.due_date, updated_at = NOW()
+         WHERE deadlines.status <> 'COMPLETED'
+           AND (deadlines.title, deadlines.description, deadlines.subject, deadlines.due_date)
+             IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.description, EXCLUDED.subject, EXCLUDED.due_date)
+       RETURNING (xmax = 0) AS created`,
+      [lessonId, deadline.title, deadline.description, deadline.subject, deadline.dueDate, groupId]
+    );
+    const created = rows.filter((row) => row.created).length;
+    return { created, updated: rows.length - created };
   }
 
   /**

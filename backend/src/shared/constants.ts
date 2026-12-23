@@ -1,5 +1,8 @@
 import { Permission, Role } from "./types";
 
+/** Срок токена и его сессии — 7 дней. */
+export const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   STUDENT: [
     "schedule:read",

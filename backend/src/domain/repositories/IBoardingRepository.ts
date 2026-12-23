@@ -1,5 +1,6 @@
 import { BoardingCheckIn } from "../entities/BoardingCheckIn";
-import { LeaveStatus, WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
+import { CampusPresence } from "../value-objects/CampusZone";
+import { LeaveCreationRefusal, LeaveStatus, WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
 
 export interface StudentBoardingStatus {
   lastCheckIn?: BoardingCheckIn;
@@ -14,18 +15,29 @@ export interface BoardingRosterItem {
   roomNumber?: string;
   status: string;
   lastCheckInTime?: string;
+  /** Где сделана эта отметка (BE-137); нет отметки — нет и пометы. */
+  campusPresence?: CampusPresence;
   hasActiveLeave: boolean;
   transportType?: string;
 }
 
+export type LeaveCreationOutcome = "CREATED" | LeaveCreationRefusal;
 export type LeaveDecision = "APPROVED" | "REJECTED";
-export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "ALREADY_DECIDED";
+export type LeaveDecisionOutcome = "UPDATED" | "NOT_FOUND" | "OWN_REQUEST" | "ALREADY_DECIDED" | "EXPIRED";
+
+export interface ClosedLeavesBatch {
+  closedIds: string[];
+  /** Просроченные, но не закрытые: их сейчас решает сотрудник или другой экземпляр сервера. */
+  skippedIds: string[];
+}
 
 export interface LeaveRequestFilter {
   studentId?: string;
   status?: LeaveStatus;
   /** Решённые заявки, созданные раньше, не попадают в выборку; на PENDING не действует. */
   decidedCreatedSince?: Date;
+  /** PENDING, возвращение по которым к этому моменту прошло, не попадают в выборку; на решённые не действует. */
+  pendingReturnAfter?: Date;
   limit: number;
 }
 
@@ -33,12 +45,32 @@ export interface IBoardingRepository {
   checkIn(checkIn: BoardingCheckIn): Promise<void>;
   /** `activeLeave` — действующая на `now` заявка, а не любая одобренная. */
   getStudentStatus(studentId: string, now: Date): Promise<StudentBoardingStatus>;
-  createLeaveRequest(request: WeekendLeaveRequest): Promise<void>;
+  /**
+   * Атомарно проверяет заявку против остальных заявок ученика и сохраняет: пересечение с PENDING и APPROVED (BE-154),
+   * число непросроченных PENDING на момент `request.createdAt` (BE-206). Правило — `leaveCreationRefusal`.
+   */
+  createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome>;
   /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
   getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;
-  /** Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно. */
-  updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome>;
-  /** Status and check-in time come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
+  findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]>;
+  /**
+   * Атомарно решает заявку: меняется только PENDING, поэтому из двух решений проходит одно.
+   * Автор заявки (`actorId`) решить её не может ни в каком статусе — OWN_REQUEST (BE-182).
+   * Одобрить PENDING, возвращение по которой к `now` прошло, нельзя — EXPIRED; отклонить можно (BE-219).
+   */
+  updateLeaveRequestStatus(
+    requestId: string,
+    status: LeaveDecision,
+    actorId: string,
+    now: Date
+  ): Promise<LeaveDecisionOutcome>;
+  /**
+   * Берёт не больше `limit` заявок PENDING, возвращение по которым к `now` прошло, и отклоняет их, не дожидаясь
+   * заблокированных. Взято меньше `limit` — других просроченных, кроме `excludedIds`, нет (BE-233).
+   * Решённые заявки не меняет; при одновременных вызовах каждую заявку закрывает только один (BE-219).
+   */
+  closeEndedPendingLeaves(now: Date, limit: number, excludedIds?: string[]): Promise<ClosedLeavesBatch>;
+  /** Status, check-in time and `campusPresence` come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
   getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]>;
 }
 

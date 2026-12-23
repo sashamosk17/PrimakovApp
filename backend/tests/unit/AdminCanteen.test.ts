@@ -1,4 +1,5 @@
 import { MockCanteenMenuRepository } from "../../src/infrastructure/database/mock/MockCanteenMenuRepository";
+import { MENU_SLOT_TAKEN } from "../../src/domain/repositories/ICanteenMenuRepository";
 import { AdminCreateOrUpdateMenuUseCase } from "../../src/application/admin/canteen/AdminCreateOrUpdateMenuUseCase";
 import { AdminAddMenuItemUseCase } from "../../src/application/admin/canteen/AdminAddMenuItemUseCase";
 import { AdminUpdateMenuItemUseCase } from "../../src/application/admin/canteen/AdminUpdateMenuItemUseCase";
@@ -44,6 +45,31 @@ describe("Admin Canteen Use Cases (Unit Tests)", () => {
       expect(res1.isSuccess).toBe(true);
       expect(res2.isSuccess).toBe(true);
       expect(res1.value!.id).toBe(res2.value!.id);
+    });
+
+    it("меню поверх скрытого включает существующее, isActive: false оставляет его скрытым (BE-171)", async () => {
+      const useCase = new AdminCreateOrUpdateMenuUseCase(repo);
+      const slot = { date: new Date("2026-11-15T00:00:00Z"), mealType: "DINNER" as const };
+      const hidden = await useCase.execute({ ...slot, isActive: false });
+
+      const again = await useCase.execute({ ...slot, isActive: false });
+      const shown = await useCase.execute(slot);
+
+      expect(again.value).toMatchObject({ id: hidden.value.id, isActive: false });
+      expect(shown.value).toMatchObject({ id: hidden.value.id, isActive: true });
+    });
+
+    it("смена полей по id не меняет видимость без isActive, занятая дата — отказ (BE-171)", async () => {
+      const useCase = new AdminCreateOrUpdateMenuUseCase(repo);
+      const date = new Date("2026-11-15T00:00:00Z");
+      const { id } = (await useCase.execute({ date, mealType: "LUNCH", isActive: false })).value;
+      await useCase.execute({ date, mealType: "DINNER" });
+
+      const moved = await useCase.execute({ id, date, mealType: "SNACK" });
+      const taken = await useCase.execute({ id, date, mealType: "DINNER" });
+
+      expect(moved.value).toMatchObject({ id, mealType: "SNACK", isActive: false });
+      expect(taken.error).toBe(MENU_SLOT_TAKEN);
     });
   });
 

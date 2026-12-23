@@ -21,7 +21,7 @@ describe("Campus & Boarding Controls (Curfew Watchdog & Allergen Safety Guard)",
     });
 
     afterEach(() => {
-      curfewWorker.stop();
+      void curfewWorker.stop();
     });
 
     it("detects unaccounted student absences at curfew and logs security alerts", async () => {

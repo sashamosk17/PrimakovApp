@@ -7,13 +7,16 @@
 
 import { Pool, QueryResultRow } from "pg";
 import { Rating } from "../../../domain/entities/Rating";
-import { IRatingRepository } from "../../../domain/repositories/IRatingRepository";
+import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../../domain/repositories/IRatingRepository";
 import { Result } from "../../../shared/Result";
+import { isUuid } from "./isUuid";
+import { describeError } from "../../../shared/describeError";
 
 export class PostgresRatingRepository implements IRatingRepository {
   constructor(private readonly pool: Pool) {}
 
   async getByTeacher(teacherId: string): Promise<Result<Rating[]>> {
+    if (!isUuid(teacherId)) return Result.ok([]);
     try {
       const query = `
         SELECT id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at
@@ -27,7 +30,7 @@ export class PostgresRatingRepository implements IRatingRepository {
 
       return Result.ok(ratings);
     } catch (error) {
-      console.error("Error getting ratings by teacher:", error);
+      console.error("Error getting ratings by teacher:", describeError(error));
       return Result.fail("Failed to get ratings");
     }
   }
@@ -45,7 +48,7 @@ export class PostgresRatingRepository implements IRatingRepository {
 
       return Result.ok(ratings);
     } catch (error) {
-      console.error("Error getting all ratings:", error);
+      console.error("Error getting all ratings:", describeError(error));
       return Result.fail("Failed to get all ratings");
     }
   }
@@ -63,7 +66,7 @@ export class PostgresRatingRepository implements IRatingRepository {
 
       return Result.ok(row ? this.mapRowToRating(row) : null);
     } catch (error) {
-      console.error("Error getting rating by id:", error);
+      console.error("Error getting rating by id:", describeError(error));
       return Result.fail("Failed to get rating");
     }
   }
@@ -71,15 +74,15 @@ export class PostgresRatingRepository implements IRatingRepository {
   async delete(id: string): Promise<Result<void>> {
     try {
       const result = await this.pool.query("DELETE FROM ratings WHERE id = $1", [id]);
-      return result.rowCount ? Result.ok() : Result.fail("Rating not found");
+      return result.rowCount ? Result.ok() : Result.fail(RATING_NOT_FOUND);
     } catch (error) {
-      console.error("Error deleting rating:", error);
+      console.error("Error deleting rating:", describeError(error));
       return Result.fail("Failed to delete rating");
     }
   }
 
   // Статус задаётся только при вставке: повторная оценка не снимает решение модератора.
-  async save(rating: Rating): Promise<Result<void>> {
+  async save(rating: Rating): Promise<Result<Rating>> {
     try {
       const query = `
         INSERT INTO ratings (id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at)
@@ -89,9 +92,10 @@ export class PostgresRatingRepository implements IRatingRepository {
               comment = EXCLUDED.comment,
               version = ratings.version + 1,
               updated_at = EXCLUDED.updated_at
+        RETURNING id, teacher_id, user_id, value, comment, version, ip_hash, status, created_at, updated_at
       `;
 
-      await this.pool.query(query, [
+      const result = await this.pool.query(query, [
         rating.id,
         rating.teacherId,
         rating.userId,
@@ -104,9 +108,9 @@ export class PostgresRatingRepository implements IRatingRepository {
         rating.updatedAt,
       ]);
 
-      return Result.ok();
+      return Result.ok(this.mapRowToRating(result.rows[0]));
     } catch (error) {
-      console.error("Error saving rating:", error);
+      console.error("Error saving rating:", describeError(error));
       return Result.fail("Failed to save rating");
     }
   }
@@ -116,7 +120,7 @@ export class PostgresRatingRepository implements IRatingRepository {
       const res = await this.pool.query("DELETE FROM ratings WHERE created_at < $1", [cutoff]);
       return Result.ok(res.rowCount ?? 0);
     } catch (error) {
-      console.error("[PostgresRatingRepository] Error deleting expired ratings:", error);
+      console.error("[PostgresRatingRepository] Error deleting expired ratings:", describeError(error));
       return Result.fail("Failed to delete expired ratings");
     }
   }
@@ -146,12 +150,12 @@ export class PostgresRatingRepository implements IRatingRepository {
 
       // Check if update was successful (version matched)
       if (result.rowCount === 0) {
-        return Result.fail("Rating was modified by another process. Please retry.");
+        return Result.fail(RATING_CONFLICT);
       }
 
       return Result.ok();
     } catch (error) {
-      console.error("Error updating rating:", error);
+      console.error("Error updating rating:", describeError(error));
       return Result.fail("Failed to update rating");
     }
   }

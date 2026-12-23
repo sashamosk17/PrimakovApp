@@ -1,6 +1,7 @@
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { User } from "../../domain/entities/User";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export class GetCurrentUserUseCase {
   constructor(private readonly userRepository: IUserRepository) {}
@@ -9,7 +10,7 @@ export class GetCurrentUserUseCase {
     const result = await this.userRepository.findById(userId);
 
     if (result.isFailure) {
-      return Result.fail(result.error as string);
+      return storageFailure("Failed to get current user", result.error);
     }
 
     if (!result.value) {

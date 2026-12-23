@@ -1,18 +1,24 @@
 import { z } from "zod";
 
+export const roleSchema = z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"]);
+
+/** Query `GET /users/directory`: проверяется только роль, остальные параметры приводит контроллер (BE-125). */
+export const directoryQuerySchema = z.looseObject({ role: roleSchema.optional() });
+
 /** Как проверка в `UpdateProfileUseCase` (data URL фото хранится в `avatar_url TEXT`). */
 export const MAX_AVATAR_URL_LENGTH = 200_000;
 
-const DATA_IMAGE_PREFIX = /^data:image\/[a-z0-9][a-z0-9.+-]*[;,]/i;
-const HTTP_URL = /^https?:\/\/\S+$/i;
+/** Растровые форматы; SVG запрещён — в нём бывают скрипты и внешние ссылки. */
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/;
 
 /**
- * Фото открывают чужие клиенты, поэтому `javascript:`, `file:` и прочие схемы
- * отклоняются. `""` — удаление фото.
+ * Фото открывают чужие клиенты: внешняя ссылка выдала бы её владельцу IP и время просмотра,
+ * поэтому разрешена только сама картинка (BE-184). `""` — удаление фото.
  */
-function isAllowedAvatarUrl(value: string): boolean {
-  if (value === "" || DATA_IMAGE_PREFIX.test(value)) return true;
-  return HTTP_URL.test(value) && URL.canParse(value);
+export function isAllowedAvatarUrl(value: string): boolean {
+  if (value === "") return true;
+  const base64 = DATA_IMAGE.exec(value)?.[1];
+  return base64 !== undefined && base64.length % 4 === 0;
 }
 
 const personName =(field: string) =>
@@ -47,14 +53,17 @@ function isPhone(value: string): boolean {
  */
 const TELEGRAM_HANDLE = /^@?[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
 
-/** Контакт, который пользователь может очистить: "" (так шлёт Flutter) или null. */
-const clearableContact = (field: string, maxLength: number, isValid: (value: string) => boolean) =>
+/** Контакт; `""` — очистить (так шлёт Flutter). */
+const contactSchema = (field: string, maxLength: number, isValid: (value: string) => boolean) =>
   z
     .string()
     .max(maxLength, `${field} too long`)
     .trim()
-    .refine((value) => value === "" || isValid(value), `${field} has invalid format`)
-    .nullish();
+    .refine((value) => value === "" || isValid(value), `${field} has invalid format`);
+
+/** Общие для профиля и админки (BE-185). */
+export const phoneSchema = contactSchema("phone", 50, isPhone);
+export const telegramSchema = contactSchema("telegram", 100, (value) => TELEGRAM_HANDLE.test(value));
 
 /**
  * Тело `PUT /users/me`. `.strict()` — только поля профиля, которые пользователь
@@ -69,12 +78,12 @@ export const updateProfileSchema = z
     avatarUrl: z
       .string()
       .max(MAX_AVATAR_URL_LENGTH, "avatarUrl too large")
-      .refine(isAllowedAvatarUrl, "avatarUrl must be an http(s) URL or a data:image/* URL")
+      .refine(isAllowedAvatarUrl, "avatarUrl must be a base64 data:image (png, jpeg, webp, gif) URL")
       .nullish(),
     twoFactorEnabled: z.boolean().optional(),
     birthDate: z.union([z.literal(""), birthDateSchema]).nullish(),
-    phone: clearableContact("phone", 50, isPhone),
-    telegram: clearableContact("telegram", 100, (value) => TELEGRAM_HANDLE.test(value)),
+    phone: phoneSchema.nullish(),
+    telegram: telegramSchema.nullish(),
   })
   .strict();
 

@@ -1,10 +1,14 @@
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IBoardingRepository, LeaveDecision } from "../../domain/repositories/IBoardingRepository";
+import { NotifyLeaveDecisionUseCase } from "../notification/NotifyLeaveDecisionUseCase";
 import { Result } from "../../shared/Result";
-import { errorMessage } from "../../shared/errorMessage";
+import { storageFailure } from "../../shared/storageFailure";
+import { describeError } from "../../shared/describeError";
 
 export const LEAVE_REQUEST_NOT_FOUND = "Leave request not found";
+export const LEAVE_REQUEST_OWN = "You cannot decide your own leave request";
 export const LEAVE_REQUEST_ALREADY_DECIDED = "Leave request has already been approved or rejected";
+export const LEAVE_REQUEST_EXPIRED = "Leave request return date has already passed";
 
 export interface UpdateLeaveRequestStatusDTO {
   requestId: string;
@@ -17,10 +21,12 @@ export interface UpdateLeaveRequestStatusDTO {
 export class UpdateLeaveRequestStatusUseCase {
   constructor(
     private readonly boardingRepository: IBoardingRepository,
-    private readonly auditRepository?: IAuditRepository
+    private readonly auditRepository?: IAuditRepository,
+    private readonly now: () => Date = () => new Date(),
+    private readonly notifyDecision?: NotifyLeaveDecisionUseCase
   ) {}
 
-  /** Решение по заявке окончательное: меняется только PENDING, исполнитель пишется в аудит. */
+  /** Решение по заявке окончательное: меняется только PENDING и не самим автором, исполнитель пишется в аудит. */
   async execute(dto: UpdateLeaveRequestStatusDTO): Promise<Result<void>> {
     if (!dto.requestId) {
       return Result.fail("Request ID is required");
@@ -31,18 +37,30 @@ export class UpdateLeaveRequestStatusUseCase {
     }
 
     try {
-      const outcome = await this.boardingRepository.updateLeaveRequestStatus(dto.requestId, dto.status);
+      const outcome = await this.boardingRepository.updateLeaveRequestStatus(
+        dto.requestId,
+        dto.status,
+        dto.actorId,
+        this.now()
+      );
       if (outcome === "NOT_FOUND") {
         return Result.fail(LEAVE_REQUEST_NOT_FOUND);
+      }
+      if (outcome === "OWN_REQUEST") {
+        return Result.fail(LEAVE_REQUEST_OWN);
       }
       if (outcome === "ALREADY_DECIDED") {
         return Result.fail(LEAVE_REQUEST_ALREADY_DECIDED);
       }
+      if (outcome === "EXPIRED") {
+        return Result.fail(LEAVE_REQUEST_EXPIRED);
+      }
     } catch (error) {
-      return Result.fail(errorMessage(error) || "Failed to update leave request status");
+      return storageFailure("Failed to update leave request status", error);
     }
 
     await this.recordDecision(dto);
+    await this.notifyDecision?.execute({ requestIds: [dto.requestId], decision: dto.status });
     return Result.ok();
   }
 
@@ -63,7 +81,7 @@ export class UpdateLeaveRequestStatusUseCase {
         console.error("Failed to write leave request audit record:", recorded.error);
       }
     } catch (error) {
-      console.error("Failed to write leave request audit record:", error);
+      console.error("Failed to write leave request audit record:", describeError(error));
     }
   }
 }

@@ -99,6 +99,33 @@ describe("Rating Entity", () => {
   });
 
   describe("isOlderThan()", () => {
+    // BE-100/BE-108: тест и isOlderThan раньше брали «сейчас» каждый сам — за прошедшую
+    // миллисекунду (под нагрузкой --coverage) «ровно 5 дней» становилось «старше».
+    const NOW = new Date("2026-03-10T12:00:00.000Z");
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(NOW);
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("на 1 мс старше границы — уже старше", () => {
+      const justOver = new Date(NOW.getTime() - 5 * DAY_MS - 1);
+      const rating = new Rating("r1", "t1", "u1", 5, justOver, "comment", justOver);
+
+      expect(rating.isOlderThan(5)).toBe(true);
+    });
+
+    it("ровно на границе — ещё не старше (сравнение строгое)", () => {
+      const fiveDaysAgo = new Date(NOW.getTime() - 5 * DAY_MS);
+      const rating = new Rating("r1", "t1", "u1", 5, fiveDaysAgo, "comment", fiveDaysAgo);
+
+      expect(rating.isOlderThan(5)).toBe(false);
+    });
+
     it("должен возвращать true для оценки старше указанного числа дней", () => {
       const oldDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000); // 10 дней назад
       const rating = new Rating("r1", "t1", "u1", 5, oldDate, "comment", oldDate);
@@ -110,16 +137,6 @@ describe("Rating Entity", () => {
       const rating = makeRating(); // updatedAt = сейчас
 
       expect(rating.isOlderThan(1)).toBe(false);
-    });
-
-    it("должен возвращать false для оценки ровно в указанный день", () => {
-      // Ровно 5 дней назад — граничный случай (не "старше", а "равно")
-      const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
-      const rating = new Rating("r1", "t1", "u1", 5, fiveDaysAgo, "comment", fiveDaysAgo);
-
-      // Ровно 5 дней — не "старше 5 дней" (зависит от реализации)
-      // Тест фиксирует текущее поведение: > days * ms, так что ровно 5 = false
-      expect(rating.isOlderThan(5)).toBe(false);
     });
   });
 });

@@ -8,6 +8,7 @@
 import { Pool, QueryResultRow } from "pg";
 import { Result } from "../../../shared/Result";
 import { Room, IRoomRepository } from "../../../domain/repositories/IRoomRepository";
+import { describeError } from "../../../shared/describeError";
 export { Room, IRoomRepository };
 
 export class PostgresRoomRepository implements IRoomRepository {
@@ -28,7 +29,7 @@ export class PostgresRoomRepository implements IRoomRepository {
 
       return Result.ok(rooms);
     } catch (error) {
-      console.error("Error getting all rooms:", error);
+      console.error("Error getting all rooms:", describeError(error));
       return Result.fail("Failed to get rooms");
     }
   }
@@ -51,7 +52,7 @@ export class PostgresRoomRepository implements IRoomRepository {
       const room = this.mapRowToRoom(result.rows[0]);
       return Result.ok(room);
     } catch (error) {
-      console.error("Error getting room by id:", error);
+      console.error("Error getting room by id:", describeError(error));
       return Result.fail("Failed to get room");
     }
   }
@@ -74,7 +75,7 @@ export class PostgresRoomRepository implements IRoomRepository {
       const room = this.mapRowToRoom(result.rows[0]);
       return Result.ok(room);
     } catch (error) {
-      console.error("Error getting room by number:", error);
+      console.error("Error getting room by number:", describeError(error));
       return Result.fail("Failed to get room");
     }
   }
@@ -94,7 +95,7 @@ export class PostgresRoomRepository implements IRoomRepository {
 
       return Result.ok(rooms);
     } catch (error) {
-      console.error("Error getting rooms by building:", error);
+      console.error("Error getting rooms by building:", describeError(error));
       return Result.fail("Failed to get rooms");
     }
   }
@@ -114,7 +115,7 @@ export class PostgresRoomRepository implements IRoomRepository {
 
       return Result.ok(rooms);
     } catch (error) {
-      console.error("Error getting rooms by floor:", error);
+      console.error("Error getting rooms by floor:", describeError(error));
       return Result.fail("Failed to get rooms");
     }
   }
@@ -144,7 +145,7 @@ export class PostgresRoomRepository implements IRoomRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error saving room:", error);
+      console.error("Error saving room:", describeError(error));
       return Result.fail("Failed to save room");
     }
   }
@@ -181,7 +182,7 @@ export class PostgresRoomRepository implements IRoomRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error updating room:", error);
+      console.error("Error updating room:", describeError(error));
       return Result.fail("Failed to update room");
     }
   }

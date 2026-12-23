@@ -1,9 +1,11 @@
 import { BoardingCheckIn } from "../../../domain/entities/BoardingCheckIn";
-import { WeekendLeaveRequest } from "../../../domain/entities/WeekendLeaveRequest";
+import { WeekendLeaveRequest, leaveCreationRefusal } from "../../../domain/entities/WeekendLeaveRequest";
 import {
   IBoardingRepository,
   StudentBoardingStatus,
   BoardingRosterItem,
+  ClosedLeavesBatch,
+  LeaveCreationOutcome,
   LeaveDecision,
   LeaveDecisionOutcome,
   LeaveRequestFilter,
@@ -33,29 +35,55 @@ export class MockBoardingRepository implements IBoardingRepository {
     };
   }
 
-  async createLeaveRequest(request: WeekendLeaveRequest): Promise<void> {
+  async createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome> {
+    const refusal = leaveCreationRefusal(
+      request,
+      this.leaveRequests.filter((r) => r.studentId === request.studentId)
+    );
+    if (refusal) return refusal;
     this.leaveRequests.push(request);
+    return "CREATED";
   }
 
   async getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]> {
-    const { studentId, status, decidedCreatedSince, limit } = filter;
+    const { studentId, status, decidedCreatedSince, pendingReturnAfter, limit } = filter;
     const isPending = (r: WeekendLeaveRequest) => r.status === "PENDING";
     return this.leaveRequests
       .filter((r) => !studentId || r.studentId === studentId)
       .filter((r) => !status || r.status === status)
       .filter((r) => !decidedCreatedSince || isPending(r) || r.createdAt >= decidedCreatedSince)
+      .filter((r) => !pendingReturnAfter || !isPending(r) || !r.hasEndedBy(pendingReturnAfter))
       .sort(
         (a, b) => Number(isPending(b)) - Number(isPending(a)) || b.createdAt.getTime() - a.createdAt.getTime()
       )
       .slice(0, limit);
   }
 
-  async updateLeaveRequestStatus(requestId: string, status: LeaveDecision): Promise<LeaveDecisionOutcome> {
+  async findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]> {
+    return this.leaveRequests.filter((r) => ids.includes(r.id));
+  }
+
+  async updateLeaveRequestStatus(
+    requestId: string,
+    status: LeaveDecision,
+    actorId: string,
+    now: Date
+  ): Promise<LeaveDecisionOutcome> {
     const req = this.leaveRequests.find((r) => r.id === requestId);
     if (!req) return "NOT_FOUND";
+    if (req.studentId === actorId) return "OWN_REQUEST";
     if (req.status !== "PENDING") return "ALREADY_DECIDED";
+    if (status === "APPROVED" && req.hasEndedBy(now)) return "EXPIRED";
     req.status = status;
     return "UPDATED";
+  }
+
+  async closeEndedPendingLeaves(now: Date, limit: number, excludedIds: string[] = []): Promise<ClosedLeavesBatch> {
+    const ended = this.leaveRequests
+      .filter((r) => r.status === "PENDING" && r.hasEndedBy(now) && !excludedIds.includes(r.id))
+      .slice(0, limit);
+    for (const leave of ended) leave.status = "REJECTED";
+    return { closedIds: ended.map((leave) => leave.id), skippedIds: [] };
   }
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {
@@ -85,6 +113,7 @@ export class MockBoardingRepository implements IBoardingRepository {
         groupName: "10А",
         status: latest?.status ?? "ABSENT",
         lastCheckInTime: latest?.checkInTime.toISOString(),
+        campusPresence: latest?.campusPresence,
         hasActiveLeave: this.leaveRequests.some((l) => l.studentId === studentId && l.isActiveAt(now)),
       };
     });

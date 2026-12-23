@@ -69,7 +69,7 @@
 
     <architectural_constraints>
       <constraint>Расписания индивидуальны для каждого ученика: привязка к user_id с fallback на group_id.</constraint>
-      <constraint>Рейтинг учителей анонимен для преподавателей (studentId не отдается в публичный API). Защита от накрутки через SHA-256(ip_hash) и optimistic locking OCC (столбец version).</constraint>
+      <constraint>Рейтинг учителей анонимен для всех, кроме SUPERADMIN (userId отдаётся только ему в /api/admin/ratings). Защита от накрутки через SHA-256(ip_hash) и optimistic locking OCC (столбец version).</constraint>
       <constraint>Мягкое удаление (Soft Delete): пользователи, сторис и объявления помечаются deleted_at, физическое удаление запрещено для сохранения целостности FK.</constraint>
       <constraint>Валидация на двух рубежах: Zod-схемы в middleware на бэкенде + клиентская валидация форм во Flutter.</constraint>
     </architectural_constraints>
@@ -77,7 +77,7 @@
     <security_rules>
       <rule>Срок действия JWT токена — 7 дней. Токен передается в заголовке Authorization: Bearer &lt;token&gt;.</rule>
       <rule>Пароли пользователей валидируются Value Object Password (минимум 8 знаков, цифра, спецсимвол) и хешируются bcrypt (10 раундов).</rule>
-      <rule>Защита от брутфорса: authRateLimiter (5 попыток в минуту на /api/auth/*).</rule>
+      <rule>Защита от брутфорса: неудачные входы — 60 за 5 минут на IP, на email — 10 за 15 минут с одного IP и 50 со всех, неудачная смена пароля — 10 за 15 минут на пользователя (rateLimiter.ts).</rule>
       <rule>Санитайзинг всех входящих строк через sanitizeInput middleware (защита от XSS и инъекций).</rule>
     </security_rules>
   </project_rules>

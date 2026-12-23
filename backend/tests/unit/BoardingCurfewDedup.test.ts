@@ -45,6 +45,33 @@ describe("BoardingCurfewWorker: one violation per student per night", () => {
     expect(await violations()).toHaveLength(1);
   });
 
+  it("stop() waits until the running tick has recorded every violation (BE-226)", async () => {
+    await boardingRepo.checkIn(
+      new BoardingCheckIn("chk-2", "student-absent-2", new Date("2026-12-08T10:00:00Z"), "ABSENT")
+    );
+    clock = new Date("2026-12-08T19:00:00Z");
+    let resume: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (resume = resolve));
+    const save = auditRepo.record.bind(auditRepo);
+    jest.spyOn(auditRepo, "record").mockImplementation(async (entry) => {
+      await gate;
+      return save(entry);
+    });
+    const worker = newWorker();
+    const tick = worker.tick();
+
+    let stopped = false;
+    const stopping = Promise.resolve(worker.stop()).then(() => (stopped = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(stopped).toBe(false);
+
+    resume();
+    await stopping;
+
+    expect(await violations()).toHaveLength(2);
+    await tick;
+  });
+
   it("ticks before and after Moscow midnight belong to the same night", async () => {
     const worker = newWorker();
 

@@ -137,15 +137,15 @@ describe("PATCH /api/admin/requests/:id — исполнитель (BE-89)", () 
     ["чтении заявки", (c: Context) => jest.spyOn(c.requestRepo, "getById").mockResolvedValueOnce(Result.fail(PG_ERROR))],
     ["поиске исполнителя", (c: Context) => jest.spyOn(c.userRepo, "findById").mockResolvedValueOnce(Result.fail(PG_ERROR))],
     ["записи заявки", (c: Context) => jest.spyOn(c.requestRepo, "update").mockResolvedValueOnce(Result.fail(PG_ERROR))],
-  ])("сбой БД при %s: фиксированный текст без деталей", async (_name, breakDb) => {
+  ])("сбой БД при %s: 500 без деталей", async (_name, breakDb) => {
     const context = await createApp(PREVIOUS_ID);
     await context.addUser("STAFF");
     breakDb(context);
 
     const res = await context.patch({ assigneeId: USER_ID });
 
-    expect(res.status).toBe(400);
-    expect(res.body.error.message).toBe("Failed to update request");
+    expect(res.status).toBe(500);
+    expect(res.body.error).toEqual({ code: "INTERNAL_ERROR", message: "Internal server error" });
     expect((await context.stored()).assigneeId).toBe(PREVIOUS_ID);
   });
 });

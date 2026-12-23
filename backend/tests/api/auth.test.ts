@@ -6,12 +6,13 @@ import request from "supertest";
 import express from "express";
 import { authRoutes } from "../../src/presentation/routes/authRoutes";
 import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
+import { MockSessionRepository } from "../../src/infrastructure/database/memory/MockSessionRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 
 function createApp() {
   const app = express();
   app.use(express.json());
-  app.use("/api/auth", authRoutes(new MockUserRepository()));
+  app.use("/api/auth", authRoutes(new MockUserRepository(), new MockSessionRepository()));
   app.use(errorHandlerMiddleware);
   return app;
 }

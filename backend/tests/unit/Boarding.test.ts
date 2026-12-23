@@ -86,14 +86,14 @@ describe("Boarding Life Domain & Use Cases", () => {
 
   describe("BoardingCheckInUseCase", () => {
     it("should mark check-in after 22:00 as LATE", async () => {
-      freezeTime("2026-11-02T22:30:00");
+      freezeTime("2026-11-02T22:30:00+03:00");
       const useCase = new BoardingCheckInUseCase(boardingRepo);
       const result = await useCase.execute({ studentId: boardingStudent.id });
       expect(result.value.status).toBe("LATE");
     });
 
     it("should register evening check-in and return success", async () => {
-      freezeTime("2026-11-02T20:00:00");
+      freezeTime("2026-11-02T20:00:00+03:00");
       const useCase = new BoardingCheckInUseCase(boardingRepo);
 
       const result = await useCase.execute({
@@ -112,7 +112,7 @@ describe("Boarding Life Domain & Use Cases", () => {
 
   describe("CreateWeekendLeaveRequestUseCase", () => {
     it("should create leave request with valid parameters", async () => {
-      const useCase = new CreateWeekendLeaveRequestUseCase(boardingRepo);
+      const useCase = new CreateWeekendLeaveRequestUseCase(boardingRepo, () => new Date("2026-10-20T09:00:00Z"));
 
       const result = await useCase.execute({
         studentId: boardingStudent.id,
@@ -162,7 +162,11 @@ describe("Boarding Life Domain & Use Cases", () => {
       );
       await boardingRepo.createLeaveRequest(leaveRequest);
 
-      const updateUseCase = new UpdateLeaveRequestStatusUseCase(boardingRepo);
+      const updateUseCase = new UpdateLeaveRequestStatusUseCase(
+        boardingRepo,
+        undefined,
+        () => new Date("2026-10-29T09:00:00Z")
+      );
       const approveRes = await updateUseCase.execute({
         requestId: "leave-1",
         status: "APPROVED",

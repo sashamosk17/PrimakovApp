@@ -24,4 +24,22 @@ module.exports = tseslint.config(
       ],
     },
   },
+  {
+    // У ошибки Postgres `detail` содержит строку таблицы с ПДн, а console печатает все поля объекта (BE-231)
+    files: ["src/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: [
+            "CallExpression[callee.object.name='console'] > Identifier.arguments[name=/^(e|ex|err|error|exception|cause|reason|failure|.*Error)$/]",
+            "CallExpression[callee.object.name='console'] > LogicalExpression.arguments > Identifier[name=/^(e|ex|err|error|exception|cause|reason|failure|.*Error)$/]",
+            "CallExpression[callee.object.name='console'] > ObjectExpression.arguments > Property > Identifier.value[name=/^(e|ex|err|error|exception|cause|reason|failure|.*Error)$/]",
+            "CallExpression[callee.property.name='catch'] > MemberExpression.arguments[object.name='console']",
+          ].join(", "),
+          message: "Пойманную ошибку пиши в лог через describeError() из shared/describeError.",
+        },
+      ],
+    },
+  },
 );

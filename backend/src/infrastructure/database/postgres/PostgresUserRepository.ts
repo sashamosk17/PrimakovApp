@@ -7,11 +7,29 @@
 
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { User } from "../../../domain/entities/User";
-import { IUserRepository, UserFilter, PaginatedUsers, LAST_SUPERADMIN } from "../../../domain/repositories/IUserRepository";
+import {
+  IUserRepository,
+  OwnPasswordChange,
+  UserChanges,
+  UserFilter,
+  UserWithSession,
+  PaginatedUsers,
+  LAST_SUPERADMIN,
+  USER_EMAIL_TAKEN,
+  USER_NOT_FOUND,
+  USER_PASSWORD_CHANGED,
+  USER_ROLE_CHANGED,
+} from "../../../domain/repositories/IUserRepository";
 import { Result } from "../../../shared/Result";
 import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
+import { normalizedNameSql } from "../normalizedName";
+import { isUuid } from "./isUuid";
+import { anonymiseUserRecords } from "./anonymiseUserRecords";
+import { endUserSessions, insertSession, mapRowToSession, SESSION_COLUMNS } from "./PostgresSessionRepository";
+import { isUniqueViolation } from "./pgErrors";
+import { describeError } from "../../../shared/describeError";
 
 /**
  * DATE без зоны: pg отдаёт его как Date на локальную полночь, поэтому берём локальные компоненты.
@@ -30,10 +48,26 @@ export function formatDateColumn(value: Date | string | null | undefined): strin
  */
 const SUPERADMIN_GUARD_LOCK_KEY = 136_001;
 
+/** Столбцы users для полей UserChanges: в SQL попадают только эти имена, значения — параметрами. */
+const UPDATE_COLUMNS: Record<keyof UserChanges, string> = {
+  email: "email",
+  firstName: "first_name",
+  lastName: "last_name",
+  role: "role",
+  isActive: "is_active",
+  groupName: "group_name",
+  birthDate: "birth_date",
+  phone: "phone",
+  telegram: "telegram",
+  avatarUrl: "avatar_url",
+  twoFactorEnabled: "two_factor_enabled",
+};
+
 export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) { }
 
   async findById(id: string): Promise<Result<User | null>> {
+    if (!isUuid(id)) return Result.ok(null);
     try {
       const query = `
         SELECT id, email, password_hash, first_name, last_name, role, group_name,
@@ -53,7 +87,29 @@ export class PostgresUserRepository implements IUserRepository {
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
     } catch (error) {
-      console.error("Error finding user by id:", error);
+      console.error("Error finding user by id:", describeError(error));
+      return Result.fail("Failed to find user");
+    }
+  }
+
+  async findByIdWithSession(id: string, sessionId: string): Promise<Result<UserWithSession | null>> {
+    if (!isUuid(id)) return Result.ok(null);
+    try {
+      const { rows } = await this.pool.query(
+        `SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.group_name,
+                u.birth_date, u.phone, u.telegram,
+                u.must_change_password, u.password_changed_at, u.temp_password_expires_at,
+                u.is_active, u.vk_id, u.avatar_url, u.two_factor_enabled, u.created_at, u.updated_at,
+                ${SESSION_COLUMNS}
+         FROM users u
+         LEFT JOIN user_sessions s ON s.id = $2 AND s.user_id = u.id
+         WHERE u.id = $1 AND u.deleted_at IS NULL`,
+        [id, isUuid(sessionId) ? sessionId : null]
+      );
+      if (rows.length === 0) return Result.ok(null);
+      return Result.ok({ user: this.mapRowToUser(rows[0]), session: rows[0].session_id ? mapRowToSession(rows[0]) : null });
+    } catch (error) {
+      console.error("Error finding user with session:", describeError(error));
       return Result.fail("Failed to find user");
     }
   }
@@ -78,7 +134,7 @@ export class PostgresUserRepository implements IUserRepository {
       const user = this.mapRowToUser(result.rows[0]);
       return Result.ok(user);
     } catch (error) {
-      console.error("Error finding user by email:", error);
+      console.error("Error finding user by email:", describeError(error));
       return Result.fail("Failed to find user");
     }
   }
@@ -100,19 +156,35 @@ export class PostgresUserRepository implements IUserRepository {
 
       return Result.ok(users);
     } catch (error) {
-      console.error("Error finding users by role:", error);
+      console.error("Error finding users by role:", describeError(error));
       return Result.fail("Failed to find users by role");
+    }
+  }
+
+  async findClassStudentIds(groupName: string): Promise<Result<string[]>> {
+    try {
+      // Условие <> '': класс без букв и цифр совпал бы с учениками без класса
+      const { rows } = await this.pool.query(
+        `SELECT id FROM users
+         WHERE role = 'STUDENT' AND is_active AND deleted_at IS NULL
+           AND ${normalizedNameSql("group_name")} = ${normalizedNameSql("$1::text")}
+           AND ${normalizedNameSql("$1::text")} <> ''`,
+        [groupName]
+      );
+      return Result.ok(rows.map((row) => row.id));
+    } catch (error) {
+      console.error("Error finding class students:", describeError(error));
+      return Result.fail("Failed to find class students");
     }
   }
 
   async save(user: User): Promise<Result<void>> {
     try {
-      // Check if user exists
       const existsQuery = "SELECT id FROM users WHERE id = $1";
       const existsResult = await this.pool.query(existsQuery, [user.id]);
 
       if (existsResult.rows.length > 0) {
-        // Update existing user
+        // Удалённую учётку save не меняет: строка ждёт окончательного удаления (BE-101).
         const updateQuery = `
           UPDATE users
           SET email = $2,
@@ -126,10 +198,10 @@ export class PostgresUserRepository implements IUserRepository {
               avatar_url = $10,
               two_factor_enabled = $11,
               updated_at = NOW()
-          WHERE id = $1
+          WHERE id = $1 AND deleted_at IS NULL
         `;
 
-        await this.pool.query(updateQuery, [
+        const updated = await this.pool.query(updateQuery, [
           user.id,
           user.email.value,
           user.firstName,
@@ -142,6 +214,7 @@ export class PostgresUserRepository implements IUserRepository {
           user.avatarUrl || null,
           user.twoFactorEnabled ?? false,
         ]);
+        if (updated.rowCount === 0) return Result.fail(USER_NOT_FOUND);
       } else {
         // Insert new user
         const insertQuery = `
@@ -175,7 +248,8 @@ export class PostgresUserRepository implements IUserRepository {
 
       return Result.ok();
     } catch (error) {
-      console.error("Error saving user:", error);
+      if (isUniqueViolation(error)) return Result.fail(USER_EMAIL_TAKEN);
+      console.error("Error saving user:", describeError(error));
       return Result.fail("Failed to save user");
     }
   }
@@ -184,54 +258,84 @@ export class PostgresUserRepository implements IUserRepository {
    * Пароль и статус пишутся отдельными точечными UPDATE, а не через save(): иначе параллельное
    * обновление профиля (read-modify-write) могло бы откатить сброс пароля или блокировку.
    */
-  async updatePassword(user: User): Promise<Result<void>> {
-    try {
-      const result = await this.pool.query(
-        `UPDATE users
+  async updatePassword(user: User, expectedRole?: Role, own?: OwnPasswordChange): Promise<Result<void>> {
+    return this.changeGuarded({
+      id: user.id,
+      sql: `UPDATE users
          SET password_hash = $2, must_change_password = $3, password_changed_at = $4,
              temp_password_expires_at = $5, updated_at = NOW()
          WHERE id = $1 AND deleted_at IS NULL`,
-        [user.id, user.password.hash, user.mustChangePassword, user.passwordChangedAt ?? null, user.tempPasswordExpiresAt ?? null]
-      );
-      return result.rowCount === 0 ? Result.fail("User not found") : Result.ok();
-    } catch (error) {
-      console.error("Error updating user password:", error);
-      return Result.fail("Failed to update password");
+      params: [user.id, user.password.hash, user.mustChangePassword, user.passwordChangedAt ?? null, user.tempPasswordExpiresAt ?? null],
+      canRemoveSuperadmin: false,
+      failureMessage: "Failed to update password",
+      expectedRole,
+      endsSessions: () => true,
+      own,
+    });
+  }
+
+  async setActive(id: string, isActive: boolean, expectedRole?: Role): Promise<Result<void>> {
+    return this.changeGuarded({
+      id,
+      sql: `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      params: [id, isActive],
+      canRemoveSuperadmin: !isActive,
+      failureMessage: "Failed to update user status",
+      expectedRole,
+      endsSessions: () => !isActive,
+    });
+  }
+
+  async update(id: string, changes: UserChanges, expectedRole?: Role): Promise<Result<User>> {
+    const params: unknown[] = [id];
+    const assignments: string[] = [];
+    for (const key of Object.keys(UPDATE_COLUMNS) as Array<keyof UserChanges>) {
+      const value = changes[key];
+      if (value === undefined) continue;
+      params.push(value === "" ? null : value);
+      assignments.push(`${UPDATE_COLUMNS[key]} = $${params.length}`);
     }
-  }
 
-  async setActive(id: string, isActive: boolean): Promise<Result<void>> {
-    return this.changeGuarded(
+    return this.changeGuarded({
       id,
-      `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-      [id, isActive],
-      !isActive,
-      "Failed to update user status"
-    );
-  }
-
-  async setRole(id: string, role: Role): Promise<Result<void>> {
-    return this.changeGuarded(
-      id,
-      `UPDATE users SET role = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-      [id, role],
-      role !== "SUPERADMIN",
-      "Failed to update user role"
-    );
+      sql: `
+        UPDATE users
+        SET ${[...assignments, "updated_at = NOW()"].join(", ")}
+        WHERE id = $1 AND deleted_at IS NULL
+        RETURNING id, email, password_hash, first_name, last_name, role, group_name,
+                  birth_date, phone, telegram,
+                  must_change_password, password_changed_at, temp_password_expires_at,
+                  is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at`,
+      params,
+      canRemoveSuperadmin: changes.isActive === false || (changes.role !== undefined && changes.role !== "SUPERADMIN"),
+      failureMessage: "Failed to update user",
+      expectedRole,
+      endsSessions: (role) => changes.isActive === false || (changes.role !== undefined && changes.role !== role),
+      toValue: (row) => this.mapRowToUser(row),
+    });
   }
 
   /**
    * Точечный UPDATE учётки в транзакции. Если он может убрать активного SUPERADMIN (canRemoveSuperadmin),
    * операции сериализуются advisory-локом, и после UPDATE проверяется, что активный SUPERADMIN остался;
    * если нет — откат и LAST_SUPERADMIN. Проверка срабатывает, только если цель была активным SUPERADMIN.
+   * expectedRole и own.previousHash сверяются под FOR UPDATE: не совпали — откат и USER_ROLE_CHANGED
+   * или USER_PASSWORD_CHANGED.
    */
-  private async changeGuarded(
-    id: string,
-    sql: string,
-    params: unknown[],
-    canRemoveSuperadmin: boolean,
-    failureMessage: string
-  ): Promise<Result<void>> {
+  private async changeGuarded<T = void>(change: {
+    id: string;
+    sql: string;
+    params: unknown[];
+    canRemoveSuperadmin: boolean;
+    failureMessage: string;
+    expectedRole?: Role;
+    /** Закрыть ли сессии пользователя в той же транзакции; аргумент — роль до изменения. */
+    endsSessions: (previousRole: Role) => boolean;
+    own?: OwnPasswordChange;
+    /** Разбор строки RETURNING. */
+    toValue?: (row: QueryResultRow) => T;
+  }): Promise<Result<T>> {
+    const { id, sql, params, canRemoveSuperadmin, failureMessage, expectedRole, endsSessions, own, toValue } = change;
     let client: PoolClient | undefined;
     let releaseError: Error | undefined;
     try {
@@ -241,15 +345,24 @@ export class PostgresUserRepository implements IUserRepository {
         await client.query("SELECT pg_advisory_xact_lock($1)", [SUPERADMIN_GUARD_LOCK_KEY]);
       }
       const before = await client.query(
-        `SELECT role = 'SUPERADMIN' AND is_active AS was_active_superadmin
+        `SELECT role, password_hash, role = 'SUPERADMIN' AND is_active AS was_active_superadmin
          FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
         [id]
       );
       if (before.rows.length === 0) {
         await client.query("ROLLBACK");
-        return Result.fail("User not found");
+        return Result.fail(USER_NOT_FOUND);
       }
-      await client.query(sql, params);
+      if (expectedRole !== undefined && before.rows[0].role !== expectedRole) {
+        await client.query("ROLLBACK");
+        return Result.fail(USER_ROLE_CHANGED);
+      }
+      if (own && before.rows[0].password_hash !== own.previousHash) {
+        await client.query("ROLLBACK");
+        return Result.fail(USER_PASSWORD_CHANGED);
+      }
+      const changed = await client.query(sql, params);
+      const value = toValue?.(changed.rows[0]);
       if (canRemoveSuperadmin && before.rows[0].was_active_superadmin) {
         const left = await client.query(
           `SELECT 1 FROM users WHERE role = 'SUPERADMIN' AND is_active AND deleted_at IS NULL LIMIT 1`
@@ -259,12 +372,17 @@ export class PostgresUserRepository implements IUserRepository {
           return Result.fail(LAST_SUPERADMIN);
         }
       }
+      if (endsSessions(before.rows[0].role)) await endUserSessions(client, id);
+      if (own && !(await insertSession(client, own.session))) {
+        throw new Error("Session was not created: account is not active");
+      }
       await client.query("COMMIT");
-      return Result.ok();
+      return Result.ok(value);
     } catch (error) {
       // Не удался ROLLBACK — соединение не возвращаем в пул: release(err) его закроет.
       await client?.query("ROLLBACK").catch((rollbackError: Error) => { releaseError = rollbackError; });
-      console.error(`${failureMessage}:`, error);
+      if (isUniqueViolation(error)) return Result.fail(USER_EMAIL_TAKEN);
+      console.error(`${failureMessage}:`, describeError(error));
       return Result.fail(failureMessage);
     } finally {
       client?.release(releaseError);
@@ -276,7 +394,7 @@ export class PostgresUserRepository implements IUserRepository {
       const result = await this.pool.query(`SELECT password_hash FROM users WHERE deleted_at IS NULL`);
       return Result.ok(result.rows.map((row: { password_hash: string }) => row.password_hash));
     } catch (error) {
-      console.error("Error reading password hashes:", error);
+      console.error("Error reading password hashes:", describeError(error));
       return Result.fail("Failed to read password hashes");
     }
   }
@@ -328,7 +446,7 @@ export class PostgresUserRepository implements IUserRepository {
                is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at
         FROM users
         ${whereClause}
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id
         LIMIT $${paramIndex++} OFFSET $${paramIndex++}
       `;
       params.push(limit, offset);
@@ -344,33 +462,52 @@ export class PostgresUserRepository implements IUserRepository {
         totalPages,
       });
     } catch (error) {
-      console.error("Error finding all users:", error);
+      console.error("Error finding all users:", describeError(error));
       return Result.fail("Failed to find users");
     }
   }
 
-  async delete(id: string): Promise<Result<void>> {
-    return this.changeGuarded(
+  async delete(id: string, expectedRole?: Role): Promise<Result<void>> {
+    return this.changeGuarded({
       id,
-      `UPDATE users SET deleted_at = NOW(), is_active = false, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-      [id],
-      true,
-      "Failed to delete user"
-    );
+      sql: `UPDATE users SET deleted_at = NOW(), is_active = false, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      params: [id],
+      canRemoveSuperadmin: true,
+      failureMessage: "Failed to delete user",
+      expectedRole,
+      endsSessions: () => true,
+    });
   }
 
   async purgeDeletedBefore(cutoff: Date): Promise<Result<number>> {
+    let client: PoolClient | undefined;
+    let releaseError: Error | undefined;
     try {
-      // Зависимые записи обрабатываются внешними ключами (ON DELETE CASCADE / SET NULL, миграция 034).
+      client = await this.pool.connect();
+      await client.query("BEGIN");
       // deleted_at — timestamp без зоны (пишется NOW() в зоне сессии): $1::timestamptz приводится к той же зоне.
-      const result = await this.pool.query(
-        "DELETE FROM users WHERE deleted_at IS NOT NULL AND deleted_at < $1::timestamptz",
+      const expired = await client.query<{ id: string }>(
+        `SELECT id FROM users
+         WHERE deleted_at IS NOT NULL AND deleted_at < $1::timestamptz
+         ORDER BY id FOR UPDATE`,
         [cutoff],
       );
-      return Result.ok(result.rowCount ?? 0);
+      const ids = expired.rows.map((row) => row.id);
+      if (ids.length > 0) {
+        await anonymiseUserRecords(client, ids);
+        // Остальное — внешними ключами: личные записи CASCADE, общие SET NULL (миграции 034 и 052).
+        await client.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [ids]);
+      }
+      await client.query("COMMIT");
+      return Result.ok(ids.length);
     } catch (error) {
-      console.error("Error purging deleted users:", error);
+      await client?.query("ROLLBACK").catch((rollbackError: Error) => {
+        releaseError = rollbackError;
+      });
+      console.error("Error purging deleted users:", describeError(error));
       return Result.fail("Failed to purge deleted users");
+    } finally {
+      client?.release(releaseError);
     }
   }
 
@@ -397,14 +534,14 @@ export class PostgresUserRepository implements IUserRepository {
       }
       return Result.ok(counts);
     } catch (error) {
-      console.error("Error counting users by role:", error);
+      console.error("Error counting users by role:", describeError(error));
       return Result.fail("Failed to count users by role");
     }
   }
 
   /**
-   * Map database row to User entity
-   * Reconstructs value objects (Email, Password) from stored data
+   * Строка SELECT → User. Читаются только столбцы из SELECT: удалённые строки не выбираются (deletedAt
+   * всегда пуст), house/is_boarding/room_number не читаются — остаются значения по умолчанию (BE-101).
    */
   private mapRowToUser(row: QueryResultRow): User {
     const emailResult = Email.create(row.email);
@@ -427,14 +564,11 @@ export class PostgresUserRepository implements IUserRepository {
       row.vk_id,
       row.avatar_url,
       row.two_factor_enabled ?? false,
-      row.deleted_at ? new Date(row.deleted_at) : undefined,
+      undefined,
       row.group_name || undefined,
       formatDateColumn(row.birth_date),
       row.phone || undefined,
-      row.telegram || undefined,
-      row.house || undefined,
-      row.is_boarding ?? false,
-      row.room_number || undefined
+      row.telegram || undefined
     );
     user.mustChangePassword = row.must_change_password ?? false;
     user.passwordChangedAt = row.password_changed_at ? new Date(row.password_changed_at) : undefined;

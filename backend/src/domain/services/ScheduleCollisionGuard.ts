@@ -36,7 +36,7 @@ export class ScheduleCollisionGuard {
       }
 
       for (const lesson of schedule.lessons) {
-        if (input.excludeLessonId && lesson.id === input.excludeLessonId) {
+        if (this.isSameId(lesson.id, input.excludeLessonId)) {
           continue;
         }
 
@@ -53,7 +53,7 @@ export class ScheduleCollisionGuard {
         }
 
         // 2. Teacher collision
-        if (lesson.teacherId === input.teacherId) {
+        if (this.isSameId(lesson.teacherId, input.teacherId)) {
           return Result.fail(
             `[TEACHER_COLLISION] Преподаватель уже ведет урок '${lesson.subject}' в группе '${schedule.groupId}' в это время (${lesson.timeSlot.startTime}-${lesson.timeSlot.endTime})`
           );
@@ -74,6 +74,11 @@ export class ScheduleCollisionGuard {
     }
 
     return Result.ok();
+  }
+
+  /** UUID из запроса может быть в верхнем регистре, Postgres отдаёт нижний. Пустой id (урок без учителя) ни с чем не совпадает. */
+  private isSameId(stored: string, requested?: string): boolean {
+    return !!requested && stored.toLowerCase() === requested.toLowerCase();
   }
 
   private normalizeDate(d: Date): string {

@@ -2,11 +2,12 @@
 
 [![Node.js](https://img.shields.io/badge/Backend-Node.js%2020.x%20%7C%20Express-68a063?logo=node.js&logoColor=white)](backend/)
 [![TypeScript](https://img.shields.io/badge/Language-TypeScript%205.3-3178c6?logo=typescript&logoColor=white)](backend/)
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2015%20(31%20Migrations)-336791?logo=postgresql&logoColor=white)](backend/src/infrastructure/database/migrations/)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2015%20(51%20Migrations)-336791?logo=postgresql&logoColor=white)](backend/src/infrastructure/database/migrations/)
 [![Flutter](https://img.shields.io/badge/Mobile-Flutter%203.x%20%7C%20Dart%203-02569b?logo=flutter&logoColor=white)](flutter/)
 [![React](https://img.shields.io/badge/Web%20Admin-React%2019%20%7C%20Tailwind%20v4-61dafb?logo=react&logoColor=black)](admin-web/)
 [Backend checks](.github/workflows/ci.yml)
 [Frontend checks](.github/workflows/ci.yml)
+[Jest tests](backend/tests/) [Flutter tests](flutter/test/)
 [![Clean Architecture](https://img.shields.io/badge/Architecture-Clean%20Architecture%20%2F%20DDD-orange)](docs/architecture.md)
 [![Localization](https://img.shields.io/badge/Localization-RU%20%7C%20EN-blue)](#-bilingual-localization-ru--en)
 
@@ -21,32 +22,9 @@ An enterprise-grade, cross-platform digital campus assistant and administrative 
 - **Personalized Schedule Grid**: Dynamic, individualized lesson schedules tracking rooms, faculty members, and real-time room assignments rather than generic class-wide timetables.
 - **Academic Progress & GPA Simulator**: Electronic gradebook with weighted scoring (1 / 1.5 / 2), GPA forecasting, and interactive grade target simulation.
 - **House Cup League (Кубок Лиги Домов)**: Gamified tournament system among 4 Houses (*North, South, East, West*) tracking athletics, academics, arts, and volunteering.
-- **Boarding Life & Campus Residence**: Full digital cycle for boarding students — digital QR gate passes, evening roll call with GPS campus geofencing, and 1-click leave requests.
+- **Boarding Life & Campus Residence**: Full digital cycle for boarding students — digital QR gate passes, evening roll call, and 1-click leave requests.
 - **Campus Media & Announcements**: Rich Telegram/Instagram-style Stories with image/video support and interactive link pills, alongside Apple-style interactive bottom-sheet announcements.
 - **Primakov School Admin Web**: A centralized administration portal featuring the Product Health & System Pulse dashboard (tracking DAU, student attendance, helpdesk SLA, and CSI ratings) with dynamic data management and responsive mobile drawer navigation.
-
----
-
-## 📸 Screenshots & Visual Tour
-
-> [!TIP]
-> High-resolution screenshots of both the mobile application and the administration portal are maintained in [`docs/screenshots/`](docs/screenshots/).
-
-### Mobile Application (Flutter — iOS & Android)
-
-| Daily Schedule & Stories | GPA Simulator (Progress) | House Cup League |
-| :---: | :---: | :---: |
-| ![Schedule & Stories](docs/screenshots/mobile_home_schedule.png) <br><sub>*Dynamic schedule with room badges & stories carousel*</sub> | ![GPA Simulator](docs/screenshots/mobile_gpa_simulator.png) <br><sub>*Weighted GPA & predictive grade forecasting*</sub> | ![House Cup](docs/screenshots/mobile_house_cup.png) <br><sub>*Leaderboard for North, South, East & West*</sub> |
-
-| Boarding Life (QR & GPS) | Canteen & Nutrition | Announcements Sheet |
-| :---: | :---: | :---: |
-| ![Boarding Life](docs/screenshots/mobile_boarding_pass.png) <br><sub>*Digital gate pass & geofenced evening roll call*</sub> | ![Canteen Menu](docs/screenshots/mobile_canteen_menu.png) <br><sub>*Daily menu, KBJU calories & allergens*</sub> | ![Announcements](docs/screenshots/mobile_stories_modal.png) <br><sub>*Interactive bottom sheet with copy action*</sub> |
-
-### Web Administration Portal (`admin-web` — React 19)
-
-| Product Health & System Pulse | Stories & Announcements CMS | Responsive Mobile Admin View |
-| :---: | :---: | :---: |
-| ![System Pulse](docs/screenshots/admin_dashboard_pulse.png) <br><sub>*Executive dashboard: DAU, attendance, SLA, CSI*</sub> | ![Stories CMS](docs/screenshots/admin_stories_announcements.png) <br><sub>*Publishing stories with links & announcements*</sub> | ![Responsive Mobile View](docs/screenshots/admin_responsive_mobile.png) <br><sub>*Touch-friendly navigation drawer & bottom bar*</sub> |
 
 ---
 
@@ -67,7 +45,7 @@ An enterprise-grade, cross-platform digital campus assistant and administrative 
 
 ### 🏕️ 4. Boarding Life & Campus Residence
 - **Digital QR Gate Pass**: Secure QR code display for campus security gate clearance.
-- **Evening Roll Call (GPS Geofenced)**: Students confirm evening presence with geofencing validation to ensure they are on campus grounds.
+- **Evening Roll Call**: Students confirm evening presence from the app; during curfew (21:30–07:00 Moscow time) only check-ins made since 20:00 count. A check-in is never blocked by location: if the campus zone is configured and the app sends coordinates, the server marks the check-in as on or off campus for staff and does not store the coordinates. The current mobile app does not send coordinates yet, so its check-ins are marked "unknown".
 - **Weekend Leave Requests**: Students submit leave applications with parental permissions, enabling wardens to review and approve in 1 click.
 
 ### 📸 5. Campus Stories & Announcements
@@ -124,7 +102,7 @@ flowchart TD
     end
 
     subgraph Infrastructure ["4. Infrastructure Layer"]
-        PostgresRepo["PostgreSQL Repositories (pg Pool, 31 Migrations)"]
+        PostgresRepo["PostgreSQL Repositories (pg Pool, 51 Migrations)"]
         AuthService["JWT & bcrypt Security Service"]
         AuditLogger["Audit Log & Metrics Collector"]
     end
@@ -151,7 +129,7 @@ flowchart TD
 | **Runtime** | Node.js | `>= 20.10.x LTS` | Server JavaScript runtime |
 | **Language** | TypeScript | `^5.3.3` | Type safety and domain contracts |
 | **Web Framework** | Express.js | `^4.18.2` | REST API routing and middleware |
-| **Database** | PostgreSQL | `15 (Alpine)` | Primary relational datastore (31 migrations) |
+| **Database** | PostgreSQL | `15 (Alpine)` | Primary relational datastore (51 migrations) |
 | **Database Driver** | `pg` (node-postgres) | `^8.20.0` | Connection pooling and parameterized SQL queries |
 | **Validation** | Zod | `^4.4.1` | Request schema validation |
 | **Security** | Helmet, bcrypt, rate-limit | Latest | HTTP security headers, 10-round password hashing, DDoS mitigation |
@@ -170,10 +148,10 @@ flowchart TD
 ### Frontend (Web Admin Portal)
 | Component | Technology | Version | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Framework** | React 19 | `^19.0.0` | Modern reactive UI library |
-| **Build Tool** | Vite | `8.3.5` | Blazing-fast development and optimized production bundling |
-| **Styling** | Tailwind CSS v4 | `^4.0.0` | Utility-first responsive design and design tokens |
-| **Icons** | Lucide React | `1.65.0` | Premium vector icons |
+| **Framework** | React 19 | `^19.3.1` | Modern reactive UI library |
+| **Build Tool** | Vite | `^8.3.5` | Blazing-fast development and optimized production bundling |
+| **Styling** | Tailwind CSS v4 | `^4.3.3` | Utility-first responsive design and design tokens |
+| **Icons** | Lucide React | `^1.65.0` | Premium vector icons |
 
 ---
 
@@ -198,11 +176,13 @@ npm ci
 
 # Copy environment configuration
 cp .env.example .env
+# In .env set DB_PORT=5433, DB_NAME=primakovapp, DB_USER=primakov, DB_PASSWORD=primakov
+# (docker-compose.dev.yml) and your own JWT_SECRET: openssl rand -hex 32
 
-# Run database migrations
-npm run migrate
+# Start PostgreSQL in Docker (or use your own server)
+docker compose -f docker-compose.dev.yml up -d db
 
-# Start development server
+# Start development server; pending migrations are applied on startup
 npm run dev
 ```
 The backend API will be available at `http://localhost:3000/api` with healthcheck at `http://localhost:3000/api/health`.
@@ -277,7 +257,7 @@ The project enforces strict automated testing across all layers:
 cd backend
 npm test
 ```
-
+- **Backend Tests**: Tests that need a database are skipped unless `MIGRATION_TEST_DATABASE_URL` is set.
 - Covers unit domain models, use cases, controller routing, RBAC guards, and integration flows.
 
 ### Running Flutter Tests
@@ -324,7 +304,7 @@ Primakov_App/
 │   │   └── services/      # Dio API clients and storage services
 │   └── test/              # Flutter widget and unit tests
 ├── docs/                  # Technical & Academic Project Documentation
-│   ├── screenshots/       # Visual screenshots of mobile and web interfaces
+│   ├── screenshots/       # List of screenshots to capture (no images yet)
 │   ├── architecture.md    # Clean Architecture & DB diagrams
 │   ├── database.md        # Complete database schema and migration catalog
 │   ├── features.md        # Comprehensive functional catalog

@@ -31,7 +31,7 @@ describeWithDb("PostgresAuditRepository (Postgres)", () => {
     );
   });
   afterEach(() => jest.restoreAllMocks());
-  afterAll(() => db?.drop());
+  afterAll(() => db?.drop(), 180_000);
 
   /** Пишет запись и при необходимости переносит её на заданное время. */
   const record = async (fields: Partial<NewEntry> = {}, createdAt?: Date): Promise<AuditLogEntry> => {
@@ -107,6 +107,20 @@ describeWithDb("PostgresAuditRepository (Postgres)", () => {
     expect(await entityIds({})).toHaveLength(50);
     expect(await entityIds({ limit: 1000 })).toHaveLength(200);
     expect(await entityIds({ limit: -5, offset: -5 })).toEqual(["201"]);
+  });
+
+  it("getRecent: при равном времени порядок по id убыванию, страницы не пересекаются (BE-111)", async () => {
+    const sameTime = day(5);
+    const saved = await Promise.all([1, 2, 3, 4, 5].map(() => record({}, sameTime)));
+    const expected = saved.map((e) => e.id).sort().reverse();
+
+    const pages = [
+      await ids({ limit: 2, offset: 0 }),
+      await ids({ limit: 2, offset: 2 }),
+      await ids({ limit: 2, offset: 4 }),
+    ];
+
+    expect(pages.flat()).toEqual(expected);
   });
 
   it("count считает все подходящие записи независимо от limit и offset", async () => {

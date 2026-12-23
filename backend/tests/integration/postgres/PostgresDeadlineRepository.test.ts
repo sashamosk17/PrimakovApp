@@ -68,7 +68,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   async function seed(...deadlines: Deadline[]): Promise<Deadline[]> {
     for (const deadline of deadlines) {
@@ -134,8 +134,9 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       const otherUserId = await insertUser(db.pool);
       const foreign = makeDeadline(otherUserId, { title: "Чужое название" });
 
-      await repo.update(Object.assign(foreign, { id: deadline.id }));
+      const result = await repo.update(Object.assign(foreign, { id: deadline.id }));
 
+      expect(result.error).toBe("Deadline not found");
       expect((await repo.findById(deadline.id))?.title).toBe("Эссе по истории");
     });
 
@@ -168,6 +169,10 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
         createdAt: at(1),
       });
       expect(found!.updatedAt).not.toEqual(at(1));
+    });
+
+    it("нет такой строки — ошибка, а не успех (BE-151)", async () => {
+      expect((await repo.update(makeDeadline(userId))).error).toBe("Deadline not found");
     });
 
     it("снимает отметку о выполнении", async () => {
@@ -240,33 +245,55 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
       expect((await repo.update(deadline)).isFailure).toBe(true);
       await expect(repo.findById(deadline.id)).rejects.toThrow("db down");
       expect((await log.markNotificationSent(deadline.id, 24, at(2))).isFailure).toBe(true);
-      expect(await log.hasNotificationBeenSent(deadline.id, 24)).toBe(false);
+      expect((await log.unmarkNotificationSent(deadline.id, 24)).isFailure).toBe(true);
+      expect((await log.hasNotificationBeenSent(deadline.id, 24)).isFailure).toBe(true);
     });
   });
 
   describe("журнал уведомлений", () => {
     it("отмечает отправку отдельно для каждого порога и дедлайна", async () => {
       const [first, second] = await seed(makeDeadline(userId), makeDeadline(userId));
-      expect(await log.hasNotificationBeenSent(first.id, 24)).toBe(false);
+      expect((await log.hasNotificationBeenSent(first.id, 24)).value).toBe(false);
 
       expect((await log.markNotificationSent(first.id, 24, at(2))).isSuccess).toBe(true);
 
-      expect(await log.hasNotificationBeenSent(first.id, 24)).toBe(true);
-      expect(await log.hasNotificationBeenSent(first.id, 2)).toBe(false);
-      expect(await log.hasNotificationBeenSent(second.id, 24)).toBe(false);
+      expect((await log.hasNotificationBeenSent(first.id, 24)).value).toBe(true);
+      expect((await log.hasNotificationBeenSent(first.id, 2)).value).toBe(false);
+      expect((await log.hasNotificationBeenSent(second.id, 24)).value).toBe(false);
     });
 
     it("повторная отметка не создаёт дубль и не меняет время отправки", async () => {
       const [deadline] = await seed(makeDeadline(userId));
-      await log.markNotificationSent(deadline.id, 2, at(2));
+      expect((await log.markNotificationSent(deadline.id, 2, at(2))).value).toBe(true);
 
-      expect((await log.markNotificationSent(deadline.id, 2, at(3))).isSuccess).toBe(true);
+      expect((await log.markNotificationSent(deadline.id, 2, at(3))).value).toBe(false);
 
       const { rows } = await db.pool.query(
         "SELECT sent_at FROM deadline_notifications WHERE deadline_id = $1",
         [deadline.id],
       );
       expect(rows).toEqual([{ sent_at: at(2) }]);
+    });
+
+    it("из параллельных отметок одного порога успешна одна (BE-152)", async () => {
+      const [deadline] = await seed(makeDeadline(userId));
+
+      const results = await Promise.all([1, 2, 3, 4].map((day) => log.markNotificationSent(deadline.id, 24, at(day))));
+
+      expect(results.filter((r) => r.value)).toHaveLength(1);
+    });
+
+    it("снятие отметки касается только своего порога и дедлайна (BE-152)", async () => {
+      const [first, second] = await seed(makeDeadline(userId), makeDeadline(userId));
+      await log.markNotificationSent(first.id, 24, at(2));
+      await log.markNotificationSent(first.id, 2, at(2));
+      await log.markNotificationSent(second.id, 24, at(2));
+
+      expect((await log.unmarkNotificationSent(first.id, 24)).isSuccess).toBe(true);
+
+      expect((await log.hasNotificationBeenSent(first.id, 24)).value).toBe(false);
+      expect((await log.hasNotificationBeenSent(first.id, 2)).value).toBe(true);
+      expect((await log.hasNotificationBeenSent(second.id, 24)).value).toBe(true);
     });
 
     it("не отмечает отправку по несуществующему дедлайну", async () => {
@@ -281,7 +308,7 @@ describeWithDb("PostgresDeadlineRepository и журнал уведомлени�
 
       await db.pool.query("DELETE FROM deadlines WHERE id = $1", [deadline.id]);
 
-      expect(await log.hasNotificationBeenSent(deadline.id, 24)).toBe(false);
+      expect((await log.hasNotificationBeenSent(deadline.id, 24)).value).toBe(false);
     });
   });
 });

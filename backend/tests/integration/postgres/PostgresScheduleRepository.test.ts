@@ -94,7 +94,7 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   /** Ошибки репозитория пишутся в console.error — в тестах на сбой глушим шум. */
   function silenceErrors(): jest.SpyInstance {
@@ -180,6 +180,13 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       await expect(repo.findById("not-a-uuid")).resolves.toBeUndefined();
     });
 
+    it("findById: сбой БД — исключение, а не «не найдено» (BE-144)", async () => {
+      const query = jest.spyOn(db.pool, "query").mockRejectedValueOnce(new Error("connection lost") as never);
+
+      await expect(repo.findById(randomUUID())).rejects.toThrow("connection lost");
+      query.mockRestore();
+    });
+
     it("повторный save обновляет класс и дату и заменяет уроки целиком", async () => {
       const id = randomUUID();
       await saveOk(makeSchedule("10А", "2026-10-01", [makeLesson(teacherId), makeLesson(teacherId, { start: "10:00", end: "10:45" })], id));
@@ -211,13 +218,13 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       expect((await repo.findById(schedule.id))!.date.toISOString()).toBe("2026-10-01T00:00:00.000Z");
     });
 
-    it("update сохраняет изменения так же, как save", async () => {
+    it("повторный save сохраняет изменённые поля урока", async () => {
       const schedule = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]);
       await saveOk(schedule);
       schedule.lessons[0].hasHomework = true;
       schedule.lessons[0].homeworkDescription = "Упр. 5";
 
-      const result = await repo.update(schedule);
+      const result = await repo.save(schedule);
 
       expect(result.isSuccess).toBe(true);
       expect((await repo.findById(schedule.id))!.lessons[0]).toMatchObject({ hasHomework: true, homeworkDescription: "Упр. 5" });
@@ -255,6 +262,41 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
     });
   });
 
+  describe("createIfAbsent (BE-171)", () => {
+    it("создаёт расписание с уроками, на занятый день возвращает существующее с его уроками", async () => {
+      const first = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]);
+      const second = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId, { subject: "Химия" })]);
+
+      expect((await repo.createIfAbsent(first)).value).toBe(first);
+      const existing = await repo.createIfAbsent(second);
+
+      expect(existing.value.id).toBe(first.id);
+      expect(existing.value.lessons.map((l) => l.subject)).toEqual(["Алгебра"]);
+      await expect(repo.findById(second.id)).resolves.toBeUndefined();
+    });
+
+    it("сбой на уроке — fail, расписание не создано, соединение возвращено", async () => {
+      silenceErrors();
+      const id = randomUUID();
+      const broken = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId, { id }), makeLesson(teacherId, { id })]);
+
+      expect((await repo.createIfAbsent(broken)).isFailure).toBe(true);
+
+      await expect(repo.findById(broken.id)).resolves.toBeUndefined();
+      expect(db.pool.totalCount).toBe(db.pool.idleCount);
+    });
+
+    it("save нового расписания на занятый день — fail, прежнее не меняется", async () => {
+      silenceErrors();
+      const first = makeSchedule("10А", "2026-10-01");
+      await saveOk(first);
+
+      expect((await repo.save(makeSchedule("10А", "2026-10-01"))).isFailure).toBe(true);
+
+      expect((await repo.getScheduleByDate("10А", first.date)).value!.id).toBe(first.id);
+    });
+  });
+
   describe("getScheduleByGroup", () => {
     it("возвращает расписание класса на самую позднюю дату с уроками", async () => {
       await saveOk(makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]));
@@ -268,17 +310,6 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       expect(result.value!.id).toBe(latest.id);
       expect(result.value!.date.toISOString()).toBe("2026-10-03T00:00:00.000Z");
       expect(result.value!.lessons.map((l) => l.subject)).toEqual(["Химия"]);
-    });
-
-    it("при двух расписаниях на одну дату берёт обновлённое позже", async () => {
-      const older = makeSchedule("10А", "2026-10-01");
-      const newer = makeSchedule("10А", "2026-10-01");
-      await saveOk(older);
-      await saveOk(newer);
-      await setUpdatedAt(older.id, "2026-10-01T10:00:00.000Z");
-      await setUpdatedAt(newer.id, "2026-09-30T10:00:00.000Z");
-
-      expect((await repo.getScheduleByGroup("10А")).value!.id).toBe(older.id);
     });
 
     it("класс без расписания — ok(null); имя класса сравнивается точно", async () => {
@@ -319,17 +350,6 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       expect(result.value!.id).toBe(target.id);
       expect(result.value!.date.toISOString()).toBe("2026-10-02T00:00:00.000Z");
       expect(result.value!.lessons).toHaveLength(1);
-    });
-
-    it("при двух расписаниях на день берёт обновлённое позже", async () => {
-      const older = makeSchedule("10А", "2026-10-02");
-      const newer = makeSchedule("10А", "2026-10-02");
-      await saveOk(older);
-      await saveOk(newer);
-      await setUpdatedAt(older.id, "2026-09-01T10:00:00.000Z");
-      await setUpdatedAt(newer.id, "2026-09-02T10:00:00.000Z");
-
-      expect((await repo.getScheduleByDate("10А", new Date("2026-10-02"))).value!.id).toBe(newer.id);
     });
 
     it("нет расписания на день — ok(null)", async () => {
@@ -379,6 +399,46 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       await expect(repo.getScheduleByUserId(randomUUID(), new Date("2026-10-02"))).resolves.toMatchObject({
         isFailure: true,
         error: "Failed to get schedule",
+      });
+    });
+  });
+
+  describe("getLessonsByTeacher (BE-167)", () => {
+    const day = new Date("2026-10-02");
+
+    it("уроки учителя за день из всех классов одним запросом, по времени начала", async () => {
+      const namesakeId = await insertUser(db.pool, { role: "TEACHER", firstName: "Мария", lastName: "Иванова", groupName: null });
+      await saveOk(makeSchedule("10А", "2026-10-02", [
+        makeLesson(teacherId, { subject: "Физика", start: "11:00", end: "11:45", hasHomework: true, homework: "§12" }),
+        makeLesson(namesakeId, { subject: "Химия", start: "10:00", end: "10:45" }),
+      ]));
+      await saveOk(makeSchedule("10Б", "2026-10-02", [makeLesson(teacherId, { start: "09:00", end: "09:45" })]));
+      await saveOk(makeSchedule("10А", "2026-10-01", [makeLesson(teacherId, { subject: "Вчера" })]));
+      await saveOk(makeSchedule("10А", "2026-10-03", [makeLesson(teacherId, { subject: "Завтра" })]));
+      const query = jest.spyOn(db.pool, "query");
+
+      const result = await repo.getLessonsByTeacher(teacherId, day);
+
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(result.value.map((l) => l.subject)).toEqual(["Алгебра", "Физика"]);
+      expect(result.value[1]).toMatchObject({ teacherId, teacherName: "Мария Иванова", hasHomework: true, homeworkDescription: "§12" });
+    });
+
+    it("учитель без уроков и не-UUID id — пустой список", async () => {
+      await saveOk(makeSchedule("10А", "2026-10-02", [makeLesson(teacherId)]));
+
+      for (const id of [randomUUID(), "not-a-uuid"]) {
+        await expect(repo.getLessonsByTeacher(id, day)).resolves.toMatchObject({ isSuccess: true, value: [] });
+      }
+    });
+
+    it("сбой БД — fail", async () => {
+      silenceErrors();
+      jest.spyOn(db.pool, "query").mockRejectedValueOnce(new Error("connection lost") as never);
+
+      await expect(repo.getLessonsByTeacher(teacherId, day)).resolves.toMatchObject({
+        isFailure: true,
+        error: "Failed to get lessons",
       });
     });
   });

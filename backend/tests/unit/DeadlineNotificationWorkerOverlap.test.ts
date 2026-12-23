@@ -38,7 +38,7 @@ describe("DeadlineNotificationWorker: защита от перекрытия т�
 
     const first = worker.tick(referenceTime);
     const second = worker.tick(referenceTime);
-    pending.resolve(Result.ok({ sentCount: 2, checkedCount: 5, notifications: [] }));
+    pending.resolve(Result.ok({ sentCount: 2, checkedCount: 5 }));
 
     expect(await first).toEqual({ sentCount: 2, checkedCount: 5 });
     expect(await second).toEqual({ sentCount: 0, checkedCount: 0 });
@@ -46,7 +46,7 @@ describe("DeadlineNotificationWorker: защита от перекрытия т�
   });
 
   it("после завершения тика следующий tick() снова выполняется", async () => {
-    const execute = jest.fn().mockResolvedValue(Result.ok({ sentCount: 0, checkedCount: 1, notifications: [] }));
+    const execute = jest.fn().mockResolvedValue(Result.ok({ sentCount: 0, checkedCount: 1 }));
     const worker = workerWith(execute);
 
     await worker.tick(referenceTime);
@@ -59,7 +59,7 @@ describe("DeadlineNotificationWorker: защита от перекрытия т�
     const execute = jest
       .fn()
       .mockRejectedValueOnce(new Error("db down"))
-      .mockResolvedValueOnce(Result.ok({ sentCount: 1, checkedCount: 1, notifications: [] }));
+      .mockResolvedValueOnce(Result.ok({ sentCount: 1, checkedCount: 1 }));
     const worker = workerWith(execute);
 
     expect(await worker.tick(referenceTime)).toEqual({ sentCount: 0, checkedCount: 0 });

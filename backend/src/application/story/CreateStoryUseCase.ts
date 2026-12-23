@@ -2,13 +2,15 @@ import { randomUUID } from "crypto";
 import { Story } from "../../domain/entities/Story";
 import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export interface CreateStoryDTO {
   title: string;
   description: string;
   imageUrl?: string;
   videoUrl?: string;
-  author?: string;
+  /** userId владельца токена. */
+  author: string;
   expiresInDays?: number;
   linkUrl?: string;
   linkText?: string;
@@ -36,7 +38,7 @@ export class CreateStoryUseCase {
       description: dto.description.trim(),
       imageUrl: dto.imageUrl?.trim() || undefined,
       videoUrl: dto.videoUrl?.trim() || undefined,
-      author: dto.author?.trim() || "admin",
+      author: dto.author,
       createdAt: now,
       expiresAt,
       viewedBy: [],
@@ -46,7 +48,7 @@ export class CreateStoryUseCase {
 
     const saveResult = await this.storyRepository.save(story);
     if (saveResult.isFailure) {
-      return Result.fail(saveResult.error || "Failed to save story");
+      return storageFailure("Failed to save story", saveResult.error);
     }
 
     return Result.ok(story);

@@ -11,12 +11,16 @@ import {
 } from "../../../src/domain/entities/HousePointTransaction";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
-async function insertUser(pool: Pool, role = "STUDENT"): Promise<string> {
+async function insertUser(
+  pool: Pool,
+  role = "STUDENT",
+  { house = null, isActive = true, deletedAt = null }: { house?: HouseName | null; isActive?: boolean; deletedAt?: Date | null } = {},
+): Promise<string> {
   const id = randomUUID();
   await pool.query(
-    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
-     VALUES ($1, $2, 'hash', 'Иван', 'Петров', $3, NOW(), NOW())`,
-    [id, `${id}@primakov.school`, role],
+    `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at, house, is_active, deleted_at)
+     VALUES ($1, $2, 'hash', 'Иван', 'Петров', $3, NOW(), NOW(), $4, $5, $6)`,
+    [id, `${id}@primakov.school`, role, house, isActive, deletedAt],
   );
   return id;
 }
@@ -60,14 +64,14 @@ describeWithDb("PostgresHouseRepository (Postgres)", () => {
 
   afterAll(async () => {
     await db?.drop();
-  });
+  }, 180_000);
 
   describe("addPoints", () => {
     it("сохраняет все поля начисления", async () => {
-      const studentId = await insertUser(db.pool);
+      const studentId = await insertUser(db.pool, "STUDENT", { house: "WEST" });
       const transaction = makeTransaction({ house: "WEST", points: 500, studentId });
 
-      await repo.addPoints(transaction);
+      expect(await repo.addPoints(transaction)).toBe("CREATED");
 
       expect(await repo.getRecentTransactions()).toEqual([transaction]);
     });
@@ -83,10 +87,50 @@ describeWithDb("PostgresHouseRepository (Postgres)", () => {
       const transaction = makeTransaction();
       await repo.addPoints(transaction);
 
-      await expect(repo.addPoints(transaction)).rejects.toThrow();
+      const sameId = new HousePointTransaction(
+        transaction.id, "EAST", 1, "SPORTS", "Другое начисление", teacherId, undefined, at(2),
+      );
+      await expect(repo.addPoints(sameId)).rejects.toThrow();
 
       teacherId = randomUUID();
       await expect(repo.addPoints(makeTransaction())).rejects.toThrow();
+    });
+  });
+
+  describe("addPoints: ученик и повтор (BE-156)", () => {
+    it("отклоняет учителя, чужой Дом, ученика без Дома, заблокированного, удалённого и неизвестного", async () => {
+      const rejected = [
+        await insertUser(db.pool, "TEACHER", { house: "NORTH" }),
+        await insertUser(db.pool, "STUDENT", { house: "SOUTH" }),
+        await insertUser(db.pool, "STUDENT"),
+        await insertUser(db.pool, "STUDENT", { house: "NORTH", isActive: false }),
+        await insertUser(db.pool, "STUDENT", { house: "NORTH", deletedAt: at(1) }),
+        randomUUID(),
+      ];
+
+      for (const studentId of rejected) {
+        expect(await repo.addPoints(makeTransaction({ studentId }))).toBe("INVALID_STUDENT");
+      }
+
+      expect(await repo.getRecentTransactions()).toEqual([]);
+      expect(db.pool.idleCount).toBe(db.pool.totalCount);
+    });
+
+    it("из параллельных одинаковых начислений записывается одно", async () => {
+      const outcomes = await Promise.all([1, 2, 3, 4].map(() => repo.addPoints(makeTransaction())));
+
+      expect(outcomes.sort()).toEqual(["CREATED", "DUPLICATE", "DUPLICATE", "DUPLICATE"]);
+      expect(await repo.getRecentTransactions()).toHaveLength(1);
+    });
+
+    it("повтор с тем же учеником — дубль, без ученика или через минуту — новое начисление", async () => {
+      const studentId = await insertUser(db.pool, "STUDENT", { house: "NORTH" });
+      await repo.addPoints(makeTransaction({ studentId }));
+
+      expect(await repo.addPoints(makeTransaction({ studentId }))).toBe("DUPLICATE");
+      expect(await repo.addPoints(makeTransaction())).toBe("CREATED");
+      const minuteLater = new Date(at(1).getTime() + 60_000);
+      expect(await repo.addPoints(makeTransaction({ studentId, createdAt: minuteLater }))).toBe("CREATED");
     });
   });
 

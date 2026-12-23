@@ -1,21 +1,23 @@
 import { IUserRepository, UserFilter, PaginatedUsers } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 
 export class AdminGetUsersUseCase {
   constructor(private readonly userRepo: IUserRepository) {}
 
   async execute(filter: UserFilter): Promise<Result<PaginatedUsers>> {
     if (this.userRepo.findAll) {
-      return this.userRepo.findAll(filter);
+      const found = await this.userRepo.findAll(filter);
+      return found.isFailure ? storageFailure("Failed to list users", found.error) : found;
     }
 
     // Fallback if findAll is not implemented
     const studentsRes = await this.userRepo.findByRole("STUDENT");
     const teachersRes = await this.userRepo.findByRole("TEACHER");
-    const allUsers = [
-      ...(studentsRes.value || []),
-      ...(teachersRes.value || []),
-    ];
+    if (studentsRes.isFailure || teachersRes.isFailure) {
+      return storageFailure("Failed to list users", studentsRes.error ?? teachersRes.error);
+    }
+    const allUsers = [...studentsRes.value, ...teachersRes.value];
 
     const total = allUsers.length;
     const page = filter.page || 1;

@@ -1,7 +1,15 @@
-import { Pool, PoolClient } from "pg";
+import { Pool, PoolClient, QueryConfig } from "pg";
 import fs from "fs";
 import path from "path";
 import { errorMessage } from "../../../shared/errorMessage";
+import { describeError, describeMessage } from "../../../shared/describeError";
+
+class MigrationLockLostError extends Error {
+  constructor(reason: Error) {
+    super(`Migration lock connection lost: ${reason.message}`);
+    this.name = "MigrationLockLostError";
+  }
+}
 
 async function executeWithRetry<T>(
   fn: () => Promise<T>,
@@ -18,7 +26,8 @@ async function executeWithRetry<T>(
         errorMessage(error)?.includes('ECONNRESET') ||
         errorMessage(error)?.includes('ETIMEDOUT');
 
-      if (!isConnectionError || attempt === maxRetries) {
+      // A lost lock cannot be retried, although its message quotes the connection error
+      if (error instanceof MigrationLockLostError || !isConnectionError || attempt === maxRetries) {
         throw error;
       }
 
@@ -103,36 +112,185 @@ export function splitSqlStatements(sql: string): string[] {
   return statements;
 }
 
-const MIGRATION_LOCK_ID = 123456789;
+export const MIGRATION_LOCK_ID = 123456789;
+
+export interface MigrationLockOptions {
+  /** How long to wait for another process to finish its migrations. */
+  timeoutMs?: number;
+  /** Pause between attempts to take the lock. */
+  retryMs?: number;
+}
+
+const DEFAULT_LOCK_TIMEOUT_MS = 120_000;
+const DEFAULT_LOCK_RETRY_MS = 1_000;
+
+/**
+ * A checked out client has no `error` listener, so a dropped connection would
+ * otherwise kill the process.
+ */
+function watchConnection(client: PoolClient, label: string) {
+  let failure: Error | null = null;
+  const onError = (error: Error) => {
+    failure ??= error;
+    console.error(`  ⚠ ${label} connection failed:`, describeError(error));
+  };
+  client.on("error", onError);
+
+  return {
+    failure: (): Error | null => failure,
+    /** Returns the client to the pool; a broken connection is destroyed instead. */
+    release(destroy: boolean): void {
+      try {
+        client.release(destroy || failure !== null);
+      } catch (releaseError) {
+        console.error(`  ⚠ ${label} client release failed:`, describeError(releaseError));
+      }
+      // Detached after release(), when the pool is listening again
+      client.removeListener("error", onError);
+    },
+  };
+}
+
+type WatchedConnection = ReturnType<typeof watchConnection>;
+
+/** The advisory lock lives as long as its connection. */
+function assertLockHeld(lockConnection: WatchedConnection): void {
+  const failure = lockConnection.failure();
+  if (failure) throw new MigrationLockLostError(failure);
+}
+
+/**
+ * Waits until no other process is running migrations. Starting without the lock
+ * would mean serving requests on a schema that may not be migrated yet, so a
+ * timeout is an error. The clock is monotonic: system time changes do not matter.
+ */
+async function acquireMigrationLock(
+  client: PoolClient,
+  connection: WatchedConnection,
+  options: MigrationLockOptions
+): Promise<void> {
+  const { timeoutMs = DEFAULT_LOCK_TIMEOUT_MS, retryMs = DEFAULT_LOCK_RETRY_MS } = options;
+  const deadline = performance.now() + timeoutMs;
+
+  for (let attempt = 1; ; attempt++) {
+    assertLockHeld(connection);
+    const { rows } = await client.query("SELECT pg_try_advisory_lock($1) as acquired", [MIGRATION_LOCK_ID]);
+    if (rows[0].acquired) return;
+
+    if (performance.now() >= deadline) {
+      throw new Error(`Migration lock is still held by another process after ${timeoutMs} ms`);
+    }
+    if (attempt === 1) {
+      console.log(`  → Another migration process is running, waiting up to ${timeoutMs} ms...`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, retryMs));
+  }
+}
 
 /**
  * A session-level advisory lock survives release() because the connection stays
  * in the pool, so it has to be unlocked explicitly. If that fails, the
- * connection is destroyed, which drops the lock on the server.
+ * connection is destroyed, which drops the lock on the server. A connection that
+ * has already failed is destroyed without trying to unlock.
  */
-async function releaseMigrationLock(client: PoolClient, lockAcquired: boolean): Promise<void> {
+async function releaseMigrationLock(
+  client: PoolClient,
+  connection: WatchedConnection,
+  lockAcquired: boolean
+): Promise<void> {
   let destroy = false;
-  if (lockAcquired) {
+  if (lockAcquired && !connection.failure()) {
     try {
       await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]);
       console.log("  → Migration lock released");
     } catch (unlockError) {
       destroy = true;
-      console.error("  ⚠ Migration unlock failed, closing the connection:", unlockError);
+      console.error("  ⚠ Migration unlock failed, closing the connection:", describeError(unlockError));
     }
   }
 
+  connection.release(destroy);
+}
+
+const MIGRATION_STATEMENT_TIMEOUT_MS = 300_000;
+/** Longer than the server limit, so that the server cancels the query before the client stops waiting. */
+const MIGRATION_QUERY_TIMEOUT_MS = MIGRATION_STATEMENT_TIMEOUT_MS + 10_000;
+
+/** The pool's own `query_timeout` is meant for requests and is shorter than a migration may take. */
+async function runSlowQuery(client: PoolClient, text: string): Promise<void> {
+  const query: QueryConfig & { query_timeout: number } = { text, query_timeout: MIGRATION_QUERY_TIMEOUT_MS };
+  await client.query(query);
+}
+
+async function executeStatements(client: PoolClient, sql: string): Promise<void> {
+  const statements = splitSqlStatements(sql);
+  console.log(`  → Executing ${statements.length} statement(s)...`);
+
+  for (let i = 0; i < statements.length; i++) {
+    console.log(`    → Statement ${i + 1}/${statements.length}...`);
+    try {
+      await runSlowQuery(client, statements[i]);
+    } catch (stmtError) {
+      console.error(`    ❌ Failed on statement ${i + 1}/${statements.length}:`);
+      console.error(`       Error: ${describeMessage(stmtError)}`);
+      console.error(`       Snippet: ${statements[i].slice(0, 200).replace(/\s+/g, " ")}...`);
+      throw stmtError;
+    }
+  }
+}
+
+/**
+ * Runs one migration file in its own transaction. Returns false when the file is
+ * already recorded: the lock connection can break while another process is
+ * committing, and a commit can succeed although its connection breaks. The table
+ * lock waits for a transaction that has already recorded its file, so the check
+ * after it sees the result.
+ */
+async function applyMigration(
+  pool: Pool,
+  lockConnection: WatchedConnection,
+  file: string,
+  sql: string
+): Promise<boolean> {
+  assertLockHeld(lockConnection);
+  const client = await pool.connect();
+  const connection = watchConnection(client, "Migration");
+  let destroy = false;
+
   try {
-    client.release(destroy);
-  } catch (releaseError) {
-    console.error("  ⚠ Lock client release failed:", releaseError);
+    await client.query("BEGIN");
+    await client.query(`SET LOCAL statement_timeout = ${MIGRATION_STATEMENT_TIMEOUT_MS}`);
+    await runSlowQuery(client, "LOCK TABLE migrations IN SHARE ROW EXCLUSIVE MODE");
+    const { rows } = await client.query("SELECT 1 FROM migrations WHERE name = $1", [file]);
+    const pending = rows.length === 0;
+
+    if (pending) {
+      await executeStatements(client, sql);
+      await client.query("INSERT INTO migrations (name) VALUES ($1)", [file]);
+      assertLockHeld(lockConnection);
+    }
+    await runSlowQuery(client, "COMMIT");
+    return pending;
+  } catch (error) {
+    // Queries on a broken connection fail with a generic error, the drop is the cause
+    const failure = connection.failure();
+    if (failure) throw failure;
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      destroy = true;
+      console.error("  ⚠ Rollback failed, closing the connection:", describeError(rollbackError));
+    }
+    throw error;
+  } finally {
+    connection.release(destroy);
   }
 }
 
 let migrationRunning = false;
 let lastMigrationAttempt = 0;
 
-export async function runMigrations(pool: Pool): Promise<void> {
+export async function runMigrations(pool: Pool, lock: MigrationLockOptions = {}): Promise<void> {
   // Prevent multiple migrations in the same process
   if (migrationRunning) {
     console.log("  ⊘ Migration already running in this process. Skipping...");
@@ -149,6 +307,7 @@ export async function runMigrations(pool: Pool): Promise<void> {
 
   migrationRunning = true;
   let lockClient: PoolClient | null = null;
+  let lockConnection: WatchedConnection | null = null;
   let lockAcquired = false;
 
   try {
@@ -156,18 +315,12 @@ export async function runMigrations(pool: Pool): Promise<void> {
 
     // The advisory lock belongs to this connection's session
     lockClient = await pool.connect();
+    const connection = watchConnection(lockClient, "Migration lock");
+    lockConnection = connection;
 
     console.log("  → Acquiring migration lock...");
-    const lockResult = await lockClient.query(
-      "SELECT pg_try_advisory_lock($1) as acquired",
-      [MIGRATION_LOCK_ID]
-    );
-    lockAcquired = Boolean(lockResult.rows[0].acquired);
-
-    if (!lockAcquired) {
-      console.log("  ⊘ Another migration process is running. Skipping...");
-      return;
-    }
+    await acquireMigrationLock(lockClient, connection, lock);
+    lockAcquired = true;
 
     // Create migrations tracking table
     await lockClient.query(`
@@ -222,59 +375,15 @@ export async function runMigrations(pool: Pool): Promise<void> {
 
       console.log(`  → Running ${file}...`);
 
-      await executeWithRetry(async () => {
-        const filePath = path.join(migrationsDir, file);
-        const sql = fs.readFileSync(filePath, "utf-8").replace(/^\uFEFF/, "");
+      const sql = fs.readFileSync(path.join(migrationsDir, file), "utf-8").replace(/^\uFEFF/, "");
+      const executed = await executeWithRetry(() => applyMigration(pool, connection, file, sql), 5, 3000);
 
-        let migrationClient: PoolClient | null = null;
-        try {
-          migrationClient = await pool.connect();
-
-          // Set longer statement timeout for this connection
-          await migrationClient.query("SET statement_timeout = '300000'"); // 5 minutes
-          await migrationClient.query("BEGIN");
-
-          const statements = splitSqlStatements(sql);
-
-          console.log(`  → Executing ${statements.length} statement(s)...`);
-
-          for (let i = 0; i < statements.length; i++) {
-            console.log(`    → Statement ${i + 1}/${statements.length}...`);
-            try {
-              await migrationClient.query(statements[i]);
-            } catch (stmtError) {
-              console.error(`    ❌ Failed on statement ${i + 1}/${statements.length}:`);
-              console.error(`       Error: ${errorMessage(stmtError) || stmtError}`);
-              console.error(`       Snippet: ${statements[i].slice(0, 200).replace(/\s+/g, " ")}...`);
-              throw stmtError;
-            }
-          }
-
-          await migrationClient.query("INSERT INTO migrations (name) VALUES ($1)", [file]);
-          await migrationClient.query("COMMIT");
-
-          console.log(`  ✓ ${file} completed`);
-        } catch (error) {
-          if (migrationClient) {
-            try {
-              await migrationClient.query("ROLLBACK");
-            } catch (rollbackError) {
-              console.error("  ⚠ Rollback failed:", rollbackError);
-            }
-          }
-          throw error;
-        } finally {
-          if (migrationClient) {
-            try {
-              migrationClient.release();
-            } catch (releaseError) {
-              console.error("  ⚠ Client release failed:", releaseError);
-            }
-          }
-        }
-      }, 5, 3000);
-
-      executedCount++;
+      if (executed) {
+        console.log(`  ✓ ${file} completed`);
+        executedCount++;
+      } else {
+        console.log(`  ⊘ ${file} (already executed)`);
+      }
     }
 
     if (executedCount === 0) {
@@ -283,11 +392,11 @@ export async function runMigrations(pool: Pool): Promise<void> {
       console.log(`✓ Successfully executed ${executedCount} migration(s)`);
     }
   } catch (error) {
-    console.error("Migration error:", error);
+    console.error("Migration error:", describeError(error));
     throw error;
   } finally {
-    if (lockClient) {
-      await releaseMigrationLock(lockClient, lockAcquired);
+    if (lockClient && lockConnection) {
+      await releaseMigrationLock(lockClient, lockConnection, lockAcquired);
     }
     migrationRunning = false;
   }

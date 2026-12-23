@@ -193,7 +193,8 @@ export interface Story {
   description: string;
   imageUrl?: string;
   videoUrl?: string;
-  author?: string;
+  viewed: boolean;
+  viewCount?: number;
   createdAt: string;
   expiresAt: string;
   viewedBy?: string[];

@@ -14,7 +14,7 @@
    - Внешние слои (Infrastructure) реализуют эти интерфейсы через PostgreSQL (`PostgresUserRepository`, `PostgresScheduleRepository`).
    - Доменная логика и сущности не содержат ссылок на базу данных, SQL-запросы или Express.js.
 2. **Слабая связанность и высокая когезия (Low Coupling / High Cohesion)**:
-   - Система разделена на 13 автономных ограниченных контекстов (Bounded Contexts):
+   - Система разделена на 14 автономных ограниченных контекстов (Bounded Contexts):
      1. `Auth` — регистрация, аутентификация, валидация токенов.
      2. `Users` — управление учетными записями, профилями, ролями (RBAC).
      3. `Schedule` — персонализированное расписание учеников и учителей.
@@ -27,9 +27,10 @@
      10. `Canteen` — меню школьной столовой, калорийность, КБЖУ, аллергены.
      11. `Grades` — академическая успеваемость (МЭШ CSV), расчет средневзвешенного балла и калькулятор GPA Simulator.
      12. `HouseCup` — Кубок Лиги Домов («Север», «Юг», «Восток», «Запад»), баланс очков и аудит начислений.
-     13. `Boarding` — жизнь гимназического пансиона: вечерняя перекличка с геолокацией, увольнительные на выходные и QR-пропуск.
+     13. `Boarding` — жизнь гимназического пансиона: вечерняя перекличка с пометой «на кампусе / вне кампуса», увольнительные на выходные и QR-пропуск.
+     14. `Notification` — список уведомлений пользователя на сервере (дедлайны, замены, решения по выезду); push через `IPushNotificationService` от него не зависит.
 3. **Единая ответственность (Single Responsibility Principle, SRP)**:
-   - Каждый Use Case инкапсулирует ровно один бизнес-сценарий (например, [RateTeacherUseCase.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application/rating/RateTeacherUseCase.ts), [AdminImportMeshGradesUseCase.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application/grades/AdminImportMeshGradesUseCase.ts), [BoardingCheckInUseCase.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application/boarding/BoardingCheckInUseCase.ts)).
+   - Каждый Use Case инкапсулирует ровно один бизнес-сценарий (например, [RateTeacherUseCase.ts](../backend/src/application/rating/RateTeacherUseCase.ts), [AdminImportMeshGradesUseCase.ts](../backend/src/application/grades/AdminImportMeshGradesUseCase.ts), [BoardingCheckInUseCase.ts](../backend/src/application/boarding/BoardingCheckInUseCase.ts)).
 
 ---
 
@@ -73,16 +74,16 @@ graph TD
 ```
 
 ### 2.1. Описание слоев
-- **[Domain Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain)**:
-  - Сущности инкапсулируют фундаментальные бизнес-правила (например, проверка прав [User.hasPermission()](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain/entities/User.ts#L36-L38), валидация интервалов времени занятий, смена пароля).
+- **[Domain Layer](../backend/src/domain)**:
+  - Сущности инкапсулируют фундаментальные бизнес-правила (например, проверка прав [User.hasPermission()](../backend/src/domain/entities/User.ts#L36-L38), валидация интервалов времени занятий, смена пароля).
   - Объекты-значения (Value Objects) гарантируют валидность email (`Email`) и стойкость паролей (`Password`).
-- **[Application Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/application)**:
+- **[Application Layer](../backend/src/application)**:
   - Оркестрирует выполнение бизнес-задач, вызывает сервисы домена и репозитории.
   - Не зависит от HTTP-контекста (req, res), что позволяет легко запускать сценарии в CLI или тестах.
-- **[Presentation Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/presentation)**:
+- **[Presentation Layer](../backend/src/presentation)**:
   - Принимает HTTP-запросы, проводит санитайзинг строк, валидирует схемы через `zod`, проверяет JWT-токен и роль RBAC, вызывает Use Case и форматирует JSON-ответ.
-- **[Infrastructure Layer](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure)**:
-  - Работа с СУБД PostgreSQL через пул `pg.Pool`, выполнение транзакций, версионирование схемы через [migrationRunner.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/infrastructure/database/migrations/migrationRunner.ts).
+- **[Infrastructure Layer](../backend/src/infrastructure)**:
+  - Работа с СУБД PostgreSQL через пул `pg.Pool`, выполнение транзакций, версионирование схемы через [migrationRunner.ts](../backend/src/infrastructure/database/migrations/migrationRunner.ts).
 
 ---
 
@@ -258,6 +259,7 @@ sequenceDiagram
 erDiagram
     users ||--o{ schedules : "has"
     users ||--o{ deadlines : "creates"
+    lessons ||--o{ deadlines : "homework"
     users ||--o{ ratings : "submits (anonymously)"
     users ||--o{ ratings : "receives (teacher)"
     users ||--o{ stories : "authors"
@@ -265,6 +267,9 @@ erDiagram
     users ||--o{ story_views : "views"
     users ||--o{ requests : "creates"
     users ||--o{ requests : "assigned_to"
+    users ||--o{ request_comments : "writes"
+    users ||--o{ user_sessions : "signs in"
+    requests ||--o{ request_comments : "has"
     users ||--o{ grades : "has"
     users ||--o{ house_point_transactions : "awarded_to"
     users ||--o{ boarding_checkins : "checks_in"
@@ -331,6 +336,7 @@ erDiagram
         integer room_floor
         boolean has_homework
         text homework_description
+        varchar substitution_comment
         timestamptz created_at
     }
 
@@ -343,6 +349,7 @@ erDiagram
         timestamptz due_date
         deadline_status status "PENDING | COMPLETED | OVERDUE"
         timestamptz completed_at
+        uuid source_lesson_id FK
         timestamptz created_at
         timestamptz updated_at
     }
@@ -388,7 +395,7 @@ erDiagram
         text image_url
         date date
         announcement_category category "ACADEMIC | EVENT | GENERAL | URGENT"
-        uuid author_id FK
+        uuid author_id FK "NULL — учётка стёрта"
         timestamptz created_at
         timestamptz deleted_at
     }
@@ -400,13 +407,32 @@ erDiagram
         text description
         request_status status "PENDING | IN_PROGRESS | COMPLETED | CANCELLED"
         request_priority priority "LOW | MEDIUM | HIGH | URGENT"
-        uuid creator_id FK
+        uuid creator_id FK "NULL — учётка стёрта"
         uuid assignee_id FK
         uuid room_id FK
         text notes
         timestamptz created_at
         timestamptz updated_at
         timestamptz completed_at
+    }
+
+    user_sessions {
+        uuid id PK "jti токена"
+        uuid user_id FK
+        varchar device
+        varchar platform
+        timestamptz created_at
+        timestamptz last_active
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+
+    request_comments {
+        uuid id PK
+        uuid request_id FK
+        uuid author_id FK "NULL — автор неизвестен"
+        text text
+        timestamptz created_at
     }
 
     canteen_menu {
@@ -464,8 +490,7 @@ erDiagram
         date checkin_date
         time checkin_time
         varchar status "PRESENT | LATE | ABSENT"
-        decimal latitude "Campus GPS verification"
-        decimal longitude "Campus GPS verification"
+        varchar campus_presence "ON_CAMPUS | OFF_CAMPUS | UNKNOWN"
         varchar room_number
         text notes
         timestamptz created_at
@@ -504,13 +529,13 @@ erDiagram
 - **Контекст**: Оценивание преподавателей учениками.
 - **Проблема**: Студенты должны иметь возможность ставить честные оценки без риска преследования (полная конфиденциальность перед учителем), но система обязана предотвращать накрутку и оскорбительный спам.
 - **Решение**:
-  - В API рейтинг регистрируется без отображения `studentId` в публичных ответах (`studentId` заменяется на `null` в контроллере).
+  - В API рейтинг регистрируется без отображения `studentId` в публичных ответах; автора видит только `SUPERADMIN` в `/api/admin/ratings` (`ratingAuthorPolicy.ts`, BE-57).
   - Внутренне в таблице сохраняется необратимый хеш `SHA-256(Client_IP + Salt)`. Это позволяет лимитировать количество оценок от одного физического клиента без хранения персональных данных.
 
 ### 6.3. Индивидуальные расписания против групповых
 - **Контекст**: Учебный план Гимназии им. Примакова.
 - **Проблема**: Ученики старших классов имеют индивидуальные учебные траектории (профили, факультативы, спецкурсы, олимпиадная подготовка), поэтому классическое расписание "10-А класс" не отражает реальность.
-- **Решение**: Расписание привязано к конкретному `user_id` ([Schedule.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/domain/entities/Schedule.ts)). При отсутствии индивидуального расписания контроллер выполняет fallback на расписание группы (`group_id`).
+- **Решение**: Расписание привязано к конкретному `user_id` ([Schedule.ts](../backend/src/domain/entities/Schedule.ts)). При отсутствии индивидуального расписания контроллер выполняет fallback на расписание группы (`group_id`).
 
 ### 6.4. Стратегия мягкого удаления (Soft Deletes)
 - **Контекст**: Учетные записи пользователей, сторис, объявления.
@@ -519,22 +544,22 @@ erDiagram
 ### 6.5. Многоуровневый Rate Limiting
 - **Контекст**: Защита от брутфорса и перегрузки сервера.
 - **Решение**:
-  - `generalRateLimiter`: 100 запросов в минуту на IP для общих эндпоинтов.
-  - `authRateLimiter`: 5 попыток в минуту на эндпоинты `/api/auth/login` и `/api/auth/register`.
-  - `writeRateLimiter`: 20 запросов в минуту на создание дедлайнов и отправку заявок.
+  - `createGeneralRateLimiter` (`presentation/middleware/generalRateLimiter.ts`, BE-240): с действительным токеном — 100 запросов в минуту на сессию, без токена или с неверным — 300 в минуту на IP (за школьным NAT все ученики на одном адресе). Токен проверяется только по подписи и сроку, без БД; в ключе есть версия пароля, поэтому отозванный сменой пароля токен не расходует лимит владельца; сумму по всем сессиям пользователя (те же 100) считает `createUserRateLimiter` после `sessionGuard`, куда отозванные сессии не доходят (BE-164); счётчики — в памяти процесса. `POST /api/auth/login` без токена с несжатым телом до 4 КБ здесь не считается (BE-245): иначе запросы одного ученика закрывали бы вход всей школе. Для него здесь отдельный потолок — 3000 в минуту на IP до разбора тела (BE-248).
+  - Вход и смена пароля считают только неудачные попытки, у каждого лимита свой счётчик (BE-138): `createLoginLimiters` — 60 за 5 минут на IP (учётки, в которые с этого адреса уже входили, считаются отдельно, до 300, BE-245), неудачи не больше чем в 100 разных таких учёток за 5 минут на IP, остальные идут по лимиту 60 (`LoginProbeStore`, BE-248: ограничивает поиск учёток, в которые с адреса уже входили; первое срабатывание за окно — строка `[LOGIN_PROBE_LIMIT]` в логе), 100 любых входов в минуту на пару email + IP, на email 10 за 15 минут с одного IP и 50 со всех (одинаково для существующих и нет; порог 50 не действует на адреса с успешным входом за последние 30 дней — `TrustedLoginStore`, BE-202; первое срабатывание за окно — строка `[LOGIN_ACCOUNT_LIMIT]` в логе), `createPasswordChangeLimiter` — 10 за 15 минут на пользователя. Ответы 5xx попыткой не считаются (BE-201). Счётчики и доверенные адреса — в памяти процесса и сбрасываются при перезапуске.
+  - `writeRateLimiter`: 30 запросов в минуту на пользователя (BE-232), счётчик общий — создание и завершение дедлайна, заявка на выезд, сброс пароля администратором.
 
 ---
 
 ## 7. Результаты комплексного аудита и модернизации (ECC Workflow)
 
-В рамках выполнения регламента [AGENTS.md](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/AGENTS.md) проект прошел двухфазную модернизацию:
+В рамках выполнения регламента [AGENTS.md](../AGENTS.md) проект прошел двухфазную модернизацию:
 
 ### 7.1. Фаза 1: Бэкенд и безопасность (Clean Architecture & TDD)
 1. **Строгое разделение слоев:**
    - Выделены интерфейсы `IRoomRepository`, `IRequestRepository`, `ICanteenMenuRepository` в доменном слое.
    - Разработаны in-memory реализации репозиториев для обеспечения полного автономного тестирования без внешней БД.
 2. **Безопасность (AgentShield):**
-   - Внедрен статический анализатор `AgentShield` ([AgentShield.ts](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/src/shared/security/AgentShield.ts)), гарантирующий отсутствие прямых вызовов БД, SQL-запросов и драйверов (`pg`, `Pool`, `Client`) внутри контроллеров.
+   - Внедрен статический анализатор `AgentShield` ([AgentShield.ts](../backend/src/shared/security/AgentShield.ts)), гарантирующий отсутствие прямых вызовов БД, SQL-запросов и драйверов (`pg`, `Pool`, `Client`) внутри контроллеров.
    - Срок жизни JWT-токена приведен к 7 дням (`7d`), в payload включены `userId`, `email` и `role`.
 3. **Паттерн Result & TDD:**
    - Покрыты интеграционными тестами все существующие маршруты (19 сьютов, 213 тестов, 100% PASS).

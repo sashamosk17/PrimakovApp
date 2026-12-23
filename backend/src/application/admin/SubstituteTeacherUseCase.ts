@@ -1,7 +1,11 @@
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Lesson } from "../../domain/entities/Lesson";
+import { Schedule } from "../../domain/entities/Schedule";
 import { Result } from "../../shared/Result";
 import { ScheduleCollisionGuard } from "../../domain/services/ScheduleCollisionGuard";
+import { NotifySubstitutionUseCase, SubstitutionEvent } from "../notification/NotifySubstitutionUseCase";
+import { ensureActiveTeacher } from "./teacherExists";
 
 export interface SubstituteTeacherInput {
   scheduleId?: string;
@@ -13,7 +17,9 @@ export interface SubstituteTeacherInput {
 export class SubstituteTeacherUseCase {
   constructor(
     private readonly scheduleRepo: IScheduleRepository,
-    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard()
+    private readonly userRepo: IUserRepository,
+    private readonly collisionGuard: ScheduleCollisionGuard = new ScheduleCollisionGuard(),
+    private readonly notifySubstitution?: NotifySubstitutionUseCase
   ) {}
 
   async execute(input: SubstituteTeacherInput): Promise<Result<Lesson>> {
@@ -21,31 +27,32 @@ export class SubstituteTeacherUseCase {
       return Result.fail("Lesson ID and new Teacher ID are required");
     }
 
-    let schedule = input.scheduleId
-      ? await this.scheduleRepo.findById(input.scheduleId)
-      : undefined;
-
-    // If schedule not found directly by scheduleId, scan all schedules
-    const allRes = await this.scheduleRepo.getAll();
-    const allSchedules = allRes.isSuccess && allRes.value ? allRes.value : [];
-
-    if (!schedule) {
-      schedule = allSchedules.find((s) =>
-        s.lessons.some((l) => l.id === input.lessonId)
-      );
+    const teacher = await ensureActiveTeacher(this.userRepo, input.newTeacherId);
+    if (teacher.isFailure) {
+      return Result.fail(teacher.error as string);
     }
 
-    if (!schedule) {
-      return Result.fail("Schedule or lesson not found");
-    }
+    // Урок и расписания даты читаются под блокировкой: параллельная правка не теряется (BE-169)
+    let event: SubstitutionEvent | undefined;
+    const saved = await this.scheduleRepo.substituteTeacher(input.lessonId, input.scheduleId, (lesson, schedule, sameDay) => {
+      const substituted = this.substitute(input, lesson, schedule, sameDay);
+      // Тот же учитель — повтор запроса или правка комментария, уведомлять не о чем
+      if (substituted.isSuccess && lesson.teacherId.toLowerCase() !== input.newTeacherId.toLowerCase()) {
+        event = { lesson: substituted.value, previousTeacherId: lesson.teacherId, groupId: schedule.groupId, date: schedule.date };
+      }
+      return substituted;
+    });
+    // После записи: сбой уведомления замену не отменяет (BE-176)
+    if (saved.isSuccess && event) await this.notifySubstitution?.execute(event);
+    return saved;
+  }
 
-    const lessonIndex = schedule.lessons.findIndex((l) => l.id === input.lessonId);
-    if (lessonIndex === -1) {
-      return Result.fail("Lesson not found in schedule");
-    }
-
-    const oldLesson = schedule.lessons[lessonIndex];
-
+  private substitute(
+    input: SubstituteTeacherInput,
+    oldLesson: Lesson,
+    schedule: Schedule,
+    sameDay: Schedule[]
+  ): Result<Lesson> {
     // Check collision guard for the new substitute teacher (checking teacher availability)
     const collisionCheck = this.collisionGuard.validate({
       date: schedule.date,
@@ -56,36 +63,27 @@ export class SubstituteTeacherUseCase {
       excludeLessonId: oldLesson.id,
       checkGroup: false,
       checkRoom: false,
-      allSchedules: allSchedules.length > 0 ? allSchedules : [schedule],
+      allSchedules: sameDay,
     });
 
     if (collisionCheck.isFailure) {
       return Result.fail(collisionCheck.error || "Schedule collision detected");
     }
 
-    const updatedHomeworkDesc = input.comment
-      ? `${oldLesson.homeworkDescription ? oldLesson.homeworkDescription + " | " : ""}[Замена: ${input.comment}]`
-      : oldLesson.homeworkDescription;
-
-    const updatedLesson = new Lesson(
-      oldLesson.id,
-      oldLesson.subject,
-      input.newTeacherId,
-      oldLesson.timeSlot,
-      oldLesson.room,
-      oldLesson.floor,
-      oldLesson.hasHomework,
-      updatedHomeworkDesc
+    return Result.ok(
+      new Lesson(
+        oldLesson.id,
+        oldLesson.subject,
+        input.newTeacherId,
+        oldLesson.timeSlot,
+        oldLesson.room,
+        oldLesson.floor,
+        oldLesson.hasHomework,
+        oldLesson.homeworkDescription,
+        undefined,
+        // Без комментария прежний убирается: он относился к прошлой замене (BE-213)
+        input.comment?.trim() || undefined
+      )
     );
-
-    schedule.lessons[lessonIndex] = updatedLesson;
-    schedule.updatedAt = new Date();
-
-    const saveRes = await this.scheduleRepo.update(schedule);
-    if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to update schedule lesson");
-    }
-
-    return Result.ok(updatedLesson);
   }
 }

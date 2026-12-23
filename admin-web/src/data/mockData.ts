@@ -297,7 +297,8 @@ export const MOCK_STORIES: Story[] = [
     linkText: "Подробнее о конференции",
     createdAt: "2026-11-01T10:00:00Z",
     expiresAt: "2026-11-08T10:00:00Z",
-    viewedBy: ["usr-1", "usr-2", "usr-3"],
+    viewed: true,
+    viewCount: 3,
   },
   {
     id: "story-2",
@@ -308,7 +309,8 @@ export const MOCK_STORIES: Story[] = [
     linkText: "Смотреть фотоотчет",
     createdAt: "2026-11-02T12:00:00Z",
     expiresAt: "2026-11-09T12:00:00Z",
-    viewedBy: ["usr-1"],
+    viewed: true,
+    viewCount: 1,
   },
   {
     id: "story-3",
@@ -319,7 +321,8 @@ export const MOCK_STORIES: Story[] = [
     linkText: "Подать заявку",
     createdAt: "2026-11-03T09:00:00Z",
     expiresAt: "2026-11-10T09:00:00Z",
-    viewedBy: [],
+    viewed: false,
+    viewCount: 0,
   },
 ];
 

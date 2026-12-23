@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { AppError } from "../../shared/errors/AppError";
+import { describeError } from "../../shared/describeError";
 
 /** Ошибки body-parser (`express.json`) с кодом 4xx: известные типы → код ответа. */
 const BODY_PARSER_ERRORS: Record<string, { code: string; message: string }> = {
@@ -44,7 +45,7 @@ export const errorHandlerMiddleware = (
   }
 
   // Текст внутренней ошибки (SQL, пути, секреты) клиенту не отдаём — только в серверный лог
-  console.error("Unhandled error:", err);
+  console.error("Unhandled error:", describeError(err));
   return res.status(500).json({
     status: "error",
     error: {

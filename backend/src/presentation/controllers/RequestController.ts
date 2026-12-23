@@ -1,13 +1,14 @@
 import { randomUUID } from "crypto";
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import {
   IRequestRepository,
+  REQUEST_CONFLICT,
   RequestType,
   Request as SupportRequest,
 } from "../../domain/repositories/IRequestRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { AuthenticatedRequest } from "../types";
-import { CreateRequestInput, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
+import { CreateRequestInput, RequestListQuery, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
 import { CreateRequestUseCase } from "../../application/request/CreateRequestUseCase";
 import { GetUserRequestsUseCase } from "../../application/request/GetUserRequestsUseCase";
 import { GetAssignedRequestsUseCase } from "../../application/request/GetAssignedRequestsUseCase";
@@ -18,6 +19,14 @@ import {
 } from "../../application/request/UpdateRequestStatusUseCase";
 import { GetActiveRequestsUseCase } from "../../application/request/GetActiveRequestsUseCase";
 import { GetRequestsByTypeUseCase } from "../../application/request/GetRequestsByTypeUseCase";
+import { GetRequestCommentsUseCase } from "../../application/request/GetRequestCommentsUseCase";
+import { respondWithError } from "./respondWithError";
+
+const UPDATE_ERROR_STATUS: Record<string, number> = {
+  [REQUEST_NOT_FOUND]: 404,
+  [REQUEST_FORBIDDEN]: 403,
+  [REQUEST_CONFLICT]: 409,
+};
 
 export class RequestController {
   constructor(
@@ -25,7 +34,7 @@ export class RequestController {
     private auditRepository?: IAuditRepository
   ) {}
 
-  create = async (req: AuthenticatedRequest, res: Response) => {
+  create = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     // Тело проверено createRequestSchema; id, status, assigneeId и создатель клиентом не задаются
     const body = req.body as CreateRequestInput;
     const requestData: SupportRequest = {
@@ -46,10 +55,7 @@ export class RequestController {
     const result = await useCase.execute(requestData);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.status(201).json({
@@ -63,7 +69,7 @@ export class RequestController {
     });
   };
 
-  getUserRequests = async (req: Request, res: Response) => {
+  getUserRequests = async (req: Request, res: Response, next: NextFunction) => {
     const userId = (req as AuthenticatedRequest).user?.userId;
 
     if (!userId) {
@@ -74,13 +80,10 @@ export class RequestController {
     }
 
     const useCase = new GetUserRequestsUseCase(this.repository);
-    const result = await useCase.execute(userId);
+    const result = await useCase.execute(userId, req.query as unknown as RequestListQuery);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -89,7 +92,7 @@ export class RequestController {
     });
   };
 
-  getAssignedRequests = async (req: Request, res: Response) => {
+  getAssignedRequests = async (req: Request, res: Response, next: NextFunction) => {
     const assigneeId = (req as AuthenticatedRequest).user?.userId;
 
     if (!assigneeId) {
@@ -100,13 +103,10 @@ export class RequestController {
     }
 
     const useCase = new GetAssignedRequestsUseCase(this.repository);
-    const result = await useCase.execute(assigneeId);
+    const result = await useCase.execute(assigneeId, req.query as unknown as RequestListQuery);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -115,7 +115,7 @@ export class RequestController {
     });
   };
 
-  updateStatus = async (req: AuthenticatedRequest, res: Response) => {
+  updateStatus = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const { status, notes } = req.body as UpdateRequestStatusInput;
 
     const useCase = new UpdateRequestStatusUseCase(this.repository, this.auditRepository);
@@ -130,11 +130,7 @@ export class RequestController {
     });
 
     if (result.isFailure) {
-      const code = result.error === REQUEST_NOT_FOUND ? 404 : result.error === REQUEST_FORBIDDEN ? 403 : 400;
-      return res.status(code).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error, UPDATE_ERROR_STATUS[result.error as string] ?? 400);
     }
 
     return res.json({
@@ -143,15 +139,23 @@ export class RequestController {
     });
   };
 
-  getActive = async (req: Request, res: Response) => {
+  getComments = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const { userId, role } = req.user!;
+    const result = await new GetRequestCommentsUseCase(this.repository).execute(req.params.id, { id: userId, role });
+
+    if (result.isFailure) {
+      return respondWithError(res, next, result.error, result.error === REQUEST_NOT_FOUND ? 404 : 400);
+    }
+
+    return res.json({ status: "success", data: result.value });
+  };
+
+  getActive = async (req: Request, res: Response, next: NextFunction) => {
     const useCase = new GetActiveRequestsUseCase(this.repository);
     const result = await useCase.execute();
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -160,7 +164,7 @@ export class RequestController {
     });
   };
 
-  getByType = async (req: Request, res: Response) => {
+  getByType = async (req: Request, res: Response, next: NextFunction) => {
     const { type } = req.params;
     const requestType = type.toUpperCase() as RequestType;
 
@@ -172,13 +176,10 @@ export class RequestController {
     }
 
     const useCase = new GetRequestsByTypeUseCase(this.repository);
-    const result = await useCase.execute(requestType);
+    const result = await useCase.execute(requestType, req.query as unknown as RequestListQuery);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({

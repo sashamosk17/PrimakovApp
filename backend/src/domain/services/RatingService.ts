@@ -5,7 +5,7 @@ import { Result } from "../../shared/Result";
 export class RatingService {
   constructor(private readonly ratingRepository: IRatingRepository) {}
 
-  public async rate(rating: Rating): Promise<Result<void>> {
+  public async rate(rating: Rating): Promise<Result<Rating>> {
     return this.ratingRepository.save(rating);
   }
 

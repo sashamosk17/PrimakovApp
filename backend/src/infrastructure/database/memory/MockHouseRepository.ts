@@ -1,11 +1,39 @@
 import { HousePointTransaction, HouseName } from "../../../domain/entities/HousePointTransaction";
-import { IHouseRepository, HouseStanding } from "../../../domain/repositories/IHouseRepository";
+import {
+  HOUSE_AWARD_REPEAT_WINDOW_MS,
+  HouseAwardOutcome,
+  HouseStanding,
+  IHouseRepository,
+} from "../../../domain/repositories/IHouseRepository";
 
 export class MockHouseRepository implements IHouseRepository {
   private transactions: HousePointTransaction[] = [];
 
-  async addPoints(transaction: HousePointTransaction): Promise<void> {
+  /** students — активные ученики и их Дома: остальным начислить нельзя, как в Postgres. */
+  constructor(private readonly students: { id: string; house: HouseName }[] = []) {}
+
+  async addPoints(transaction: HousePointTransaction): Promise<HouseAwardOutcome> {
+    const { studentId, house } = transaction;
+    if (studentId && !this.students.some((s) => s.id === studentId && s.house === house)) {
+      return "INVALID_STUDENT";
+    }
+    if (this.transactions.some((saved) => this.isRepeat(saved, transaction))) {
+      return "DUPLICATE";
+    }
     this.transactions.push(transaction);
+    return "CREATED";
+  }
+
+  private isRepeat(saved: HousePointTransaction, next: HousePointTransaction): boolean {
+    return (
+      saved.awardedBy === next.awardedBy &&
+      saved.house === next.house &&
+      saved.points === next.points &&
+      saved.category === next.category &&
+      saved.reason === next.reason &&
+      (saved.studentId ?? null) === (next.studentId ?? null) &&
+      Math.abs(saved.createdAt.getTime() - next.createdAt.getTime()) < HOUSE_AWARD_REPEAT_WINDOW_MS
+    );
   }
 
   async getRecentTransactions(limit: number = 20): Promise<HousePointTransaction[]> {

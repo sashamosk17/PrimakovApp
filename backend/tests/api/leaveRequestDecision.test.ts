@@ -11,6 +11,7 @@ import { LeaveStatus, WeekendLeaveRequest } from "../../src/domain/entities/Week
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { Result } from "../../src/shared/Result";
 import { signToken } from "../../src/shared/utils/jwt";
+import { freezeTime } from "../helpers/freezeTime";
 
 const LEAVE_ID = "11111111-1111-4111-8111-111111111111";
 const UNKNOWN_ID = "22222222-2222-4222-8222-222222222222";
@@ -22,13 +23,13 @@ const staffAuth = {
   Authorization: `Bearer ${signToken({ userId: STAFF_ID, email: STAFF_EMAIL, role: "STAFF", permissions: [] })}`,
 };
 
-async function createApp(status: LeaveStatus = "PENDING") {
+async function createApp(status: LeaveStatus = "PENDING", authorId = STUDENT_ID) {
   const repo = new MockBoardingRepository();
   const auditRepo = new MockAuditRepository();
   await repo.createLeaveRequest(
     new WeekendLeaveRequest(
       LEAVE_ID,
-      STUDENT_ID,
+      authorId,
       "2026-10-30T17:00:00Z",
       "2026-11-01T21:00:00Z",
       "PARENTS",
@@ -50,6 +51,25 @@ async function createApp(status: LeaveStatus = "PENDING") {
 }
 
 describe("PATCH /boarding/admin/leave-requests/:id/status (BE-79)", () => {
+  // До возвращения из заявки createApp: просроченную одобрить нельзя (BE-219)
+  beforeEach(() => freezeTime("2026-10-29T09:00:00.000Z"));
+  afterEach(() => jest.useRealTimers());
+
+  it("просроченная заявка: одобрить нельзя — 400, отклонить можно (BE-219)", async () => {
+    const { decide, storedStatus, audit } = await createApp();
+    jest.setSystemTime(new Date("2026-11-01T21:00:00.000Z")); // ровно время возвращения
+
+    const approved = await decide(LEAVE_ID, "APPROVED");
+
+    expect(approved.status).toBe(400);
+    expect(JSON.stringify(approved.body)).toContain("Leave request return date has already passed");
+    expect(await storedStatus()).toBe("PENDING");
+    expect(await audit()).toHaveLength(0);
+
+    expect((await decide(LEAVE_ID, "REJECTED")).status).toBe(200);
+    expect(await storedStatus()).toBe("REJECTED");
+  });
+
   it.each(["APPROVED", "REJECTED"] as const)("PENDING → %s: 200 и запись в аудит", async (next) => {
     const { decide, storedStatus, audit } = await createApp();
 
@@ -101,6 +121,21 @@ describe("PATCH /boarding/admin/leave-requests/:id/status (BE-79)", () => {
     const res = await decide(LEAVE_ID, next);
 
     expect(res.status).toBe(400);
+    expect(await storedStatus()).toBe(current);
+    expect(await audit()).toHaveLength(0);
+  });
+
+  it.each([
+    ["PENDING", "APPROVED"],
+    ["PENDING", "REJECTED"],
+    ["REJECTED", "APPROVED"],
+  ] as const)("собственная заявка сотрудника %s → %s: 403, статус и аудит не меняются (BE-182)", async (current, next) => {
+    const { decide, storedStatus, audit } = await createApp(current, STAFF_ID);
+
+    const res = await decide(LEAVE_ID, next);
+
+    expect(res.status).toBe(403);
+    expect(res.body.status).toBe("error");
     expect(await storedStatus()).toBe(current);
     expect(await audit()).toHaveLength(0);
   });

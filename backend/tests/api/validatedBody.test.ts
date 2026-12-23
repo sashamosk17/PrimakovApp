@@ -91,7 +91,7 @@ describe("PATCH /api/admin/users/:id — контактные поля (BE-147)"
 
     expect(res.status).toBe(200);
     const user = (await userRepo.findById(USER_ID)).value!;
-    expect([user.birthDate, user.phone, user.telegram]).toEqual([null, null, null]);
+    expect([user.birthDate, user.phone, user.telegram]).toEqual([undefined, undefined, undefined]);
   });
 
   it.each([

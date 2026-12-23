@@ -1,15 +1,12 @@
 import { randomUUID } from "crypto";
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types";
-import {
-  RateTeacherUseCase,
-  TEACHER_LOOKUP_FAILED,
-  TEACHER_NOT_FOUND,
-} from "../../application/rating/RateTeacherUseCase";
+import { RateTeacherUseCase, TEACHER_NOT_FOUND } from "../../application/rating/RateTeacherUseCase";
 import { AppError } from "../../shared/errors/AppError";
 import { GetTeacherRatingsUseCase } from "../../application/rating/GetTeacherRatingsUseCase";
 import { Rating } from "../../domain/entities/Rating";
 import type { RateTeacherInput } from "../../domain/validation/ratingSchemas";
+import { respondWithError } from "./respondWithError";
 
 export class RatingController {
   constructor(
@@ -37,21 +34,20 @@ export class RatingController {
       if (result.error === TEACHER_NOT_FOUND) {
         return next(new AppError(TEACHER_NOT_FOUND, 404, "NOT_FOUND"));
       }
-      if (result.error === TEACHER_LOOKUP_FAILED) {
-        return next(new Error(TEACHER_LOOKUP_FAILED));
-      }
+      // Остальное — сбой хранилища: 500 через errorHandlerMiddleware
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
 
+      const saved = result.value;
       return res.status(201).json({
         status: "success",
         data: {
-          id: rating.id,
-          teacherId: rating.teacherId,
-          rate: rating.value,
-          comment: rating.comment,
-          createdAt: rating.createdAt.toISOString()
+          id: saved.id,
+          teacherId: saved.teacherId,
+          rate: saved.value,
+          comment: saved.comment,
+          createdAt: saved.createdAt.toISOString()
         }
       });
     } catch (error) {
@@ -69,10 +65,10 @@ export class RatingController {
       const result = await this.getTeacherRatingsUseCase.execute(teacherId);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
-      // Автор оценки не раскрывается никому (анонимность отзывов, до FB-01 — docs/features.md §3.5)
+      // Автора отзыва здесь нет ни для какой роли; SUPERADMIN видит его в GET /api/admin/ratings (BE-57)
       const ratings = result.value?.map(r => ({
         id: r.id,
         teacherId: r.teacherId,

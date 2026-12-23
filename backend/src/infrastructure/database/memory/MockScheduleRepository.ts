@@ -1,5 +1,13 @@
-import { IScheduleRepository } from "../../../domain/repositories/IScheduleRepository";
+import {
+  IScheduleRepository,
+  LESSON_NOT_FOUND,
+  LessonCheck,
+  LessonSubstitution,
+  SCHEDULE_NOT_FOUND,
+  SCHEDULE_OR_LESSON_NOT_FOUND,
+} from "../../../domain/repositories/IScheduleRepository";
 import { Result } from "../../../shared/Result";
+import { moscowDateKey, utcDateKey } from "../../../shared/utils/moscowTime";
 import { Schedule } from "../../../domain/entities/Schedule";
 import { Lesson } from "../../../domain/entities/Lesson";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
@@ -167,9 +175,10 @@ export class MockScheduleRepository implements IScheduleRepository {
           const lessonDefs = schedule[dayIdx];
           if (!lessonDefs || lessonDefs.length === 0) continue;
 
-          const date = new Date(weekStart);
-          date.setDate(weekStart.getDate() + dayIdx);
-          date.setHours(0, 0, 0, 0);
+          const localDay = new Date(weekStart);
+          localDay.setDate(weekStart.getDate() + dayIdx);
+          // DATE расписания в домене — UTC-полночь календарного дня, как в PostgresScheduleRepository.
+          const date = new Date(Date.UTC(localDay.getFullYear(), localDay.getMonth(), localDay.getDate()));
 
           // Уникальные id уроков с учётом недели
           const lessons = lessonDefs.map((def) => {
@@ -191,21 +200,17 @@ export class MockScheduleRepository implements IScheduleRepository {
   }
 
   async getScheduleByGroup(groupId: string): Promise<Result<Schedule | null>> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = moscowDateKey(new Date());
     const schedule = this.schedules.find(
-      (s) => s.groupId === groupId && s.date.toDateString() === today.toDateString()
+      (s) => s.groupId === groupId && utcDateKey(s.date) === today
     ) || this.schedules.find((s) => s.groupId === groupId) || null;
     return Result.ok(schedule);
   }
 
   async getScheduleByDate(groupId: string, date: Date): Promise<Result<Schedule | null>> {
-    const target = new Date(date);
-    target.setHours(0, 0, 0, 0);
+    const target = utcDateKey(date);
     const schedule =
-      this.schedules.find(
-        (s) => s.groupId === groupId && s.date.toDateString() === target.toDateString()
-      ) || null;
+      this.schedules.find((s) => s.groupId === groupId && utcDateKey(s.date) === target) || null;
     return Result.ok(schedule);
   }
 
@@ -215,25 +220,40 @@ export class MockScheduleRepository implements IScheduleRepository {
     return this.getScheduleByDate(groupId, date);
   }
 
+  async getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>> {
+    const target = utcDateKey(date);
+    const lessons = this.schedules
+      .filter((s) => utcDateKey(s.date) === target)
+      .flatMap((s) => s.lessons)
+      .filter((l) => l.teacherId === teacherId)
+      .sort((a, b) => a.timeSlot.startTime.localeCompare(b.timeSlot.startTime));
+    return Result.ok(lessons);
+  }
+
   async findById(id: string): Promise<Schedule | undefined> {
     return this.schedules.find((s) => s.id === id);
+  }
+
+  async createIfAbsent(schedule: Schedule): Promise<Result<Schedule>> {
+    const existing = this.findSameDay(schedule);
+    if (existing) return Result.ok(existing);
+    this.schedules.push(schedule);
+    return Result.ok(schedule);
+  }
+
+  private findSameDay(schedule: Schedule): Schedule | undefined {
+    const day = utcDateKey(schedule.date);
+    return this.schedules.find((s) => s.groupId === schedule.groupId && utcDateKey(s.date) === day);
   }
 
   async getAll(): Promise<Result<Schedule[]>> {
     return Result.ok([...this.schedules]);
   }
 
-  async update(schedule: Schedule): Promise<Result<void>> {
-    const idx = this.schedules.findIndex((s) => s.id === schedule.id);
-    if (idx >= 0) {
-      this.schedules[idx] = schedule;
-    } else {
-      this.schedules.push(schedule);
-    }
-    return Result.ok();
-  }
-
   async save(schedule: Schedule): Promise<Result<void>> {
+    // Уникальный индекс (group_id, date), как в Postgres
+    const sameDay = this.findSameDay(schedule);
+    if (sameDay && sameDay.id !== schedule.id) return Result.fail("Failed to save schedule");
     const existingIndex = this.schedules.findIndex(
       (s) => s.id === schedule.id
     );
@@ -243,5 +263,52 @@ export class MockScheduleRepository implements IScheduleRepository {
       this.schedules.push(schedule);
     }
     return Result.ok();
+  }
+
+  // В правках урока нет await — они неделимы, как транзакция в Postgres.
+  async addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>> {
+    const schedule = this.schedules.find((s) => s.id === scheduleId);
+    if (!schedule) return Result.fail(SCHEDULE_NOT_FOUND);
+
+    const checked = check(schedule, this.sameDay(schedule));
+    if (checked.isSuccess) this.replaceLessons(schedule, [...schedule.lessons, lesson]);
+    return checked;
+  }
+
+  async substituteTeacher(
+    lessonId: string,
+    scheduleId: string | undefined,
+    substitute: LessonSubstitution
+  ): Promise<Result<Lesson>> {
+    const schedule =
+      this.schedules.find((s) => s.id === scheduleId) ??
+      this.schedules.find((s) => s.lessons.some((l) => l.id === lessonId));
+    if (!schedule) return Result.fail(SCHEDULE_OR_LESSON_NOT_FOUND);
+    const lesson = schedule.lessons.find((l) => l.id === lessonId);
+    if (!lesson) return Result.fail(LESSON_NOT_FOUND);
+
+    const substituted = substitute(lesson, schedule, this.sameDay(schedule));
+    if (substituted.isSuccess) {
+      this.replaceLessons(schedule, schedule.lessons.map((l) => (l.id === lessonId ? substituted.value : l)));
+    }
+    return substituted;
+  }
+
+  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>> {
+    const schedule = this.schedules.find((s) => s.id === scheduleId);
+    if (!schedule) return Result.fail(SCHEDULE_NOT_FOUND);
+    if (!schedule.lessons.some((l) => l.id === lessonId)) return Result.fail(LESSON_NOT_FOUND);
+
+    this.replaceLessons(schedule, schedule.lessons.filter((l) => l.id !== lessonId));
+    return Result.ok();
+  }
+
+  private sameDay(schedule: Schedule): Schedule[] {
+    return this.schedules.filter((s) => utcDateKey(s.date) === utcDateKey(schedule.date));
+  }
+
+  private replaceLessons(schedule: Schedule, lessons: Lesson[]): void {
+    schedule.lessons = lessons;
+    schedule.updatedAt = new Date();
   }
 }

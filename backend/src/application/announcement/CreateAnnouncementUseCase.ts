@@ -1,6 +1,7 @@
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { Announcement } from "../../domain/entities/Announcement";
 import { Result } from "../../shared/Result";
+import { storageFailure } from "../../shared/storageFailure";
 import { randomUUID } from "crypto";
 
 export interface CreateAnnouncementInput {
@@ -37,7 +38,7 @@ export class CreateAnnouncementUseCase {
 
     const saveRes = await this.announcementRepo.save(announcement);
     if (saveRes.isFailure) {
-      return Result.fail(saveRes.error || "Failed to save announcement");
+      return storageFailure("Failed to save announcement", saveRes.error);
     }
 
     return Result.ok(announcement);

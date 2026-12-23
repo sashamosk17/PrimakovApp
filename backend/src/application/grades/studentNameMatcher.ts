@@ -13,14 +13,24 @@ const MAX_NAME_WORDS = 10;
 
 export type StudentMatch =
   | { kind: "found"; studentId: string }
-  | { kind: "ambiguous" }
+  | { kind: "ambiguous"; studentIds: string[] }
   | { kind: "not_found" };
 
+/** Пробелы (и неразрывные), дефисы, тире и знак минус — разделители в записи класса. */
+const ONLY_SEPARATORS = /^[\s\p{Pd}\u2212]*$/u;
+/** Только между номером и литерой: «10-А» — это «10А», а «1-1А» не должно стать «11А». */
+const NUMBER_LETTER_SEPARATOR = /(\d)[\s\p{Pd}\u2212]+(?=\p{L})/gu;
+
 export function normalizeGroup(group?: string | null): string {
-  return (group || "").trim().toUpperCase().replace(/[A-Z]/g, (ch) => LATIN_TO_CYRILLIC[ch] || ch);
+  const raw = (group || "").trim();
+  if (ONLY_SEPARATORS.test(raw)) return "";
+  return raw
+    .toUpperCase()
+    .replace(/[A-Z]/g, (ch) => LATIN_TO_CYRILLIC[ch] || ch)
+    .replace(NUMBER_LETTER_SEPARATOR, "$1");
 }
 
-function normalizeName(name: string): string {
+export function normalizeName(name: string): string {
   return name.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
 }
 
@@ -75,7 +85,7 @@ export class StudentNameMatcher {
     for (const { order, name } of nameVariants(normalizeName(rawName))) {
       this.idsByKey.get(this.key(group, order, name))?.forEach((id) => ids.add(id));
     }
-    if (ids.size > 1) return { kind: "ambiguous" };
+    if (ids.size > 1) return { kind: "ambiguous", studentIds: [...ids] };
     const [studentId] = ids;
     return studentId ? { kind: "found", studentId } : { kind: "not_found" };
   }

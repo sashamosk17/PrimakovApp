@@ -1,15 +1,20 @@
 import { z } from "zod";
+import { parseSchoolMoment } from "../../shared/utils/moscowTime";
+import { leavePeriod } from "../entities/WeekendLeaveRequest";
 
 /** Длина колонок departure_date / return_date (VARCHAR(50)) в 027_CreateHouseAndBoardingTables.sql. */
 const DATE_MAX_LENGTH = 50;
 
-/** Без `.trim()`: длину проверяем по исходной строке, лишние пробелы не должны её скрывать. */
+/**
+ * Строгий ISO, без смещения — МСК (BE-154); в БД строка хранится как прислана.
+ * Без `.trim()`: длину проверяем по исходной строке, лишние пробелы не должны её скрывать.
+ */
 const leaveDate = (field: string) =>
   z
     .string()
     .min(1, `${field} is required`)
     .max(DATE_MAX_LENGTH, `${field} too long`)
-    .refine((value) => !Number.isNaN(Date.parse(value)), `${field} must be a valid date`);
+    .refine((value) => parseSchoolMoment(value) !== undefined, `${field} must be a valid date`);
 
 /**
  * Тело `POST /boarding/check-in`. Мобильный клиент шлёт null в пустых полях.
@@ -32,10 +37,13 @@ export const createLeaveRequestSchema = z
     guardianConfirmed: z.boolean().optional(),
   })
   .strict()
-  .refine((body) => Date.parse(body.returnDate) >= Date.parse(body.departureDate), {
-    message: "returnDate must not be before departureDate",
-    path: ["returnDate"],
-  });
+  .refine(
+    (body) => {
+      const { start, end } = leavePeriod(body.departureDate, body.returnDate);
+      return start < end;
+    },
+    { message: "returnDate must be after departureDate", path: ["returnDate"] }
+  );
 
 /** Тело `PATCH /boarding/admin/leave-requests/:id/status`. */
 export const updateLeaveRequestStatusSchema = z

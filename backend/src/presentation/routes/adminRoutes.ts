@@ -29,7 +29,9 @@ import {
   teacherSubjectParamsSchema,
   userIdParamsSchema,
 } from "../../domain/validation/adminParamsSchemas";
-import { adminUpdateRequestSchema, requestIdParamsSchema } from "../../domain/validation/requestSchemas";
+import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
+import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
+import { adminUpdateRequestSchema, requestIdParamsSchema, requestListQuerySchema } from "../../domain/validation/requestSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
@@ -39,14 +41,17 @@ import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
+import { NotifySubstitutionUseCase } from "../../application/notification/NotifySubstitutionUseCase";
+import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { BoardingHours } from "../../application/boarding/curfewClock";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
-import { validate, validateParams } from "../middleware/validationMiddleware";
+import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 
 export interface AdminRoutesDependencies {
   userRepository: IUserRepository;
@@ -59,6 +64,9 @@ export interface AdminRoutesDependencies {
   gradeRepository?: IGradeRepository;
   boardingRepository?: IBoardingRepository;
   auditRepository?: IAuditRepository;
+  boardingHours?: BoardingHours;
+  deadlineRepository?: IDeadlineRepository;
+  notifySubstitution?: NotifySubstitutionUseCase;
 }
 
 export function adminRoutes(deps: AdminRoutesDependencies): Router {
@@ -73,7 +81,10 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     deps.canteenMenuRepository,
     deps.gradeRepository,
     deps.boardingRepository,
-    deps.auditRepository
+    deps.auditRepository,
+    deps.boardingHours,
+    deps.deadlineRepository,
+    deps.notifySubstitution
   );
 
   const audit: RequestHandler[] = deps.auditRepository
@@ -86,7 +97,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   // 2. Canteen Menu Management (Sprint 2 - ADM-01, BE-24c): единственное поддерево /admin, куда допущен STAFF.
   //    Маршруты объявлены до общей проверки ADMIN/SUPERADMIN; несовпавший /canteen/* уходит в неё → 403.
   const canteenAccess = [requireRoles("STAFF", "ADMIN", "SUPERADMIN"), ...audit];
-  router.get("/canteen/menu/:date", canteenAccess, controller.getCanteenMenuByDate);
+  router.get("/canteen/menu/:date", canteenAccess, validateParams(dateParamsSchema), controller.getCanteenMenuByDate);
   router.post(
     "/canteen/menu",
     canteenAccess,
@@ -131,11 +142,16 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.get("/dashboard", controller.getDashboard);
 
   // Audit Logs (Security & Compliance)
-  router.get("/audit-logs", controller.getAuditLogs);
+  router.get("/audit-logs", validateQuery(auditLogsQuerySchema), controller.getAuditLogs);
 
   // Users Management
-  router.get("/users", controller.getUsers);
-  router.get("/users/:id/profile", validateParams(userIdParamsSchema), controller.getUserProfile);
+  router.get("/users", validateQuery(adminUsersQuerySchema), controller.getUsers);
+  router.get(
+    "/users/:id/profile",
+    validateParams(userIdParamsSchema),
+    validateQuery(profileQuerySchema),
+    controller.getUserProfile
+  );
   router.post("/users", validate(createUserSchema), controller.createUser);
   router.put(
     "/users/:id",
@@ -165,7 +181,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   );
 
   // Service Requests
-  router.get("/requests", controller.getRequests);
+  router.get("/requests", validateQuery(requestListQuerySchema), controller.getRequests);
   router.patch(
     "/requests/:id",
     validateParams(requestIdParamsSchema),

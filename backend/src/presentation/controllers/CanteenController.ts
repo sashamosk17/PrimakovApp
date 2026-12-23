@@ -1,21 +1,19 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { ICanteenMenuRepository, MealType } from "../../domain/repositories/ICanteenMenuRepository";
 import { GetTodaysMenuUseCase } from "../../application/canteen/GetTodaysMenuUseCase";
 import { GetMenuByDateUseCase } from "../../application/canteen/GetMenuByDateUseCase";
 import { GetMenuByDateAndMealTypeUseCase } from "../../application/canteen/GetMenuByDateAndMealTypeUseCase";
+import { respondWithError } from "./respondWithError";
 
 export class CanteenController {
   constructor(private repository: ICanteenMenuRepository) {}
 
-  getTodaysMenu = async (req: Request, res: Response) => {
+  getTodaysMenu = async (req: Request, res: Response, next: NextFunction) => {
     const useCase = new GetTodaysMenuUseCase(this.repository);
     const result = await useCase.execute();
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -24,25 +22,16 @@ export class CanteenController {
     });
   };
 
-  getMenuByDate = async (req: Request, res: Response) => {
+  getMenuByDate = async (req: Request, res: Response, next: NextFunction) => {
     const { date } = req.params;
+    // Дата проверена схемой параметров в canteenRoutes
     const parsedDate = new Date(date);
-
-    if (isNaN(parsedDate.getTime())) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: "Invalid date format" },
-      });
-    }
 
     const useCase = new GetMenuByDateUseCase(this.repository);
     const result = await useCase.execute(parsedDate);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
@@ -51,16 +40,10 @@ export class CanteenController {
     });
   };
 
-  getMenuByDateAndMealType = async (req: Request, res: Response) => {
+  getMenuByDateAndMealType = async (req: Request, res: Response, next: NextFunction) => {
     const { date, mealType } = req.params;
+    // Дата проверена схемой параметров в canteenRoutes
     const parsedDate = new Date(date);
-
-    if (isNaN(parsedDate.getTime())) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: "Invalid date format" },
-      });
-    }
 
     const mealTypeUpper = mealType.toUpperCase() as MealType;
     if (!["BREAKFAST", "LUNCH", "DINNER", "SNACK"].includes(mealTypeUpper)) {
@@ -74,10 +57,7 @@ export class CanteenController {
     const result = await useCase.execute(parsedDate, mealTypeUpper);
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     if (!result.value) {

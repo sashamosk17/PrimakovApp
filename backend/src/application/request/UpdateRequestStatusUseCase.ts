@@ -1,6 +1,9 @@
 import { Result } from "../../shared/Result";
 import {
+  REQUEST_CONFLICT,
   Request,
+  RequestChanges,
+  RequestExpectation,
   IRequestRepository,
   RequestPriority,
   RequestStatus,
@@ -8,13 +11,15 @@ import {
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { isStatusTransitionAllowed } from "../../domain/services/requestStatusPolicy";
+import { isRequestHandler } from "../../domain/services/requestAccessPolicy";
+import { TicketAutoRouter } from "../../domain/services/TicketAutoRouter";
 import { Role } from "../../shared/types";
+import { storageFailure } from "../../shared/storageFailure";
 
 export const REQUEST_NOT_FOUND = "Request not found";
-export const REQUEST_FORBIDDEN = "Only staff, an administrator or the assignee can change the request status";
+export const REQUEST_FORBIDDEN = "Only staff or an administrator can change the request status";
 export const REQUEST_TRANSITION_FORBIDDEN = "A completed or cancelled request cannot change its status";
 export const INVALID_ASSIGNEE = "Invalid assignee";
-export const REQUEST_UPDATE_FAILED = "Failed to update request";
 
 export interface UpdateRequestStatusCommand {
   id: string;
@@ -29,8 +34,6 @@ export interface UpdateRequestStatusCommand {
   ipAddress?: string;
 }
 
-const REQUEST_HANDLERS: readonly Role[] = ["STAFF", "ADMIN", "SUPERADMIN"];
-
 export class UpdateRequestStatusUseCase {
   constructor(
     private requestRepository: IRequestRepository,
@@ -39,21 +42,21 @@ export class UpdateRequestStatusUseCase {
     private userRepository?: IUserRepository
   ) {}
 
-  /** Меняет только переданные поля; смену статуса проверяет по правилам переходов и пишет в аудит. */
+  /** Пишет только поля, отличающиеся от прочитанных, если статус не успели изменить (иначе REQUEST_CONFLICT); смену статуса проверяет по правилам переходов и пишет в аудит. */
   async execute(command: UpdateRequestStatusCommand): Promise<Result<Request>> {
+    // Назначение не даёт права: исполнителя могли перевести в STUDENT или TEACHER (BE-187).
+    // Роль проверяется до поиска заявки, чтобы отказ не раскрывал её существование (BE-220)
+    if (!isRequestHandler(command.actorRole)) {
+      return Result.fail(REQUEST_FORBIDDEN);
+    }
+
     const found = await this.requestRepository.getById(command.id);
     if (found.isFailure) {
-      return this.failUpdate(command.id, found.error);
+      return storageFailure(`Failed to update request ${command.id}`, found.error);
     }
     const current = found.value;
     if (!current) {
       return Result.fail(REQUEST_NOT_FOUND);
-    }
-
-    const isHandler = REQUEST_HANDLERS.includes(command.actorRole);
-    const isAssignee = current.assigneeId !== undefined && current.assigneeId === command.actorId;
-    if (!isHandler && !isAssignee) {
-      return Result.fail(REQUEST_FORBIDDEN);
     }
 
     const status = command.status ?? current.status;
@@ -69,24 +72,47 @@ export class UpdateRequestStatusUseCase {
       }
     }
 
-    const updated: Request = {
-      ...current,
-      status,
-      priority: command.priority ?? current.priority,
-      notes: command.notes === undefined ? current.notes : (command.notes as string | undefined),
-      assigneeId:
-        command.assigneeId === undefined ? current.assigneeId : (command.assigneeId as string | undefined),
-      completedAt: status === "COMPLETED" ? current.completedAt ?? new Date() : current.completedAt,
-      updatedAt: new Date(),
-    };
-    const saved = await this.requestRepository.update(updated);
+    const saved = await this.requestRepository.update(
+      command.id,
+      this.changedFields(command, current),
+      this.expectation(command, current),
+      command.actorId
+    );
     if (saved.isFailure) {
-      return this.failUpdate(command.id, saved.error);
+      if (saved.error === REQUEST_CONFLICT) return Result.fail(REQUEST_CONFLICT);
+      return storageFailure(`Failed to update request ${command.id}`, saved.error);
     }
     if (status !== current.status) {
       await this.recordStatusChange(command, current.status, status);
     }
-    return Result.ok(updated);
+    return Result.ok(saved.value);
+  }
+
+  /** Неизменённое не пишется: иначе по устаревшей копии откатилась бы чужая правка (BE-200). */
+  private changedFields(command: UpdateRequestStatusCommand, current: Request): RequestChanges {
+    const changed = <T>(next: T | undefined, previous: T): T | undefined => (next === previous ? undefined : next);
+    return {
+      status: changed(command.status, current.status),
+      priority: changed(command.priority, current.priority),
+      notes: changed(command.notes, current.notes),
+      assigneeId: changed(command.assigneeId, current.assigneeId),
+      completedAt: command.status === "COMPLETED" && !current.completedAt ? new Date() : undefined,
+      slaDeadlineAt: this.movedSlaDeadline(command, current),
+    };
+  }
+
+  /** Срок считается от создания заявки; у закрытой остаётся прежним. Отметка о нарушении не снимается (BE-230). */
+  private movedSlaDeadline({ priority, status }: UpdateRequestStatusCommand, current: Request): Date | undefined {
+    const nextStatus = status ?? current.status;
+    const isClosed = nextStatus === "COMPLETED" || nextStatus === "CANCELLED";
+    if (!priority || priority === current.priority || isClosed) return undefined;
+    return TicketAutoRouter.calculateSlaDeadline(current.createdAt, priority);
+  }
+
+  /** Сотрудник, бывший исполнителем на момент чтения, не пишет после переназначения (BE-200). */
+  private expectation(command: UpdateRequestStatusCommand, current: Request): RequestExpectation {
+    const writesAsAssignee = command.actorRole === "STAFF" && current.assigneeId === command.actorId;
+    return { status: current.status, assigneeId: writesAsAssignee ? command.actorId : undefined };
   }
 
   /** Исполнитель — существующий активный сотрудник, который вправе обрабатывать заявки. */
@@ -94,17 +120,11 @@ export class UpdateRequestStatusUseCase {
     if (!this.userRepository) return Result.fail(INVALID_ASSIGNEE);
     const found = await this.userRepository.findById(assigneeId);
     if (found.isFailure) {
-      return this.failUpdate(requestId, found.error);
+      return storageFailure(`Failed to update request ${requestId}`, found.error);
     }
     const user = found.value;
-    const canHandle = user !== null && user.isActive && REQUEST_HANDLERS.includes(user.role);
+    const canHandle = user !== null && user.isActive && isRequestHandler(user.role);
     return canHandle ? Result.ok() : Result.fail(INVALID_ASSIGNEE);
-  }
-
-  /** Причина сбоя БД остаётся в серверном логе, клиенту уходит фиксированный текст. */
-  private failUpdate<T>(requestId: string, cause?: string): Result<T> {
-    console.error("Failed to update request:", requestId, cause);
-    return Result.fail(REQUEST_UPDATE_FAILED);
   }
 
   /** Заметки в журнал не попадают. Сбой журнала не отменяет уже сохранённую смену статуса. */

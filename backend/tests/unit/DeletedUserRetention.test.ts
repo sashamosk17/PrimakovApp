@@ -94,3 +94,25 @@ describe("PurgeDeletedUsersUseCase", () => {
     jest.restoreAllMocks();
   });
 });
+
+describe("MockUserRepository: удалённая учётка (BE-101)", () => {
+  it("save удалённой учётки — Result.fail, профиль не меняется", async () => {
+    const repo = await repoWith(user("gone"));
+    await repo.delete("gone");
+    const edited = user("gone");
+    edited.firstName = "Призрак";
+
+    const result = await repo.save(edited);
+
+    expect(result.isFailure).toBe(true);
+    expect((await repo.findById("gone")).value).toBeNull();
+    expect((await repo.purgeDeletedBefore(new Date("2100-01-01"))).value).toBe(1);
+  });
+
+  it("повторное удаление — Result.fail", async () => {
+    const repo = await repoWith(user("twice"));
+    await repo.delete("twice");
+
+    expect((await repo.delete("twice")).isFailure).toBe(true);
+  });
+});

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/avatar_sheet.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_spacing.dart';
 import '../../config/app_localizations.dart';
@@ -138,244 +140,19 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
     );
   }
 
-  void _showAvatarSelectionSheet(User? user) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final currentAvatar = user?.avatarUrl ?? '';
-    final urlController = TextEditingController(text: currentAvatar);
-
-    final presetAvatars = [
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
-      'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400',
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400',
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400',
-      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400',
-      'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=400',
-    ];
-
-    showModalBottomSheet(
+  Future<void> _showAvatarSelectionSheet(User? user) async {
+    final en = AppLocalizations.of(context).locale.languageCode == 'en';
+    final updated = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (bottomSheetContext) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final selectedUrl = urlController.text.trim();
-
-          return Container(
-            padding: EdgeInsets.only(
-              left: 24,
-              right: 24,
-              top: 16,
-              bottom: MediaQuery.of(bottomSheetContext).viewInsets.bottom + 24,
-            ),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurfaceContainer : Colors.white,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withAlpha((0.2 * 255).round()),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Фото профиля',
-                    style: TextStyle(
-                      fontFamily: 'Manrope',
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Выберите изображение из галереи гимназии или укажите прямую ссылку',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  // Current / Preview Avatar
-                  Center(
-                    child: Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isDark ? AppColors.darkSurfaceContainerHigh : const Color(0xFFF0F0F2),
-                        border: Border.all(
-                          color: theme.colorScheme.primary,
-                          width: 3,
-                        ),
-                      ),
-                      child: ClipOval(
-                        child: selectedUrl.isNotEmpty
-                            ? Image.network(
-                                selectedUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Icon(
-                                  Icons.broken_image,
-                                  size: 40,
-                                  color: theme.colorScheme.primary,
-                                ),
-                              )
-                            : Icon(
-                                Icons.person,
-                                size: 48,
-                                color: theme.colorScheme.primary,
-                              ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Коллекция аватаров Гимназии',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 64,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: presetAvatars.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 12),
-                      itemBuilder: (context, index) {
-                        final preset = presetAvatars[index];
-                        final isSelected = selectedUrl == preset;
-                        return GestureDetector(
-                          onTap: () {
-                            setModalState(() {
-                              urlController.text = preset;
-                            });
-                          },
-                          child: Container(
-                            width: 64,
-                            height: 64,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isSelected ? theme.colorScheme.primary : Colors.transparent,
-                                width: 3,
-                              ),
-                            ),
-                            child: ClipOval(
-                              child: Image.network(
-                                preset,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: urlController,
-                    onChanged: (_) => setModalState(() {}),
-                    decoration: InputDecoration(
-                      labelText: 'URL изображения',
-                      hintText: 'https://example.com/avatar.jpg',
-                      prefixIcon: const Icon(Icons.link),
-                      suffixIcon: urlController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                setModalState(() {
-                                  urlController.clear();
-                                });
-                              },
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      if (currentAvatar.isNotEmpty) ...[
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () async {
-                              try {
-                                await ref
-                                    .read(profileProvider.notifier)
-                                    .updateProfile(avatarUrl: '');
-                                ref.read(authProvider.notifier).fetchCurrentUser();
-                                if (bottomSheetContext.mounted) {
-                                  Navigator.pop(bottomSheetContext);
-                                }
-                                _showFloatingSnackBar('Фото удалено');
-                              } catch (e) {
-                                _showFloatingSnackBar('Ошибка: $e', isError: true);
-                              }
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFBA1A1A),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: const Text('Удалить'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            final targetUrl = urlController.text.trim();
-                            try {
-                              await ref
-                                  .read(profileProvider.notifier)
-                                  .updateProfile(avatarUrl: targetUrl);
-                              ref.read(authProvider.notifier).fetchCurrentUser();
-                              if (bottomSheetContext.mounted) {
-                                Navigator.pop(bottomSheetContext);
-                              }
-                              _showFloatingSnackBar('Фото профиля успешно сохранено');
-                            } catch (e) {
-                              _showFloatingSnackBar('Ошибка сохранения фото: $e', isError: true);
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: theme.colorScheme.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text('Сохранить'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+      builder: (_) => AvatarSheet(
+        current: user?.avatarUrl,
+        save: (value) => ref.read(profileProvider.notifier).updateProfile(avatarUrl: value),
       ),
     );
+    if (mounted && updated == true) {
+      _showFloatingSnackBar(en ? 'Profile photo updated' : 'Фото профиля обновлено');
+    }
   }
 
   void _showActiveSessionsSheet() {
@@ -1553,33 +1330,14 @@ class _ProfileHeader extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(20),
-                  child: avatarUrl != null && avatarUrl!.trim().isNotEmpty
-                      ? Image.network(
-                          avatarUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Icon(
-                            Icons.person,
-                            size: 64,
-                            color: houseConfig?.color ?? primaryColor,
-                          ),
-                          loadingBuilder: (context, child, loadingProgress) {
-                            if (loadingProgress == null) return child;
-                            return Center(
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                value: loadingProgress.expectedTotalBytes != null
-                                    ? loadingProgress.cumulativeBytesLoaded /
-                                        loadingProgress.expectedTotalBytes!
-                                    : null,
-                              ),
-                            );
-                          },
-                        )
-                      : Icon(
-                          Icons.person,
-                          size: 64,
-                          color: houseConfig?.color ?? primaryColor,
-                        ),
+                  child: ProfileAvatar(
+                    avatarUrl: avatarUrl,
+                    fallback: Icon(
+                      Icons.person,
+                      size: 64,
+                      color: houseConfig?.color ?? primaryColor,
+                    ),
+                  ),
                 ),
               ),
               Positioned(

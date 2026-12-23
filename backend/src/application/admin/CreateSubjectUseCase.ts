@@ -1,7 +1,8 @@
 import { randomUUID } from "crypto";
-import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
+import { ISubjectRepository, SUBJECT_EXISTS } from "../../domain/repositories/ISubjectRepository";
 import { Subject } from "../../domain/entities/Subject";
 import { Result } from "../../shared/Result";
+import { repositoryFailure } from "../../shared/storageFailure";
 
 export interface CreateSubjectInput {
   name: string;
@@ -25,7 +26,8 @@ export class CreateSubjectUseCase {
       new Date()
     );
 
-    return this.subjectRepo.create(subject);
+    const created = await this.subjectRepo.create(subject);
+    return created.isFailure ? repositoryFailure("Failed to create subject", created.error, [SUBJECT_EXISTS]) : created;
   }
 }
 

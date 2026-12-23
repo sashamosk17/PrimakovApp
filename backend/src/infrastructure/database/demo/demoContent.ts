@@ -32,10 +32,13 @@ const MENU: Readonly<Record<string, readonly Dish[]>> = {
   ],
 };
 
-const MATH_TEACHER = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a21";
-const SCIENCE_TEACHER = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22";
+/** email демо-учётки → её id в этой базе: он может отличаться от id в сиде 007. */
+export type DemoAccountIds = ReadonlyMap<string, string>;
 
-/** предмет → [учитель, кабинет, этаж] */
+const MATH_TEACHER = "teacher.ivanov@primakov.school";
+const SCIENCE_TEACHER = "teacher.sidorov@primakov.school";
+
+/** предмет → [email учителя, кабинет, этаж] */
 const SUBJECTS: Readonly<Record<string, readonly [string, string, number]>> = {
   "Математика": [MATH_TEACHER, "305", 3],
   "История": [MATH_TEACHER, "404", 4],
@@ -67,7 +70,13 @@ const STORIES: readonly (readonly [string, string, string])[] = [
   ["d0000000-0000-4000-8000-000000000002", "Демо: школьный спорт", "Открыта запись в секции баскетбола и волейбола."],
   ["d0000000-0000-4000-8000-000000000003", "Демо: выход в музей", "Запись на экскурсию у классного руководителя."],
 ];
-const STORY_AUTHOR = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31";
+const STORY_AUTHOR = "admin@primakov.school";
+
+function accountId(ids: DemoAccountIds, email: string): string {
+  const id = ids.get(email);
+  if (!id) throw new Error(`Нет демо-учётки ${email}`);
+  return id;
+}
 
 async function seedMenus(client: PoolClient, today: string): Promise<number> {
   let created = 0;
@@ -76,8 +85,8 @@ async function seedMenus(client: PoolClient, today: string): Promise<number> {
     for (const [mealType, dishes] of Object.entries(MENU)) {
       const menu = await client.query(
         `INSERT INTO canteen_menu (id, date, meal_type, is_active)
-         SELECT gen_random_uuid(), $1::date, $2::varchar, true
-         WHERE NOT EXISTS (SELECT 1 FROM canteen_menu WHERE date = $1::date AND meal_type = $2::varchar)
+         VALUES (gen_random_uuid(), $1, $2, true)
+         ON CONFLICT (date, meal_type) DO NOTHING
          RETURNING id`,
         [date, mealType]
       );
@@ -95,19 +104,19 @@ async function seedMenus(client: PoolClient, today: string): Promise<number> {
   return created;
 }
 
-async function insertLessons(client: PoolClient, scheduleId: string, subjects: readonly string[]): Promise<void> {
+async function insertLessons(client: PoolClient, scheduleId: string, subjects: readonly string[], ids: DemoAccountIds): Promise<void> {
   for (const [index, subject] of subjects.entries()) {
-    const [teacherId, room, floor] = SUBJECTS[subject];
+    const [teacher, room, floor] = SUBJECTS[subject];
     const [start, end] = SLOTS[index];
     await client.query(
       `INSERT INTO lessons (id, schedule_id, subject, teacher_id, start_time, end_time, room_number, room_building, floor, has_homework)
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'A', $7, $8)`,
-      [scheduleId, subject, teacherId, start, end, room, floor, index % 2 === 0]
+      [scheduleId, subject, accountId(ids, teacher), start, end, room, floor, index % 2 === 0]
     );
   }
 }
 
-async function seedSchedules(client: PoolClient, today: string, groups: readonly string[]): Promise<number> {
+async function seedSchedules(client: PoolClient, today: string, groups: readonly string[], ids: DemoAccountIds): Promise<number> {
   let created = 0;
   for (let offset = 0; offset < SCHEDULE_DAYS; offset++) {
     const date = addDays(today, offset);
@@ -116,27 +125,28 @@ async function seedSchedules(client: PoolClient, today: string, groups: readonly
     for (const group of groups) {
       const schedule = await client.query(
         `INSERT INTO schedules (id, group_id, date)
-         SELECT gen_random_uuid(), $1::varchar, $2::date
-         WHERE NOT EXISTS (SELECT 1 FROM schedules WHERE group_id = $1::varchar AND date = $2::date)
+         VALUES (gen_random_uuid(), $1, $2)
+         ON CONFLICT (group_id, date) DO NOTHING
          RETURNING id`,
         [group, date]
       );
       if (schedule.rows.length === 0) continue;
       created++;
-      await insertLessons(client, schedule.rows[0].id, WEEK[weekday - 1]);
+      await insertLessons(client, schedule.rows[0].id, WEEK[weekday - 1], ids);
     }
   }
   return created;
 }
 
 // Сторис живут 72 часа, поэтому повторный запуск продлевает их, а не создаёт новые
-async function seedStories(client: PoolClient): Promise<number> {
+async function seedStories(client: PoolClient, ids: DemoAccountIds): Promise<number> {
+  const authorId = accountId(ids, STORY_AUTHOR);
   for (const [id, title, description] of STORIES) {
     await client.query(
       `INSERT INTO stories (id, title, description, content, author_id, created_at, expires_at)
        VALUES ($1, $2, $3::text, $3::text, $4, NOW(), NOW() + INTERVAL '72 hours')
        ON CONFLICT (id) DO UPDATE SET expires_at = EXCLUDED.expires_at, deleted_at = NULL, updated_at = NOW()`,
-      [id, title, description, STORY_AUTHOR]
+      [id, title, description, authorId]
     );
   }
   return STORIES.length;
@@ -154,10 +164,11 @@ export interface DemoContentSummary {
 export async function seedDemoContent(
   client: PoolClient,
   today: string,
-  groups: readonly string[]
+  groups: readonly string[],
+  ids: DemoAccountIds
 ): Promise<DemoContentSummary> {
   const menus = await seedMenus(client, today);
-  const schedules = await seedSchedules(client, today, groups);
-  const stories = await seedStories(client);
+  const schedules = await seedSchedules(client, today, groups, ids);
+  const stories = await seedStories(client, ids);
   return { menus, schedules, stories };
 }

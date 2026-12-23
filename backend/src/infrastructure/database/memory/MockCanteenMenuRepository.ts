@@ -1,10 +1,22 @@
 import {
   CanteenMenu,
+  CanteenMenuDetails,
   ICanteenMenuRepository,
+  MENU_ITEM_NOT_FOUND,
+  MENU_NOT_FOUND,
+  MENU_SLOT_TAKEN,
   MealType,
   MenuItem,
 } from "../../../domain/repositories/ICanteenMenuRepository";
 import { Result } from "../../../shared/Result";
+import { moscowDateKey } from "../../../shared/utils/moscowTime";
+
+const MEAL_ORDER: readonly string[] = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"];
+
+/** Сегодняшний день по Москве как UTC-полночь — так DATE меню хранится в домене. */
+function moscowToday(): Date {
+  return new Date(`${moscowDateKey(new Date())}T00:00:00.000Z`);
+}
 
 function toDateString(d: Date): string {
   const year = d.getUTCFullYear();
@@ -21,7 +33,7 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   private initializeTestData(): void {
-    const today = new Date();
+    const today = moscowToday();
 
     const itemsBreakfast: MenuItem[] = [
       {
@@ -130,7 +142,8 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
       const menuDateStr = toDateString(m.date);
       return menuDateStr === targetDateStr && m.isActive;
     });
-    return Result.ok(filtered);
+    const rank = (m: CanteenMenu): number => MEAL_ORDER.indexOf(m.mealType.toUpperCase());
+    return Result.ok([...filtered].sort((a, b) => rank(a) - rank(b)));
   }
 
   async getByDateAndMealType(date: Date, mealType: MealType): Promise<Result<CanteenMenu | null>> {
@@ -147,21 +160,44 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
   }
 
   async getTodaysMenu(): Promise<Result<CanteenMenu[]>> {
-    const today = new Date();
-    return this.getByDate(today);
+    return this.getByDate(moscowToday());
   }
 
   async save(menu: CanteenMenu): Promise<Result<void>> {
+    if (this.findBySlot(menu.date, menu.mealType)) return Result.fail(MENU_SLOT_TAKEN);
     this.menus.push(menu);
     return Result.ok();
   }
 
-  async update(menu: CanteenMenu): Promise<Result<void>> {
-    const index = this.menus.findIndex((m) => m.id === menu.id);
-    if (index >= 0) {
-      this.menus[index] = menu;
-    }
-    return Result.ok();
+  async createIfAbsent(menu: CanteenMenu): Promise<Result<CanteenMenu>> {
+    const existing = this.findBySlot(menu.date, menu.mealType);
+    if (existing) return Result.ok(existing);
+    this.menus.push(menu);
+    return Result.ok(menu);
+  }
+
+  async updateDetails(id: string, details: CanteenMenuDetails): Promise<Result<CanteenMenu | null>> {
+    const index = this.menus.findIndex((m) => m.id === id);
+    if (index < 0) return Result.ok(null);
+    const occupant = this.findBySlot(details.date, details.mealType);
+    if (occupant && occupant.id !== id) return Result.fail(MENU_SLOT_TAKEN);
+
+    const current = this.menus[index];
+    const updated: CanteenMenu = {
+      ...current,
+      date: details.date,
+      mealType: details.mealType,
+      isActive: details.isActive ?? current.isActive,
+      updatedAt: new Date(),
+    };
+    this.menus[index] = updated;
+    return Result.ok(updated);
+  }
+
+  /** Меню на дату и приём пищи, в том числе скрытое, — как уникальный индекс в Postgres. */
+  private findBySlot(date: Date, mealType: MealType): CanteenMenu | undefined {
+    const day = toDateString(date);
+    return this.menus.find((m) => toDateString(m.date) === day && m.mealType === mealType);
   }
 
   async deleteMenu(id: string): Promise<Result<void>> {
@@ -171,9 +207,8 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
 
   async addMenuItem(item: MenuItem): Promise<Result<void>> {
     const menu = this.menus.find((m) => m.id === item.menuId);
-    if (menu) {
-      menu.items.push(item);
-    }
+    if (!menu) return Result.fail(MENU_NOT_FOUND);
+    menu.items.push(item);
     return Result.ok();
   }
 
@@ -182,16 +217,16 @@ export class MockCanteenMenuRepository implements ICanteenMenuRepository {
       const idx = menu.items.findIndex((i) => i.id === item.id);
       if (idx >= 0) {
         menu.items[idx] = item;
-        break;
+        return Result.ok();
       }
     }
-    return Result.ok();
+    return Result.fail(MENU_ITEM_NOT_FOUND);
   }
 
   async removeMenuItem(itemId: string): Promise<Result<void>> {
-    for (const menu of this.menus) {
-      menu.items = menu.items.filter((i) => i.id !== itemId);
-    }
+    const menu = this.menus.find((m) => m.items.some((i) => i.id === itemId));
+    if (!menu) return Result.fail(MENU_ITEM_NOT_FOUND);
+    menu.items = menu.items.filter((i) => i.id !== itemId);
     return Result.ok();
   }
 }

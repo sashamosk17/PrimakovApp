@@ -534,7 +534,8 @@ function Workspace() {
         linkText: dto.linkText,
         createdAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + (dto.expiresInDays || 7) * 86400000).toISOString(),
-        viewedBy: [],
+        viewed: false,
+        viewCount: 0,
       };
       setStories((prev) => [newStory, ...prev]);
       return;

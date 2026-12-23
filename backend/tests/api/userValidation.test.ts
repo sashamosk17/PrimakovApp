@@ -13,7 +13,7 @@ function createApp() {
   const notifRepo = new MockNotificationPreferencesRepository();
   const app = express();
   app.use(express.json({ limit: "1mb" }));
-  app.use("/api/users", userRoutes(repo, undefined, notifRepo));
+  app.use("/api/users", userRoutes(repo, { sessionRepository: repo.sessions, notificationRepository: notifRepo }));
   app.use(errorHandlerMiddleware);
   return { app, repo, notifRepo };
 }
@@ -82,7 +82,7 @@ describe("PUT /api/users/me — типы и длины", () => {
     ["birthDate с годом 0000 (Postgres отверг бы → 500)", { birthDate: "0000-01-01" }],
     ["birthDate раньше 1900", { birthDate: "1899-12-31" }],
     ["twoFactorEnabled не boolean", { twoFactorEnabled: "true" }],
-    ["avatarUrl больше 200000", { avatarUrl: "https://example.com/".padEnd(200_001, "a") }],
+    ["avatarUrl больше 200000", { avatarUrl: "data:image/jpeg;base64,".padEnd(200_003, "A") }],
     ["avatarUrl не строка", { avatarUrl: 42 }],
   ])("%s → 400 и ничего не сохраняется", async (_case, body) => {
     const { app, repo } = createApp();
@@ -203,7 +203,7 @@ describe("PUT /api/users/me — типы и длины", () => {
     ["null", null],
   ])("avatarUrl %s удаляет сохранённое фото", async (_case, avatarUrl) => {
     const { app } = createApp();
-    await putProfile(app, { avatarUrl: "https://example.com/a.png" });
+    await putProfile(app, { avatarUrl: "data:image/png;base64,iVBORw0KGgo=" });
 
     const res = await putProfile(app, { avatarUrl });
 
@@ -223,8 +223,18 @@ describe("PUT /api/users/me — типы и длины", () => {
     ["data:image без подтипа", "data:image/,AAAA"],
     ["ссылка без схемы", "example.com/a.png"],
     ["ссылка без протокола", "//example.com/a.png"],
-    ["https без хоста", "https://"],
-    ["https с пробелом внутри", "https://example.com/a b.png"],
+    // Чужой сервер узнал бы IP и время каждого, кто открыл профиль (BE-184)
+    ["https", "https://images.unsplash.com/photo-1?w=400"],
+    ["http", "http://example.com/a.png"],
+    ["ссылка внутри data URL", "data:image/png;base64,https://example.com/a.png"],
+    ["data:image/svg+xml", "data:image/svg+xml,%3Csvg/%3E"],
+    ["data:image/svg+xml base64", "data:image/svg+xml;base64,PHN2Zy8+"],
+    ["data:image не в base64", "data:image/png,AAAA"],
+    ["data:image с параметром", "data:image/png;charset=utf-8;base64,AAAA"],
+    ["data:image без содержимого", "data:image/png;base64,"],
+    ["base64 с лишними знаками", "data:image/png;base64,AA*A"],
+    ["base64 с переносом строки", "data:image/png;base64,AAAA\n"],
+    ["base64 неполной длины", "data:image/png;base64,AAAAA"],
     ["только пробелы", "   "],
   ])("avatarUrl: %s → 400 и фото не меняется", async (_case, avatarUrl) => {
     const { app, repo } = createApp();
@@ -238,11 +248,10 @@ describe("PUT /api/users/me — типы и длины", () => {
   });
 
   it.each([
-    ["https", "https://images.unsplash.com/photo-1?w=400"],
-    ["http", "http://example.com/a.png"],
-    ["схема в верхнем регистре", "HTTPS://example.com/a.png"],
-    ["data:image base64", "data:image/jpeg;base64,/9j/4AAQ"],
-    ["data:image/svg+xml", "data:image/svg+xml,%3Csvg/%3E"],
+    ["png", "data:image/png;base64,iVBORw0KGgo="],
+    ["jpeg", "data:image/jpeg;base64,/9j/4AAQ"],
+    ["webp", "data:image/webp;base64,UklGRg=="],
+    ["gif", "data:image/gif;base64,R0lGODlh"],
   ])("avatarUrl: %s → 200 и сохраняется", async (_case, avatarUrl) => {
     const { app } = createApp();
 

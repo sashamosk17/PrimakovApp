@@ -1,10 +1,9 @@
 /**
- * BE-29: импорт оценок МЭШ валидируется Zod-схемой на обоих маршрутах
- * (`/api/grades/admin/import` и `/api/admin/grades/import` — его вызывает admin-web).
+ * BE-29: импорт оценок МЭШ валидируется Zod-схемой
+ * (`/api/admin/grades/import`).
  */
 import request from "supertest";
 import express from "express";
-import { gradeRoutes } from "../../src/presentation/routes/gradeRoutes";
 import { adminRoutes } from "../../src/presentation/routes/adminRoutes";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
@@ -39,7 +38,6 @@ async function createApp() {
 
   const app = express();
   app.use(express.json()); // лимит тела как в main.ts
-  app.use("/api/grades", gradeRoutes(gradeRepo, userRepo));
   app.use("/api/admin", adminRoutes({
     userRepository: userRepo,
     requestRepository: new MockRequestRepository(),
@@ -52,7 +50,7 @@ async function createApp() {
   return { app, gradeRepo, userRepo, token };
 }
 
-const PATHS = ["/api/grades/admin/import", "/api/admin/grades/import"];
+const PATHS = ["/api/admin/grades/import"];
 
 describe.each(PATHS)("POST %s — валидация тела", (path) => {
   const post = async (body: unknown) => {
@@ -103,21 +101,41 @@ describe.each(PATHS)("POST %s — валидация тела", (path) => {
   });
 
   it.each([
-    ["период длиннее колонки", `10А, Орлов Андрей, Алгебра, 5(1), ${"п".repeat(MAX_GRADE_PERIOD_LENGTH + 1)}`],
-    ["предмет длиннее колонки", `10А, Орлов Андрей, ${"а".repeat(256)}, 5(1), 1 триместр`],
-    ["пустой предмет", "10А, Орлов Андрей, , 5(1), 1 триместр"],
     ["пустое имя ученика", "10А, , Алгебра, 5(1), 1 триместр"],
     ["имя из одной буквы", "10А, О, Алгебра, 5(1), 1 триместр"],
-    ["вес NaN", "10А, Орлов Андрей, Алгебра, 5(.), 1 триместр"],
-    ["нулевой вес", "10А, Орлов Андрей, Алгебра, 5(0), 1 триместр"],
-    ["вес больше допустимого", `10А, Орлов Андрей, Алгебра, 5(${MAX_GRADE_WEIGHT + 1}), 1 триместр`],
-    ["оценок в строке больше лимита", `10А, Орлов Андрей, Алгебра, ${"5 ".repeat(MAX_GRADES_PER_ROW + 1)}, 1 триместр`],
   ])("строка попадает в errors и не сохраняется: %s", async (_name, badRow) => {
     const { res, saved } = await post({ csvData: [badRow, ROW].join("\n") });
     expect(res.status).toBe(200);
     expect(res.body.data.importedGradesCount).toBe(1);
     expect(res.body.data.errors).toHaveLength(1);
     expect(saved).toHaveLength(1);
+  });
+
+  it.each([
+    ["период длиннее колонки", `10А, Орлов Андрей, Алгебра, 5(1), ${"п".repeat(MAX_GRADE_PERIOD_LENGTH + 1)}`],
+    ["предмет длиннее колонки", `10А, Орлов Андрей, ${"а".repeat(256)}, 5(1), 1 триместр`],
+    ["пустой предмет", "10А, Орлов Андрей, , 5(1), 1 триместр"],
+  ])("предмет или период не определён — оценки этого ученика не импортируются (BE-204): %s", async (_name, badRow) => {
+    const { res, saved } = await post({ csvData: [badRow, ROW].join("\n") });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ importedGradesCount: 0, removedGradesCount: 0 });
+    expect(res.body.data.errors).toHaveLength(2);
+    expect(saved).toHaveLength(0);
+  });
+
+  it.each([
+    ["вес NaN", "10А, Орлов Андрей, Алгебра, 5(.), 1 триместр"],
+    ["нулевой вес", "10А, Орлов Андрей, Алгебра, 5(0), 1 триместр"],
+    ["вес, который БД округлит до нуля (BE-203)", "10А, Орлов Андрей, Алгебра, 4(1) 5(0.04), 1 триместр"],
+    ["вес больше допустимого", `10А, Орлов Андрей, Алгебра, 5(${MAX_GRADE_WEIGHT + 1}), 1 триместр`],
+    ["оценок в строке больше лимита", `10А, Орлов Андрей, Алгебра, ${"5 ".repeat(MAX_GRADES_PER_ROW + 1)}, 1 триместр`],
+    ["оценок нет", "10А, Орлов Андрей, Алгебра, , 1 триместр"],
+  ])("ошибка в оценках — не импортируется вся тройка «ученик, предмет, период» (BE-204): %s", async (_name, badRow) => {
+    const { res, saved } = await post({ csvData: [badRow, ROW, ROW.replace("Алгебра", "Физика")].join("\n") });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ importedGradesCount: 1, removedGradesCount: 0 });
+    expect(res.body.data.errors).toHaveLength(2);
+    expect(saved.map((g) => g.subjectName)).toEqual(["Физика"]);
   });
 
   it("строка другого класса при classFilter не даёт ошибок", async () => {
@@ -144,7 +162,7 @@ describe.each(PATHS)("POST %s — валидация тела", (path) => {
 describe("AdminImportMeshGradesUseCase — сбой хранилища", () => {
   it("не возвращает клиенту текст внутренней ошибки", async () => {
     const ctx = await createApp();
-    jest.spyOn(ctx.gradeRepo, "saveBatch").mockRejectedValue(new Error('relation "grades" violates check constraint'));
+    jest.spyOn(ctx.gradeRepo, "replaceImported").mockRejectedValue(new Error('relation "grades" violates check constraint'));
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const res = await request(ctx.app).post(PATHS[0]).set("Authorization", `Bearer ${ctx.token}`).send({ csvData: ROW });
     expect(JSON.stringify(res.body)).not.toContain("constraint");
@@ -268,5 +286,33 @@ describe.each(PATHS)("POST %s — сопоставление ученика (BE-
     );
     expect(data.unmatchedStudents).toHaveLength(1);
     expect(await gradesOf("std-2")).toBe(0);
+  });
+});
+
+describe.each(PATHS)("POST %s — написание класса (BE-186)", (path) => {
+  const importWith = async (group: string, classFilter?: string) => {
+    const ctx = await createApp();
+    const res = await request(ctx.app)
+      .post(path)
+      .set("Authorization", `Bearer ${ctx.token}`)
+      .send({ csvData: `${group}, Орлов Андрей, Алгебра, 5(1), 1 триместр`, classFilter });
+    expect(res.status).toBe(200);
+    return res.body.data;
+  };
+
+  it.each(["10-А", "10 а", "10\u2014A"])("находит ученика 10А по классу «%s»", async (group) => {
+    expect((await importWith(group)).importedGradesCount).toBe(1);
+  });
+
+  it.each([
+    ["10А", "10-А"],
+    ["10-А", "10 а"],
+    ["10\u00a0А", "10\u2013A"],
+  ])("classFilter не отбрасывает строку того же класса: «%s» и «%s»", async (group, classFilter) => {
+    expect((await importWith(group, classFilter)).importedGradesCount).toBe(1);
+  });
+
+  it("classFilter из одних разделителей не снимает фильтр", async () => {
+    expect((await importWith("10А", " - ")).importedGradesCount).toBe(0);
   });
 });

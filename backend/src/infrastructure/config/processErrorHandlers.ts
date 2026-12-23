@@ -1,3 +1,5 @@
+import { describeError } from "../../shared/describeError";
+
 /**
  * Обработчики необработанных ошибок процесса (BE-36).
  *
@@ -26,17 +28,6 @@ export interface ProcessErrorHandlers {
 
 type ProcessEventTarget = Pick<NodeJS.EventEmitter, "on">;
 
-function formatValue(value: unknown): string {
-  if (value instanceof Error) {
-    return value.stack ?? `${value.name}: ${value.message}`;
-  }
-  try {
-    return JSON.stringify(value) ?? String(value);
-  } catch {
-    return String(value);
-  }
-}
-
 export function createProcessErrorHandlers(deps: ProcessErrorHandlerDeps): ProcessErrorHandlers {
   const log = deps.log ?? ((message: string) => console.error(message));
   const forceExit = deps.forceExit ?? ((code: number) => process.exit(code));
@@ -44,7 +35,7 @@ export function createProcessErrorHandlers(deps: ProcessErrorHandlerDeps): Proce
   let shuttingDown = false;
 
   const fail = (event: string, value: unknown): void => {
-    log(`[FATAL] ${event}: ${formatValue(value)}`);
+    log(`[FATAL] ${event}: ${describeError(value)}`);
     if (shuttingDown) {
       log(`[FATAL] ${event} during shutdown, shutdown already in progress`);
       return;
@@ -59,7 +50,7 @@ export function createProcessErrorHandlers(deps: ProcessErrorHandlerDeps): Proce
 
     const onShutdownError = (error: unknown): void => {
       clearTimeout(timer);
-      log(`[FATAL] shutdown failed: ${formatValue(error)}`);
+      log(`[FATAL] shutdown failed: ${describeError(error)}`);
       forceExit(FATAL_EXIT_CODE);
     };
 

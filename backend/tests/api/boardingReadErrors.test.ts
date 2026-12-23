@@ -50,6 +50,6 @@ describe("Сбой БД при чтении данных пансиона (BE-80
       status: "error",
       error: { code: "INTERNAL_ERROR", message: "Internal server error" },
     });
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), DB_ERROR);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), expect.stringContaining(DB_ERROR.message));
   });
 });

@@ -8,6 +8,11 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD || 'primakov'
 });
 
+pool.on("error", (error) => {
+  console.error("Database connection error:", error.code || error.name);
+  process.exitCode = 1;
+});
+
 async function createTables() {
   try {
     console.log('🔄 Creating new tables...\n');
@@ -138,12 +143,13 @@ async function createTables() {
     console.log('✓ Sample rooms inserted');
 
     console.log('\n✅ All tables created successfully!\n');
-
+  } finally {
     await pool.end();
-  } catch (error) {
-    console.error('❌ Error:', error.message);
-    process.exit(1);
   }
 }
 
-createTables();
+createTables().catch((error) => {
+  // Только код: в тексте и detail ошибки pg бывают ПДн (BE-247)
+  console.error('❌ Error:', error.code || error.name);
+  process.exitCode = 1;
+});

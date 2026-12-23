@@ -4,10 +4,12 @@ import {
   ConfigurationError,
   getAuditRetentionDays,
   getDeletedUserRetentionDays,
+  getNotificationRetentionDays,
   getReviewRetentionDays,
   isDemoMode,
   validateEnvironment,
 } from '../../src/infrastructure/config/validateEnv';
+import { getBoardingHours, getCampusZone } from '../../src/infrastructure/config/boardingConfig';
 
 describe('validateEnvironment', () => {
   const originalEnv = process.env;
@@ -66,6 +68,38 @@ describe('validateEnvironment', () => {
       expect(() => validateEnvironment()).toThrow('JWT_SECRET is a public placeholder');
     },
   );
+
+  describe('ALLOWED_ORIGINS и NODE_ENV (BE-113)', () => {
+    beforeEach(() => {
+      delete process.env.ALLOWED_ORIGINS;
+    });
+
+    it.each([
+      ['production', 'production'],
+      ['не задан', undefined],
+      ['пустой', ''],
+      ['staging', 'staging'],
+      ['Production', 'Production'],
+    ])('NODE_ENV %s без ALLOWED_ORIGINS — ошибка', (_label, value) => {
+      if (value === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = value;
+
+      expect(() => validateEnvironment()).toThrow('ALLOWED_ORIGINS is required in production');
+    });
+
+    it.each(['development', 'test'])('NODE_ENV=%s без ALLOWED_ORIGINS — проходит', (value) => {
+      process.env.NODE_ENV = value;
+
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it('незаданный NODE_ENV с ALLOWED_ORIGINS — проходит', () => {
+      delete process.env.NODE_ENV;
+      process.env.ALLOWED_ORIGINS = 'https://app.example.ru';
+
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
 
   it.each(['yes', '1', 'TRUE', ' true'])('с DEMO_MODE="%s" — ошибка', (value) => {
     process.env.DEMO_MODE = value;
@@ -166,6 +200,109 @@ describe('validateEnvironment', () => {
 
       expect(getDeletedUserRetentionDays()).toBe(90);
       expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
+  it.each(['0', '-5', '1.5', 'abc', '90days'])('отклоняет NOTIFICATION_RETENTION_DAYS="%s"', (value) => {
+    process.env.NOTIFICATION_RETENTION_DAYS = value;
+
+    expect(() => validateEnvironment()).toThrow('NOTIFICATION_RETENTION_DAYS');
+  });
+
+  describe('getNotificationRetentionDays', () => {
+    afterEach(() => {
+      delete process.env.NOTIFICATION_RETENTION_DAYS;
+    });
+
+    it.each([undefined, ''])('по умолчанию 90 (значение %p)', (value) => {
+      if (value === undefined) delete process.env.NOTIFICATION_RETENTION_DAYS;
+      else process.env.NOTIFICATION_RETENTION_DAYS = value;
+
+      expect(getNotificationRetentionDays()).toBe(90);
+    });
+
+    it('берёт значение из NOTIFICATION_RETENTION_DAYS', () => {
+      process.env.NOTIFICATION_RETENTION_DAYS = '30';
+
+      expect(getNotificationRetentionDays()).toBe(30);
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
+  describe('BOARDING_EVENING_CHECK_IN_FROM (BE-137)', () => {
+    it.each(['8pm', '20', '24:00', ' 20:00', '21:31', '06:59', '00:00'])('отклоняет "%s"', (value) => {
+      process.env.BOARDING_EVENING_CHECK_IN_FROM = value;
+
+      expect(() => validateEnvironment()).toThrow('BOARDING_EVENING_CHECK_IN_FROM');
+    });
+
+    it.each([undefined, ''])('по умолчанию 20:00 (значение %p)', (value) => {
+      if (value === undefined) delete process.env.BOARDING_EVENING_CHECK_IN_FROM;
+      else process.env.BOARDING_EVENING_CHECK_IN_FROM = value;
+
+      expect(getBoardingHours().eveningCheckInFrom).toBe('20:00');
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it.each(['07:00', '19:30', '21:30'])('берёт значение %s', (value) => {
+      process.env.BOARDING_EVENING_CHECK_IN_FROM = value;
+
+      expect(getBoardingHours().eveningCheckInFrom).toBe(value);
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+  });
+
+  describe('зона кампуса CAMPUS_* (BE-137)', () => {
+    const setCampus = (latitude?: string, longitude?: string, radius?: string) => {
+      const values = { CAMPUS_LATITUDE: latitude, CAMPUS_LONGITUDE: longitude, CAMPUS_RADIUS_METERS: radius };
+      for (const [name, value] of Object.entries(values)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    };
+
+    it.each([
+      ['не заданы', [undefined, undefined, undefined]],
+      ['пустые', ['', '', '']],
+    ])('%s — зоны нет, сервер стартует', (_name, values) => {
+      setCampus(...values);
+
+      expect(getCampusZone()).toBeUndefined();
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it('читает все три', () => {
+      setCampus('55.75', '-37.25', '500');
+
+      expect(getCampusZone()).toEqual({ latitude: 55.75, longitude: -37.25, radiusMeters: 500 });
+      expect(() => validateEnvironment()).not.toThrow();
+    });
+
+    it.each([
+      ['55.75', undefined, undefined],
+      ['55.75', '37.25', undefined],
+      ['55.75', '37.25', ''],
+      [undefined, undefined, '500'],
+    ])('заданы не все (%p, %p, %p) — ошибка', (...values) => {
+      setCampus(...values);
+
+      expect(() => validateEnvironment()).toThrow('all three');
+    });
+
+    it.each([
+      ['CAMPUS_LATITUDE', '90.1', '37.25', '500'],
+      ['CAMPUS_LATITUDE', '55,75', '37.25', '500'],
+      ['CAMPUS_LATITUDE', '0x10', '37.25', '500'],
+      ['CAMPUS_LONGITUDE', '55.75', '-180.5', '500'],
+      ['CAMPUS_LONGITUDE', '55.75', 'east', '500'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '0'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '-500'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '10001'],
+      ['CAMPUS_RADIUS_METERS', '55.75', '37.25', '500m'],
+    ])('неверный %s (%s, %s, %s) — ошибка', (name, ...values) => {
+      setCampus(...values);
+
+      expect(() => validateEnvironment()).toThrow(`${name} must be`);
     });
   });
 

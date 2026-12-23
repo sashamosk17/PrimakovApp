@@ -8,11 +8,21 @@
 import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Schedule } from "../../../domain/entities/Schedule";
 import { Lesson } from "../../../domain/entities/Lesson";
-import { IScheduleRepository } from "../../../domain/repositories/IScheduleRepository";
+import {
+  IScheduleRepository,
+  LESSON_NOT_FOUND,
+  LessonCheck,
+  LessonSubstitution,
+  SCHEDULE_NOT_FOUND,
+  SCHEDULE_OR_LESSON_NOT_FOUND,
+} from "../../../domain/repositories/IScheduleRepository";
 import { Result } from "../../../shared/Result";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
 import { formatDateColumn } from "./PostgresUserRepository";
+import { inTransaction } from "./inTransaction";
+import { isUuid } from "./isUuid";
+import { describeError } from "../../../shared/describeError";
 
 /**
  * DATE расписания в домене — UTC-полночь календарного дня (как `new Date("YYYY-MM-DD")` в контроллере).
@@ -30,6 +40,12 @@ interface ScheduleRow {
   created_at: Date | string;
   updated_at: Date | string;
 }
+
+/** Первый ключ pg_advisory_xact_lock(int, int) для правок уроков; второй — номер дня. */
+const LESSON_EDIT_LOCK_KEY = 169;
+
+/** UUID из запроса может быть в верхнем регистре, Postgres отдаёт нижний. */
+const sameId = (stored: string, requested?: string) => stored === requested?.toLowerCase();
 
 export class PostgresScheduleRepository implements IScheduleRepository {
   constructor(private readonly pool: Pool) {}
@@ -52,7 +68,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
 
       return Result.ok(await this.loadSchedule(scheduleResult.rows[0]));
     } catch (error) {
-      console.error("Error getting schedule by group:", error);
+      console.error("Error getting schedule by group:", describeError(error));
       return Result.fail("Failed to get schedule");
     }
   }
@@ -78,7 +94,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
 
       return Result.ok(await this.loadSchedule(scheduleResult.rows[0]));
     } catch (error) {
-      console.error("Error getting schedule by date:", error);
+      console.error("Error getting schedule by date:", describeError(error));
       return Result.fail("Failed to get schedule");
     }
   }
@@ -93,7 +109,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       );
       groupName = rows[0]?.group_name ?? null;
     } catch (error) {
-      console.error("Error resolving user group for schedule:", error);
+      console.error("Error resolving user group for schedule:", describeError(error));
       return Result.fail("Failed to get schedule");
     }
     if (!groupName) {
@@ -102,20 +118,76 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     return this.getScheduleByDate(groupName, date);
   }
 
-  async findById(id: string): Promise<Schedule | undefined> {
+  async getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>> {
+    if (!isUuid(teacherId)) return Result.ok([]);
     try {
-      const scheduleQuery = `
-        SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
-        FROM schedules s
-        WHERE s.id = $1
-      `;
-      const result = await this.pool.query(scheduleQuery, [id]);
-      if (result.rows.length === 0) return undefined;
-      return await this.loadSchedule(result.rows[0]);
+      const { rows } = await this.pool.query(
+        `SELECT l.id, l.subject, l.teacher_id, l.start_time, l.end_time,
+                l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment,
+                NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
+         FROM lessons l
+         JOIN schedules s ON s.id = l.schedule_id
+         LEFT JOIN users u ON u.id = l.teacher_id
+         WHERE l.teacher_id = $1 AND s.date = $2
+         ORDER BY l.start_time, l.id`,
+        [teacherId, date.toISOString().split("T")[0]]
+      );
+      return Result.ok(rows.map((row) => this.mapRowToLesson(row)));
     } catch (error) {
-      console.error("Error finding schedule by id:", error);
-      return undefined;
+      console.error("Error getting lessons by teacher:", describeError(error));
+      return Result.fail("Failed to get lessons");
     }
+  }
+
+  /** Сбой БД — исключение: вернув undefined, мы выдали бы его за «расписание не найдено» (BE-144). */
+  async findById(id: string): Promise<Schedule | undefined> {
+    if (!isUuid(id)) return undefined;
+    const result = await this.pool.query(
+      `SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
+       FROM schedules s
+       WHERE s.id = $1`,
+      [id]
+    );
+    return result.rows.length === 0 ? undefined : this.loadSchedule(result.rows[0]);
+  }
+
+  /** Гонку решает уникальный индекс (group_id, date): проигравший запрос читает строку победителя (BE-171). */
+  async createIfAbsent(schedule: Schedule): Promise<Result<Schedule>> {
+    const client = await this.pool.connect();
+    let created: boolean;
+    try {
+      await client.query("BEGIN");
+      const inserted = await client.query(
+        `INSERT INTO schedules (id, group_id, date, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (group_id, date) DO NOTHING`,
+        [
+          schedule.id,
+          schedule.groupId,
+          schedule.date.toISOString().split("T")[0],
+          schedule.createdAt,
+          schedule.updatedAt,
+        ]
+      );
+      created = inserted.rowCount === 1;
+      if (created) {
+        for (const lesson of schedule.lessons) {
+          await this.saveLesson(client, lesson, schedule.id);
+        }
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      console.error("Error creating schedule:", describeError(error));
+      return Result.fail("Failed to create schedule");
+    } finally {
+      client.release();
+    }
+    if (created) return Result.ok(schedule);
+
+    const existing = await this.getScheduleByDate(schedule.groupId, schedule.date);
+    if (existing.isFailure) return Result.fail(existing.error!);
+    return existing.value ? Result.ok(existing.value) : Result.fail("Failed to create schedule");
   }
 
   async getAll(): Promise<Result<Schedule[]>> {
@@ -132,13 +204,9 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       }
       return Result.ok(schedules);
     } catch (error) {
-      console.error("Error getting all schedules:", error);
+      console.error("Error getting all schedules:", describeError(error));
       return Result.fail("Failed to get schedules");
     }
-  }
-
-  async update(schedule: Schedule): Promise<Result<void>> {
-    return this.save(schedule);
   }
 
   async save(schedule: Schedule): Promise<Result<void>> {
@@ -194,11 +262,116 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       return Result.ok();
     } catch (error) {
       await client.query("ROLLBACK");
-      console.error("Error saving schedule:", error);
+      console.error("Error saving schedule:", describeError(error));
       return Result.fail("Failed to save schedule");
     } finally {
       client.release();
     }
+  }
+
+  async addLesson(scheduleId: string, lesson: Lesson, check: LessonCheck): Promise<Result<void>> {
+    return inTransaction(this.pool, "Failed to add lesson", async (client) => {
+      const day = await this.findScheduleDay(client, scheduleId);
+      const sameDay = day ? await this.lockDay(client, scheduleId, day) : [];
+      const schedule = sameDay.find((s) => sameId(s.id, scheduleId));
+      if (!schedule) return Result.fail(SCHEDULE_NOT_FOUND);
+
+      const checked = check(schedule, sameDay);
+      if (checked.isSuccess) await this.saveLesson(client, lesson, schedule.id);
+      return checked;
+    });
+  }
+
+  async substituteTeacher(
+    lessonId: string,
+    scheduleId: string | undefined,
+    substitute: LessonSubstitution
+  ): Promise<Result<Lesson>> {
+    return inTransaction(this.pool, "Failed to substitute teacher", async (client) => {
+      let targetId = scheduleId;
+      let day = targetId ? await this.findScheduleDay(client, targetId) : undefined;
+      if (!day) {
+        targetId = await this.findScheduleIdByLesson(client, lessonId);
+        day = targetId ? await this.findScheduleDay(client, targetId) : undefined;
+      }
+      const sameDay = targetId && day ? await this.lockDay(client, targetId, day) : [];
+      const schedule = sameDay.find((s) => sameId(s.id, targetId));
+      if (!schedule) return Result.fail(SCHEDULE_OR_LESSON_NOT_FOUND);
+      const lesson = schedule.lessons.find((l) => sameId(l.id, lessonId));
+      if (!lesson) return Result.fail(LESSON_NOT_FOUND);
+
+      const substituted = substitute(lesson, schedule, sameDay);
+      if (substituted.isSuccess) {
+        await client.query(
+          "UPDATE lessons SET teacher_id = $2, substitution_comment = $3, updated_at = NOW() WHERE id = $1",
+          [lesson.id, substituted.value.teacherId, substituted.value.substitutionComment || null]
+        );
+      }
+      return substituted;
+    });
+  }
+
+  async deleteLesson(scheduleId: string, lessonId: string): Promise<Result<void>> {
+    return inTransaction(this.pool, "Failed to delete lesson", async (client) => {
+      if (!isUuid(scheduleId)) return Result.fail(SCHEDULE_NOT_FOUND);
+      // Удаление не создаёт пересечений: блокировки строки расписания достаточно
+      const touched = await client.query("UPDATE schedules SET updated_at = NOW() WHERE id = $1", [scheduleId]);
+      if (!touched.rowCount) return Result.fail(SCHEDULE_NOT_FOUND);
+      if (!isUuid(lessonId)) return Result.fail(LESSON_NOT_FOUND);
+      // Блокировка урока до чтения дедлайнов: идущая синхронизация ДЗ успеет их записать (BE-153)
+      const locked = await client.query("SELECT 1 FROM lessons WHERE id = $1 AND schedule_id = $2 FOR UPDATE", [lessonId, scheduleId]);
+      if (!locked.rowCount) return Result.fail(LESSON_NOT_FOUND);
+      await client.query("DELETE FROM deadlines WHERE source_lesson_id = $1 AND status <> 'COMPLETED'", [lessonId]);
+      await client.query("DELETE FROM lessons WHERE id = $1", [lessonId]);
+      return Result.ok();
+    });
+  }
+
+  private async findScheduleDay(client: PoolClient, scheduleId: string): Promise<string | undefined> {
+    if (!isUuid(scheduleId)) return undefined;
+    const { rows } = await client.query("SELECT to_char(date, 'YYYY-MM-DD') AS day FROM schedules WHERE id = $1", [scheduleId]);
+    return rows[0]?.day;
+  }
+
+  private async findScheduleIdByLesson(client: PoolClient, lessonId: string): Promise<string | undefined> {
+    if (!isUuid(lessonId)) return undefined;
+    const { rows } = await client.query("SELECT schedule_id FROM lessons WHERE id = $1", [lessonId]);
+    return rows[0]?.schedule_id;
+  }
+
+  /**
+   * Блокирует дату до конца транзакции и читает её расписания: пересечения бывают между классами,
+   * поэтому блокировки одного расписания мало. UPDATE дополнительно блокирует строку расписания
+   * от `save` и удаления. Расписание исчезло или сменило дату — пустой список.
+   */
+  private async lockDay(client: PoolClient, scheduleId: string, day: string): Promise<Schedule[]> {
+    await client.query("SELECT pg_advisory_xact_lock($1::int, $2::date - DATE '2000-01-01')", [LESSON_EDIT_LOCK_KEY, day]);
+    const touched = await client.query("UPDATE schedules SET updated_at = NOW() WHERE id = $1 AND date = $2", [scheduleId, day]);
+    if (!touched.rowCount) return [];
+
+    const schedules = await client.query<ScheduleRow>(
+      `SELECT s.id, s.group_id AS group_name, s.date, s.created_at, s.updated_at
+       FROM schedules s
+       WHERE s.date = $1`,
+      [day]
+    );
+    const lessons = await client.query(
+      `SELECT l.id, l.schedule_id, l.subject, l.teacher_id, l.start_time, l.end_time,
+              l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment
+       FROM lessons l
+       JOIN schedules s ON s.id = l.schedule_id
+       WHERE s.date = $1
+       ORDER BY l.start_time`,
+      [day]
+    );
+    return schedules.rows.map((row) => new Schedule(
+      row.id,
+      row.group_name,
+      toUtcDay(row.date),
+      lessons.rows.filter((l) => l.schedule_id === row.id).map((l) => this.mapRowToLesson(l)),
+      new Date(row.created_at),
+      new Date(row.updated_at)
+    ));
   }
 
   /** Строка schedules (id, group_name, date, created_at, updated_at) + её уроки → Schedule. */
@@ -220,7 +393,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   private async getLessonsByScheduleId(scheduleId: string): Promise<Lesson[]> {
     const query = `
       SELECT l.id, l.schedule_id, l.subject, l.teacher_id, l.start_time, l.end_time,
-             l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.created_at,
+             l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment, l.created_at,
              NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
       FROM lessons l
       LEFT JOIN users u ON l.teacher_id = u.id
@@ -238,8 +411,8 @@ export class PostgresScheduleRepository implements IScheduleRepository {
   private async saveLesson(client: PoolClient, lesson: Lesson, scheduleId: string): Promise<void> {
     const query = `
       INSERT INTO lessons (id, schedule_id, subject, teacher_id, start_time, end_time,
-                          room_number, room_building, floor, has_homework, homework_description, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+                          room_number, room_building, floor, has_homework, homework_description, substitution_comment, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
     `;
 
     await client.query(query, [
@@ -254,6 +427,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       lesson.room.floor,
       lesson.hasHomework,
       lesson.homeworkDescription || null,
+      lesson.substitutionComment || null,
     ]);
   }
 
@@ -262,11 +436,10 @@ export class PostgresScheduleRepository implements IScheduleRepository {
    * Reconstructs TimeSlot and Room value objects
    */
   private mapRowToLesson(row: QueryResultRow): Lesson {
-    const timeSlotResult = TimeSlot.create(row.start_time, row.end_time);
-    if (timeSlotResult.isFailure) {
+    if (!row.start_time || !row.end_time) {
       throw new Error(`Invalid time slot in database: ${row.start_time} - ${row.end_time}`);
     }
-
+    const timeSlot = TimeSlot.restore(row.start_time, row.end_time);
     const roomBuilding = row.room_building || 'A';
     const roomFloor = row.floor ?? 1;
     const roomResult = Room.create(row.room_number || '0', roomBuilding, roomFloor);
@@ -278,12 +451,13 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       row.id,
       row.subject,
       row.teacher_id ?? '',
-      timeSlotResult.value,
+      timeSlot,
       roomResult.value,
       roomFloor,
       row.has_homework,
       row.homework_description || undefined,
-      row.teacher_name || undefined
+      row.teacher_name || undefined,
+      row.substitution_comment || undefined
     );
   }
 }

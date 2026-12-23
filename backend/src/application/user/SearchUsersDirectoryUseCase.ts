@@ -2,6 +2,7 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { Viewer, applyContactVisibility } from "./contactVisibility";
+import { storageFailure } from "../../shared/storageFailure";
 
 export const DIRECTORY_DEFAULT_LIMIT = 50;
 export const DIRECTORY_MAX_LIMIT = 100;
@@ -64,7 +65,7 @@ export class SearchUsersDirectoryUseCase {
       });
 
       if (paginatedResult.isFailure || !paginatedResult.value) {
-        return Result.fail(paginatedResult.error || "Failed to search directory");
+        return storageFailure("Failed to search directory", paginatedResult.error);
       }
 
       const { users, total, page, limit, totalPages } = paginatedResult.value;
@@ -112,8 +113,7 @@ export class SearchUsersDirectoryUseCase {
         totalPages,
       });
     } catch (error) {
-      console.error("Error in SearchUsersDirectoryUseCase:", error);
-      return Result.fail(error instanceof Error ? error.message : "Failed to search directory");
+      return storageFailure("Error in SearchUsersDirectoryUseCase", error);
     }
   }
 }

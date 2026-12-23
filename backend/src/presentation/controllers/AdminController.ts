@@ -1,12 +1,13 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types";
+import { AppError } from "../../shared/errors/AppError";
 import { AdminGetDashboardStatsUseCase } from "../../application/admin/AdminGetDashboardStatsUseCase";
 import { AdminGetUsersUseCase } from "../../application/admin/AdminGetUsersUseCase";
 import { AdminCreateUserUseCase } from "../../application/admin/AdminCreateUserUseCase";
 import { AdminUpdateUserStatusUseCase } from "../../application/admin/AdminUpdateUserStatusUseCase";
 import { AdminDeleteUserUseCase } from "../../application/admin/AdminDeleteUserUseCase";
 import { AdminBatchImportUsersUseCase } from "../../application/admin/AdminBatchImportUsersUseCase";
-import { AdminResetPasswordUseCase, USER_NOT_FOUND } from "../../application/admin/AdminResetPasswordUseCase";
+import { AdminResetPasswordUseCase } from "../../application/admin/AdminResetPasswordUseCase";
 import { GetSubjectsUseCase } from "../../application/admin/GetSubjectsUseCase";
 import { CreateSubjectUseCase } from "../../application/admin/CreateSubjectUseCase";
 import { DeleteSubjectUseCase } from "../../application/admin/DeleteSubjectUseCase";
@@ -17,24 +18,45 @@ import { GetAllSchedulesAdminUseCase } from "../../application/admin/GetAllSched
 import { CreateScheduleUseCase } from "../../application/admin/CreateScheduleUseCase";
 import { SubstituteTeacherUseCase } from "../../application/admin/SubstituteTeacherUseCase";
 import { AddLessonToScheduleUseCase } from "../../application/admin/AddLessonToScheduleUseCase";
-import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
+import { AutoHomeworkSyncUseCase } from "../../application/schedule/AutoHomeworkSyncUseCase";
+import { IRequestRepository, REQUEST_CONFLICT } from "../../domain/repositories/IRequestRepository";
 import { UpdateRequestStatusUseCase, REQUEST_NOT_FOUND } from "../../application/request/UpdateRequestStatusUseCase";
-import { AdminUpdateRequestInput } from "../../domain/validation/requestSchemas";
-import { Rating } from "../../domain/entities/Rating";
-import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
-import { IUserRepository, LAST_SUPERADMIN } from "../../domain/repositories/IUserRepository";
+import { AdminUpdateRequestInput, RequestListQuery } from "../../domain/validation/requestSchemas";
+import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../domain/repositories/IRatingRepository";
+import {
+  IUserRepository,
+  LAST_SUPERADMIN,
+  USER_EMAIL_TAKEN,
+  USER_NOT_FOUND,
+  USER_ROLE_CHANGED,
+} from "../../domain/repositories/IUserRepository";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
-import { ISubjectRepository } from "../../domain/repositories/ISubjectRepository";
+import {
+  ASSIGNMENT_TARGET_NOT_FOUND,
+  ISubjectRepository,
+  SUBJECT_EXISTS,
+  SUBJECT_NOT_FOUND,
+  TEACHER_ASSIGNMENT_NOT_FOUND,
+} from "../../domain/repositories/ISubjectRepository";
 import { IScheduleRepository } from "../../domain/repositories/IScheduleRepository";
-import { ICanteenMenuRepository } from "../../domain/repositories/ICanteenMenuRepository";
+import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
+import {
+  ICanteenMenuRepository,
+  MENU_ITEM_NOT_FOUND,
+  MENU_NOT_FOUND,
+  MENU_SLOT_TAKEN,
+} from "../../domain/repositories/ICanteenMenuRepository";
 import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { MockSubjectRepository } from "../../infrastructure/database/memory/MockSubjectRepository";
 import { MockScheduleRepository } from "../../infrastructure/database/memory/MockScheduleRepository";
+import { MockDeadlineRepository } from "../../infrastructure/database/memory/MockDeadlineRepository";
 import { MockCanteenMenuRepository } from "../../infrastructure/database/memory/MockCanteenMenuRepository";
 import { MockGradeRepository } from "../../infrastructure/database/memory/MockGradeRepository";
 import { MockBoardingRepository } from "../../infrastructure/database/memory/MockBoardingRepository";
+import { NotifySubstitutionUseCase } from "../../application/notification/NotifySubstitutionUseCase";
 import { AdminImportMeshGradesUseCase } from "../../application/grades/AdminImportMeshGradesUseCase";
+import { BoardingHours } from "../../application/boarding/curfewClock";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
 import { AdminCreateOrUpdateMenuUseCase } from "../../application/admin/canteen/AdminCreateOrUpdateMenuUseCase";
 import { AdminAddMenuItemUseCase } from "../../application/admin/canteen/AdminAddMenuItemUseCase";
@@ -45,6 +67,7 @@ import { AdminUpdateUserUseCase } from "../../application/admin/AdminUpdateUserU
 import { DeleteLessonFromScheduleUseCase } from "../../application/admin/DeleteLessonFromScheduleUseCase";
 import { ModerateRatingUseCase } from "../../application/admin/ModerateRatingUseCase";
 import { DeleteRatingUseCase } from "../../application/admin/DeleteRatingUseCase";
+import { toModeratedRating } from "../../application/rating/ratingAuthorPolicy";
 import { CreateAnnouncementUseCase } from "../../application/announcement/CreateAnnouncementUseCase";
 import { DeleteAnnouncementUseCase } from "../../application/announcement/DeleteAnnouncementUseCase";
 import { UpdateAnnouncementUseCase } from "../../application/announcement/UpdateAnnouncementUseCase";
@@ -52,8 +75,10 @@ import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseC
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { MockAuditRepository } from "../../infrastructure/database/memory/MockAuditRepository";
 import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
-import { Role } from "../../shared/types";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
+import { AdminUsersQuery, AuditLogsQuery } from "../../domain/validation/adminQuerySchemas";
+import { recordAuditCreated, recordAuditUnconfirmed, setAuditEntityId } from "../middleware/auditMiddleware";
+import { respondWithError } from "./respondWithError";
 
 export class AdminController {
   private getDashboardStatsUseCase: AdminGetDashboardStatsUseCase;
@@ -111,7 +136,10 @@ export class AdminController {
     canteenMenuRepository?: ICanteenMenuRepository,
     gradeRepository?: IGradeRepository,
     boardingRepository?: IBoardingRepository,
-    auditRepository?: IAuditRepository
+    auditRepository?: IAuditRepository,
+    private readonly boardingHours?: BoardingHours,
+    deadlineRepository?: IDeadlineRepository,
+    notifySubstitution?: NotifySubstitutionUseCase
   ) {
     this.subjectRepo = subjectRepository || new MockSubjectRepository();
     this.scheduleRepo = scheduleRepository || new MockScheduleRepository();
@@ -127,7 +155,8 @@ export class AdminController {
       ratingRepo,
       announcementRepo,
       this.scheduleRepo,
-      this.boardingRepo
+      this.boardingRepo,
+      this.boardingHours
     );
     this.getUsersUseCase = new AdminGetUsersUseCase(userRepo);
     this.createUserUseCase = new AdminCreateUserUseCase(userRepo);
@@ -139,13 +168,20 @@ export class AdminController {
     this.getSubjectsUseCase = new GetSubjectsUseCase(this.subjectRepo);
     this.createSubjectUseCase = new CreateSubjectUseCase(this.subjectRepo);
     this.deleteSubjectUseCase = new DeleteSubjectUseCase(this.subjectRepo);
-    this.assignTeacherSubjectUseCase = new AssignTeacherSubjectUseCase(this.subjectRepo);
+    this.assignTeacherSubjectUseCase = new AssignTeacherSubjectUseCase(this.subjectRepo, this.userRepo);
     this.removeTeacherSubjectUseCase = new RemoveTeacherSubjectUseCase(this.subjectRepo);
     this.getTeacherSubjectsUseCase = new GetTeacherSubjectsUseCase(this.subjectRepo);
     this.getAllSchedulesUseCase = new GetAllSchedulesAdminUseCase(this.scheduleRepo);
     this.createScheduleUseCase = new CreateScheduleUseCase(this.scheduleRepo);
-    this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo);
-    this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(this.scheduleRepo);
+    this.substituteTeacherUseCase = new SubstituteTeacherUseCase(this.scheduleRepo, this.userRepo, undefined, notifySubstitution);
+    const deadlineRepo =
+      deadlineRepository || new MockDeadlineRepository({ schedules: this.scheduleRepo, users: this.userRepo });
+    this.addLessonToScheduleUseCase = new AddLessonToScheduleUseCase(
+      this.scheduleRepo,
+      this.userRepo,
+      undefined,
+      new AutoHomeworkSyncUseCase(deadlineRepo)
+    );
 
     this.adminCreateOrUpdateMenuUseCase = new AdminCreateOrUpdateMenuUseCase(this.canteenMenuRepo);
     this.adminAddMenuItemUseCase = new AdminAddMenuItemUseCase(this.canteenMenuRepo);
@@ -169,7 +205,7 @@ export class AdminController {
     try {
       const result = await this.getDashboardStatsUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -179,15 +215,11 @@ export class AdminController {
 
   getAuditLogs = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 50;
-      const offset = req.query.offset ? parseInt(req.query.offset as string, 10) : 0;
-      const entity = req.query.entity as string | undefined;
-      const action = req.query.action as string | undefined;
-      const userId = req.query.userId as string | undefined;
-
-      const result = await this.getAuditLogsUseCase.execute({ limit, offset, entity, action, userId });
+      // Проверено auditLogsQuerySchema в adminRoutes
+      const query = req.query as unknown as AuditLogsQuery;
+      const result = await this.getAuditLogsUseCase.execute(query);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -197,25 +229,12 @@ export class AdminController {
 
   getUsers = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
-      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
-      const search = req.query.search as string | undefined;
-      const role = req.query.role as Role | undefined;
-      const isActive =
-        req.query.isActive !== undefined
-          ? req.query.isActive === "true"
-          : undefined;
-
-      const result = await this.getUsersUseCase.execute({
-        page,
-        limit,
-        search,
-        role,
-        isActive,
-      });
+      // Проверено adminUsersQuerySchema в adminRoutes
+      const filter = req.query as unknown as AdminUsersQuery;
+      const result = await this.getUsersUseCase.execute(filter);
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -228,10 +247,19 @@ export class AdminController {
     try {
       // Поля выбираются явно: пароль из тела не принимается — его генерирует сервер (ACC-01)
       const { email, firstName, lastName, role, isActive } = req.body;
-      const result = await this.createUserUseCase.execute({ email, firstName, lastName, role, isActive, actor: actorOf(req) });
+      const result = await this.createUserUseCase.execute({
+        email,
+        firstName,
+        lastName,
+        role,
+        isActive,
+        actor: actorOf(req),
+        onUnconfirmed: (userId) => recordAuditUnconfirmed(res, userId),
+      });
       if (result.isFailure || !result.value) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
+      setAuditEntityId(res, result.value.user.id);
       // Временный пароль отдаётся один раз — повторно его получить нельзя, только сбросить
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
@@ -247,7 +275,7 @@ export class AdminController {
 
       const result = await this.updateUserStatusUseCase.execute(id, isActive, actorOf(req));
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -261,7 +289,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteUserUseCase.execute(id, actorOf(req));
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
 
       return res.status(200).json({
@@ -293,7 +321,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
 
       const u = result.value;
@@ -331,7 +359,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(404).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, 404);
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -344,7 +372,7 @@ export class AdminController {
     try {
       const result = await this.resetPasswordUseCase.execute(req.params.id, actorOf(req));
       if (result.isFailure) {
-        return res.status(userErrorStatus(result.error)).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, userErrorStatus(result.error));
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -355,9 +383,16 @@ export class AdminController {
   importUsers = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       // Размер пакета проверен importUsersSchema; каждую строку проверяет use case (ошибки — в errors[])
-      const result = await this.batchImportUsersUseCase.execute(req.body.users as unknown[], actorOf(req));
+      const result = await this.batchImportUsersUseCase.execute(
+        req.body.users as unknown[],
+        actorOf(req),
+        {
+          onUserCreated: (userId) => recordAuditCreated(res, userId),
+          onUnconfirmed: (userId) => recordAuditUnconfirmed(res, userId),
+        }
+      );
       if (result.isFailure || !result.value) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.status(200).json({
@@ -369,21 +404,12 @@ export class AdminController {
     }
   };
 
-  getRequests = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  getRequests = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      let requests: Request[] = [];
-      if (this.requestRepo.getAll) {
-        const allRes = await this.requestRepo.getAll();
-        requests = allRes.value || [];
-      } else {
-        const activeRes = await this.requestRepo.getActive();
-        requests = activeRes.value || [];
-      }
+      const result = await this.requestRepo.getPage(req.query as unknown as RequestListQuery);
+      if (result.isFailure) return next(new Error(result.error));
 
-      return res.status(200).json({
-        status: "success",
-        data: requests,
-      });
+      return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
     }
@@ -407,10 +433,8 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(result.error === REQUEST_NOT_FOUND ? 404 : 400).json({
-          status: "error",
-          error: { message: result.error },
-        });
+        const code = result.error === REQUEST_NOT_FOUND ? 404 : result.error === REQUEST_CONFLICT ? 409 : 400;
+        return respondWithError(res, next, result.error, code);
       }
 
       return res.status(200).json({
@@ -422,18 +446,12 @@ export class AdminController {
     }
   };
 
-  getRatings = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  getRatings = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      let ratings: ReturnType<Rating["toJSON"]>[] = [];
-      if (this.ratingRepo.getAll) {
-        const result = await this.ratingRepo.getAll();
-        ratings = (result.value || []).map((r) => r.toJSON());
-      }
+      const result = await this.ratingRepo.getAll();
+      if (result.isFailure) return next(new Error(result.error));
 
-      return res.status(200).json({
-        status: "success",
-        data: ratings,
-      });
+      return res.status(200).json({ status: "success", data: result.value.map((r) => toModeratedRating(r, req.user!.role)) });
     } catch (error) {
       next(error);
     }
@@ -448,11 +466,11 @@ export class AdminController {
         status,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(ratingError(result.error));
       }
       return res.status(200).json({
         status: "success",
-        data: result.value.toJSON(),
+        data: toModeratedRating(result.value, req.user!.role),
       });
     } catch (error) {
       next(error);
@@ -464,7 +482,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteRatingUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(ratingError(result.error));
       }
       return res.status(200).json({
         status: "success",
@@ -481,7 +499,7 @@ export class AdminController {
     try {
       const result = await this.getSubjectsUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -497,8 +515,9 @@ export class AdminController {
       const { name, description } = req.body;
       const result = await this.createSubjectUseCase.execute({ name, description });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === SUBJECT_EXISTS ? 409 : 400);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({
         status: "success",
         data: result.value.toJSON(),
@@ -513,7 +532,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteSubjectUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === SUBJECT_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({
         status: "success",
@@ -529,7 +548,7 @@ export class AdminController {
       const { teacherId } = req.params;
       const result = await this.getTeacherSubjectsUseCase.execute(teacherId);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -546,7 +565,7 @@ export class AdminController {
       const { subjectId } = req.body;
       const result = await this.assignTeacherSubjectUseCase.execute({ teacherId, subjectId });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === ASSIGNMENT_TARGET_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({
         status: "success",
@@ -562,7 +581,7 @@ export class AdminController {
       const { teacherId, subjectId } = req.params;
       const result = await this.removeTeacherSubjectUseCase.execute({ teacherId, subjectId });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === TEACHER_ASSIGNMENT_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({
         status: "success",
@@ -577,7 +596,7 @@ export class AdminController {
     try {
       const result = await this.subjectRepo.getAllAssignments();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
       return res.status(200).json({
         status: "success",
@@ -589,12 +608,13 @@ export class AdminController {
   };
 
   // --- Schedules & Substitutions (Feature 3) ---
+  // Маршруты только для ADMIN и SUPERADMIN, поэтому substitutionComment отдаётся без проверки роли (BE-213)
 
   getSchedules = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await this.getAllSchedulesUseCase.execute();
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       const data = (result.value || []).map((s) => ({
         id: s.id,
@@ -611,6 +631,7 @@ export class AdminController {
           floor: l.floor,
           hasHomework: l.hasHomework,
           homeworkDescription: l.homeworkDescription,
+          substitutionComment: l.substitutionComment,
         })),
         createdAt: s.createdAt.toISOString(),
         updatedAt: s.updatedAt.toISOString(),
@@ -626,8 +647,9 @@ export class AdminController {
       const { groupId, date } = req.body;
       const result = await this.createScheduleUseCase.execute({ groupId, date });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -647,7 +669,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       const l = result.value;
@@ -662,6 +684,7 @@ export class AdminController {
           endTime: l.timeSlot.endTime,
           room: l.room.number,
           homeworkDescription: l.homeworkDescription,
+          substitutionComment: l.substitutionComment,
         },
       });
     } catch (error) {
@@ -673,9 +696,10 @@ export class AdminController {
     try {
       const result = await this.addLessonToScheduleUseCase.execute(req.body);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       const l = result.value;
+      setAuditEntityId(res, l.id);
       return res.status(201).json({
         status: "success",
         data: {
@@ -689,6 +713,7 @@ export class AdminController {
           floor: l.floor,
           hasHomework: l.hasHomework,
           homeworkDescription: l.homeworkDescription,
+          substitutionComment: l.substitutionComment,
         },
       });
     } catch (error) {
@@ -704,7 +729,7 @@ export class AdminController {
         lessonId,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({
         status: "success",
@@ -720,13 +745,11 @@ export class AdminController {
   getCanteenMenuByDate = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { date } = req.params;
+      // Дата проверена схемой в adminRoutes
       const parsedDate = new Date(date);
-      if (isNaN(parsedDate.getTime())) {
-        return res.status(400).json({ status: "error", error: { message: "Invalid date format" } });
-      }
       const result = await this.canteenMenuRepo.getByDate(parsedDate);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -737,10 +760,8 @@ export class AdminController {
   createOrUpdateCanteenMenu = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id, date, mealType, isActive } = req.body;
+      // Дата проверена схемой в adminRoutes
       const parsedDate = new Date(date);
-      if (isNaN(parsedDate.getTime())) {
-        return res.status(400).json({ status: "error", error: { message: "Invalid date format" } });
-      }
       const result = await this.adminCreateOrUpdateMenuUseCase.execute({
         id,
         date: parsedDate,
@@ -748,8 +769,12 @@ export class AdminController {
         isActive,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        const slotTaken = result.error === MENU_SLOT_TAKEN;
+        // Занятое место мешает только переносу существующего меню: id из тела найден в БД (BE-181)
+        if (slotTaken && id) setAuditEntityId(res, id);
+        return respondWithError(res, next, result.error, slotTaken ? 409 : 400);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -760,8 +785,9 @@ export class AdminController {
     try {
       const result = await this.adminAddMenuItemUseCase.execute(req.body);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === MENU_NOT_FOUND ? 404 : 400);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -777,7 +803,8 @@ export class AdminController {
         id,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        const notFound = result.error === MENU_ITEM_NOT_FOUND || result.error === MENU_NOT_FOUND;
+        return respondWithError(res, next, result.error, notFound ? 404 : 400);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -790,7 +817,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.adminDeleteMenuItemUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error, result.error === MENU_ITEM_NOT_FOUND ? 404 : 400);
       }
       return res.status(200).json({ status: "success", data: null });
     } catch (error) {
@@ -801,17 +828,12 @@ export class AdminController {
   copyWeekCanteenMenu = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { fromWeekStart, toWeekStart } = req.body;
-      const fromDate = new Date(fromWeekStart);
-      const toDate = new Date(toWeekStart);
-      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
-        return res.status(400).json({ status: "error", error: { message: "Invalid date format for week start" } });
-      }
       const result = await this.adminCopyWeekMenuUseCase.execute({
-        fromWeekStart: fromDate,
-        toWeekStart: toDate,
+        fromWeekStart: new Date(fromWeekStart),
+        toWeekStart: new Date(toWeekStart),
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -825,7 +847,8 @@ export class AdminController {
         return res.status(500).json({ status: "error", error: { message: "Announcement repository not initialized" } });
       }
       const { title, category, content, description, imageUrl } = req.body;
-      const authorId = req.user?.userId || "admin";
+      // автор — только владелец токена (маршрут за authMiddleware)
+      const authorId = req.user!.userId;
       const result = await this.createAnnouncementUseCase.execute({
         title,
         category,
@@ -835,8 +858,9 @@ export class AdminController {
         authorId,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
+      setAuditEntityId(res, result.value.id);
       return res.status(201).json({ status: "success", data: result.value });
     } catch (error) {
       next(error);
@@ -859,7 +883,7 @@ export class AdminController {
         imageUrl,
       });
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", data: result.value });
     } catch (error) {
@@ -875,7 +899,7 @@ export class AdminController {
       const { id } = req.params;
       const result = await this.deleteAnnouncementUseCase.execute(id);
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
       return res.status(200).json({ status: "success", message: "Announcement deleted successfully" });
     } catch (error) {
@@ -894,7 +918,7 @@ export class AdminController {
       });
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return respondWithError(res, next, result.error);
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -905,11 +929,11 @@ export class AdminController {
 
   getBoardingRoster = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const useCase = new GetBoardingRosterUseCase(this.boardingRepo);
+      const useCase = new GetBoardingRosterUseCase(this.boardingRepo, undefined, this.boardingHours);
       const result = await useCase.execute();
 
       if (result.isFailure) {
-        return res.status(400).json({ status: "error", error: { message: result.error } });
+        return next(new Error(result.error));
       }
 
       return res.status(200).json({ status: "success", data: result.value });
@@ -924,9 +948,16 @@ function actorOf(req: AuthenticatedRequest): Actor {
   return { userId: req.user!.userId, role: req.user!.role };
 }
 
+/** Прочие ошибки — сбой хранилища: 500 через errorHandlerMiddleware, текст только в лог. */
+function ratingError(error: string | undefined): Error {
+  if (error === RATING_NOT_FOUND) return new AppError(RATING_NOT_FOUND, 404, "NOT_FOUND");
+  if (error === RATING_CONFLICT) return new AppError(RATING_CONFLICT, 409, "CONFLICT");
+  return new Error(error);
+}
+
 function userErrorStatus(error: string | undefined): number {
   if (error === ACCOUNT_MANAGEMENT_FORBIDDEN || error === SELF_ACCOUNT_FORBIDDEN) return 403;
-  if (error === LAST_SUPERADMIN) return 409;
+  if (error === LAST_SUPERADMIN || error === USER_ROLE_CHANGED || error === USER_EMAIL_TAKEN) return 409;
   if (error === USER_NOT_FOUND) return 404;
   return 400;
 }

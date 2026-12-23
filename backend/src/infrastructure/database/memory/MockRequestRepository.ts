@@ -1,13 +1,40 @@
+import { randomUUID } from "crypto";
 import {
   IRequestRepository,
+  REQUEST_CONFLICT,
   Request,
+  RequestChanges,
+  RequestComment,
+  RequestExpectation,
+  RequestPage,
+  RequestPriority,
   RequestStatus,
   RequestType,
 } from "../../../domain/repositories/IRequestRepository";
 import { Result } from "../../../shared/Result";
 
+const PRIORITY_RANK: Record<RequestPriority, number> = { URGENT: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+
+const newestFirst = (a: Request, b: Request): number => b.createdAt.getTime() - a.createdAt.getTime();
+const urgentFirst = (a: Request, b: Request): number =>
+  PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || newestFirst(a, b);
+
+const isClosed = (r: Request): boolean => r.status === "COMPLETED" || r.status === "CANCELLED";
+
+/** Открытые по `openOrder`, затем закрытые от новых к старым — как ORDER BY в Postgres. */
+const openFirst =
+  (openOrder: (a: Request, b: Request) => number) =>
+  (a: Request, b: Request): number =>
+    Number(isClosed(a)) - Number(isClosed(b)) || (isClosed(a) ? newestFirst(a, b) : openOrder(a, b));
+
+const urgentThenOldest = (a: Request, b: Request): number =>
+  PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || newestFirst(b, a);
+
 export class MockRequestRepository implements IRequestRepository {
+  /** Имена авторов: в Postgres они читаются из users. */
+  readonly authorNames = new Map<string, string>();
   private requests: Request[] = [];
+  private comments: Array<Omit<RequestComment, "authorName"> & { requestId: string }> = [];
 
   constructor() {
     this.initializeTestData();
@@ -62,25 +89,32 @@ export class MockRequestRepository implements IRequestRepository {
     return Result.ok(this.requests);
   }
 
+  async getPage({ limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    return Result.ok([...this.requests].sort(openFirst(urgentFirst)).slice(offset, offset + limit));
+  }
+
   async getById(id: string): Promise<Result<Request | null>> {
     const req = this.requests.find((r) => r.id === id);
     return Result.ok(req || null);
   }
 
-  async getByCreator(creatorId: string): Promise<Result<Request[]>> {
-    return Result.ok(this.requests.filter((r) => r.creatorId === creatorId));
+  async getByCreator(creatorId: string, { limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    const own = this.requests.filter((r) => r.creatorId === creatorId).sort(newestFirst);
+    return Result.ok(own.slice(offset, offset + limit));
   }
 
-  async getByAssignee(assigneeId: string): Promise<Result<Request[]>> {
-    return Result.ok(this.requests.filter((r) => r.assigneeId === assigneeId));
+  async getByAssignee(assigneeId: string, { limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    const assigned = this.requests.filter((r) => r.assigneeId === assigneeId).sort(openFirst(urgentThenOldest));
+    return Result.ok(assigned.slice(offset, offset + limit));
   }
 
   async getByStatus(status: RequestStatus): Promise<Result<Request[]>> {
     return Result.ok(this.requests.filter((r) => r.status === status));
   }
 
-  async getByType(type: RequestType): Promise<Result<Request[]>> {
-    return Result.ok(this.requests.filter((r) => r.type === type));
+  async getByType(type: RequestType, { limit, offset }: RequestPage): Promise<Result<Request[]>> {
+    const ofType = this.requests.filter((r) => r.type === type).sort(urgentFirst);
+    return Result.ok(ofType.slice(offset, offset + limit));
   }
 
   async getByRoom(roomId: string): Promise<Result<Request[]>> {
@@ -95,17 +129,71 @@ export class MockRequestRepository implements IRequestRepository {
 
   async save(request: Request): Promise<Result<void>> {
     this.requests.push(request);
+    this.addComment(request.id, request.creatorId, request.notes);
     return Result.ok();
   }
 
-  async update(request: Request): Promise<Result<void>> {
-    const index = this.requests.findIndex((r) => r.id === request.id);
-    if (index >= 0) {
-      this.requests[index] = { ...this.requests[index], ...request, updatedAt: new Date() };
-    } else {
-      this.requests.push(request);
+  async update(
+    id: string,
+    changes: RequestChanges,
+    expected: RequestExpectation,
+    authorId: string
+  ): Promise<Result<Request>> {
+    const index = this.requests.findIndex(
+      (r) =>
+        r.id === id &&
+        r.status === expected.status &&
+        (expected.assigneeId === undefined || r.assigneeId === expected.assigneeId)
+    );
+    if (index < 0) {
+      return Result.fail(REQUEST_CONFLICT);
     }
-    return Result.ok();
+    // Как в Postgres: undefined не пишется, пустая строка очищает
+    const written = Object.fromEntries(
+      Object.entries(changes)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => [key, value === "" ? null : value])
+    );
+    const previousNotes = this.requests[index].notes;
+    this.requests[index] = { ...this.requests[index], ...written, updatedAt: new Date() };
+    const { notes } = this.requests[index];
+    if (notes !== previousNotes) this.addComment(id, authorId, notes);
+    return Result.ok({ ...this.requests[index] });
+  }
+
+  async getComments(requestId: string, limit: number): Promise<Result<RequestComment[]>> {
+    const history = this.comments.filter((c) => c.requestId === requestId).slice(-limit);
+    return Result.ok(
+      history.map(({ id, authorId, text, createdAt }) => ({
+        id,
+        authorId,
+        authorName: (authorId && this.authorNames.get(authorId)) || null,
+        text,
+        createdAt,
+      }))
+    );
+  }
+
+  private addComment(requestId: string, authorId: string, text: string | null | undefined): void {
+    if (!text?.trim()) return;
+    this.comments.push({ id: randomUUID(), requestId, authorId, text, createdAt: new Date() });
+  }
+
+  async updateSla(
+    id: string,
+    slaDeadlineAt: Date,
+    slaBreached: boolean,
+    expectedPriority: RequestPriority
+  ): Promise<Result<boolean>> {
+    const index = this.requests.findIndex(
+      (r) =>
+        r.id === id && r.status !== "COMPLETED" && r.status !== "CANCELLED" && r.priority === expectedPriority
+    );
+    if (index < 0) {
+      return Result.ok(false);
+    }
+    this.requests[index] = { ...this.requests[index], slaDeadlineAt, slaBreached, updatedAt: new Date() };
+    return Result.ok(true);
   }
 }
 

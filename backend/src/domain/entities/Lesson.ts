@@ -12,7 +12,9 @@ export class Lesson {
     public floor: number,
     public hasHomework = false,
     public homeworkDescription?: string,
-    public teacherName?: string
+    public teacherName?: string,
+    /** Комментарий администратора к текущей замене; кому виден — canViewSubstitutionComment. */
+    public substitutionComment?: string
   ) {}
 
   public isNow(): boolean {

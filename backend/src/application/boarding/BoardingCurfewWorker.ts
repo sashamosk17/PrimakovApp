@@ -1,15 +1,17 @@
+import { isOnCampus } from "../../domain/entities/BoardingCheckIn";
 import { IBoardingRepository, BoardingRosterItem } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { Result } from "../../shared/Result";
 import {
-  DEFAULT_CURFEW_TIME,
-  DEFAULT_WAKE_UP_TIME,
+  BoardingHours,
+  DEFAULT_BOARDING_HOURS,
+  assertBoardingHours,
   curfewNightStart,
   isWithinCurfewWindow,
-  parseMinutes,
   rosterCheckInCutoff,
 } from "./curfewClock";
 import { errorMessage } from "../../shared/errorMessage";
+import { describeError } from "../../shared/describeError";
 
 export { isWithinCurfewWindow };
 
@@ -20,13 +22,9 @@ export interface CurfewCheckReport {
   unaccountedAbsences: BoardingRosterItem[];
 }
 
-export interface CurfewWorkerOptions {
+export interface CurfewWorkerOptions extends Partial<BoardingHours> {
   /** Clock, injectable for tests. */
   now?: () => Date;
-  /** Curfew start, "HH:MM" in Europe/Moscow. */
-  curfewTime?: string;
-  /** End of the night window, "HH:MM" in Europe/Moscow. */
-  wakeUpTime?: string;
 }
 
 const VIOLATION_ACTION = "BOARDING_CURFEW_VIOLATION";
@@ -40,10 +38,9 @@ const emptyReport = (): CurfewCheckReport => ({
 
 export class BoardingCurfewWorker {
   private timer: NodeJS.Timeout | null = null;
-  private isTicking = false;
+  private currentTick: Promise<Result<CurfewCheckReport>> | null = null;
   private readonly now: () => Date;
-  private readonly curfewTime: string;
-  private readonly wakeUpTime: string;
+  private readonly hours: BoardingHours;
 
   constructor(
     private readonly boardingRepo: IBoardingRepository,
@@ -51,18 +48,20 @@ export class BoardingCurfewWorker {
     options: CurfewWorkerOptions = {}
   ) {
     this.now = options.now ?? (() => new Date());
-    this.curfewTime = options.curfewTime ?? DEFAULT_CURFEW_TIME;
-    this.wakeUpTime = options.wakeUpTime ?? DEFAULT_WAKE_UP_TIME;
+    this.hours = {
+      curfewTime: options.curfewTime ?? DEFAULT_BOARDING_HOURS.curfewTime,
+      wakeUpTime: options.wakeUpTime ?? DEFAULT_BOARDING_HOURS.wakeUpTime,
+      eveningCheckInFrom: options.eveningCheckInFrom ?? DEFAULT_BOARDING_HOURS.eveningCheckInFrom,
+    };
     // Fail fast on misconfiguration instead of on every tick.
-    parseMinutes(this.curfewTime);
-    parseMinutes(this.wakeUpTime);
+    assertBoardingHours(this.hours);
   }
 
   public start(intervalMs = 300000): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
       this.tick().catch((err) => {
-        console.error("BoardingCurfewWorker tick error:", err);
+        console.error("BoardingCurfewWorker tick error:", describeError(err));
       });
     }, intervalMs);
     if (typeof this.timer?.unref === "function") {
@@ -70,11 +69,13 @@ export class BoardingCurfewWorker {
     }
   }
 
-  public stop(): void {
+  /** Waits for the running tick: violations it has not recorded may be lost once the night is over (BE-226). */
+  public async stop(): Promise<void> {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    await this.currentTick;
   }
 
   /**
@@ -87,7 +88,7 @@ export class BoardingCurfewWorker {
 
     const recorded = await this.auditRepo.getEntityIdsSince(
       VIOLATION_ACTION,
-      curfewNightStart(checkedAt, this.curfewTime)
+      curfewNightStart(checkedAt, this.hours.curfewTime)
     );
     if (recorded.isFailure) {
       // Writing blindly would duplicate the night's records; the next tick retries.
@@ -112,19 +113,28 @@ export class BoardingCurfewWorker {
   }
 
   public async tick(): Promise<Result<CurfewCheckReport>> {
-    if (this.isTicking) {
+    if (this.currentTick) {
       return Result.ok(emptyReport());
     }
 
     const checkedAt = this.now();
-    if (!isWithinCurfewWindow(checkedAt, this.curfewTime, this.wakeUpTime)) {
+    if (!isWithinCurfewWindow(checkedAt, this.hours.curfewTime, this.hours.wakeUpTime)) {
       return Result.ok(emptyReport());
     }
 
-    this.isTicking = true;
+    this.currentTick = this.checkRoster(checkedAt);
+    try {
+      return await this.currentTick;
+    } finally {
+      this.currentTick = null;
+    }
+  }
+
+  /** Never rejects: failures are logged and returned as a Result. */
+  private async checkRoster(checkedAt: Date): Promise<Result<CurfewCheckReport>> {
     try {
       const roster = await this.boardingRepo.getBoardingRoster(
-        rosterCheckInCutoff(checkedAt, this.wakeUpTime),
+        rosterCheckInCutoff(checkedAt, this.hours),
         checkedAt
       );
       const totalBoardingStudents = roster.length;
@@ -133,7 +143,7 @@ export class BoardingCurfewWorker {
       const unaccountedAbsences: BoardingRosterItem[] = [];
 
       for (const student of roster) {
-        const isPresent = student.status?.toUpperCase() === "PRESENT";
+        const isPresent = isOnCampus(student.status);
         const hasLeave = Boolean(student.hasActiveLeave);
 
         if (isPresent) {
@@ -155,10 +165,8 @@ export class BoardingCurfewWorker {
         unaccountedAbsences,
       });
     } catch (err) {
-      console.error("BoardingCurfewWorker error:", err);
+      console.error("BoardingCurfewWorker error:", describeError(err));
       return Result.fail(errorMessage(err) || "Failed to execute curfew check");
-    } finally {
-      this.isTicking = false;
     }
   }
 }

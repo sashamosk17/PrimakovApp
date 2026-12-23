@@ -2,6 +2,7 @@ import { MockAnnouncementRepository } from "../../src/infrastructure/database/me
 import { CreateAnnouncementUseCase } from "../../src/application/announcement/CreateAnnouncementUseCase";
 import { DeleteAnnouncementUseCase } from "../../src/application/announcement/DeleteAnnouncementUseCase";
 import { UpdateAnnouncementUseCase } from "../../src/application/announcement/UpdateAnnouncementUseCase";
+import { Result } from "../../src/shared/Result";
 
 describe("Announcement Management UseCases", () => {
   let announcementRepo: MockAnnouncementRepository;
@@ -55,6 +56,16 @@ describe("Announcement Management UseCases", () => {
 
     const all = await announcementRepo.getAll();
     expect(all.value?.some((a) => a.id === "announcement-1")).toBe(false);
+  });
+
+  it("delete reports the repository failure without its text (BE-110, BE-144)", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(announcementRepo, "delete").mockResolvedValue(Result.fail("Failed to delete announcement"));
+
+    const result = await deleteUseCase.execute("announcement-1");
+
+    expect(result.isFailure).toBe(true);
+    expect(result.error).toBe("Storage failure");
   });
 
   it("should fail validation when title is missing", async () => {

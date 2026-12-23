@@ -28,6 +28,16 @@
    - удалённые пользователи стираются окончательно через 30 дней после удаления, `DELETED_USER_RETENTION_DAYS=30` (BE-13).
 4. **Публичные маршруты** `/canteen`, `/rooms`, `GET /stories` закрываются авторизацией, как `/announcements` и `/users/teachers` (BE-32…BE-34). Flutter и admin-web на этих экранах должны отправлять токен и продолжать работать.
 5. **Разовые скрипты в корне backend/** — решение после сверки миграций на сервере (вывод пришлёт владелец). BE-44 заблокирована до сверки. Полезные сиды (меню, расписание, сторис) переходят в демо-скрипт BE-07.
+6. **Решения 2026-12-23** (ответы на вопросы бэклога):
+   - BE-57: автора отзыва видит только SUPERADMIN. BE-116: CSI — только по одобренным отзывам.
+   - BE-83: пансион ведут STAFF, ADMIN и SUPERADMIN, все видят всех воспитанников; TEACHER доступа не имеет.
+   - BE-96: STAFF не видит ДЗ в расписании. BE-97: в сторис каждый видит только свой просмотр, персонал — число просмотров.
+   - BE-122: тела запросов удалить из старого аудита. BE-131: хранить историю комментариев заявок.
+   - BE-137: ночью засчитываются отметки с 20:00; отметка вне кампуса помечается, но не запрещается.
+   - BE-184: фото профиля — только загруженная картинка, без внешних ссылок. BE-204: импорт МЭШ заменяет оценки.
+   - BE-68: при окончательном стирании учётки связанные записи обезличиваются (уточняет пункт 3).
+   - BE-153: ДЗ урока создаёт дедлайны ученикам. BE-164: настоящие сессии с отзывом.
+   - BE-176: список уведомлений на сервере сейчас, push — позже, сервис не выбран (BE-251). BE-175: маршруты оставить.
 
 ## Сверка плана с кодом
 
@@ -419,17 +429,19 @@
 - Готово, когда: удаление, блокировка и смена роли своей учётки → 403; последнего активного SUPERADMIN нельзя убрать (409), в т.ч. двумя параллельными запросами; API-тесты и тест на Postgres.
 - Размер: small; Риск-флаги: RBAC, auth; Зависит от: —
 
-## BE-137 Пансион: утренняя отметка действует всю ночь, координаты не проверяются [ ] — ждёт решения
+## BE-137 Пансион: утренняя отметка действует всю ночь, координаты не проверяются [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · с 21:30 до 07:00 МСК засчитываются отметки с 20:00 (`BOARDING_EVENING_CHECK_IN_FROM`) — в воркере, реестрах и дашборде. Отметка получает помету `ON_CAMPUS`/`OFF_CAMPUS`/`UNKNOWN` (миграция `049`, `CAMPUS_*`); координаты не хранятся, помету видит только персонал, статус она не меняет. Клиенты: AW-17, FL-20.
 - Зачем: HIGH (аудит BE-132). Ученик отмечается в 08:00, уходит — в 23:00 он «присутствует», нарушения нет. `latitude`/`longitude` принимаются и отбрасываются. Граница 07:00 выбрана в BE-61 и ждёт подтверждения воспитателей (см. «Перед выкладкой»).
 - Где: `application/boarding/curfewClock.ts` (`rosterCheckInCutoff`), `BoardingCheckInUseCase.ts`
 - Готово, когда: владелец назвал начало вечернего окна и нужна ли геозона; unit-тесты с фиксированным временем (отметка в 08:00 → в 23:00 отсутствует).
 - Размер: small; Риск-флаги: background job, ПДн; Зависит от: решение владельца
 
-## BE-39 Ротация логов контейнеров [ ]
+## BE-39 Ротация логов контейнеров [x]
+- 2026-12-23 · тесты 3100/3100 с Postgres (общий прогон BE-39 и BE-47), tsc и ESLint чистые · общий блок `x-logging` в `docker-compose.prod.yml`: `json-file`, 10 МБ × 5 файлов у всех четырёх сервисов; `docker compose config` это показывает. Новый `ComposeLogRotation.test.ts` (+2); `DEPLOYMENT_GUIDE.md`. Ревью — сам (trivial). На сервере не проверялось — нужна выкладка.
 - Зачем: логи растут бесконечно.
 - Где: `docker-compose.prod.yml`
 - Готово, когда: `logging: json-file` с `max-size`/`max-file` у всех сервисов; `docker compose config` это показывает.
-- Размер: trivial; Риск-флаги: deploy; Зависит от: BE-01
+- Размер: trivial; Риск-флаги: deploy; Зависит от: — (BE-01 снята владельцем 2026-12-23)
 
 ## BE-40 `/api/version` и `minAppVersion` [x]
 - Зачем: старые APK должны узнавать о несовместимости, версия не захардкожена.
@@ -534,11 +546,12 @@
 - Готово, когда: dev-БД поднимается только миграциями; `init.sql` удалён или заменён комментарием-указателем; тест миграций на чистой БД зелёный в CI.
 - Размер: small; Риск-флаги: migration; Зависит от: BE-18
 
-## BE-47 Документация backend по факту [ ]
-- Зачем: README упоминает несуществующий `npm run migrate`, устаревшее число тестов; `docs/README.md` — число миграций; `file:///` в DEPLOYMENT_GUIDE.
+## BE-47 Документация backend по факту [x]
+- 2026-12-23 · тесты 3100/3100 с Postgres (общий прогон BE-39 и BE-47), tsc и ESLint чистые · README: 51 миграция, 3100 тестов в 210 наборах, 100 тестов Flutter, версии admin-web, запуск без несуществующего скрипта миграций; `docs/README.md`: имена переменных `.env` по коду (`DB_IDLE_TIMEOUT`, `DB_CONNECTION_TIMEOUT`, `ALLOWED_ORIGINS`; `JWT_EXPIRES_IN` код не читает), 24 таблицы, 14 модулей API. Абсолютные ссылки на диск разработчика во всех `docs/*.md` заменены относительными, три битые в `frontend.md` исправлены; две в `remediation_plan.md` ведут на удалённые файлы и оставлены как история. Цифры в описаниях прошлых версий (`features.md`, `architecture.md`) не менялись. После BE-44 документацию проверить ещё раз.
+- Зачем: README упоминает несуществующий npm-скрипт миграций, устаревшее число тестов; `docs/README.md` — число миграций; абсолютные ссылки на локальный диск в DEPLOYMENT_GUIDE.
 - Где: `README.md`, `docs/README.md`, `docs/DEPLOYMENT_GUIDE.md`
-- Готово, когда: все цифры сверены с кодом (`npm test` итог, `ls migrations | wc -l`); `grep -rn "file:///\|npm run migrate" README.md docs` пусто.
-- Размер: trivial; Риск-флаги: —; Зависит от: BE-44, BE-45, BE-46
+- Готово, когда: все цифры сверены с кодом (`npm test` итог, `ls migrations | wc -l`); абсолютных ссылок `file:` и упоминаний этого скрипта в `README.md` и `docs` нет.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-45, BE-46 (BE-44 снята владельцем 2026-12-23)
 
 ## Вне backend-бэклога
 
@@ -607,7 +620,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: small; Риск-флаги: RBAC, validation; Зависит от: BE-25
 - 2026-12-16 · тесты 1153/1153 (+246 skipped без БД), tsc и сборка чистые, ESLint 0 errors · `requireRoles("STUDENT")` до валидации; `RateTeacherUseCase` проверяет, что `teacherId` — неудалённый TEACHER (404, сбой проверки — 500); `teacherId` — только UUID (400), иначе Postgres отвечал бы ошибкой типа; тесты `rating.test.ts`; `api_and_interfaces.md`, `architecture.md`. Ревью: code, security — CRITICAL/HIGH нет, LOW → BE-118. Flutter уже показывает форму только STUDENT.
 
-## BE-57 Автор отзыва в `GET /api/admin/ratings` [ ] — ждёт решения
+## BE-57 Автор отзыва в `GET /api/admin/ratings` [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · автора отзыва видит только SUPERADMIN; ADMIN вместо `userId` получает `userName: "Аноним"` (иначе падает нынешний `RatingsView`). `ratingAuthorPolicy.ts`; обещание анонимности в docs уточнено.
 - Зачем: админский список отдаёт `userId` автора (так описано в `api_and_interfaces.md`), а комментарий в `RatingController` обещает, что автор не раскрывается никому.
 - Где: `AdminController.getRatings`, `Rating.toJSON`
 - Готово, когда: владелец решил, видит ли администрация автора; код и документация согласованы.
@@ -697,7 +711,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: ci; Зависит от: —
 - 2026-12-17 · тесты 1201/1201 (+249 skipped без БД) · расхождение: все пины в `ci.yml` и `claude.yml` уже соответствуют комментариям — `actions/checkout` v4.4.0 (тег существует), `actions/setup-node` v4.4.0, `subosito/flutter-action` v2.23.0, `anthropics/claude-code-action` v1.0.296 (аннотированный тег, запинен его коммит). Сверено через `git ls-remote --tags` (`gh` не установлен); workflow и прочие docs не менялись.
 
-## BE-68 Retention: что остаётся от стёртой учётки [ ] — ждёт решения
+## BE-68 Retention: что остаётся от стёртой учётки [x]
+- 2026-12-23 · тесты 3560/3560 с Postgres, tsc и ESLint чистые · при окончательном стирании учётки одной транзакцией обезличиваются заявки (заголовок и комментарии → «Текст удалён», описание и комната пустые), баллы Домов (`reason`), аудит (`details` и IP); объявления и заявки больше не удаляются (миграция `052`, `ON DELETE SET NULL`). Из старых записей комендантского часа и SLA убраны имя, класс, комната и заголовок. `creatorId` стёртого — `""`, иначе упали бы старые APK. Остаётся: имя в тексте, написанном другими; UUID в `entity_id` аудита. `anonymiseUserRecords.ts`, `DeletedUserPurge.test.ts`.
 - Зачем: после BE-13 остаются без ссылки на пользователя: баллы Домов (свободный текст `reason` может называть ученика), сторис, заявки, где он исполнитель, и записи `audit_logs` о действиях админа над ним (`entity_id` = его id, `details` до BE-64 — с ФИО/контактами) ещё до 365 дней. Плюс CASCADE удаляет объявления автора и заявки создателя вместе с историей (ревью БД и privacy BE-13).
 - Где: миграция с `ON DELETE` (например `house_point_transactions.student_id` → CASCADE), `PurgeDeletedUsersUseCase` (удалять/обезличивать аудит по `entity_id` в той же транзакции), политика конфиденциальности
 - Готово, когда: владелец решил по каждой таблице «удалить / обнулить ссылку / оставить с обоснованием», решение отражено в схеме и тесте `DeletedUserPurge.test.ts`.
@@ -801,7 +816,8 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 - 2026-12-20 · тесты 1351/1351 (+16; 273 skipped без БД), набор пансиона на Postgres 37/37 (+3) при TZ=UTC и Europe/Moscow, tsc и ESLint чистые · новый `WeekendLeaveRequest.isActiveAt(now)`; `getBoardingRoster` и `getStudentStatus` принимают `now` (Postgres и мок), воркер комендантского часа и реестр берут одно и то же время. Расхождение: даты в БД — `VARCHAR(50)` в формате клиента, поэтому сравнение в домене, а не в SQL; время без зоны — московское. Ревью — сам по diff (trivial). Форма выезда во Flutter шлёт не выбранные даты → FL-09. docs: `api_and_interfaces.md`, `database.md` (типы дат), `endpoint_audit.md`, `file_catalog.md`.
 
-## BE-83 STAFF: доступ к пансиону по своему Дому/корпусу [ ] — ждёт решения
+## BE-83 STAFF: доступ к пансиону по своему Дому/корпусу [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · TEACHER получает 403 на реестр, список заявок на выезд и решение по ним; STAFF, ADMIN и SUPERADMIN видят всех воспитанников. `boardingRoutes.ts`, `boardingStaffAccess.test.ts`.
 - Зачем: privacy-ревью BE-24a — любой STAFF (и TEACHER) видит всех воспитанников пансиона. Решение владельца: ограничивать ли STAFF своим Домом/этажом и нужен ли учителям доступ к реестру и заявкам на выезд.
 - Где: `boardingRoutes.ts`, репозиторий пансиона, связь сотрудник ↔ Дом (в схеме её нет)
 - Готово, когда: по решению владельца.
@@ -869,19 +885,22 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: `.min(0)`, `.max()` по типу колонки, `.int()` для целых; unit-тест границ.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-31
 
-## BE-93 `.strict()` и пустое тело в схемах изменения админки [ ]
+## BE-93 `.strict()` и пустое тело в схемах изменения админки [x]
+- 2026-12-20 · тесты 1518/1518 (+8; 274 skipped без БД), tsc и ESLint чистые · `updateUserSchema` и `updateAnnouncementSchema` — `.strict()` и хотя бы одно поле; сверено: `EditUserModal` и `AnnouncementsView` шлют только поля схем; `adminUpdateStrict.test.ts`; из теста эскалации убрано поле `newPassword` (его теперь отсекает схема до проверки прав); `api_and_interfaces.md`, `file_catalog.md`. `maxLength` в формах admin-web → AW-07 (клиентов правит Codex).
 - Зачем: `updateUserSchema` и `updateAnnouncementSchema` молча отбрасывают лишние поля и принимают `{}`; в формах admin-web нет `maxLength` — о лимите пользователь узнаёт только по 400 — ревью BE-31.
 - Где: `adminUserSchemas.ts`, `adminContentSchemas.ts`; `admin-web/src` (AnnouncementsView, EditUserModal)
 - Готово, когда: сверено, какие поля шлёт admin-web; схемы `.strict()` и требуют хотя бы одно поле; в формах admin-web `maxLength` как в схемах; API-тест 400.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-31
 
-## BE-94 Столовая: защита `POST /admin/canteen/copy-week` [ ]
+## BE-94 Столовая: защита `POST /admin/canteen/copy-week` [x]
+- 2026-12-20 · тесты 1524/1524 (+6; 274 skipped без БД), tsc и ESLint чистые · `copyWeekMenuSchema`: существующие даты `YYYY-MM-DD`, обе — понедельники, разные; `AdminCopyWeekMenuUseCase` пропускает приёмы пищи, уже заведённые в целевой неделе, и возвращает `skippedMenusCount`; сбой БД больше не выглядит как успех; `adminCopyWeekMenu.test.ts`; `api_and_interfaces.md`, `file_catalog.md`. Одновременный двойной запрос ещё может создать дубль — закроет UNIQUE в BE-171.
 - Зачем: после BE-24c копирование доступно STAFF; сейчас принимаются любые даты (`from == to`, не понедельник), повторный вызов размножает меню — ревью BE-24c.
 - Где: `copyWeekMenuSchema` в `src/domain/validation/adminContentSchemas.ts`, `AdminCopyWeekMenuUseCase.ts`
 - Готово, когда: `from != to`, обе даты — понедельник; повтор не создаёт дубли (или явный 409); API-тест.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-24c
 
-## BE-95 Аудит отказов доступа (403) [ ]
+## BE-95 Аудит отказов доступа (403) [x]
+- 2026-12-20 · тесты 1529/1529 (+5; 274 skipped без БД), tsc и ESLint чистые · новый `accessDeniedLogger` на `/api`: каждый ответ 403 — строка `[ACCESS_DENIED]` в серверном логе (`userId`, роль, метод, путь до 200 символов; без тела, query и email). Расхождение: не `errorHandlerMiddleware`, а отдельный middleware по `finish` — иначе не видны 403, которые контроллеры отдают сами (чужая сторис и т. п.). В `audit_logs` не пишется, чтобы ученик не мог раздувать таблицу. `AccessDeniedLogger.test.ts`; `api_and_interfaces.md` (заодно исправлен код `FORBIDDEN` → `AUTHZ_ERROR`), `file_catalog.md`.
 - Зачем: попытки STAFF/STUDENT зайти в `/admin/*` отсекаются `requireRoles` до аудита и не оставляют следа — ревью BE-24c.
 - Где: `errorHandlerMiddleware.ts` (обработка `AuthorizationError`) или `rbacMiddleware.ts`
 - Готово, когда: 403 пишется в серверный лог/аудит с userId, ролью, методом и путём (без тела запроса); unit-тест.
@@ -893,49 +912,57 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: в `services/api` нет `print`; `flutter analyze` чистый.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-96 Текст ДЗ в расписании для STAFF [ ] — ждёт решения
+## BE-96 Текст ДЗ в расписании для STAFF [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · STAFF получает уроки без текста ДЗ и `hasHomework` в расписании и профиле. `canViewHomework` в `scheduleAccessPolicy.ts`.
 - Зачем: решение владельца — STAFF «ДЗ: нет доступа», но `GET /schedule/*` и профиль отдают `homeworkDescription`/`hasHomework` по урокам (ревью BE-24e). Это не ПДн; нужно решить — принять или скрывать для STAFF.
 - Где: `ScheduleController.ts:43-44`, `GetUserProfileUseCase.ts:88-89`
 - Готово, когда: решение записано в «Решения владельца»; если скрывать — STAFF получает уроки без полей ДЗ, API-тест.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-24e
 
-## BE-97 Сторис: не отдавать `viewedBy` и `author` всем ролям [ ] — ждёт решения
+## BE-97 Сторис: не отдавать `viewedBy` и `author` всем ролям [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · ответы сторис содержат `viewed`, а `viewedBy` — только свой id; автора нет. TEACHER, ADMIN и SUPERADMIN получают `viewCount`. `application/story/storyView.ts`. Клиенты: AW-14, FL-19.
 - Зачем: privacy-ревью BE-34 (HIGH): `GET /api/stories` отдаёт любой вошедшей роли UUID всех просмотревших и автора — ученики видят, кто из одноклассников смотрел сторис. Решение владельца: видит ли TEACHER список просмотревших или только ADMIN/SUPERADMIN (рекомендация — ученику только свой флаг `viewed`, персоналу — счётчик).
 - Где: `StoryController.getStories`, `GetStoriesUseCase.ts`, `PostgresStoryRepository.ts:20-34`; Flutter — `api_models.dart:325`, `story_provider.dart:66`
 - Готово, когда: ответ — DTO без `viewedBy`/`author`, с `viewed` для `req.user`; API-тест на состав полей по ролям; Flutter читает `viewed` (со старым полем как фолбэк для совместимости).
 - Размер: small; Риск-флаги: ПДн, breaking (старые APK); Зависит от: BE-34
 
-## BE-98 Сторис: убрать фолбэк автора `"admin"` [ ]
+## BE-98 Сторис: убрать фолбэк автора `"admin"` [x]
+- 2026-12-20 · тесты 1530/1530 (+1; 274 skipped без БД), tsc и ESLint чистые · автор сторис — только `req.user.userId`; фолбэк `"admin"` убран и из `StoryController`, и из `CreateStoryUseCase` (`author` в DTO обязателен). Расхождение: `(req as any)` уже был заменён раньше. Тест: `author` из тела игнорируется. Документация не менялась: контракт API тот же. Такой же фолбэк у объявлений → BE-190.
 - Зачем: privacy-ревью BE-34 (MEDIUM): при отсутствии `userId` автором пишется строка `"admin"` вместо UUID; маршрут за `authMiddleware`, фолбэк не нужен и маскирует ошибки. Заодно `(req as any)` → `AuthenticatedRequest`.
 - Где: `StoryController.ts:53`
 - Готово, когда: автор — только `req.user.userId`; тест, что автор созданной сторис — владелец токена.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## FL-04 Flutter: столовая и аудитории через общий Dio из `ApiConfig` [ ]
+## FL-04 Flutter: столовая и аудитории через общий Dio из `ApiConfig` [x]
 - Зачем: `canteenServiceProvider` и `roomServiceProvider` создают свой `Dio` с токеном из `tokenProvider`; после BE-34 ответ 401 (отозванная сессия) не вызывает logout и `PASSWORD_CHANGE_REQUIRED` не обрабатывается.
 - Где: `flutter/lib/providers/canteen_provider.dart:100-118`, `room_provider.dart:62-80`
 - Готово, когда: оба сервиса получают `ApiConfig.createDio()`; `flutter analyze` и `flutter test` чистые.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-34
+- 2026-12-23 · Столовая и аудитории получают общий Dio через sessionClientProvider и ApiConfig.sessionClient. При смене токена старый клиент закрывается.
 
-## AW-01 Admin-web: переключатель сервера и CSP `connect-src 'self'` [ ]
+## AW-01 Admin-web: переключатель сервера и CSP `connect-src 'self'` [x]
 - Зачем: после BE-41 запросы на другой origin блокирует CSP. Кнопки «Локальный (3000)» и «VPS Сервер (Прод)» в окне входа сохраняют чужой `primakov_api_url` в `localStorage`; если админка открыта с другого origin (nginx, домен), все запросы к API падают, а исправить это из UI нельзя.
 - Где: `admin-web/src/components/LoginModal.tsx:72,83`, `admin-web/src/api/client.ts:5`
 - Готово, когда: в production-сборке переключатель скрыт (`import.meta.env.DEV`), а сохранённый URL с чужого origin игнорируется (используется `/api`); `npm run build` и `npm run lint` чистые.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-41
+- 2026-12-23 · Переключатель удалён. endpoint в app/session.ts берёт адрес из конфигурации сборки, по умолчанию в production используется /api. Сохранённый primakov_api_url игнорируется.
 
-## BE-99 Сторис: только https-ссылки на картинки [ ]
+## BE-99 Сторис: только https-ссылки на картинки [x]
+- 2026-12-20 · тесты 1547/1547 (+17; 274 skipped без БД), tsc и ESLint чистые · `storyBodySchema` на `POST /stories` и `PUT /stories/:storyId`: `imageUrl` — только https до 2048 символов, `""` и `null` — без картинки (`null` в `PUT` раньше давал 500); админских роутов сторис нет, admin-web ходит в те же. Остальные поля — BE-159. `storyImageUrl.test.ts`; `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: CSP (BE-41) пропускает картинки только по `https:`; сторис с `http://` картинкой показываются битыми.
 - Где: схема создания/изменения сторис (`storyRoutes.ts`, админские роуты сторис)
 - Готово, когда: `imageUrl` принимает только `https://` (или пустое значение); API-тест на 400 для `http://`.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-41
 
-## BE-100 Нестабильный тест в полном прогоне с `--coverage` [ ]
+## BE-100 Нестабильный тест в полном прогоне с `--coverage` [x]
+- 2026-12-21 · тесты 1548/1548 (274 skipped без БД) в 5 прогонах `npx jest --coverage` подряд, падений нет · нестабильным был граничный тест `Rating.isOlderThan` (BE-108): тест и сущность брали «сейчас» каждый сам. Время зафиксировано в коммите 57eef0b, бэклог тогда не обновили — отмечено здесь. Остальные `Date.now()` в тестах далеко от границы. docs не меняются: правка только в тестах.
 - Зачем: 2026-12-10 при прогоне `npx jest --coverage` один тест упал (1 failed из 1151), повторные прогоны зелёные; какой — не зафиксировано. Под нагрузкой coverage, вероятно, тест упирается в `testTimeout` 15 с.
 - Где: `backend/tests` (найти через `npx jest --coverage --json` в нескольких прогонах)
 - Готово, когда: найден тест, причина устранена; 5 прогонов подряд с `--coverage` зелёные.
 - Размер: small; Риск-флаги: —; Зависит от: —
 
-## BE-101 `PostgresUserRepository`: пагинация, повторное удаление, мёртвый маппинг [ ]
+## BE-101 `PostgresUserRepository`: пагинация, повторное удаление, мёртвый маппинг [x]
+- 2026-12-21 · тесты 1550/1550 (unit/api; 278 skipped без БД), tsc и lint чистые; новые тесты на Postgres локально не запускались (Docker Engine отвечал 500) — их проверит job backend-db в CI · `findAll` — `ORDER BY created_at DESC, id`; `save` не меняет удалённую учётку (Result.fail), мок так же; из `mapRowToUser` убраны `house`/`is_boarding`/`room_number`/`deleted_at`. Повторный `delete` уже был исправлен в BE-136 (`changeGuarded`), добавлены регрессионные тесты.
 - Зачем: ревью BE-43a. `findAll` сортирует только по `created_at DESC` — при одинаковом времени (массовый импорт) строки повторяются или пропадают между страницами; `delete` без `deleted_at IS NULL` — повторное удаление сдвигает срок окончательного удаления и возвращает ok для несуществующего id; `save` при существующем удалённом пользователе молча обновляет удалённую строку; `mapRowToUser` читает `house`, `is_boarding`, `room_number`, `deleted_at`, которых нет ни в одном SELECT.
 - Где: `backend/src/infrastructure/database/postgres/PostgresUserRepository.ts`
 - Готово, когда: `ORDER BY created_at DESC, id`; повторный `delete` не меняет `deleted_at`; маппинг соответствует SELECT; тесты в `tests/integration/postgres/PostgresUserRepository.test.ts`.
@@ -948,97 +975,113 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: дата формируется из локальных компонентов (или передаётся строкой `YYYY-MM-DD`); SQL-тесты проходят при `TZ=Europe/Moscow`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43a
 
-## BE-103 Оценки: фильтр периода совпадает по любой цифре [ ]
+## BE-103 Оценки: фильтр периода совпадает по любой цифре [x]
+- 2026-12-21 · тесты 1550/1550 (285 skipped без БД), `PostgresGradeRepository.test.ts` на Postgres 45/45 · `PostgresGradeRepository.findByStudentAndPeriod`: номер триместра 1–3 из фильтра сравнивается как отдельное число (`period ~ '(^|[^0-9])N([^0-9]|$)'`), «Итог» → «Итог»/«Год», иначе `ILIKE` по подстроке с экранированием `\`, `%`, `_`; +7 тестов (`1 триместр 2026`, `%`, `_`, `%%`, `\`, буквальный поиск). tsc и ESLint чистые. Ревью — сам (small, без риск-флагов). docs: `api_and_interfaces.md` (параметр `period` у `/api/grades/my`), `file_catalog.md`. BE-39, BE-47, BE-49 пропущены по зависимостям; BE-91, FL-*, AW-* — клиенты (правит Codex).
 - Зачем: найдено в BE-43b. `PostgresGradeRepository.findByStudentAndPeriod` сравнивает период через `ILIKE '%' || $2 || '%'` и «есть цифра 1/2/3 в обеих строках»: `?period=2 триместр` возвращает оценки периода `1 триместр 2026` (цифра 2 в годе), `period=%` — все оценки ученика. Период при импорте МЭШ — свободный текст из CSV, поэтому такие значения возможны.
 - Где: `backend/src/infrastructure/database/postgres/PostgresGradeRepository.ts:17-19`
 - Готово, когда: номер триместра сравнивается как отдельное число (не цифра внутри года), `%`/`_` экранируются; тесты в `tests/integration/postgres/PostgresGradeRepository.test.ts` на `1 триместр 2026` и `%`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43b
 
-## BE-104 Автосинхронизация ДЗ: время урока по зоне процесса [ ]
+## BE-104 Автосинхронизация ДЗ: время урока по зоне процесса [x]
+- 2026-12-21 · тесты 1563/1563 (+13; 285 skipped без БД), tsc и ESLint чистые · новый `shared/utils/moscowTime.ts`; `AutoHomeworkSyncUseCase`: срок = день урока + начало по Europe/Moscow, уроки того же московского дня пропускаются, фолбэк — 18:00 МСК через 7 дней; `memory/MockScheduleRepository` хранит даты как UTC-полночь и ищет по календарному дню, как Postgres; `tests/unit/AutoHomeworkSyncDueDate.test.ts` (TZ UTC, New_York, Vladivostok); `file_catalog.md`. Ревью — сам (small, без риск-флагов). Use case по-прежнему не подключён к роутам (см. ниже, LOW из ревью BE-43c).
 - Зачем: ревью BE-43c. `AutoHomeworkSyncUseCase.findNextLessonDueDate` берёт `schedule.date` (UTC-полночь дня) и ставит время урока через локальный `setHours`: при TZ процесса западнее UTC срок ДЗ уходит на день раньше, а при TZ=UTC урок «09:00» становится 09:00 UTC (12:00 МСК). Время уроков — школьное, МСК.
 - Где: `backend/src/application/schedule/AutoHomeworkSyncUseCase.ts:101-112`; `MockScheduleRepository` хранит даты как локальную полночь — привести к UTC-полуночи, как в Postgres.
 - Готово, когда: срок ДЗ = дата урока + время начала по Europe/Moscow независимо от TZ процесса; unit-тест с фиксированным временем при разных TZ.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43c
 
-## BE-105 `requests`: нет CHECK на `type`, `status`, `priority` [ ]
+## BE-105 `requests`: нет CHECK на `type`, `status`, `priority` [x]
+- 2026-12-21 · тесты 1563/1563 (288 skipped без БД), на Postgres 316/316; tsc и ESLint чистые · миграция `041_AddRequestEnumChecks.sql`: регистр/пробелы нормализуются, неизвестные значения → `MAINTENANCE` / `COMPLETED` (при `completed_at`) или `PENDING` / `MEDIUM`, затем CHECK `requests_{type,status,priority}_check`; тесты в `MigrationsCleanDatabase.test.ts` (чистая БД, починка данных и повторный запуск, том из `init.sql`); фикстура `DeletedUserPurge.test.ts` (`REPAIR` → `MAINTENANCE`); `docs/database.md` 2.9 и реестр. Ревью: code-reviewer, database-reviewer (MEDIUM про статус закрытых заявок исправлен).
 - Зачем: найдено в BE-43e. Миграции 028/029 перевели столбцы из enum в VARCHAR без ограничений — БД примет любое значение. `docs/database.md` (раздел 2.9) всё ещё описывает CHECK, `room_id UUID` и FK на `rooms`, которых нет.
 - Где: новая миграция (привести неизвестные значения, затем CHECK), `docs/database.md`
 - Готово, когда: БД отклоняет неизвестные значения (тест на Postgres); раздел 2.9 соответствует схеме.
 - Размер: small; Риск-флаги: migration; Зависит от: BE-43e
 
-## BE-106 View `active_requests` сортирует приоритет по алфавиту [ ]
+## BE-106 View `active_requests` сортирует приоритет по алфавиту [x]
+- 2026-12-21 · тесты 1563/1563 (290 skipped без БД), на Postgres `MigrationsCleanDatabase` 22/22 · новая миграция `042_DropUnusedRequestViews.sql` удаляет view `active_requests` и `service_requests` (без `CASCADE`, данные не трогает): backend их не читает, а `SELECT *`-view мешал менять типы колонок `requests`; тест на чистой БД и на прод-томе из `legacy-init.sql` (+2). tsc чистый. Ревью — сам (trivial). docs: `database.md` (раздел заявок, реестр миграций), `features.md`. BE-39, BE-47, BE-49 пропущены (зависят от BE-01/BE-44/BE-48), BE-91 и FL-03 — клиенты (Codex).
 - Зачем: ревью BE-43e. View из миграций 028/029 даёт порядок URGENT, MEDIUM, LOW, HIGH; код backend view не читает.
 - Где: новая миграция: пересоздать view с сортировкой по рангу или удалить вместе с `service_requests`
 - Готово, когда: view удалён или сортирует по рангу; `MigrationsCleanDatabase.test.ts` зелёный.
 - Размер: trivial; Риск-флаги: migration; Зависит от: BE-43e
 
-## BE-107 Уведомления о дедлайнах: сбой чтения журнала даёт повторный пуш [ ]
+## BE-107 Уведомления о дедлайнах: сбой чтения журнала даёт повторный пуш [x]
+- 2026-12-21 · тесты 1564/1564 (+1; 290 skipped без БД), на Postgres `PostgresDeadlineRepository` 17/17, tsc и ESLint чистые · `hasNotificationBeenSent` возвращает `Result<boolean>` (интерфейс, Postgres, мок): сбой БД → `Result.fail`; `ProcessDeadlineNotificationsUseCase` при сбое логирует id дедлайна и пропускает его до следующего тика, остальные обрабатываются; регрессионный тест в `DeadlinePushNotification.test.ts`. Ревью — сам (trivial). docs: `database.md` (2.14). BE-39, BE-47, BE-49 пропущены (зависимости), BE-91, FL-03, FL-04, AW-01 — клиенты (Codex).
 - Зачем: найдено в BE-43f. `PostgresDeadlineNotificationLogRepository.hasNotificationBeenSent` при ошибке БД возвращает `false`, и use case отправляет уведомление ещё раз.
 - Где: `PostgresDeadlineNotificationLogRepository.ts`, `IDeadlineNotificationLogRepository`, `ProcessDeadlineNotificationsUseCase.ts`
 - Готово, когда: при сбое чтения журнала уведомление не отправляется (повтор на следующем тике); unit-тест.
 - Размер: trivial; Риск-флаги: background job; Зависит от: —
 
-## BE-108 Нестабильный тест `Rating.isOlderThan` на границе [ ]
+## BE-108 Нестабильный тест `Rating.isOlderThan` на границе [x]
+- 2026-12-21 · тесты 1548/1548, 5 прогонов с `--coverage` зелёные · `Rating.test.ts`: `jest.useFakeTimers().setSystemTime`, граница проверяется точно (ровно 5 дней → `false`, на 1 мс больше → `true`); коммит 57eef0b, см. BE-100.
 - Зачем: найдено в BE-43g — `tests/unit/Rating.test.ts:115` берёт `Date.now()` в тесте, а `isOlderThan` — своё текущее время; прошедшая миллисекунда делает «ровно 5 дней» «старше», полный прогон с `--coverage` упал. Возможно, это тест из BE-100.
 - Где: `backend/tests/unit/Rating.test.ts`
 - Готово, когда: время зафиксировано (`jest.useFakeTimers().setSystemTime`), тест не зависит от скорости прогона.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-109 Столовая: «меню на сегодня» по московскому времени [ ]
+## BE-109 Столовая: «меню на сегодня» по московскому времени [x]
+- 2026-12-21 · тесты 1568/1568 (+4; 291 skipped без БД), на Postgres `PostgresCanteenMenuRepository` 14/14 (+1), tsc и ESLint чистые · `getTodaysMenu` в Postgres и `memory/MockCanteenMenuRepository` берёт день через `moscowDateKey`; мок сортирует приёмы пищи в `getByDate` как Postgres, демо-меню мока датировано московским «сегодня»; `tests/unit/CanteenTodaysMenuMoscow.test.ts` (22:00 и 20:59 UTC), тест 22:00 UTC на Postgres; `api_and_interfaces.md`, `file_catalog.md`. Ревью — сам (trivial). BE-39, BE-47, BE-49 пропущены (зависимости), BE-91, FL-03, FL-04, AW-01 — клиенты (Codex).
 - Зачем: ревью BE-43h. `getTodaysMenu` берёт день по UTC: с 00:00 до 03:00 МСК отдаётся вчерашнее меню.
 - Где: `PostgresCanteenMenuRepository.getTodaysMenu`, `MockCanteenMenuRepository` (там же не сортируются приёмы пищи в `getByDate`)
 - Готово, когда: «сегодня» считается по Europe/Moscow независимо от TZ процесса; тест с фиксированным временем 22:00 UTC.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-43h
 
-## BE-110 Удаление объявлений не работает на Postgres [ ]
+## BE-110 Удаление объявлений не работает на Postgres [x]
 - Зачем: найдено в BE-43i. `PostgresAnnouncementRepository` не реализует `delete`, поэтому `DeleteAnnouncementUseCase` всегда возвращает «not supported»; `getAll`/`getById`/`getByCategory` не фильтруют `deleted_at`.
 - Где: `PostgresAnnouncementRepository.ts`, `IAnnouncementRepository` (сделать `delete` обязательным), оба мока
 - Готово, когда: удаление из админки скрывает объявление из всех чтений; тесты, включая `tests/integration/postgres/PostgresAnnouncementRepository.test.ts`.
 - Размер: small; Риск-флаги: —; Зависит от: BE-43i
+- 2026-12-21 · тесты 1569/1569 (+293 skipped без БД), на Postgres `PostgresAnnouncementRepository` 8/8 · `PostgresAnnouncementRepository.delete` — мягкое удаление (`deleted_at = NOW()`, повтор и несуществующий id — успех); `getAll`/`getById`/`getByCategory` фильтруют `deleted_at IS NULL` (дашборд берёт `getAll` — тоже без удалённых); `delete` в `IAnnouncementRepository` обязателен, `DeleteAnnouncementUseCase` без ветки «not supported». Моки (`memory`, `mock` реэкспортирует его) уже имели `delete`. Тесты: pg +2 и проверка fail, unit +1. tsc, ESLint чистые. Ревью: `code-reviewer` APPROVE, только MEDIUM/LOW: `save` с id удалённого объявления пойдёт в UPDATE и оставит его скрытым — недостижимо (update сначала делает `getById`). docs: `api_and_interfaces.md`, `file_catalog.md`.
 
-## BE-111 Аудит: порядок при равном времени и расхождение мока [ ]
+## BE-111 Аудит: порядок при равном времени и расхождение мока [x]
 - Зачем: ревью BE-43i. `getRecent` сортирует только по `created_at` — записи могут повторяться или пропадать между страницами; `MockAuditRepository` не фильтрует по датам, а его `count` ограничен `limit`.
 - Где: `PostgresAuditRepository.getRecent`, `infrastructure/database/memory/MockAuditRepository.ts`
 - Готово, когда: `ORDER BY created_at DESC, id DESC`; мок фильтрует и считает как Postgres; тесты.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-43i
+- 2026-12-21 · тесты 1573/1573 (+4; 294 skipped без БД), на Postgres `PostgresAuditRepository` 10/10 (+1), tsc и ESLint чистые · `getRecent`: `ORDER BY a.created_at DESC, a.id DESC`; `MockAuditRepository` — общий фильтр для `getRecent` и `count` (даты включительно, тот же порядок, `limit` 1…200 и `offset` ≥ 0 как в Postgres), `count` без `limit`; id мока возрастающие (`audit-0000000001`…), чтобы при равном времени новая запись шла первой. Тесты: `tests/unit/MockAuditRepository.test.ts`, pg — страницы при равном `created_at`. Ревью — сам (trivial). docs не менялись: порядок и мок в них не описаны, unit-тесты в `file_catalog.md` поштучно не ведутся. BE-39, BE-47, BE-49 пропущены по зависимостям; BE-91, FL-03, FL-04, AW-01 — клиенты (Codex).
 
-## BE-112 Расписание: устаревшее обоснование ограничения групповых маршрутов [ ]
+## BE-112 Расписание: устаревшее обоснование ограничения групповых маршрутов [x]
+- 2026-12-21 · тесты 1573/1573 (294 skipped без БД), tsc чистый · комментарии в `tests/api/schedule.test.ts` и `scheduleRoutes.ts` переписаны по схеме из миграций: расписание хранится по `schedules.group_id` (002, 031), но у строк старой схемы без класса ученика 031 записала в `group_id` id ученика, поэтому групповые маршруты остаются только для TEACHER/STAFF/ADMIN/SUPERADMIN; удалена оборванная строка «Ревью безопасности (H1)». Круг ролей не менялся. Ревью — сам (trivial, только комментарии); docs не менялись — поведение API прежнее. BE-39/BE-47 пропущены (зависят от BE-01/BE-44), BE-91 — admin-web.
 - Зачем: ревью BE-46. Комментарий в `tests/api/schedule.test.ts:77-79` называет `init.sql` рабочей схемой и объясняет ограничение групповых маршрутов тем, что строк «класса» нет; после миграций `031` и BE-46 это не так.
 - Где: `backend/tests/api/schedule.test.ts`, при необходимости `scheduleRoutes.ts`
 - Готово, когда: комментарий соответствует схеме из миграций; если круг ролей на групповых маршрутах надо менять — это решение владельца, отдельной задачей.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-46
 
-## BE-113 Прод-compose: `NODE_ENV` из `.env` не должен включать режим development [ ]
+## BE-113 Прод-compose: `NODE_ENV` из `.env` не должен включать режим development [x]
+- 2026-12-21 · тесты 1581/1581 (+8; 294 skipped без БД), tsc и ESLint чистые · `backend/docker-compose.yml`: `environment: NODE_ENV: production` (перекрывает `env_file`); `validateEnv.ts`: незаданный или пустой `NODE_ENV` требует `ALLOWED_ORIGINS`, как `cors.ts`; тесты в `validateEnv.test.ts`, новый `ComposeNodeEnv.test.ts` (оба compose-файла); `DEPLOYMENT_GUIDE.md`, `file_catalog.md`. Ревью: `security-reviewer` APPROVE, LOW по `staging` → BE-196.
 - Зачем: ревью BE-51. `backend/docker-compose.yml` берёт `env_file: .env`, он перекрывает `ENV NODE_ENV=production` из Dockerfile; с `.env`, скопированным из `.env.example`, контейнер разрешит любой `localhost:<порт>`.
 - Где: `backend/docker-compose.yml`, `validateEnv.ts` (проверка `ALLOWED_ORIGINS` только при `NODE_ENV === 'production'`)
 - Готово, когда: compose задаёт `NODE_ENV: production` явно; `validateEnvironment` трактует незаданный `NODE_ENV` как production; unit-тест.
 - Размер: trivial; Риск-флаги: security, deploy; Зависит от: BE-51
 
-## BE-114 `.env.server.example`: `ALLOWED_ORIGINS` со звёздочкой [ ]
+## BE-114 `.env.server.example`: `ALLOWED_ORIGINS` со звёздочкой [x]
+- 2026-12-22 · тесты 1583/1584 (+3; 294 skipped без БД; единственный сбой — тест столовой, зависящий от времени суток, BE-197), tsc и ESLint чистые · `backend/.env.server.example`: убраны `*` и `localhost`, добавлен `https://primakov.ddns.net:9443` (порт входит в origin); новый `tests/unit/EnvServerExampleCors.test.ts`.
 - Зачем: ревью BE-51. Шаблон содержит `http://localhost:3000,*` — с `*` прод-сервер не стартует, `localhost` в проде лишний.
 - Где: `backend/.env.server.example`
 - Готово, когда: в шаблоне только явные прод-адреса; тест читает шаблон и проверяет, что `assertCorsConfig` принимает значение.
 - Размер: trivial; Риск-флаги: security, deploy; Зависит от: BE-51
 
-## BE-115 Дедлайны: сбой БД в `GET` и `POST` не должен выглядеть как успех или ошибка клиента [ ]
+## BE-115 Дедлайны: сбой БД в `GET` и `POST` не должен выглядеть как успех или ошибка клиента [x]
+- 2026-12-22 · тесты 1586/1587 (+3; 294 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `DeadlineController.getDeadlines`/`createDeadline`: сбой репозитория → 500 через `errorHandlerMiddleware`; константы в `DeadlineService.ts`; тесты в `deadline.test.ts`, `api_and_interfaces.md`. Расхождение: `GET` уже отдавал 500 (геттер `Result.value` бросает исключение), теперь проверка явная и в логе понятная причина.
 - Зачем: найдено при BE-54. `GET /deadlines` при сбое репозитория отвечает 200 без `data`, `POST /deadlines` — 400.
 - Где: `DeadlineController.getDeadlines`, `createDeadline`
 - Готово, когда: оба случая дают 500 без текста ошибки БД; API-тесты.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-116 Отзывы: CSI на дашборде учитывает скрытые [ ] — ждёт решения
+## BE-116 Отзывы: CSI на дашборде учитывает скрытые [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · CSI считается только по `APPROVED`. Если одобренных нет, дашборд по-прежнему показывает 4.88 → BE-250.
 - Зачем: ревью BE-55. `AdminGetDashboardStatsUseCase` считает средний балл по всем отзывам, включая `HIDDEN` и `PENDING`; скрытие текста не убирает балл из индекса.
 - Где: `application/admin/AdminGetDashboardStatsUseCase.ts`
 - Готово, когда: владелец решил, какие статусы входят в CSI; тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: решение владельца
 
-## BE-117 Отзывы: мок расходится с Postgres, ошибки модерации всегда 400 [ ]
+## BE-117 Отзывы: мок расходится с Postgres, ошибки модерации всегда 400 [x]
+- 2026-12-22 · тесты 1599/1600 (+13; 294 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `MockRatingRepository`: upsert по паре ученик–учитель, проверка версии, ошибка на неизвестный id, свежие первыми, наружу отдаются копии; `AdminController`: модерация и удаление → 404/409/500; константы ошибок в `IRatingRepository.ts`; новый `MockRatingRepository.test.ts`, тесты в `ratingModeration.test.ts`, `api_and_interfaces.md`. Расхождение: не-UUID уже давал 400 (BE-90); добавлен 409 при одновременном изменении.
 - Зачем: ревью BE-55. `MockRatingRepository` на неизвестный id в `delete`/`update` отвечает успехом, а `save` дублирует отзыв вместо обновления; сбой БД и не-UUID `:id` в админке дают 400 вместо 500 и `VALIDATION_ERROR`.
 - Где: `infrastructure/database/memory/MockRatingRepository.ts`, `AdminController` (модерация и удаление), `adminRoutes.ts`
 - Готово, когда: мок ведёт себя как Postgres; сбой БД → 500, неизвестный отзыв → 404, не-UUID → 400; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-55
 
-## BE-118 Отзывы: заблокированный учитель и ошибка сохранения [ ]
+## BE-118 Отзывы: заблокированный учитель и ошибка сохранения [x]
+- 2026-12-22 · тесты 1601/1602 (+2; 294 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `RateTeacherUseCase`: учитель с `is_active = false` → 404, сбой сохранения → `RATING_SAVE_FAILED`; `RatingController`: 500 без текста репозитория; тесты в `rating.test.ts`, `api_and_interfaces.md`.
 - Зачем: ревью BE-56. Учителя с `is_active = false` можно оценить; сбой сохранения отзыва даёт `400` с текстом ошибки репозитория вместо `500`.
 - Где: `application/rating/RateTeacherUseCase.ts`, `presentation/controllers/RatingController.ts`
 - Готово, когда: заблокированный учитель → 404; сбой сохранения → 500 без текста репозитория; API-тесты.
@@ -1050,13 +1093,15 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: SUPERADMIN разбирается и из ответа API, и из кэша и получает админские экраны; тесты; `flutter analyze` и `flutter test` зелёные.
 - Размер: small; Риск-флаги: RBAC; Зависит от: —
 
-## BE-119 Раннер миграций: второй экземпляр должен дождаться миграций, а не пропускать их [ ]
+## BE-119 Раннер миграций: второй экземпляр должен дождаться миграций, а не пропускать их [x]
+- 2026-12-22 · тесты 1602/1603 (+1; 295 skipped без БД; сбой — BE-197), на Postgres 323/323, tsc и ESLint чистые · `migrationRunner.ts`: при занятой блокировке опрос раз в 1 с до 120 с, затем ошибка и отказ старта; список применённых миграций читается после захвата; тесты в `MigrationRunnerLock.test.ts` и `MigrationsCleanDatabase.test.ts`; `database.md`, `SERVER_UPDATE_GUIDE.md` (как найти держателя блокировки). Ревью: `code-reviewer`, `database-reviewer` APPROVE; обрыв соединения → BE-198.
 - Зачем: найдено при BE-60. Если блокировка занята другим процессом, `runMigrations` выходит без ошибки и сервер стартует на непромигрированной схеме.
 - Где: `backend/src/infrastructure/database/migrations/migrationRunner.ts`
 - Готово, когда: процесс ждёт блокировку с таймаутом (по истечении — отказ старта) и затем применяет недостающие миграции; unit-тест.
 - Размер: small; Риск-флаги: migration, deploy; Зависит от: BE-60
 
-## BE-120 Пансион: статус LATE считается по зоне сервера и даёт нарушение [ ]
+## BE-120 Пансион: статус LATE считается по зоне сервера и даёт нарушение [x]
+- 2026-12-22 · тесты 1625/1626 (+23; 295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `curfewClock.ts`: `isLateCheckIn()` — 22:00–06:00 МСК; `BoardingCheckIn.ts`: `isOnCampus()` (PRESENT и LATE), на нём воркер и дашборд; новый `BoardingLateCheckIn.test.ts`, в старых тестах время задано с `+03:00`; `api_and_interfaces.md`, `file_catalog.md`. Ревью: `code-reviewer` APPROVE.
 - Зачем: найдено в ревью BE-61. `BoardingCheckInUseCase` ставит LATE по `getHours()` процесса, а не по МСК; воркер считает присутствующим только PRESENT, поэтому отметившийся после 22:00 (LATE) получает нарушение.
 - Где: `application/boarding/BoardingCheckInUseCase.ts`, `BoardingCurfewWorker.ts`, `AdminGetDashboardStatsUseCase.ts`
 - Готово, когда: LATE считается по Europe/Moscow через `curfewClock.ts`; LATE в реестре не считается отсутствием; unit-тесты с фиксированным временем при разных TZ.
@@ -1068,49 +1113,57 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: поле email пустое; старый файл удалён; `flutter analyze` и `flutter test` зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: FL-02
 
-## BE-121 Аудит SLA: не копировать заголовок заявки [ ]
+## BE-121 Аудит SLA: не копировать заголовок заявки [x]
+- 2026-12-22 · тесты 1625/1626 (295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `ServiceDeskSLAWorker.ts`: из `details` убран `title`; `ServiceDeskSLA.test.ts`, `SERVER_UPDATE_GUIDE.md`. admin-web поле `title` не читает: журнал показывает `details` как JSON и `entityId`. Старые записи хранят `title` до конца срока аудита.
 - Зачем: найдено при BE-63. `SLA_BREACH_DETECTED` сохраняет в `details.title` свободный текст пользователя (может содержать ФИО) на срок хранения аудита.
 - Где: `application/request/ServiceDeskSLAWorker.ts`, тест `tests/unit/ServiceDeskSLA.test.ts`
 - Готово, когда: в `details` нет `title` (заявка находится по `entityId`); проверено, что admin-web не теряет нужную информацию.
 - Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-63
 
-## BE-122 Аудит: очистить тела запросов, записанные до BE-64, у остальных сущностей [ ] — ждёт решения
+## BE-122 Аудит: очистить тела запросов, записанные до BE-64, у остальных сущностей [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · миграция `048` необратимо убирает `details.body` из старых записей, кроме меню столовой.
 - Зачем: найдено в ревью BE-64. Миграция `037` чистит только `RATING`; у `USER`, `GRADE` (CSV с ФИО), `REQUEST`, `ANNOUNCEMENT` и других `details.body` остаётся до конца срока аудита.
 - Где: новая миграция: `details - 'body'` для строк, где `details->>'path'` не начинается с `/canteen/`
 - Готово, когда: владелец подтвердил необратимое удаление; тест на Postgres.
 - Размер: trivial; Риск-флаги: ПДн, migration; Зависит от: BE-64, решение владельца
 
-## BE-123 Аудит: вернуть в запись безопасные поля изменения [ ]
+## BE-123 Аудит: вернуть в запись безопасные поля изменения [x]
+- 2026-12-22 · тесты 1635/1636 (+10; 295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `auditMiddleware.ts`: `details.changes` — значения `role`, `isActive`, `status`, `priority`, которые принимает схема поля, и только на маршрутах, где поле меняется; новый `tests/api/adminAuditTrail.test.ts` на настоящих роутах админки; `database.md`.
 - Зачем: после BE-64 по журналу не видно, какую роль или статус выставили.
 - Где: `presentation/middleware/auditMiddleware.ts`
 - Готово, когда: сохраняются только проверенные по списку значения `role`, `isActive`, `status`, `priority`; свободный текст не проходит; unit-тест.
 - Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-64
 
-## BE-124 Аудит: проверять `:id` и поля меню перед записью [ ]
+## BE-124 Аудит: проверять `:id` и поля меню перед записью [x]
+- 2026-12-22 · тесты 1648/1649 (+13; 295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `auditMiddleware.ts`: путь, параметры, сущность и действие берутся из шаблона маршрута, из URL — только UUID (иначе `[invalid]`, несуществующий маршрут — `[unmatched]`); из тела меню — только поля, прошедшие схему; `adminAuditTrail.test.ts`, фикстуры `AuditLogging`/`AuditPayloadPrivacy`, `database.md`, `features.md`. Ревью: `code-reviewer` APPROVE (LOW исправлены), `privacy-reviewer` — ПДн не проходят; обрыв соединения → BE-199.
 - Зачем: найдено в ревью BE-64. `path`, `params`, `entity_id` берут `:id` из URL без проверки формата (длиннее 100 символов — запись теряется); тело `/canteen/*` пишется сырым, с лишними полями.
 - Где: `presentation/middleware/auditMiddleware.ts`
 - Готово, когда: не-UUID в id не попадает в журнал, действие при этом записывается; из тела меню сохраняются только поля схемы; unit-тесты.
 - Размер: small; Риск-флаги: ПДн; Зависит от: BE-64
 
-## BE-125 `GET /users/directory`: `role` из query не проверяется [ ]
+## BE-125 `GET /users/directory`: `role` из query не проверяется [x]
+- 2026-12-22 · тесты 1658/1659 (+10; 295 skipped без БД; сбой — BE-197), tsc и ESLint чистые · `userSchemas.ts`: `roleSchema` (на ней и схемы админки), `directoryQuerySchema`; `validateQuery` в `userRoutes.ts`; пустая и повторённая роль тоже → 400 (Flutter пустую не шлёт); `user.test.ts`, `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: найдено в ревью BE-65. `UserController.getDirectory` приводит строку из query к `Role` без проверки.
 - Где: `presentation/controllers/UserController.ts`, `userRoutes.ts`, схема query в `src/domain/validation/userSchemas.ts`
 - Готово, когда: неизвестная роль → 400; API-тест.
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
 
-## BE-126 `CLAUDE.md`: устаревшая фраза про ESLint warnings [ ]
+## BE-126 `CLAUDE.md`: устаревшая фраза про ESLint warnings [x]
+- 2026-12-22 · тесты не запускались (правка только документации) · раздел «Команды» в `CLAUDE.md` сверен с `backend/eslint.config.js` и `eslint --print-config`: `any`, неиспользуемые переменные (кроме `_`-префикса), `require` и `no-floating-promises` — error; `npx eslint src tests` чистый.
 - Зачем: после BE-65 правила снова в error, а раздел «Команды» говорит, что старые нарушения «пока warning».
 - Где: `CLAUDE.md` (раздел «Команды» → Backend)
 - Готово, когда: описание ESLint сверено с `backend/eslint.config.js`.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-127 Расписание: понятная ошибка для несуществующего учителя [ ]
+## BE-127 Расписание: понятная ошибка для несуществующего учителя [x]
+- 2026-12-22 · тесты unit+api 1635/1636 (+5; сбой — BE-197), tsc и ESLint чистые · новый `application/admin/teacherExists.ts`: добавление урока и замена проверяют учителя через `IUserRepository` до записи; не существует или удалён → 400 `Teacher not found`, сбой чтения → `Failed to check teacher`; `scheduleUnknownTeacher.test.ts`, `api_and_interfaces.md`. Роль и активность учителя — BE-170.
 - Зачем: после `038` добавление урока и замена с неизвестным `teacherId` отвечают общим «Failed to save schedule» (ревью БД BE-69).
 - Где: `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`
 - Готово, когда: use case проверяет учителя и возвращает понятную ошибку; API-тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: BE-69
 
-## BE-128 Убрать дублирующие частичные индексы старой схемы [ ]
+## BE-128 Убрать дублирующие частичные индексы старой схемы [x]
+- 2026-12-22 · миграции на Postgres 24/24 (+1), tsc и ESLint чистые · миграция `043_DropLegacyAuthorIndexes.sql`: `DROP INDEX IF EXISTS` для `idx_stories_author` и `idx_announcements_author`; запросов с условием по `author_id` в репозиториях нет, ключам на `users` служат индексы `_fk` из `039`; `MigrationsCleanDatabase.test.ts`, `database.md`.
 - Зачем: на прод-томе из `init.sql` частичные `idx_stories_author` и `idx_announcements_author` остаются рядом с индексами `_fk` из `039` — лишняя нагрузка на запись (ревью БД BE-70).
 - Где: новая миграция `DROP INDEX IF EXISTS`
 - Готово, когда: сверено, что запросы на них не опираются; тест на старой схеме в `MigrationsCleanDatabase.test.ts`.
@@ -1134,23 +1187,26 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: исполнители берутся из API пользователей (STAFF/ADMIN); назначение сохраняется; `build` и `lint` проходят.
 - Размер: small; Риск-флаги: ПДн; Зависит от: —
 
-## BE-130 Заявки: одновременная запись возвращает старый статус [ ]
+## BE-130 Заявки: одновременная запись возвращает старый статус [x]
+- 2026-12-22 · тесты unit+api 1642/1643 (сбой — BE-197), на Postgres 329/329, tsc и ESLint чистые · `IRequestRepository.update(request, expectedStatus)` пишет, только если статус в БД не изменился, иначе `REQUEST_CONFLICT` → 409 на обоих маршрутах; поля SLA пишет только новый `updateSla` и только у незакрытой заявки; `ServiceDeskSLAWorker` при ошибке записи пишет в лог и не создаёт аудит (часть BE-158). Ревью: `code-reviewer` APPROVE; потеря параллельных правок без смены статуса → BE-200. docs: `api_and_interfaces.md`, `database.md`.
 - Зачем: найдено при BE-75 — проверка перехода и `update` не атомарны, а `ServiceDeskSLAWorker` пишет всю строку из ранее прочитанной копии и может вернуть закрытую заявку в работу в обход правил.
 - Где: `ServiceDeskSLAWorker.ts`, `UpdateRequestStatusUseCase.ts`, `PostgresRequestRepository.update`
 - Готово, когда: воркер обновляет только поля SLA; смена статуса не проходит, если статус успели изменить; тесты (в т.ч. на Postgres).
 - Размер: small; Риск-флаги: —; Зависит от: BE-75
 
-## BE-131 Заявки: заметка перезаписывается целиком [ ]
+## BE-131 Заявки: заметка перезаписывается целиком [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · таблица `request_comments` (миграция `050`), `GET /api/requests/:id/comments`; комментарий пишется одним запросом с изменением заявки, прежние `notes` перенесены без автора. `notes` в ответе — последний комментарий. Имя автора видят только обработчики. Клиенты: AW-16, FL-22.
 - Зачем: найдено при BE-24b — `notes` из создания заявки и прежние комментарии исполнителей теряются при следующей записи.
 - Где: `UpdateRequestStatusUseCase.ts`, клиенты
 - Готово, когда: по решению владельца — история комментариев или дописывание; тесты.
 - Размер: small; Риск-флаги: ПДн, migration; Зависит от: BE-75
 
-## AW-03 Admin-web: при выходе сбрасывать все данные сессии [ ]
+## AW-03 Admin-web: при выходе сбрасывать все данные сессии [x]
 - Зачем: ревью BE-76 — `handleLogout` сбрасывает только токен, пользователя и заявки; пользователи, аудит, пансион и отзывы остаются в памяти вкладки для следующего вошедшего.
 - Где: `admin-web/src/App.tsx` (`handleLogout`), обработка 401 в `api/client.ts`
 - Готово, когда: после выхода состояние панели пустое (перезагрузка или `key` на сессию); `build`, `lint`, `npm test` проходят.
 - Размер: trivial; Риск-флаги: ПДн; Зависит от: —
+- 2026-12-23 · Выход и ответ 401 вызывают endSession. App меняет ключ Workspace, сбрасывая данные разделов. Отзыв серверной сессии отслеживается в AW-19.
 
 ## AW-04 Admin-web: меню столовой для STAFF [ ]
 - Зачем: сервер пускает STAFF к `/api/admin/canteen/*` (BE-24c), а панель после BE-76 показывает ему только заявки.
@@ -1158,55 +1214,67 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: STAFF открывает и редактирует меню в панели; тест в `tests/access.test.ts`; остальные разделы скрыты.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-76
 
-## BE-138 Лимит входа: раздельные счётчики и ограничение по учётке [ ]
+## BE-138 Лимит входа: раздельные счётчики и ограничение по учётке [x]
+- 2026-12-22 · тесты unit+api 1652/1653 (+10; сбой — BE-197), tsc и ESLint чистые · `rateLimiter.ts`: вместо общего `authRateLimiter` отдельные счётчики только неудачных попыток — вход 60/5 мин на IP, на email 10/15 мин с одного IP и 50/15 мин со всех, смена пароля 10/15 мин на пользователя; `/register` — только общий лимит. Ревью: `code-reviewer`, `security-reviewer` — без CRITICAL/HIGH; оба MEDIUM (одновременный вход класса, блокировка чужой учётки с одного адреса) исправлены через Red → Green; сбой БД при входе → BE-201. `authRateLimit.test.ts`; docs: `api_and_interfaces.md`, `architecture.md`, `file_catalog.md`, `llm_context.xml`.
 - Зачем: MEDIUM. `/login`, `/register`, `/me/password` делят 20 запросов на IP, успешные тоже считаются: за школьным NAT вход блокируется всем; подбор одной учётки с разных IP не ограничен.
 - Где: `rateLimiter.ts`, `authRoutes.ts`, `userRoutes.ts`
 - Готово, когда: отдельные лимитеры входа и смены пароля, `skipSuccessfulRequests`, лимит неудач по email; API-тесты.
 - Размер: small; Риск-флаги: auth, security; Зависит от: BE-133
 
-## BE-139 Изменение пользователя не перезаписывает всю строку [ ]
+## BE-139 Изменение пользователя не перезаписывает всю строку [x]
+- 2026-12-22 · тесты unit+api 1685/1686 (сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · `IUserRepository.update(id, changes, expectedRole?)` вместо `setRole`: один `UPDATE` только переданных столбцов неудалённой учётки под `FOR UPDATE`; `UpdateProfileUseCase` и `AdminUpdateUserUseCase` больше не вызывают `save()`; роль цели сменилась → 409 `USER_ROLE_CHANGED`; прежний `isActive` из формы не снимает параллельную блокировку. Расхождение: роль и пароль `save()` не писал и раньше (BE-136), откатывались email, класс и контакты. Транзакционная часть BE-180 сделана здесь же. Ревью: `code-reviewer`, `security-reviewer` — без замечаний. `userPartialUpdate.test.ts`, `PostgresUserRepository.test.ts`; docs: `api_and_interfaces.md`, `verification_c1_c2.md`.
 - Зачем: MEDIUM. `PUT /users/me` и `PUT /admin/users/:id` делают read → `save()` всей строки: параллельная смена роли, email или класса откатывается (понижённый ADMIN может вернуть роль).
 - Где: `PostgresUserRepository.save`, `UpdateProfileUseCase`, `AdminUpdateUserUseCase`, оба мока
 - Готово, когда: пишутся только изменяемые столбцы с `deleted_at IS NULL`; админское изменение по устаревшей роли → 409; тесты на Postgres.
 - Размер: small; Риск-флаги: RBAC; Зависит от: —
 
-## BE-140 Ошибки БД: users → 500 без текста [ ]
+## BE-140 Ошибки БД: users → 500 без текста [x]
+- 2026-12-22 · тесты unit+api 1701/1702 (+16; сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · `storageFailure()`/`STORAGE_FAILURE` (причина — в лог) и `respondWithError()`: все маршруты `UserController` отвечают на сбой хранилища 500 `INTERNAL_ERROR`, «не найдено» — 404, ошибки ввода — 400; профиль в админке — так же. `PostgresUserRepository.findById` для не-UUID — «не найдено» без запроса к БД (`isUuid.ts`), иначе опечатка в адресе давала бы 500. Ревью: `security-reviewer` — одна LOW (NUL-байт в query → BE-145). `userStorageErrors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. Сбой даёт 404/400 на `/me`, профиле, `/teachers`, `/directory`, смене пароля; `GetUserProfileUseCase` и `SearchUsersDirectoryUseCase` отдают `error.message` (может содержать чужой email).
 - Где: `UserController.ts`, `application/user/**`
 - Готово, когда: сбой репозитория → 500 `INTERNAL_ERROR` без текста; «не найдено» остаётся 404; API-тесты с падающим моком.
 - Размер: small; Риск-флаги: security, ПДн; Зависит от: —
 
-## BE-141 Ошибки БД: пансион, Дома, заявки → 500 без текста [ ]
+## BE-141 Ошибки БД: пансион, Дома, заявки → 500 без текста [x]
+- 2026-12-22 · тесты unit+api 1721/1722 (+20; сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · пансион, Дома и заявки: сбой репозитория → `storageFailure()` → 500 без текста. `asyncHandler()` на маршрутах: исключение репозитория заявок раньше оставляло запрос без ответа и давало `unhandledRejection`. `PATCH /admin/requests/:id` на сбой тоже отвечает 500 (общий use case). `PostgresRequestRepository.getById` для не-UUID — «не найдено» (404). Ревью: `code-reviewer` (общее для BE-141…143) — по задаче без замечаний. `campusStorageErrors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. `BoardingCheckInUseCase`, `GetStudentBoardingStatusUseCase`, `CreateWeekendLeaveRequestUseCase`, `UpdateLeaveRequestStatusUseCase`, `GetHouseCupStandingsUseCase` отдают текст ошибки pg с 400; `RequestController` отвечает на сбой 400. Кроме BE-80 и BE-84.
 - Где: перечисленные use cases, `RequestController.ts`
 - Готово, когда: сбой репозитория → 500 без текста; API-тесты по маршрутам.
 - Размер: small; Риск-флаги: security; Зависит от: —
 
-## BE-142 Ошибки БД: расписание и оценки → 500 без текста [ ]
+## BE-142 Ошибки БД: расписание и оценки → 500 без текста [x]
+- 2026-12-22 · тесты unit+api 1775/1776 (+17; вместе с BE-143; сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · расписание, `GET /grades/my` и импорт МЭШ (оба маршрута): сбой хранилища → 500 без текста; сбой при проверке доступа ученика к расписанию — 500, а не 403 (`canViewUser` возвращает `Result<boolean>`). Чтобы ошибка ввода не стала 500: неверная дата в `/schedule/*` и `period` не строкой → 400. Ревью: `code-reviewer` — MEDIUM (`?period=1&period=2`) исправлено через Red → Green. `studyStorageErrors.test.ts`; docs: `api_and_interfaces.md`.
 - Зачем: MEDIUM. `GET /grades/my` отдаёт сырой текст ошибки pg; `GET /schedule/*` на сбой отвечает 400.
 - Где: `GetStudentGradesUseCase.ts`, `GradeController.ts`, `ScheduleController.ts`
 - Готово, когда: сбой репозитория → 500 без текста; API-тесты.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-143 Ошибки БД: объявления, столовая, аудитории, сторис, отзывы → 500 [ ]
+## BE-143 Ошибки БД: объявления, столовая, аудитории, сторис, отзывы → 500 [x]
+- 2026-12-22 · тесты unit+api 1775/1776 (+37; сбой — BE-197), Postgres 333/333, tsc и ESLint чистые · объявления, столовая, аудитории, сторис (включая создание, правку и удаление) и отзывы: сбой хранилища → 500 без текста; маршруты столовой и аудиторий обёрнуты в `asyncHandler()`, исключение больше не роняет процесс. Не-UUID в сторис и `?teacherId=` — «не найдено» и пустой список; этаж вне INTEGER → 400. Ревью: `code-reviewer` — LOW (`expiresInDays: 1e12`) → BE-159. `contentStorageErrors.test.ts`; docs: `api_and_interfaces.md`.
 - Зачем: MEDIUM. Все GET на сбой отвечают 400; в контроллерах столовой и аудиторий нет `try/catch` — исключение станет фатальным `unhandledRejection`.
 - Где: `AnnouncementController`, `CanteenController`, `RoomController`, `StoryController`, `RatingController`
 - Готово, когда: сбой → 500 без текста, исключение уходит в `next`, процесс жив; API-тесты.
 - Размер: small; Риск-флаги: security; Зависит от: —
 
-## BE-144 Ошибки БД: админка — без текста pg и без «пустых списков» [ ]
+## BE-144 Ошибки БД: админка — без текста pg и без «пустых списков» [x]
+- 2026-12-22 · тесты unit+api 1895/1896 (+120; сбой — BE-197), Postgres 336/336, tsc и ESLint чистые · все маршруты `/admin/*`: сбой хранилища → 500 без текста (`storageFailure()`/`repositoryFailure()`), в том числе сводка, списки заявок и отзывов, общий счётчик аудита. `findById`/`findByName` расписаний и предметов при сбое бросают исключение вместо «не найдено»; урок и замена не проходят, если не удалось прочитать расписания для проверки пересечений. Занятый email и имя предмета → 409 (UNIQUE ловится и при гонке), назначение на несуществующие предмет или учителя → 404. Чтобы ошибка ввода не стала 500: дата расписания и меню — существующая `YYYY-MM-DD`, `id` меню — UUID. `adminStorageErrors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
+- После BE-140…142 уже готово: `GET /admin/users/:id/profile`, `PATCH /admin/requests/:id`, `POST /admin/grades/import`. Для остальных — `storageFailure()` и `respondWithError()`.
 - Зачем: MEDIUM. Клиенту уходят «violates foreign key constraint», «invalid input syntax» (subjects, audit-logs, dashboard, roster, меню); `GET /admin/requests` и `/ratings` при сбое отдают 200 `[]`, профиль — 404.
 - Где: `AdminController.ts`, `PostgresSubjectRepository`, `PostgresAuditRepository`, `application/admin/**`
 - Готово, когда: сбой → 500 без текста; нарушение уникальности → 409; API-тесты.
 - Размер: small; Риск-флаги: security; Зависит от: —
 
-## BE-145 Проверка params и query на пользовательских GET [ ]
+## BE-145 Проверка params и query на пользовательских GET [x]
+- 2026-12-22 · тесты unit+api 1954/1955 (+59; сбой — BE-197), Postgres 336/336, tsc и ESLint чистые · даты в `/schedule/*`, `/canteen/menu/*`, `/admin/canteen/menu/:date` и `?date=` профиля (в том числе в админке) — строгая существующая `YYYY-MM-DD`; id в `/users/:id/profile`, `/schedule/user/:userId/:date`, `/requests/:id/status` — UUID; этаж — целое: иначе 400 `VALIDATION_ERROR` до обращения к БД. NUL-байт и битая кодировка в адресе → 400 `INVALID_URL`. Пустой `?date=` из админки работает как раньше. `readParamsValidation.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
+- После BE-140…143 уже готово: не-UUID даёт 404, а не ошибку БД; не разбираемая дата в `/schedule/*` и этаж вне INTEGER → 400. Осталось: строгая `YYYY-MM-DD` (в том числе `2026-02-30`, `1` и год `0000`), `1abc` в этаже, 400 на не-UUID, `profile?date=abc`.
+- Дополнение (ревью BE-140): NUL-байт (`%00`) в query и params доходит до Postgres и даёт 500 — отклонять с 400 (тело уже чистит `sanitizationMiddleware`).
 - Зачем: MEDIUM. `/schedule/*` принимает `2026-13-45` и `1`; `/canteen/menu/2026-02-30` отдаёт 2 марта; `/rooms/.../floor/1abc` ищет этаж 1; `profile?date=abc` молча пуст; не-UUID в `/users/:id`, `/requests/:id/status` доходит до БД.
 - Где: `ScheduleController`, `CanteenController`, `RoomController`, `userRoutes.ts`, `requestRoutes.ts`
 - Готово, когда: дата — строгая `YYYY-MM-DD`, id — UUID, этаж — целое в диапазоне; иначе 400; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: —
 
-## BE-146 Проверка query в `GET /admin/users` и `/audit-logs` [ ]
+## BE-146 Проверка query в `GET /admin/users` и `/audit-logs` [x]
+- 2026-12-22 · тесты unit+api 1987/1988 (+33; сбой — BE-197), Postgres 336/336, tsc и ESLint чистые · query `GET /admin/users` и `/admin/audit-logs` проверяется Zod-схемами: целые `page`/`limit`/`offset`, роль, `isActive` только `true`/`false`, UUID, длина строк; иначе 400. Расхождение: предел `limit` для пользователей — 500, а не 100: admin-web (`App.tsx:318`) одним запросом берёт 500 учёток для имён в расписании и отзывах, 400 оставил бы эти экраны пустыми. Снижение до 100 — после AW-09. `adminListQuery.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: LOW. `limit=100000` отдаёт всю базу ПДн; `role=FOO`, `userId=abc` дают ошибку БД; `isActive=yes` становится `false`.
 - Где: `AdminController.ts`, `adminRoutes.ts`
 - Готово, когда: Zod-схема query (`limit` ≤ 100, enum роли, UUID, длина `search`); 400 иначе.
@@ -1219,175 +1287,208 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: поля в схеме с форматом и длиной по колонкам; 400 на неверные; API-тесты.
 - Размер: trivial; Риск-флаги: validation, ПДн; Зависит от: —
 
-## BE-148 Повторный импорт МЭШ удваивает оценки [ ]
+## BE-148 Повторный импорт МЭШ удваивает оценки [x]
+- 2026-12-22 · тесты unit+api 1992/1993 (+5; сбой — BE-197), Postgres 337/337, tsc и ESLint чистые · id оценки — хеш её содержания, повторный и параллельный импорт дают `ON CONFLICT DO NOTHING`; одинаковые оценки одной строки («5 5») сохраняются, обновлённая ведомость добавляет только новые. Ответ: + `skippedGradesCount`. Расхождение: миграция не нужна — уникальность держит первичный ключ, а уникальный индекс по содержанию запретил бы законные «5 5». `GradeImportRepeat.test.ts`, `PostgresGradeRepository.test.ts`.
 - Зачем: MEDIUM. Каждой оценке новый UUID, `ON CONFLICT (id)` не срабатывает: двойной клик или повтор по таймауту меняет средний балл.
 - Где: `AdminImportMeshGradesUseCase.ts`, `PostgresGradeRepository`, миграция
 - Готово, когда: повторный и параллельный импорт того же CSV не меняют число оценок; тест на Postgres.
 - Размер: small; Риск-флаги: migration; Зависит от: —
 
-## BE-149 Второй маршрут импорта оценок без аудита [ ]
+## BE-149 Второй маршрут импорта оценок без аудита [x]
+- 2026-12-22 · тесты unit+api 1938/1939 (−54: прогоны по второму маршруту удалены вместе с ним; сбой — BE-197), Postgres 337/337, tsc и ESLint чистые · `POST /api/grades/admin/import` удалён (404), импорт — только через `/api/admin/grades/import` с аудитом. Расхождение: отдельного `writeRateLimiter` нет и на оставшемся маршруте, действует только общий лимит. Docs: `api_and_interfaces.md`, `endpoint_audit.md`, `file_catalog.md`.
 - Зачем: MEDIUM. `POST /grades/admin/import` дублирует `/admin/grades/import`, но без аудита и `writeRateLimiter`; admin-web его не вызывает.
 - Где: `gradeRoutes.ts`
 - Готово, когда: дубль удалён (или аудируется); тест; `api_and_interfaces.md` обновлён.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-150 Дедлайны: срок без часового пояса и без границ [ ]
+## BE-150 Дедлайны: срок без часового пояса и без границ [x]
+- 2026-12-22 · тесты unit+api 1941/1942 (+21; сбой — BE-197), Postgres 337/337, tsc и ESLint чистые · `dueDate` разбирает новый `parseSchoolMoment`: строгий ISO, без смещения — МСК, несуществующая дата — 400; границы — год назад … пять лет вперёд. `deadlineDueDate.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`. Клиентская часть (UTC при отправке, `toLocal()` при показе) → FL-12.
 - Зачем: MEDIUM. Flutter шлёт локальное время без смещения, сервер в UTC читает его со сдвигом +3 ч, напоминания опаздывают. Принимаются `"1"` и даты вне диапазона БД.
 - Где: `deadlineSchemas.ts`, `flutter/lib/services/api/deadline_service.dart`
 - Готово, когда: Flutter шлёт UTC; сервер читает строку без смещения как МСК (старые APK); разумный диапазон дат; тесты.
 - Размер: small; Риск-флаги: validation, контракт APK; Зависит от: —
 
-## BE-151 Дедлайны: повторный `complete` отменяет выполнение [ ]
+## BE-151 Дедлайны: повторный `complete` отменяет выполнение [x]
+- 2026-12-22 · тесты unit+api 1949/1950 (+8; сбой — BE-197), Postgres 338/338 (+1), tsc и ESLint чистые · Flutter отменой пользуется (вкладка выполненных), поэтому `PATCH /deadlines/:id/complete` принимает необязательный `{status: COMPLETED | PENDING}`: повтор не меняет ни статус, ни `completedAt`; без тела — прежнее переключение для старых APK. `update` без подходящей строки → 404. Docs: `api_and_interfaces.md`, `file_catalog.md`. Клиент → FL-13.
 - Зачем: MEDIUM. `PATCH /deadlines/:id/complete` — переключатель: ретрай или двойной тап возвращает PENDING; `rowCount` не проверяется.
 - Где: `DeadlineService.toggleComplete`, `PostgresDeadlineRepository.update`, Flutter
 - Готово, когда: сверено, пользуется ли клиент отменой; целевой статус задаётся явно (старые APK не ломаются); повтор не меняет результат; тесты.
 - Размер: small; Риск-флаги: контракт APK; Зависит от: —
 
-## BE-152 `POST /deadlines/check-alerts`: `referenceTime`, ПДн в ответе, двойная отправка [ ]
+## BE-152 `POST /deadlines/check-alerts`: `referenceTime`, ПДн в ответе, двойная отправка [x]
+- 2026-12-22 · тесты unit+api 1955/1956 (+6; сбой — BE-197), Postgres 340/340 (+2), tsc и ESLint чистые · порог занимается в `deadline_notifications` до отправки (`markNotificationSent` возвращает, записал ли именно этот вызов), неудачная отправка его освобождает; из параллельных запусков шлёт один. Тело `check-alerts` пустое (`referenceTime` → 400), в ответе только `checkedCount` и `sentCount`, сбой → 500. admin-web читает только счётчики. Docs: `api_and_interfaces.md`.
 - Зачем: MEDIUM. Будущий `referenceTime` помечает пороги отправленными, настоящие напоминания не придут; ответ содержит названия личных дедлайнов и при сбое текст БД; ручной запуск параллельно с воркером шлёт пуш дважды.
 - Где: `DeadlineController.checkAlerts`, `ProcessDeadlineNotificationsUseCase.ts`
 - Готово, когда: `referenceTime` не принимается; в ответе только счётчики; сбой → 500; два параллельных запуска — один `send`; тесты.
 - Размер: small; Риск-флаги: background job, ПДн; Зависит от: —
 
-## BE-153 Автосинхронизация ДЗ в дедлайны не подключена [ ] — ждёт решения
+## BE-153 Автосинхронизация ДЗ в дедлайны не подключена [x]
+- 2026-12-23 · тесты 3560/3560 с Postgres, tsc и ESLint чистые · урок с ДЗ, созданный администратором, создаёт дедлайн каждому ученику класса: срок — начало следующего урока предмета или 18:00 через неделю (миграция `054`, `syncLessonHomework`). Удаление урока убирает незавершённые дедлайны, выполненные и ручные не меняются; сбой синхронизации урок не отменяет. Правки ДЗ в API нет → BE-256.
 - Зачем: LOW. `AutoHomeworkSyncUseCase` используется только тестом, а `features.md` пишет «Готово». При подключении: дубли при сбое чтения и при правке текста, `getAll()` на каждый вызов.
 - Где: `application/schedule/AutoHomeworkSyncUseCase.ts`, `docs/features.md`
 - Готово, когда: владелец решил: подключить (с исправлениями и BE-104) или отметить как неподключённую.
 - Размер: small; Риск-флаги: —; Зависит от: решение владельца
 
-## BE-154 Заявки на выезд: проверка дат и пересечений [ ]
+## BE-154 Заявки на выезд: проверка дат и пересечений [x]
+- 2026-12-22 · тесты unit+api 1972/1973 (+17; сбой — BE-197), Postgres 344/344 (+4), tsc и ESLint чистые · даты — строгий ISO (`parseSchoolMoment`), возвращение позже выезда; выезд раньше сегодняшнего дня по МСК → 400; пересечение с `PENDING`/`APPROVED` ученика → 409, в том числе параллельно (блокировка строки ученика в `createLeaveRequest`). Миграция не нужна: даты остаются строками, пересечение считает домен. Форма Flutter шлёт +2 и +4 дня без смещения — проходит (проверено по коду, приложение не запускалось). `leaveRequestDates.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. Принимаются даты в прошлом и не-ISO строки (хранятся в VARCHAR как есть); повторные POST создают пересекающиеся PENDING.
 - Где: `boardingSchemas.ts`, `CreateWeekendLeaveRequestUseCase.ts`
 - Готово, когда: только ISO, выезд не раньше сегодня по МСК, пересечение → 409 (в т.ч. параллельно); Flutter проверен; API-тесты.
 - Размер: small; Риск-флаги: validation, контракт APK; Зависит от: —
 
-## BE-155 Рейтинг Домов отдаёт ученикам `studentId` и `awardedBy` [ ]
+## BE-155 Рейтинг Домов отдаёт ученикам `studentId` и `awardedBy` [x]
+- 2026-12-22 · тесты unit+api 1975/1976 (+3; сбой — BE-197), Postgres 344/344, tsc и ESLint чистые · лента `recentTransactions` — белый список `id`, `house`, `points`, `category`, `reason`, `createdAt` для всех ролей; ни Flutter, ни admin-web `studentId`/`awardedBy` не показывают, Flutter без них разбирает ответ (`?? ''`, проверено по коду). Ответ `POST /houses/award` начислившему не менялся. Docs: `api_and_interfaces.md` (заодно исправлено: записей 20, а не 10).
 - Зачем: MEDIUM. `GET /houses/standings` возвращает любой роли id других людей в `recentTransactions`; Flutter показывает только `reason`.
 - Где: `HouseController.getStandings`, `HousePointTransaction.toJSON`
 - Готово, когда: DTO без `studentId`/`awardedBy`; Flutter разбирает ответ; API-тест состава полей.
 - Размер: small; Риск-флаги: ПДн, контракт APK; Зависит от: —
 
-## BE-156 Начисление баллов: проверка ученика и повторной отправки [ ]
+## BE-156 Начисление баллов: проверка ученика и повторной отправки [x]
+- 2026-12-22 · тесты unit+api 1986/1987 (+11; сбой — BE-208), Postgres 347/347 (+3), tsc и ESLint чистые · `addPoints` в одной транзакции проверяет ученика (активный STUDENT этого Дома, иначе 400) и повтор (то же начисление того же человека за 60 с → 409, в том числе параллельно — блокировка строки начислившего) и возвращает исход. Клиенты `studentId` не выбирают; admin-web показывает 409 как ошибку, Flutter при любой ошибке молчит → FL-14 (проверено по коду). `houseAwardChecks.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. `studentId` может быть учителем или учеником другого Дома; несуществующий даёт 500 (нарушение FK, без текста БД после BE-84); двойной клик начисляет дважды.
 - Где: `AwardHousePointsUseCase.ts`, `main.ts`
 - Готово, когда: ученик — активный STUDENT этого Дома, иначе 400; одинаковое начисление подряд не дублируется; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: —
 
-## BE-157 Списки заявок без лимита [ ]
+## BE-157 Списки заявок без лимита [x]
+- 2026-12-22 · тесты unit+api 2008/2009 (+22; сбой — BE-208), Postgres 348/348 (+1), tsc и ESLint чистые · `GET /requests` и `/requests/type/:type` принимают `limit` (1…100, по умолчанию 100) и `offset`, неверные → 400; порядок однозначный (`id` при равных датах). Ответ — прежний массив, Flutter параметров не шлёт и видит 100 последних своих заявок; `/requests/type` клиенты не вызывают (проверено по коду). `/assigned` и `/admin/requests` → BE-209. `requestListLimits.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: LOW. `GET /requests` и `/requests/type/:type` отдают всю историю с описаниями и заметками.
 - Где: `requestRoutes.ts`, `PostgresRequestRepository`, клиенты
 - Готово, когда: `limit` ≤ 100 и `offset` в query; клиенты работают; API-тест.
 - Размер: small; Риск-флаги: ПДн, контракт APK; Зависит от: —
 
-## BE-158 SLA-воркер не проверяет результат записи [ ]
+## BE-158 SLA-воркер не проверяет результат записи [x]
+- 2026-12-22 · тесты unit+api 2010/2011 (+2; сбой — BE-208), Postgres 348/348, tsc и ESLint чистые · `start` пишет в лог неуспешный результат `tick` (раньше терялся: `tick` возвращает `Result.fail`, а не бросает), воркер продолжает работу; тесты в `ServiceDeskSLA.test.ts`. Остальное сделано в BE-130. Docs: обновлять нечего — контракт и схема не менялись.
+- 2026-12-22 · частично сделано в BE-130: при ошибке записи аудита нет, ошибка в логе, есть unit-тест. Осталось логировать неуспех `tick`.
 - Зачем: LOW. `update` вернул ошибку — аудит `SLA_BREACH_DETECTED` всё равно пишется и дублируется каждую минуту; неуспех `tick` не логируется.
 - Где: `ServiceDeskSLAWorker.ts`
 - Готово, когда: при ошибке записи нет аудита, ошибка в логе; unit-тест.
 - Размер: trivial; Риск-флаги: background job; Зависит от: —
 
-## BE-159 Сторис: Zod-схема тела и только `https` в ссылках [ ]
+## BE-159 Сторис: Zod-схема тела и только `https` в ссылках [x]
+- 2026-12-22 · тесты unit+api 2043/2044 (+33; сбой — BE-208), Postgres 348/348, tsc и ESLint чистые · `.strict()`-схемы создания и изменения: `title` ≤ 255, `description` ≤ 5000, `linkText` ≤ 255, срок 1–30 дней, `imageUrl`/`videoUrl`/`linkUrl` — только https; `author` в теле теперь 400, а не игнорируется. admin-web шлёт только поля схемы и сроки 1–30 (проверено по коду). Проверка ссылки во Flutter → FL-15. `storyValidation.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
+- Дополнение (BE-143): слишком длинные `title`/ссылки и `expiresInDays` вроде `1e12` теперь дают 500 вместо прежнего 400 — схема должна отсекать их до БД.
 - Зачем: MEDIUM. Нестроковый `title` даёт 500, длинный — ошибку БД; `description` и `expiresInDays` без границ; `linkUrl`/`videoUrl` принимают `intent:`, `tel:`, `http:`, Flutter открывает их без проверки. `imageUrl` — BE-99.
 - Где: `domain/validation`, `storyRoutes.ts`, `flutter/lib/screens/main/story_viewer_screen.dart`
 - Готово, когда: `.strict()`-схемы с `.max()`, срок 1–30 дней, ссылки только `https:`; API-тесты.
 - Размер: small; Риск-флаги: validation, security; Зависит от: —
 
-## BE-160 Сторис: `PUT` теряет одновременные просмотры [ ]
+## BE-160 Сторис: `PUT` теряет одновременные просмотры [x]
+- 2026-12-22 · тесты unit+api 2044/2045 (+1; сбой — BE-208), Postgres 348/348, tsc и ESLint чистые · `save` существующей сторис больше не удаляет и не вставляет `story_views`: просмотры пишет только `markAsViewed`, поэтому просмотр во время правки не теряется, `viewed_at` не меняется; мок ведёт себя так же. Закрывает часть BE-179 про просмотры. Docs: `database.md`.
 - Зачем: MEDIUM. `save` удаляет `story_views` и вставляет прочитанный ранее снимок.
 - Где: `PostgresStoryRepository.save`, `UpdateStoryUseCase.ts`
 - Готово, когда: изменение сторис не трогает просмотры; тест на Postgres.
 - Размер: small; Риск-флаги: —; Зависит от: —
 
-## BE-161 Сторис: несуществующая или истёкшая даёт 200/400 вместо 404 [ ]
+## BE-161 Сторис: несуществующая или истёкшая даёт 200/400 вместо 404 [x]
+- 2026-12-22 · тесты unit+api 2063/2064 (+19; сбой — BE-208), Postgres 349/349 (+1), tsc и ESLint чистые · `:storyId` не UUID → 400; неизвестная, удалённая и истёкшая → 404 для `/view`, `PUT` и `DELETE`, просмотр истёкшей не засчитывается; повторное и одновременное удаление → 404, `deleted_at` не меняется (часть BE-179; осталось условие `deleted_at IS NULL` в `UPDATE`). `storyNotFound.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. Повторный `DELETE` → 200 и новый `deleted_at`; `/view` засчитывает истёкшую; не-UUID идёт в БД.
 - Где: `StoryController`, `PostgresStoryRepository`
 - Готово, когда: не-UUID → 400; неизвестная, удалённая, истёкшая → 404; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: —
 
-## BE-162 Сторис: изменения не попадают в аудит [ ]
+## BE-162 Сторис: изменения не попадают в аудит [x]
+- 2026-12-22 · тесты unit+api 2070/2071 (+7; сбой — BE-208), Postgres 349/349, tsc и ESLint чистые · `createAuditMiddleware` подключён к `POST`, `PUT` и `DELETE /stories` после проверки роли: `CREATE_STORY`/`UPDATE_STORY`/`DELETE_STORY` (при отказе — `FAILED_`), `entity=STORY`, id, без текста и ссылок; id новой сторис передаёт контроллер. Просмотры не пишутся. Отказ STUDENT по роли в аудит не попадает, как и в админке (он есть в логе 403, BE-95). `storyAudit.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`, `features.md`.
 - Зачем: MEDIUM. Создание, правка и удаление сторис не оставляют следа.
 - Где: `storyRoutes.ts`, `auditMiddleware.ts`, `main.ts`
 - Готово, когда: запись с `userId`, `entity=story`, id без текста; тест.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-163 Повторная оценка учителя возвращает несуществующий id [ ]
+## BE-163 Повторная оценка учителя возвращает несуществующий id [x]
+- 2026-12-22 · тесты unit+api 2071/2072 (+1; сбой — BE-208), Postgres 349/349, tsc и ESLint чистые · `IRatingRepository.save` возвращает сохранённый отзыв (`RETURNING`), `POST /ratings` отвечает по нему: повторная оценка отдаёт прежние `id` и `createdAt`; мок ведёт себя так же. Docs: `api_and_interfaces.md`.
 - Зачем: LOW. Upsert обновляет старую строку, а в ответе новый `randomUUID()` и свежий `createdAt`.
 - Где: `RatingController`, `PostgresRatingRepository.save`, моки
 - Готово, когда: `RETURNING id, created_at`; две оценки подряд — один id; тесты.
 - Размер: small; Риск-флаги: —; Зависит от: —
 
-## BE-164 Сессии пользователя работают на моке [ ] — ждёт решения
+## BE-164 Сессии пользователя работают на моке [x]
+- 2026-12-23 · тесты 3560/3560 с Postgres, tsc и ESLint чистые · вход и смена пароля создают сессию (миграция `053`), её id — `jti` токена; `sessionGuard` проверяет учётку и сессию одним запросом. Отзыв своей сессии, не больше 20 активных; смена и сброс пароля, блокировка, смена роли и удаление закрывают все. IP не хранится, старые токены действуют до истечения. По ревью: смена пароля не перетирает параллельный сброс, отозванный токен не расходует лимит владельца. Клиенты: FL-24, AW-19.
 - Зачем: MEDIUM. `userRoutes` не получает репозиторий: `GET /users/me/sessions` у всех `[]`, отозвать токен нельзя, а экран во Flutter есть.
 - Где: `userRoutes.ts`, `main.ts`, `flutter/lib/services/api/user_service.dart`
 - Готово, когда: по решению владельца: настоящие сессии (таблица, `jti`, проверка в `sessionGuard`) или удалить эндпоинты и экран.
 - Размер: large; Риск-флаги: auth, migration, контракт APK; Зависит от: решение владельца
 
-## BE-165 `GET /users/me/stats` отдаёт выдуманные цифры [ ]
+## BE-165 `GET /users/me/stats` отдаёт выдуманные цифры [x]
+- 2026-12-22 · тесты unit+api 2077/2078 (+6; сбой — BE-208), Postgres 349/349, tsc и ESLint чистые · `gpa` — среднее средних по предметам за все периоды (формула экрана оценок), счётчики — по дедлайнам пользователя; `gpa` без оценок, `attendanceRate` и `totalLessons` — `null` (учёта нет); сбой хранилища — 500. Репозитории в `userRoutes` передаются объектом зависимостей. Приложение на `null` подставляет свои 4.85 / 98% / 32 → FL-16. `userStats.test.ts`; docs: `api_and_interfaces.md`.
 - Зачем: MEDIUM. `gpa 4.85`, посещаемость 98, 32 урока — захардкожены; счётчики дедлайнов всегда 0.
 - Где: `userRoutes.ts`, `GetUserStatsUseCase.ts`, Flutter
 - Готово, когда: значения считаются по репозиториям, чего посчитать нечем — `null` и не показывается; API-тест.
 - Размер: small; Риск-флаги: контракт APK; Зависит от: —
 
-## BE-166 Настройки уведомлений не доходят до воркера [ ]
+## BE-166 Настройки уведомлений не доходят до воркера [x]
+- 2026-12-22 · тесты unit+api 2078/2079 (+1; сбой — BE-208), Postgres 356/356 (+7), tsc и ESLint чистые · таблица `notification_preferences` (миграция `044`), `PostgresNotificationPreferencesRepository` — один экземпляр у `userRoutes` и воркера дедлайнов; если настройки не прочитать, уведомление не отправляется до следующего тика. Настройки, заданные до этой версии, жили в памяти и не переносятся. Docs: `database.md`, `er_diagram.md`, `api_and_interfaces.md`, `file_catalog.md`, `CLAUDE.md`.
 - Зачем: LOW. `userRoutes` и воркер дедлайнов держат разные экземпляры мока настроек; после рестарта настройки теряются.
 - Где: `userRoutes.ts`, `main.ts`, репозиторий настроек
 - Готово, когда: отключённые уведомления не отправляются, настройки переживают рестарт; тест.
 - Размер: small; Риск-флаги: migration; Зависит от: —
 
-## BE-167 Профиль учителя: уроки на дату по `teacher_id` [ ]
+## BE-167 Профиль учителя: уроки на дату по `teacher_id` [x]
+- 2026-12-22 · тесты 2473/2473 с Postgres (прогон BE-167…170 вместе), tsc и ESLint чистые · `IScheduleRepository.getLessonsByTeacher`: один запрос по `lessons.teacher_id` и `schedules.date`; поиск по имени и `getAll()` убраны; дата по умолчанию — сегодня по Москве (и для ученика). `api_and_interfaces.md`, `file_catalog.md`.
 - Зачем: MEDIUM. `getAll()` с N+1 на каждый просмотр; `date` игнорируется; уроки подбираются по имени и смешиваются у тёзок.
 - Где: `GetUserProfileUseCase.ts`, `PostgresScheduleRepository`
 - Готово, когда: только уроки этого учителя за дату, фильтр в SQL; тесты.
 - Размер: small; Риск-флаги: ПДн; Зависит от: —
 
-## BE-168 `/health` раскрывает ошибку БД, неизвестный `/api/*` отдаёт HTML [ ]
+## BE-168 `/health` раскрывает ошибку БД, неизвестный `/api/*` отдаёт HTML [x]
+- 2026-12-22 · тесты 2473/2473 с Postgres (прогон BE-167…170 вместе), tsc и ESLint чистые · `healthRoutes.ts`: 503 без `error`, причина — в серверном логе; `apiNotFound.ts`: 404 JSON `NOT_FOUND` после роутов `/api`, до раздачи админки. Под `/api/admin/*` без токена остаётся 401.
 - Зачем: LOW. Аноним видит адрес и пользователя БД; 404 на `/api` не в формате API.
 - Где: `backend/src/main.ts`
 - Готово, когда: 503 без поля `error`; неизвестный `/api/*` → 404 JSON `NOT_FOUND`; тесты.
 - Размер: trivial; Риск-флаги: security; Зависит от: —
 
-## BE-169 Расписание: параллельные правки теряют уроки [ ]
+## BE-169 Расписание: параллельные правки теряют уроки [x]
+- 2026-12-22 · тесты 2473/2473 с Postgres (прогон BE-167…170 вместе), tsc и ESLint чистые · `addLesson`, `substituteTeacher`, `deleteLesson` меняют одну строку `lessons` в транзакции; добавление и замена берут `pg_advisory_xact_lock` по дате и проверяют пересечения по свежим данным; сбой — 500. Гонки покрыты `ScheduleLessonConcurrency.test.ts` на Postgres. Если неверны и расписание, и учитель, теперь приходит ошибка об учителе (код тот же, 400).
+- После BE-144 уже готово: при сбое чтения расписаний урок и замена отклоняются.
 - Зачем: MEDIUM. Read → `DELETE FROM lessons` → вставка: из двух одновременных добавлений остаётся одно; проверка пересечений пропускает урок, если `getAll` упал.
 - Где: `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`, `DeleteLessonFromScheduleUseCase`, `PostgresScheduleRepository`
 - Готово, когда: точечные операции в транзакции с блокировкой; при сбое чтения — отказ; тесты на Postgres.
 - Размер: small; Риск-флаги: —; Зависит от: —
 
-## BE-170 Учителем можно назначить любого пользователя [ ]
+## BE-170 Учителем можно назначить любого пользователя [x]
+- 2026-12-22 · тесты 2473/2473 с Postgres (прогон BE-167…170 вместе), tsc и ESLint чистые · `ensureActiveTeacher` в трёх use case: не TEACHER или заблокирован — 400; неизвестный учитель — как раньше (404 для предмета, 400 для урока и замены).
 - Зачем: MEDIUM. Предмет и урок можно назначить STUDENT или заблокированному.
 - Где: `AssignTeacherSubjectUseCase`, `AddLessonToScheduleUseCase`, `SubstituteTeacherUseCase`
 - Готово, когда: только активный TEACHER, иначе 400; API-тесты.
 - Размер: small; Риск-флаги: validation; Зависит от: BE-127
 
-## BE-171 Дубли расписаний и меню при повторной отправке [ ]
+## BE-171 Дубли расписаний и меню при повторной отправке [x]
+- 2026-12-22 · тесты 2489/2489 с Postgres, tsc и ESLint чистые · миграция `045`: слияние дублей и `uq_schedules_group_date`, `uq_canteen_menu_date_meal`; уроки переносятся только на свободное время, остальные — в `lessons_archive`, скрытые меню рядом с видимым — в `canteen_menu_archive`. Создание через `createIfAbsent`: параллельные запросы дают одну строку; перенос меню на занятый слот — 409 `MENU_SLOT_TAKEN`; создание поверх скрытого меню включает его. Ревью `database-reviewer`: CRITICAL и HIGH нет, обе находки исправлены.
 - Зачем: MEDIUM. Нет `UNIQUE(group_id, date)` и `UNIQUE(date, meal_type)`: двойной клик создаёт две записи.
 - Где: `CreateScheduleUseCase`, `AdminCreateOrUpdateMenuUseCase`, миграция
 - Готово, когда: миграция объединяет дубли и ставит индексы; параллельные запросы дают одну строку; тест на Postgres.
 - Размер: small; Риск-флаги: migration, data loss; Зависит от: —
 
-## BE-172 Занятый email даёт невнятную ошибку [ ]
+## BE-172 Занятый email даёт невнятную ошибку [x]
+- 2026-12-22 · тесты 2539/2539 с Postgres (общий прогон BE-172, 173, 174, 178, 179), tsc и ESLint чистые · боевой код уже работал: импорт отвечает `User with this email already exists` для другого регистра, удалённой учётки и гонки. Добавлены тесты (API и Postgres), `MockUserRepository.save` теперь соблюдает UNIQUE. Повторное использование email остаётся в BE-68.
+- После BE-144 уже готово: 409 с понятным текстом при создании и изменении, в том числе для удалённых учёток и при гонке. Осталось: импорт пользователей и повторное использование email (BE-68).
 - Зачем: LOW. Поиск чувствителен к регистру и не видит удалённых, а UNIQUE их учитывает: «Failed to save user».
 - Где: `AdminCreateUserUseCase`, `AdminUpdateUserUseCase`, репозиторий пользователей
 - Готово, когда: 409 с понятным текстом, в т.ч. при гонке; API-тесты. Повторное использование email — вместе с BE-68.
 - Размер: small; Риск-флаги: validation; Зависит от: —
 
-## BE-173 Админка: несуществующий id даёт 200 или 400 [ ]
+## BE-173 Админка: несуществующий id даёт 200 или 400 [x]
+- 2026-12-22 · тесты 2539/2539 с Postgres (общий прогон BE-172, 173, 174, 178, 179), tsc и ESLint чистые · репозитории смотрят `rowCount` самого DELETE/UPDATE: неизвестный id и повторное удаление предмета, назначения и блюда → 404, `PUT /canteen/items/:id` с неизвестным блюдом или `menuId` → 404; сбой БД — 500.
 - Зачем: LOW. Удаление предмета, назначения, блюда без `rowCount`; `PUT /canteen/items/:id` — 400.
 - Где: `PostgresSubjectRepository`, `PostgresCanteenMenuRepository`, моки
 - Готово, когда: 404 на неизвестный и повторный DELETE; тесты.
 - Размер: small; Риск-флаги: —; Зависит от: BE-90
 
-## BE-174 Аудит: предметы и импорт пользователей [ ]
+## BE-174 Аудит: предметы и импорт пользователей [x]
+- 2026-12-22 · тесты 2539/2539 с Postgres (общий прогон BE-172, 173, 174, 178, 179), tsc и ESLint чистые · сущность `SUBJECT` с id предмета; назначение и снятие учителя — `CREATE_TEACHER_SUBJECT`/`DELETE_TEACHER_SUBJECT`; импорт пишет итоговую запись и `CREATE_USER` на каждую созданную учётку, без ПДн.
 - Зачем: LOW. Действия с предметами пишутся как `*_SYSTEM`; импорт 200 учёток — одна запись без id.
 - Где: `auditMiddleware.ts`, `AdminController` (импорт)
 - Готово, когда: сущность `SUBJECT`; запись на каждую созданную учётку без ПДн; тесты.
 - Размер: small; Риск-флаги: ПДн; Зависит от: —
 
-## BE-175 Неиспользуемые и дублирующие маршруты [ ] — ждёт решения
+## BE-175 Неиспользуемые и дублирующие маршруты [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · решение владельца — оставить: семь маршрутов помечены в `api_and_interfaces.md` как не вызываемые клиентами. Код не менялся.
 - Зачем: LOW. Клиенты не зовут `GET /requests/type/:type`, `/schedule/:groupId[/:date]`, `/admin/teachers/:id/subjects`, `/admin/canteen/menu/:date`, `/admin/boarding/roster`, `PUT /admin/users/:id`, `/auth/register`.
 - Где: соответствующие роуты, `docs/api_and_interfaces.md`
 - Готово, когда: по каждому решено: удалить или оставить с пометкой; тесты и docs согласованы.
 - Размер: small; Риск-флаги: контракт APK; Зависит от: решение владельца
 
-## BE-176 Центр уведомлений: на сервере нет эндпоинта [ ] — ждёт решения
+## BE-176 Центр уведомлений: на сервере нет эндпоинта [x]
+- 2026-12-23 · тесты 3560/3560 с Postgres, tsc и ESLint чистые · таблица `notifications` (миграция `055`), `GET /api/notifications`, отметка одного и всех прочитанными. Источники: дедлайны, смена учителя урока, решение по выезду (и автоматическое); настройки типов учитываются, дублей нет, хранение 90 дней (`NOTIFICATION_RETENTION_DAYS`). Push → BE-251. Клиент: FL-23.
 - Зачем: MEDIUM. Flutter показывает зашитые в код уведомления (`notification_provider.dart`) — получить настоящие нечем.
 - Где: `flutter/lib/providers/notification_provider.dart`, новый роут или скрытие экрана
 - Готово, когда: по решению владельца: хранение и `GET /notifications` или экран убран.
@@ -1405,43 +1506,53 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: сверено, что вызовов нет, методы удалены или исправлены; `analyze` и `test` зелёные.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-177 IPv6-клиенты делят один бакет rate limit [ ]
+## BE-177 IPv6-клиенты делят один бакет rate limit [x]
+- 2026-12-22 · тесты 2533/2533 (unit и API; 427 тестов на Postgres не запускались — SQL не менялся), tsc и ESLint чистые · у домена нет AAAA-записи (проверено через 8.8.8.8), поэтому порты 3000, 80 и 443 в `docker-compose.prod.yml` публикуются только на IPv4 (`0.0.0.0:`), это показывает `docker compose config`; `ComposeIpv4Ports.test.ts` не пропускает порт без адреса; `DEPLOYMENT_GUIDE.md`. На сервере не проверялось — см. «Перед выкладкой». Ревью `code-reviewer`: CRITICAL и HIGH нет, оба MEDIUM (тест) исправлены.
 - Зачем: LOW (ревью BE-133). Публикация портов на `[::]` идёт через userland-proxy docker: все IPv6-клиенты видны как шлюз `172.30.0.1` и упираются в общий лимит 100/мин (и на 3000, и на 80/443 nginx). Было и до BE-133.
 - Где: `backend/docker-compose.prod.yml` (порты), `/etc/docker/daemon.json` на сервере (`ip6tables`/`userland-proxy`), `nginx` `$remote_addr`
 - Готово, когда: проверено на сервере, есть ли IPv6 у домена; если есть — реальный IPv6-адрес клиента доходит до nginx и в аудит (или порты публикуются только на IPv4).
 - Размер: small; Риск-флаги: deploy; Зависит от: —
 
-## BE-178 Демо-сид: тест «не дублирует миграции» и даты по Москве [ ]
+## BE-178 Демо-сид: тест «не дублирует миграции» и даты по Москве [x]
+- 2026-12-22 · тесты 2539/2539 с Postgres (общий прогон BE-172, 173, 174, 178, 179), tsc и ESLint чистые · только тесты. Меню `…0001` из сида `010` после миграций не существует (его заменяет `029`), поэтому проверок две: данные миграций после `seed:demo` не меняются; на чистых меню SQL сида `010` даёт `…0001`, и он остаётся один с теми же позициями. Каждый тест работает на своей копии БД. `demoDates` проверен на границах суток, месяца и года.
 - Зачем: LOW (ревью BE-07b). Тест на Postgres не проверяет явно, что меню из сида `010` за сегодня осталось одно и с теми же позициями; `moscowDate`/`addDays` без unit-теста на границах (21:00 UTC → следующий день, конец месяца и года); тесты BE-07b зависят от порядка в общей БД (`UPDATE stories SET expires_at`).
 - Где: `backend/tests/integration/SeedDemo.test.ts`, `backend/src/infrastructure/database/demo/demoDates.ts`
 - Готово, когда: проверка меню `550e8400-…0001` и числа его позиций после `seed:demo`; unit-тест `demoDates` с фиксированным временем; тесты BE-07b не меняют состояние для соседних.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-179 Сторис: редактирование сбрасывает просмотры; `save`/`delete` без `deleted_at IS NULL` [ ]
+## BE-179 Сторис: редактирование сбрасывает просмотры; `save`/`delete` без `deleted_at IS NULL` [x]
+- 2026-12-22 · тесты 2539/2539 с Postgres (общий прогон BE-172, 173, 174, 178, 179), tsc и ESLint чистые · `save` обновляет только при `deleted_at IS NULL`, иначе ROLLBACK и 404, даже если сторис удалили во время правки. Фильтр в `delete` уже был (BE-161), добавлен тест гонки.
+- 2026-12-22 · частично сделано в BE-160: правка не трогает просмотры. Осталось `deleted_at IS NULL` в UPDATE и мягком удалении.
 - Зачем: MEDIUM (ревью BE-135). `PostgresStoryRepository.save` при обновлении делает `DELETE FROM story_views` — любая правка обнуляет просмотры. UPDATE и мягкое удаление не фильтруют `deleted_at IS NULL`: защита держится только на предварительном `getById`, повторный DELETE в гонке перезаписывает `deleted_at`.
 - Где: `backend/src/infrastructure/database/postgres/PostgresStoryRepository.ts` (`save`, `delete`)
 - Готово, когда: после `PUT` просмотры сохраняются; UPDATE/DELETE удалённой сторис ничего не меняют; тест на Postgres.
 - Размер: trivial; Риск-флаги: SQL; Зависит от: —
 
-## BE-180 Админка: изменение пользователя одной транзакцией и проверка роли цели под локом [ ]
+## BE-180 Админка: изменение пользователя одной транзакцией и проверка роли цели под локом [x]
+- 2026-12-22 · тесты 2600/2600 с Postgres (общий прогон BE-180…183, 185), tsc и ESLint чистые · блокировка, удаление и сброс пароля сверяют роль цели под `FOR UPDATE`; повышенного параллельно до ADMIN обычный ADMIN не изменит (403), при другой смене роли — 409.
+- После BE-139 осталось: `PUT /admin/users/:id` уже пишет всё одним запросом и сверяет роль под локом; проверить роль под `FOR UPDATE` нужно ещё в блокировке (`PATCH …/status`), удалении и сбросе пароля.
 - Зачем: ревью BE-136 (LOW). `AdminUpdateUserUseCase` пишет роль, статус и профиль тремя транзакциями: если профиль не сохранится (занятый email), роль и статус уже изменены, а клиент получает 400. Права проверяются по роли, прочитанной до записи: параллельно повышенного до ADMIN ADMIN может успеть заблокировать или удалить.
 - Где: `AdminUpdateUserUseCase.ts`, `PostgresUserRepository.changeGuarded`, `userManagementPolicy.ts`
 - Готово, когда: ошибка любого шага не оставляет частичных изменений; `canManageAccount` проверяется по роли, прочитанной под `FOR UPDATE`; тест на Postgres.
 - Размер: small; Риск-флаги: RBAC; Зависит от: —
 
-## BE-181 Аудит: `id` из тела запроса становится `entityId` [ ]
+## BE-181 Аудит: `id` из тела запроса становится `entityId` [x]
+- 2026-12-22 · тесты 2600/2600 с Postgres (общий прогон BE-180…183, 185), tsc и ESLint чистые · `entityId` — id из URL или созданной записи, при неудачном создании пусто; фолбэк на `id` из тела удалён. `POST /canteen/menu` при 409 пишет id найденного меню.
+- Дополнение (ревью BE-162): то же для `POST /stories` — `FAILED_CREATE_STORY` с чужим `entityId` может записать и TEACHER.
 - Зачем: ревью BE-77 (LOW). Если в URL нет `:id`, `entityId` берётся из сырого тела: администратор шлёт в `POST /admin/users` чужой UUID в `id`, учётка создаётся с другим id, а запись `CREATE_USER` указывает на чужой.
 - Где: `presentation/middleware/auditMiddleware.ts` (`resolveBodyId`)
 - Готово, когда: `entityId` при создании — id созданной сущности или пусто; unit-тест.
 - Размер: trivial; Риск-флаги: —; Зависит от: —
 
-## BE-182 Пансион: сотрудник не меняет статус собственной заявки [ ]
+## BE-182 Пансион: сотрудник не меняет статус собственной заявки [x]
+- 2026-12-22 · тесты 2600/2600 с Postgres (общий прогон BE-180…183, 185), tsc и ESLint чистые · автор заявки → 403, условие `student_id <> actor` стоит в самом UPDATE.
 - Зачем: найдено security-ревью BE-78 — заявки PENDING, поданные сотрудниками до BE-78, и заявка бывшего ученика, ставшего сотрудником (роль в JWT живёт 7 дней), могут быть одобрены самим автором.
 - Где: `UpdateLeaveRequestStatusUseCase`, `BoardingController.ts` (передать `req.user.userId`), `IBoardingRepository`
 - Готово, когда: `PATCH /boarding/admin/leave-requests/:id/status` автором заявки → 403, статус не меняется; тест. Удобно сделать вместе с BE-79.
 - Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-78
 
-## BE-183 Пансион: нерешённые заявки на выезд с прошедшей датой [ ]
+## BE-183 Пансион: нерешённые заявки на выезд с прошедшей датой [x]
+- 2026-12-22 · тесты 2600/2600 с Postgres (общий прогон BE-180…183, 185), tsc и ESLint чистые · `PENDING` с прошедшим возвращением не входит в список без `status`; при `?status=PENDING` остаётся. Граница та же, что у действующего отъезда (BE-82).
 - Зачем: privacy-ревью BE-81 — `PENDING` отдаётся без ограничения по давности: заявка, которую никто не решил, остаётся в списке и после даты возвращения. Если таких больше 100, они вытесняют решённые, а клиент не узнаёт, что список обрезан.
 - Где: `PostgresBoardingRepository.getLeaveRequests`, мок, `GetLeaveRequestsUseCase.ts`
 - Готово, когда: `PENDING` с прошедшей датой возвращения не попадает в список по умолчанию; тест на Postgres с фиксированным временем. Удобно сделать после BE-82 (сравнение дат выезда).
@@ -1453,13 +1564,15 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: ученик выбирает дату и время выезда и возвращения, возвращение не раньше выезда; widget-тест; `analyze` и `test` зелёные.
 - Размер: small; Риск-флаги: —; Зависит от: —
 
-## BE-184 Фото профиля: ссылка на чужой хост раскрывает IP смотрящих [ ] — ждёт решения
+## BE-184 Фото профиля: ссылка на чужой хост раскрывает IP смотрящих [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · фото — только `data:image` в base64 (png, jpeg, webp, gif) до 200 000 символов; `""` и `null` удаляют. Миграция `051` необратимо убирает сохранённые внешние ссылки. Клиенты: FL-21, AW-18.
 - Зачем: остаток BE-86. Любая `http(s)`-ссылка разрешена, поэтому пользователь может указать свой сервер и видеть IP и время, когда другие открывают его профиль или справочник.
 - Где: `domain/validation/userSchemas.ts`, Flutter `profile_screen.dart` (поле «URL изображения», коллекция с `images.unsplash.com`)
 - Готово, когда: владелец выбрал вариант (список разрешённых хостов, загрузка файла на сервер или оставить как есть); API-тесты.
 - Размер: small; Риск-флаги: ПДн, validation; Зависит от: решение владельца
 
-## FL-10 Flutter: фото профиля в виде `data:image/*` не показывается [ ]
+## FL-10 Flutter: фото профиля в виде `data:image/*` не показывается [x]
+- 2026-12-23 · Общий `ProfileAvatar` на трёх экранах показывает фото через `Image.memory`. Для пустых и повреждённых данных остаются инициалы или иконка. Внешние ссылки не загружаются.
 - Зачем: backend принимает `data:image/*`, а экраны рисуют фото через `Image.network`, который на Android такие ссылки не загружает, — вместо фото заглушка (найдено чтением кода в BE-86, на устройстве не проверено).
 - Где: `flutter/lib/screens/main/profile_screen.dart`, `people_directory_screen.dart`, `user_profile_detail_screen.dart`
 - Готово, когда: общий виджет аватара показывает `data:image/*` через `Image.memory`; widget-тест; `analyze` и `test` зелёные.
@@ -1477,35 +1590,677 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Готово, когда: незаполненный контакт показан как «не указано», ссылки нет; lint и build зелёные.
 - Размер: trivial; Риск-флаги: ПДн; Зависит от: —
 
-## BE-185 Админка: формат телефона и telegram [ ]
+## BE-185 Админка: формат телефона и telegram [x]
+- 2026-12-22 · тесты 2600/2600 с Postgres (общий прогон BE-180…183, 185), tsc и ESLint чистые · общие `phoneSchema` и `telegramSchema` для профиля и админки; `null` и `""` очищают поле.
 - Зачем: `updateUserSchema` проверяет только длину. Администратор может сохранить `joinchat/...` или `*#...`, и они попадут в ссылки `t.me/` и `tel:`; кроме того, владелец такого контакта в старом APK не сохранит профиль — APK шлёт все поля, а сервер ответит 400 (ревью BE-87).
 - Где: `domain/validation/adminUserSchemas.ts`, общая проверка из `userSchemas.ts`
 - Готово, когда: формат тот же, что в `updateProfileSchema`; `null` очищает поле; API-тесты.
 - Размер: trivial; Риск-флаги: validation, ПДн; Зависит от: BE-87
 
-## BE-186 Импорт оценок МЭШ: `10А` и `10-А` — один класс [ ]
+## BE-186 Импорт оценок МЭШ: `10А` и `10-А` — один класс [x]
+- 2026-12-22 · тесты 2655/2655 с Postgres (общий прогон BE-186, 187, 189…191), tsc и ESLint чистые · `normalizeGroup` убирает пробел, дефис и тире между номером и литерой; `1-1А` и `11-А` остаются разными. Фильтр из одних разделителей по-прежнему не пропускает ни одного ученика.
 - Зачем: `normalizeGroup` не убирает дефис и пробелы. В базе классы записаны как `10-А`; CSV с `10А` отправит весь класс в «Не найдены» (найдено в BE-88, поведение было и раньше).
 - Где: `application/grades/studentNameMatcher.ts`; похожая нормализация — `ScheduleCollisionGuard.normalizeGroupId`
 - Готово, когда: `10А`, `10-А`, `10 а` сопоставляются с одним классом и в `classFilter`; API-тесты.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-88
 
-## BE-187 Заявки: бывший сотрудник остаётся исполнителем [ ]
+## BE-187 Заявки: бывший сотрудник остаётся исполнителем [x]
+- 2026-12-22 · тесты 2655/2655 с Postgres (общий прогон BE-186, 187, 189…191), tsc и ESLint чистые · право даёт только роль STAFF/ADMIN/SUPERADMIN, назначение само по себе — нет: `PATCH /requests/:id/status` и `GET /requests/assigned` остальным отвечают 403. Экраны клиентов эти маршруты под учеником и учителем не вызывают.
 - Зачем: ревью BE-89 — право исполнителя даёт одно совпадение `assigneeId === actorId`, роль не проверяется. Сотрудник, переведённый в STUDENT/TEACHER, продолжает менять статус и заметки назначенных заявок и видеть их в `GET /requests/assigned`.
 - Где: `UpdateRequestStatusUseCase.ts`, `GET /requests/assigned`, смена роли, блокировка и удаление пользователя
 - Готово, когда: пользователь без роли STAFF/ADMIN/SUPERADMIN не меняет назначенную заявку (403) и не видит список назначенных; API-тесты.
 - Размер: small; Риск-флаги: RBAC; Зависит от: BE-89
 
-## BE-188 Заявки: UUID в `PATCH /requests/:id/status` [ ]
+## BE-188 Заявки: UUID в `PATCH /requests/:id/status` [x]
+- 2026-12-22 · сделана в BE-145: `validateParams(requestIdParamsSchema)`, не-UUID → 400 `VALIDATION_ERROR` без запроса к БД.
+- После BE-141 не-UUID здесь уже даёт 404 без запроса к БД; остался ответ 400.
 - Зачем: ревью BE-89 — `:id` не проверяется, не-UUID доходит до Postgres и пишет ошибку в лог.
 - Где: `presentation/routes/requestRoutes.ts` (`validateParams(requestIdParamsSchema)`)
 - Готово, когда: не-UUID → 400 `VALIDATION_ERROR` без запроса к БД; API-тест.
 - Размер: trivial; Риск-флаги: validation; Зависит от: —
 
-## BE-189 Админка: дата меню в пути и id в телах запросов [ ]
+## BE-189 Админка: дата меню в пути и id в телах запросов [x]
+- 2026-12-22 · тесты 2655/2655 с Postgres (общий прогон BE-186, 187, 189…191), tsc и ESLint чистые · `newTeacherId`, `scheduleId`, `teacherId`, `menuId` — UUID, иначе 400 `VALIDATION_ERROR`. Пустой `scheduleId` в замене разрешён: его может прислать админка. Дата меню в пути уже была готова (BE-145).
+- После BE-145 готова и дата в `GET /admin/canteen/menu/:date`.
+- После BE-144 уже готово: `date` и `id` в `POST /admin/canteen/menu`, дата в `POST /admin/schedules`. Осталось: `GET /admin/canteen/menu/:date`, `menuId`, `scheduleId`, `teacherId`, `newTeacherId`.
 - Зачем: найдено в BE-90. `GET /admin/canteen/menu/:date` разбирает дату через `new Date` (`2026-02-30` → 2 марта, `1` проходит); `newTeacherId`, `scheduleId`, `teacherId` в схемах замены и урока — строки без проверки UUID, не-UUID доходит до Postgres.
 - Где: `adminRoutes.ts`, `AdminController.getCanteenMenuByDate`, `src/domain/validation/adminContentSchemas.ts`
 - Готово, когда: дата — существующая `YYYY-MM-DD`, id в телах — UUID, иначе 400 `VALIDATION_ERROR`; API-тесты.
 - Размер: trivial; Риск-флаги: validation; Зависит от: BE-90
+
+## AW-07 Admin-web: `maxLength` в формах пользователя и объявления [ ]
+- Зачем: часть BE-93 на стороне клиента — о лимите пользователь узнаёт только по ответу 400.
+- Где: `admin-web/src/pages/AnnouncementsView.tsx`, `admin-web/src/components/EditUserModal.tsx`
+- Готово, когда: `maxLength` как в схемах backend (заголовок 255, категория 100, текст 20 000; email 254, имя и фамилия 100, класс 50, телефон 50, telegram 100); build и lint чистые.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-93
+
+## AW-08 Admin-web: ответы копирования недели меню [ ]
+- Зачем: после BE-94 сервер отклоняет не-понедельники и пропускает уже заведённые приёмы пищи, а `CanteenView` показывает общее сообщение об ошибке без причины и «успешно скопирован», даже если скопировано 0.
+- Где: `admin-web/src/pages/CanteenView.tsx` (`handleExecuteCopyWeek`)
+- Готово, когда: форма не даёт выбрать не-понедельник или одинаковые недели; в сообщении есть `skippedMenusCount`; build и lint чистые.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-94
+
+## BE-190 Объявления: убрать фолбэк автора `"admin"` [x]
+- 2026-12-22 · тесты 2655/2655 с Postgres (общий прогон BE-186, 187, 189…191), tsc и ESLint чистые · автор — только `req.user.userId`. Поведение снаружи не изменилось; что `authorId` из тела игнорируется, уже проверял `announcementCreate.test.ts`, новых тестов и правок в docs нет.
+- Зачем: найдено в BE-98. `AdminController.createAnnouncement` при отсутствии `userId` пишет автором строку `"admin"` вместо UUID; маршрут за `authMiddleware`, фолбэк не нужен и маскирует ошибки.
+- Где: `AdminController.ts` (`createAnnouncement`)
+- Готово, когда: автор — только `req.user.userId`; тесты зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-191 Лог 403: пользователь при обязательной смене пароля, обрыв соединения [x]
+- 2026-12-22 · тесты 2655/2655 с Postgres (общий прогон BE-186, 187, 189…191), tsc и ESLint чистые · `sessionGuard` заполняет `req.user` в ветке `PASSWORD_CHANGE_REQUIRED`; лог пишется по `close`, один раз на отказ. Если клиент оборвал соединение до того, как сервер решил ответить 403, записи нет.
+- Зачем: ревью BE-95 (LOW). `sessionGuard` отвечает 403 `PASSWORD_CHANGE_REQUIRED` до заполнения `req.user` — в логе `userId: null`; при обрыве соединения до ответа `finish` не приходит и отказ не пишется.
+- Где: `sessionGuardMiddleware.ts`, `accessDeniedLogger.ts`
+- Готово, когда: запись содержит userId и роль; обрыв после установки статуса 403 тоже пишется (`close`); тесты.
+- Размер: trivial; Риск-флаги: auth; Зависит от: BE-95
+
+## BE-192 Отзыв чужой сессии: 403 вместо 400 [x]
+- 2026-12-22 · тесты 2687/2687 с Postgres (общий прогон BE-192…196), tsc и ESLint чистые · чужая сессия — 403 `AUTHZ_ERROR` через `errorHandlerMiddleware`, отказ попадает в лог `[ACCESS_DENIED]`; несуществующая и уже отозванная — 400, как раньше. В проде пока не проявляется: `userRoutes` получает пустой `MockSessionRepository` (отдельная задача бэклога).
+- Зачем: ревью BE-95 (LOW). Попытка отозвать чужую сессию отдаёт 400 и не попадает в лог отказов.
+- Где: `UserController.ts:172`, `RevokeSessionUseCase.ts:24`
+- Готово, когда: ответ 403; API-тест.
+- Размер: trivial; Риск-флаги: auth; Зависит от: —
+
+## BE-193 Санитайзер: ключ `__proto__` в теле запроса [x]
+- 2026-12-22 · тесты 2687/2687 с Postgres (общий прогон BE-192…196), tsc и ESLint чистые · ключ `__proto__` молча отбрасывается на любой вложенности и в массивах; запрос не отклоняется.
+- Зачем: ревью BE-93 (LOW). `sanitizeObject` присваивает `sanitized["__proto__"]`, вложенные поля становятся унаследованными и обходят `.strict()`. Прав это не даёт: значения проверяет схема, роль — политика use case.
+- Где: `sanitizationMiddleware.ts`
+- Готово, когда: `__proto__` не переносится в тело; тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-194 `MockUserRepository.findAll` не сортирует, как Postgres [x]
+- 2026-12-22 · тесты 2687/2687 с Postgres (общий прогон BE-192…196), tsc и ESLint чистые · мок сортирует копию по `created_at DESC, id` до пагинации; чужие тесты править не пришлось.
+- Зачем: найдено в BE-101. Мок отдаёт пользователей в порядке вставки, Postgres — `created_at DESC, id`; API-тесты на моке не ловят ошибки порядка и пагинации.
+- Где: `backend/src/infrastructure/database/memory/MockUserRepository.ts` (`findAll`)
+- Готово, когда: мок сортирует как Postgres; API-тесты списка пользователей зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-101
+
+## BE-195 Оценки: `MockGradeRepository` фильтрует период точным равенством [x]
+- 2026-12-22 · тесты 2687/2687 с Postgres (общий прогон BE-192…196), tsc и ESLint чистые · разбор периода вынесен в `gradePeriodFilter.ts`, его используют мок и Postgres-репозиторий; SQL и параметры прежние.
+- Зачем: найдено в BE-103. Postgres ищет период по номеру триместра и подстроке, мок — `g.period === period`: API-тесты с `?period=2` не видят поведения прода.
+- Где: `backend/src/infrastructure/database/memory/MockGradeRepository.ts`
+- Готово, когда: мок фильтрует по тем же правилам (вынести сопоставление в общую чистую функцию); unit-тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-103
+
+## FL-08 Flutter: мёртвый `getLessonDetails` ходит в групповой маршрут расписания [ ]
+- Зачем: найдено при BE-112. `schedule_service.dart:66` запрашивает `/schedule/$lessonId` — это групповой маршрут `/schedule/:groupId` (ученику 403, остальным — поиск расписания по классу, а не урок); метод нигде не вызывается и пишет ответ в лог через `print`.
+- Где: `flutter/lib/services/api/schedule_service.dart`
+- Готово, когда: метод удалён (или переведён на существующий эндпоинт урока); `flutter analyze` и `flutter test` зелёные.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-196 `validateEnv` и `cors.ts` по-разному понимают `NODE_ENV` вне development/production/test [x]
+- 2026-12-22 · тесты 2687/2687 с Postgres (общий прогон BE-192…196), tsc и ESLint чистые · общее правило в новом `nodeEnv.ts`; при `NODE_ENV=test` без `ALLOWED_ORIGINS` `cors.ts` теперь не падает, а отклоняет запросы с `Origin`.
+- Зачем: ревью BE-113 (LOW). При `NODE_ENV=staging` или `Production` `cors.ts` считает режим production, а `validateEnvironment` не требует `ALLOWED_ORIGINS`: старт падает позже и с менее понятной ошибкой (fail-safe, CORS не ослабляется).
+- Где: `src/infrastructure/config/validateEnv.ts`, `cors.ts`
+- Готово, когда: `ALLOWED_ORIGINS` обязателен при любом `NODE_ENV`, кроме `development` и `test` (общая функция для обоих файлов); unit-тест на `staging`.
+- Размер: trivial; Риск-флаги: security; Зависит от: BE-113
+
+## BE-197 Нестабильный тест столовой с 00:00 до 03:00 МСК [x]
+- 2026-12-22 · тесты 2720/2720 (2329 без БД, 419 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-197…201) · время в тесте зафиксировано через `freezeTime`, все сценарии идут в 00:30 и 12:00 МСК; с прежней датой по UTC тест в 00:30 падает.
+- Зачем: найдено при BE-114. `canteen.test.ts` («200 и меню для конкретного приёма пищи») берёт дату по UTC, а мок после BE-109 — по Москве: ночью по МСК тест получает 404.
+- Где: `backend/tests/api/canteen.test.ts`
+- Готово, когда: время в тесте зафиксировано или дата берётся через `moscowDateKey`; тест зелёный при 00:30 и 12:00 МСК.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-109
+
+## BE-198 Раннер миграций: обрыв соединения с блокировкой [x]
+- 2026-12-22 · тесты 2720/2720 (2329 без БД, 419 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-197…201) · обработчик `error` на соединении блокировки; потеря проверяется перед каждой миграцией и перед COMMIT → `Migration lock connection lost`, соединение уничтожается. Настоящий обрыв на Postgres не воспроизводился, только на фейках. Остаток → BE-225.
+- Зачем: ревью BE-119 (LOW, было и раньше). У взятого из пула `lockClient` нет обработчика `error`: обрыв в простое роняет процесс без понятной причины, а обрыв во время миграций снимает блокировку незаметно для раннера.
+- Где: `backend/src/infrastructure/database/migrations/migrationRunner.ts`
+- Готово, когда: обрыв соединения с блокировкой останавливает миграции с понятной ошибкой; unit-тест.
+- Размер: small; Риск-флаги: migration; Зависит от: BE-119
+
+## BE-199 Аудит: обрыв соединения клиентом прячет действие от журнала [x]
+- 2026-12-22 · тесты 2720/2720 (2329 без БД, 419 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-197…201) · запись после `res.end` (плюс `finish` как запасной) — одна на запрос, с итоговым статусом; тест с реальным обрывом сокета. Остаток → BE-226.
+- Зачем: ревью BE-124 (HIGH, было и раньше). Запись делается только по событию `finish`: если администратор закрыл соединение до ответа, блокировка, удаление или смена роли выполняется, а в журнале ничего нет.
+- Где: `backend/src/presentation/middleware/auditMiddleware.ts`
+- Готово, когда: действие записывается с итоговым статусом и при обрыве (одного `close` мало: он приходит раньше, чем обработчик ставит статус); ровно одна запись на запрос; тест с обрывом соединения.
+- Размер: small; Риск-флаги: security; Зависит от: BE-124
+
+## BE-200 Заявки: параллельные правки без смены статуса теряются [x]
+- 2026-12-22 · тесты 2720/2720 (2329 без БД, 419 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-197…201) · `update(id, changes, expected)` пишет только изменённые поля и возвращает строку БД; STAFF-исполнителю, которого переназначили между чтением и записью, — 409. Старая форма в админке по-прежнему может затереть чужую правку → AW-11.
+- Зачем: MEDIUM (ревью BE-130). `update` сверяет только статус, а пишет всю строку: администратор назначил исполнителя, второй по старой копии сменил приоритет — назначение пропало; прежний исполнитель своей заметкой возвращает себя в `assigneeId`.
+- Где: `IRequestRepository.update`, `PostgresRequestRepository.ts`, `UpdateRequestStatusUseCase.ts`
+- Готово, когда: пишутся только переданные поля (или сверяется версия; `updated_at` не годится — его двигает `updateSla`); тесты на Postgres.
+- Размер: small; Риск-флаги: —; Зависит от: BE-130
+
+## BE-201 Вход: сбой БД выглядит как неверный пароль [x]
+- 2026-12-22 · тесты 2720/2720 (2329 без БД, 419 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-197…201) · сбой `findByEmail` → 500 `INTERNAL_ERROR`; ответы 5xx не считаются попыткой во всех лимитах входа и смены пароля.
+- Зачем: LOW (ревью BE-138). При сбое `findByEmail` `AuthService.login` отвечает 401 `INVALID_CREDENTIALS`; такие ответы ещё и считаются неудачными попытками, и после короткого сбоя часть пользователей получает 429.
+- Где: `AuthService.ts`, `AuthController.ts`, `rateLimiter.ts`
+- Готово, когда: сбой репозитория → 500 без текста и не считается попыткой; API-тест.
+- Размер: trivial; Риск-флаги: auth; Зависит от: BE-138
+
+## BE-202 Вход: распределённый перебор блокирует чужую учётку [x]
+- 2026-12-22 · тесты 2766/2766 (2372 без БД, 422 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-202…207) · общий порог 50 неудач не действует на адреса, с которых в учётку входили за 30 дней; пороги 10 на пару и 60 на IP остались; срабатывание — строка в логе без email и IP.
+- Зачем: MEDIUM (автоматическая проверка коммита BE-138). Лимит 50 неудач на email за 15 минут со всех адресов: атакующий с 5+ IP не даёт владельцу войти, пока продолжает попытки.
+- Где: `backend/src/infrastructure/config/rateLimiter.ts`, `authRoutes.ts`
+- Готово, когда: общий счётчик по email не блокирует адреса, с которых в учётку уже входили успешно (или вместо отказа — нарастающая задержка); срабатывание видно в логе; API-тесты.
+- Размер: small; Риск-флаги: auth, security; Зависит от: BE-138
+
+## AW-09 Admin-web: не загружать 500 пользователей одним запросом [ ]
+- Зачем: найдено при BE-146. `App.tsx:318` берёт `GET /admin/users?limit=500` для имён в расписании и отзывах: при большем числе учёток часть имён пропадёт, а серверный предел нельзя снизить до 100.
+- Где: `admin-web/src/App.tsx`, `ScheduleView.tsx`, `RatingsView.tsx`; затем `USERS_LIMIT_MAX` в `adminQuerySchemas.ts`
+- Готово, когда: страницы по ≤ 100 или поиск на сервере; предел на сервере — 100.
+- Размер: small; Риск-флаги: ПДн; Зависит от: BE-146
+
+## BE-203 Импорт МЭШ: вес меньше 0.05 роняет весь импорт [x]
+- 2026-12-22 · тесты 2766/2766 (2372 без БД, 422 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-202…207) · вес меньше 0.05 — ошибка строки, остальные строки импортируются.
+- Зачем: найдено при BE-148. `grades.weight` — `NUMERIC(3,1) CHECK (weight > 0)`: `5(0.04)` проходит разбор, округляется до 0 и нарушает CHECK — 500 и откат всего файла.
+- Где: `AdminImportMeshGradesUseCase.ts` (`parseGradeTokens`)
+- Готово, когда: такой вес — ошибка строки, остальные строки импортируются; тест.
+- Размер: trivial; Риск-флаги: validation; Зависит от: —
+
+## BE-204 Импорт МЭШ не убирает исправленные оценки [x]
+- 2026-12-23 · тесты 3368/3368 с Postgres, tsc и ESLint чистые · повторный импорт заменяет оценки троек «ученик, предмет, период» текущего учебного года одной транзакцией, в ответе `removedGradesCount`. Тройка с ошибкой не меняется; если предмет или период не прочитан, не меняются все оценки ученика. Ревью нашло HIGH: пустая ячейка или оценка без кавычек сдвигала период и стирала верные оценки — исправлено, данные после колонки периода и период без слова дают ошибку. `gradeReplacement.ts`, `meshCsv.ts`. Клиенты: AW-18.
+- Зачем: найдено при BE-148. Если в МЭШ оценку исправили (3 → 5) или удалили, повторный импорт добавит новую, а старая останется и исказит средний балл. Нужно решение владельца: заменяет ли ведомость все оценки ученика по предмету и периоду.
+- Где: `AdminImportMeshGradesUseCase.ts`, `PostgresGradeRepository.ts`
+- Готово, когда: после импорта исправленной ведомости оценки ученика по предмету и периоду совпадают с ней; тест на Postgres.
+- Размер: small; Риск-флаги: удаление данных; Зависит от: BE-148
+
+## BE-205 Полная ошибка Postgres в серверном логе раскрывает строку с ПДн [x]
+- 2026-12-22 · тесты 2766/2766 (2372 без БД, 422 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-202…207) · в лог идут стек, `code`, `constraint` и `table` без `detail`; остальные места → BE-231.
+- Зачем: LOW, найдено при ревью BE-144…149. `storageFailure` пишет в лог ошибку pg целиком; её `detail` при нарушении CHECK/UNIQUE содержит строку таблицы (id ученика и оценку, email).
+- Где: `src/shared/storageFailure.ts`
+- Готово, когда: в лог идут `code`, `constraint`, `table` и текст без `detail`; тест.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: —
+
+## AW-10 Admin-web: показать, сколько оценок уже было импортировано [ ]
+- Зачем: найдено при ревью BE-148. Повторный импорт показывает «Успешно импортировано оценок: 0» без объяснения.
+- Где: `admin-web/src/components/ImportMeshGradesModal.tsx`
+- Готово, когда: выводится `skippedGradesCount` из ответа.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-148
+
+## FL-12 Flutter: срок дедлайна в UTC при отправке и по местному времени при показе [ ]
+- Зачем: клиентская часть BE-150. Сервер читает строку без смещения как МСК и отвечает в UTC, а экраны показывают `DateTime.parse(dueDate)` без `toLocal()` — время на 3 часа раньше.
+- Где: `services/api/deadline_service.dart`, `screens/main/add_deadline_screen.dart`, `deadline_screen.dart`, `widgets/deadline_card.dart`, `widgets/upcoming_deadlines_widget.dart`
+- Готово, когда: отправляется `toUtc().toIso8601String()`; все экраны показывают `toLocal()`; тест.
+- Размер: small; Риск-флаги: контракт APK; Зависит от: BE-150
+
+## FL-13 Flutter: передавать целевой статус дедлайна [ ]
+- Зачем: клиентская часть BE-151. Запрос без тела переключает статус, поэтому двойной тап или повтор по таймауту снимает отметку.
+- Где: `services/api/deadline_service.dart`, `providers/deadline_provider.dart`
+- Готово, когда: `PATCH /deadlines/:id/complete` отправляет `{"status": "COMPLETED" | "PENDING"}`; тест.
+- Размер: trivial; Риск-флаги: контракт APK; Зависит от: BE-151
+
+## BE-206 Заявки на выезд: лимит частоты, числа и срока [x]
+- 2026-12-22 · тесты 2766/2766 (2372 без БД, 422 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-202…207) · `writeRateLimiter`; не больше 5 непросроченных `PENDING` на ученика (в той же транзакции); выезд до 180 дней, длительность до 100, возвращение в будущем.
+- Зачем: MEDIUM, ревью BE-154. У `POST /boarding/leave-request` только общий лимит 100/мин: ученик может подать 100 коротких непересекающихся заявок и вытеснить чужие из списка воспитателя (максимум 100 строк, без `offset`). Возвращение не ограничено сверху (`9999-12-31`): одобренная по невнимательности заявка навсегда даёт «в отъезде».
+- Где: `boardingRoutes.ts`, `boardingSchemas.ts`, `PostgresBoardingRepository.createLeaveRequest`
+- Готово, когда: есть `writeRateLimiter`; предел активных `PENDING` на ученика проверяется в той же транзакции; ограничены горизонт и длительность; тесты.
+- Размер: small; Риск-флаги: security, validation; Зависит от: BE-154
+
+## BE-207 Даты: `T24:00` принимается как полночь следующего дня [x]
+- 2026-12-22 · тесты 2766/2766 (2372 без БД, 422 в прогоне `test:pg` на Postgres), tsc и ESLint чистые (общий прогон BE-202…207) · час больше 23 → 400 для дедлайнов и заявок на выезд.
+- Зачем: LOW, ревью BE-150. `2026-02-28T24:00` проходит строгий разбор и становится 1 марта.
+- Где: `parseSchoolMoment` в `shared/utils/moscowTime.ts`
+- Готово, когда: час больше 23 → 400 для дедлайнов и заявок на выезд; тест.
+- Размер: trivial; Риск-флаги: validation; Зависит от: —
+
+## BE-208 Нестабильный тест замены учителя по вторникам [x]
+- 2026-12-22 · сделано вместе с BE-169 и BE-170: даты расписаний в тесте зафиксированы (`LESSON_DAY`).
+- Зачем: LOW, найдено при BE-156 (вторник 2026-12-22). `adminScheduleSubjects.test.ts` создаёт расписание на `new Date()`; в мок-расписании `teacher-2` в этот день недели занят первым уроком, и замена даёт 400 вместо 200.
+- Где: `backend/tests/api/adminScheduleSubjects.test.ts`
+- Готово, когда: дата теста фиксирована, тест проходит в любой день недели.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## FL-14 Flutter: ошибка начисления баллов Дому не показывается [ ]
+- Зачем: LOW, найдено при BE-156. `house_cup_screen.dart` показывает сообщение только при успехе: при 400, 409 (повтор за 60 с) и сбое сети пользователь ничего не видит.
+- Где: `flutter/lib/screens/main/house_cup_screen.dart`, `house_provider.dart`
+- Готово, когда: неудача показывает понятное сообщение; кнопка недоступна во время отправки.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-156
+
+## BE-209 Заявки: `/requests/assigned` и `/admin/requests` без лимита [x]
+- 2026-12-22 · тесты 2781/2781 с Postgres, tsc и ESLint чистые · оба списка принимают `limit` (1…100, по умолчанию 100) и `offset`, неверные → 400; открытые заявки всегда раньше закрытых, закрытые — от новых к старым. Ответ — прежний массив. Дашборд считает показатели по всей истории (`getAll`). Клиенты проверены по коду, не в работе; листание в admin-web → AW-12. `requestOpenFirst.test.ts`; docs: `api_and_interfaces.md`, `endpoint_audit.md`.
+- Зачем: LOW, найдено при BE-157. Оба списка отдают всю историю, включая закрытые заявки; сортировка по приоритету, поэтому простой лимит может скрыть открытые заявки за старыми срочными.
+- Где: `RequestController.getAssignedRequests`, `AdminController`, `PostgresRequestRepository`
+- Готово, когда: открытые заявки всегда идут первыми, есть `limit` ≤ 100 и `offset`; Flutter и admin-web работают; тесты.
+- Размер: small; Риск-флаги: ПДн, контракт APK; Зависит от: BE-157
+
+## FL-15 Flutter: открывать из сторис только `https` [ ]
+- Зачем: LOW, клиентская часть BE-159. `_launchURL` открывает любую схему (`intent:`, `tel:`); сервер новые такие ссылки не принимает, но записанные раньше остаются.
+- Где: `flutter/lib/screens/main/story_viewer_screen.dart`
+- Готово, когда: ссылка не `https` не открывается, неразборчивый URL не роняет экран; тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: BE-159
+
+## FL-16 Flutter: `null` в статистике профиля показывать как «—» [ ]
+- Зачем: MEDIUM, клиентская часть BE-165. `UserStats.fromJson` подставляет вместо `null` выдуманные 4.85, 98% и 32, профиль при ошибке загрузки тоже показывает «4.85» и «98%».
+- Где: `flutter/lib/models/api_models.dart` (`UserStats`), `flutter/lib/screens/main/profile_screen.dart`
+- Готово, когда: `null` и ошибка показываются без чисел (или карточка скрыта); тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-165
+
+## BE-210 Настройки уведомлений: параллельные частичные `PUT` теряют изменение [x]
+- 2026-12-22 · тесты 2866/2866 с Postgres, tsc и ESLint чистые · `INotificationRepository.save` заменён на `update(userId, changes)`: один `INSERT … ON CONFLICT DO UPDATE`, непереданные колонки не меняются. Форма ответа прежняя. Docs: `api_and_interfaces.md`, `file_catalog.md`.
+- Зачем: LOW, ревью BE-166. Два одновременных `PUT /users/me/notifications` с разными полями читают одно состояние, а запись меняет все колонки. Приложение шлёт все поля сразу, поэтому сейчас не проявляется.
+- Где: `UpdateNotificationSettingsUseCase.ts`, `PostgresNotificationPreferencesRepository.save`
+- Готово, когда: меняются только переданные поля одним запросом; тест на Postgres.
+- Размер: trivial; Риск-флаги: SQL; Зависит от: BE-166
+
+## BE-211 Пересечения уроков: UUID учителя в верхнем регистре обходит проверку [x]
+- 2026-12-22 · тесты 2866/2866 с Postgres, tsc и ESLint чистые · `ScheduleCollisionGuard` сравнивает id учителя и исключаемого урока без учёта регистра; урок без учителя ни с кем не пересекается. `ScheduleCollisionTeacherIdCase.test.ts`. Docs не менялись: контракт прежний, исправлен обход уже описанной проверки.
+- Зачем: MEDIUM, ревью BE-169 (было и раньше). `ScheduleCollisionGuard` сравнивает `teacherId` с учётом регистра, а Postgres хранит UUID в нижнем: занятого учителя можно назначить второй раз.
+- Где: `domain/services/ScheduleCollisionGuard.ts:56`
+- Готово, когда: сравнение без учёта регистра; тесты на добавление и замену.
+- Размер: trivial; Риск-флаги: validation; Зависит от: BE-169
+
+## BE-212 Уроки: время без ведущего нуля обходит проверку пересечений [x]
+- 2026-12-22 · тесты 2866/2866 с Postgres, tsc и ESLint чистые · `TimeSlot.create` приводит время к `HH:MM` и отклоняет неверное; конец не позже начала → 400 при добавлении урока. Уже сохранённые строки читаются как раньше (`TimeSlot.restore`), API отдаёт время без секунд. Тесты `isNow`/`isFinished` больше не зависят от часов. `TimeSlotFormat.test.ts`; docs: `api_and_interfaces.md`.
+- Зачем: LOW, ревью BE-169 (было и раньше). `TimeSlot.create` не проверяет формат, а время сравнивается как строки: `9:00` не пересекается с `09:00`.
+- Где: `domain/value-objects/TimeSlot.ts`
+- Готово, когда: принимается только `HH:MM` или время нормализуется; тесты.
+- Размер: trivial; Риск-флаги: validation; Зависит от: —
+
+## BE-213 Замена учителя: комментарий администратора видят ученики [x]
+- 2026-12-22 · тесты 2866/2866 с Postgres, tsc и ESLint чистые · комментарий хранится в `lessons.substitution_comment` (миграция `046` переносит старые пометки из ДЗ) и отдаётся полем `substitutionComment` только TEACHER, ADMIN и SUPERADMIN. `substitutionCommentVisibility.test.ts`, `SubstitutionComment.test.ts`; панель → AW-13; docs: `api_and_interfaces.md`, `database.md`, `architecture.md`, `er_diagram.md`.
+- Зачем: LOW, ревью BE-170 (было и раньше). Комментарий («болеет») дописывается в `homeworkDescription` и виден всем в расписании и профиле учителя.
+- Где: `SubstituteTeacherUseCase.ts`, таблица `lessons`
+- Готово, когда: комментарий хранится отдельно и отдаётся только администрации и учителям; тесты.
+- Размер: small; Риск-флаги: ПДн, migration; Зависит от: BE-169
+
+## BE-214 Профиль ученика: класс с дефисом и без ищется по-разному [x]
+- 2026-12-22 · тесты 2866/2866 с Postgres, tsc и ESLint чистые · сначала ищется класс ровно как в профиле, затем без дефиса, затем по id ученика; проверки доступа не менялись. `UserProfileGroupSchedule.test.ts`; docs: `api_and_interfaces.md`.
+- Зачем: LOW, найдено при BE-167. Сначала ищется расписание класса без дефиса (`10А`), затем — по классу из профиля (`10-А`); если есть оба, может показаться не то.
+- Где: `GetUserProfileUseCase.ts`
+- Готово, когда: класс из профиля имеет приоритет; тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-167
+
+## BE-215 Удалить неиспользуемый `IScheduleRepository.update` [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · метод удалён из интерфейса, Postgres-репозитория и мока; docs: блок `IScheduleRepository` в `api_and_interfaces.md` сверен с кодом.
+- Зачем: LOW, найдено при BE-169. Метод пересоздаёт все уроки, в `src` его больше никто не вызывает.
+- Где: `IScheduleRepository.ts`, `PostgresScheduleRepository.ts`, `MockScheduleRepository.ts`, тесты
+- Готово, когда: метода нет, тесты зелёные; блок интерфейса в `api_and_interfaces.md` сверен с кодом.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-169
+
+## BE-216 Сторис: просмотр удалённой записывается в гонке [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · запись просмотра проверяет `deleted_at` под `FOR SHARE`, удалённая в гонке → 404; мок ведёт себя так же; комментарий в `seedDemo.ts` исправлен. `PostgresStoryRepository.test.ts`, `MarkDeletedStoryAsViewed.test.ts`; docs: `database.md`, `api_and_interfaces.md`.
+- Зачем: LOW (найдено при BE-179). `markAsViewed` на Postgres не проверяет `deleted_at`: при удалении между чтением и записью просмотр сохранится. Заодно поправить комментарий «без UNIQUE в схеме» в `seedDemo.ts`: после миграции `045` он неверен.
+- Где: `PostgresStoryRepository.markAsViewed`, `infrastructure/database/demo/seedDemo.ts`
+- Готово, когда: просмотр удалённой сторис не пишется; тест на Postgres.
+- Размер: trivial; Риск-флаги: SQL; Зависит от: —
+
+## BE-217 Столовая: добавление блюда в неизвестное меню даёт 400 [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · неизвестное меню → 404 `Menu not found`, в том числе если его удалили между чтением и записью; сбой БД остаётся 500. `adminNotFound.test.ts`, `PostgresCanteenMenuRepository.test.ts`; docs: `api_and_interfaces.md`, `endpoint_audit.md`.
+- Зачем: LOW (ревью BE-173). `POST /admin/canteen/items` с неизвестным `menuId` отвечает 400, а `PUT` — 404.
+- Где: `AdminController.ts` (добавление блюда)
+- Готово, когда: 404 `Menu not found`; API-тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-218 Аудит: удаление урока без `entityId` [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · `entityId` при удалении урока — `lessonId` из URL, остальные маршруты не изменились. `auditCreatedEntityId.test.ts`; docs: `database.md`, `file_catalog.md`.
+- Зачем: LOW (ревью BE-181). `DELETE /admin/schedules/:scheduleId/lessons/:lessonId` пишется с пустым `entityId`: id урока есть только в `details.params`, поиск по `entity_id` удаление не находит.
+- Где: `presentation/middleware/auditMiddleware.ts` (список параметров URL)
+- Готово, когда: `entityId` — `lessonId`; API-тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-219 Пансион: закрывать просроченные `PENDING` [x]
+- 2026-12-22 · тесты 2892/2892 с Postgres, tsc и ESLint чистые · одобрение просроченной → 400; `LeaveRequestExpiryWorker` при старте и каждые 15 минут отклоняет просроченные `PENDING` с записью в аудит; список читает `PENDING` страницами, без миграции. `LeaveRequestExpiryWorker.test.ts`, `leaveRequestDecision.test.ts`, `PostgresBoardingRepository.test.ts`; docs: `api_and_interfaces.md`, `SERVER_UPDATE_GUIDE.md`, `file_catalog.md`.
+- Зачем: LOW (ревью BE-183). Заявку с прошедшей датой возвращения всё ещё можно одобрить через `PATCH`. Просроченные `PENDING` ничем не закрываются, а список без `status` каждый раз читает все `PENDING` без лимита, поэтому выборка растёт.
+- Где: `UpdateLeaveRequestStatusUseCase.ts`, `PostgresBoardingRepository.getLeaveRequests`, фоновый воркер
+- Готово, когда: одобрение просроченной → 400; просроченные закрываются автоматически; тест на Postgres с фиксированным временем.
+- Размер: small; Риск-флаги: background job, SQL; Зависит от: BE-183
+
+## BE-220 Заявки: `PATCH /requests/:id/status` отвечает 404 до проверки роли [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · роль проверяется до разбора ввода и поиска заявки (`managersOnly` в роуте и первая проверка в `UpdateRequestStatusUseCase`): STUDENT и TEACHER получают один и тот же 403, есть заявка или нет. `requestStatusRoleFirst.test.ts`; docs: `api_and_interfaces.md`, `endpoint_audit.md`.
+- Зачем: LOW (security-ревью BE-187). Ученик по ответу 404 или 403 узнаёт, существует ли заявка с таким id. После BE-187 право зависит только от роли, поэтому саму заявку для проверки читать не нужно.
+- Где: `requestRoutes.ts` (`managersOnly` на PATCH) или `UpdateRequestStatusUseCase.ts` (роль до `getById`)
+- Готово, когда: STUDENT и TEACHER получают 403 и для несуществующей заявки; API-тест.
+- Размер: trivial; Риск-флаги: RBAC; Зависит от: BE-187
+
+## BE-221 Импорт МЭШ: ненайденный ученик дважды при разном написании класса [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · дубли убираются по нормализованным классу и ФИО, в отчёте остаётся первое написание из файла. `GradeImportUnmatched.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
+- Зачем: LOW (найдено в BE-186). `unmatchedStudents` собирается по исходному написанию класса: `10А - X` и `10-А - X` — две записи об одном ученике.
+- Где: `AdminImportMeshGradesUseCase.ts`
+- Готово, когда: один ученик — одна запись; тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-186
+
+## BE-222 Санитайзер: нет предела вложенности JSON [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · тело глубже 20 уровней (`MAX_BODY_DEPTH`) → 400 `BODY_TOO_DEEP` без стека в логе; самые глубокие схемы роутов — 4 уровня. `sanitizationDepth.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
+- Зачем: LOW (ревью BE-193). `sanitizeObject` рекурсивен без предела: тело с вложенностью около 5000 (10 КБ, без авторизации) даёт `RangeError` — 500 и стек в логе, процесс не падает.
+- Где: `sanitizationMiddleware.ts`
+- Готово, когда: слишком глубокое тело — 400; тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-223 CORS: запрещённый Origin получает 500 [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · запрещённый `Origin` (и preflight) → 403 `CORS_FORBIDDEN` без стека в логе и без `Access-Control-Allow-Origin`; разрешённые адреса и запросы без `Origin` работают как раньше. `cors.test.ts`; docs: `api_and_interfaces.md`, `file_catalog.md`.
+- Зачем: LOW (ревью BE-196). Отказ CORS идёт как необработанная ошибка: 500 вместо 403 и стек в логе.
+- Где: `backend/src/infrastructure/config/cors.ts`, `errorHandlerMiddleware.ts`
+- Готово, когда: ответ 403 без стека в логе; API-тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: —
+
+## BE-224 Моки пользователей и оценок: остальные расхождения с Postgres [x]
+- 2026-12-22 · тесты 2929 с Postgres: 2928 прошли, `SeedDemo` упал по таймауту при параллельном прогоне, отдельно 11/11 (→ BE-235); tsc и ESLint чистые · `findAll` ищет только по имени, фамилии и email (каждое поле отдельно, `%` и `_` буквально), `findByRole` сортирует по `last_name, first_name`, `findByStudentAndPeriod` — по `date DESC`. `MockUserRepository.test.ts`, `MockGradeRepository.test.ts`; docs не нужны: поведение API не изменилось.
+- Зачем: найдено при BE-194 и BE-195. `MockUserRepository.findAll` ищет ещё по классу, телефону и telegram (Postgres — по имени, фамилии и email); `findByRole` не сортирует по `last_name, first_name`; `MockGradeRepository.findByStudentAndPeriod` не сортирует по `date DESC`.
+- Где: `backend/src/infrastructure/database/memory/MockUserRepository.ts`, `MockGradeRepository.ts`
+- Готово, когда: поиск и порядок совпадают с Postgres; unit-тесты.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-194, BE-195
+
+## BE-225 Раннер миграций: соединение самой миграции [x]
+- 2026-12-22 · тесты 2964/2964 (2509 без БД, 455 на Postgres), tsc и ESLint чистые · `migrationRunner.ts`: обработчик `error` на соединении миграции, сломанное соединение (или с неудачным ROLLBACK) уничтожается, `SET LOCAL statement_timeout`; `LOCK TABLE migrations` и повторная проверка имени закрывают гонку на COMMIT; тесты с настоящим обрывом (`pg_terminate_backend`) и с чужим незавершённым COMMIT; `database.md`. Ревью: `code-reviewer`, `database-reviewer` APPROVE; `query_timeout` пула → BE-236.
+- Зачем: LOW, ревью BE-198. У `migrationClient` нет обработчика `error`, а `release()` после сбоя возвращает его в пул; `SET statement_timeout` (5 минут) остаётся на соединении после миграций; обрыв блокировки между проверкой и концом COMMIT не ловится.
+- Где: `backend/src/infrastructure/database/migrations/migrationRunner.ts`
+- Готово, когда: обрыв не роняет процесс, сломанное соединение уничтожается, таймаут задан через `SET LOCAL`; тесты.
+- Размер: small; Риск-флаги: migration; Зависит от: BE-198
+
+## BE-226 Аудит: дождаться записей при остановке сервера [x]
+- 2026-12-22 · тесты 2955/2955 (2500 unit и API, 455 integration с Postgres), tsc и ESLint чистые · новый `gracefulShutdown.ts`: воркеры и HTTP → изменяющие запросы и записи аудита → пул, предел 8 с; `stop()` ждёт тик у `LeaveRequestExpiryWorker`, `ServiceDeskSLAWorker` и `BoardingCurfewWorker` (у двух последних та же потеря записей); `trackPendingMutations` учитывает и заявки с выездами, где аудит пишет use case; `SERVER_UPDATE_GUIDE.md`, `features.md`, `file_catalog.md`. Ревью: `code-reviewer`, `security-reviewer` — CRITICAL и HIGH нет, MEDIUM исправлены (повторного круга не было); остаток → BE-237, BE-238.
+- Зачем: LOW, ревью BE-199. Запись идёт в фоне после ответа: если в этот момент `shutdown` закрывает пул, действие совершено, а записи нет. Если обработчик завис и не завершил ответ, записи тоже нет.
+- Дополнение (MEDIUM, ревью BE-219): `LeaveRequestExpiryWorker.stop()` не ждёт идущий тик. Если остановка попала между закрытием пачки заявок и записью в аудит, до 100 отклонений останутся без записи.
+- Где: `auditMiddleware.ts`, `LeaveRequestExpiryWorker.ts`, `main.ts` (`shutdown`)
+- Готово, когда: `shutdown` ждёт незавершённые записи аудита и идущий тик воркера до закрытия пула; тест.
+- Размер: small; Риск-флаги: security; Зависит от: BE-199
+
+## BE-227 Лог 403: отказ после раннего обрыва не виден [x]
+- 2026-12-22 · тесты 2531/2531 (unit и API; 427 тестов на Postgres не запускались — SQL не менялся), tsc и ESLint чистые · `accessDeniedLogger` пишет отказ один раз: при завершении ответа (`onResponseEnded`, вынесен из `auditMiddleware.ts` в отдельный файл) или по `close`; тесты с настоящим обрывом соединения; `api_and_interfaces.md`, `file_catalog.md`. Ревью: `security-reviewer` APPROVE.
+- Зачем: LOW, найдено при BE-199. `accessDeniedLogger` читает статус на `close`: если клиент оборвал соединение раньше, чем обработчик поставил 403, отказ в лог не попадёт.
+- Где: `backend/src/presentation/middleware/accessDeniedLogger.ts`
+- Готово, когда: такой отказ пишется один раз; тест с обрывом соединения.
+- Размер: trivial; Риск-флаги: security; Зависит от: BE-199
+
+## BE-228 Вход: время последнего входа не сохраняется [x]
+- 2026-12-22 · тесты 2530/2530 (unit и API; 427 тестов на Postgres не запускались — SQL не менялся), tsc и ESLint чистые · удалены `User.updateLastLogin()`, его вызов в `AuthService.login` и тест: время входа нигде не хранится и не читается, вход больше не подменяет `updatedAt` в ответе; `tests/integration/AuthService.test.ts` теперь закрепляет это. Документы: менять нечего, метод и `updatedAt` при входе в них не описаны. Ревью: `security-reviewer` APPROVE.
+- Зачем: найдено при BE-201. `AuthService.login` вызывает `user.updateLastLogin()`, но в БД ничего не пишет; тест проходит, потому что мок отдаёт тот же объект.
+- Где: `AuthService.ts`, `User.ts`
+- Готово, когда: метод удалён вместе с тестом (или время входа сохраняется, если оно нужно).
+- Размер: trivial; Риск-флаги: auth; Зависит от: —
+
+## BE-229 Вход: тест, что обрыв соединения не обходит лимит [x]
+- 2026-12-22 · тесты без БД 2536/2536 (427 на Postgres пропущены: SQL не менялся), tsc и ESLint чистые · `authAbortedLogin.test.ts`: клиент рвёт сокет, пока сервер ищет учётку; 10 оборванных неудач закрывают учётку с этого IP, 60 — сам IP, на одну меньше порога учётки вход открыт. Код приложения не менялся: поведение было верным. Тест проверен мутацией — возврат попытки при обрыве (`skipFailedRequests`) он ловит. Ревью: сам (trivial). docs: `file_catalog.md`.
+- Зачем: LOW, ревью BE-201. Неверный пароль с обрывом до ответа должен оставаться засчитанной попыткой; по ревью это так, но тестом не закреплено.
+- Где: `backend/tests/api`
+- Готово, когда: тест на настоящем HTTP-сервере с обрывом сокета.
+- Размер: trivial; Риск-флаги: auth; Зависит от: BE-201
+
+## BE-230 Заявки: смена приоритета не меняет срок SLA [x]
+- 2026-12-22 · тесты 2975/2975 (2519 unit и API, 456 integration с Postgres), tsc и ESLint чистые · `UpdateRequestStatusUseCase` при смене приоритета незакрытой заявки пишет `slaDeadlineAt` от `createdAt` тем же UPDATE; закрытая и закрываемая тем же запросом сохраняют срок; `slaBreached` не снимается; `updateSla` получил `expectedPriority`, чтобы воркер с устаревшей копией не вернул старый срок; `RequestPrioritySla.test.ts` (+11), тест на Postgres (+1). Заявки, у которых приоритет сменили до этой правки, не пересчитываются. Ревью: `code-reviewer` APPROVE, 1 LOW исправлен. Пропущены: BE-39 и BE-47 (зависимости), BE-131 и BE-204 (нужно решение владельца).
+- Зачем: найдено при BE-200. `ServiceDeskSLAWorker` берёт уже сохранённый `slaDeadlineAt`, поэтому повышение до URGENT не ускоряет срок.
+- Где: `ServiceDeskSLAWorker.ts`, `UpdateRequestStatusUseCase.ts`
+- Готово, когда: при смене приоритета срок пересчитывается от создания заявки; тесты.
+- Размер: small; Риск-флаги: —; Зависит от: BE-200
+
+## AW-11 Admin-web: форма заявки затирает чужую правку [ ]
+- Зачем: MEDIUM, ревью BE-200. Форма шлёт `status`, `notes` и `assigneeId` целиком: если заявку переназначили, пока форма была открыта, сохранение вернёт старого исполнителя.
+- Где: `admin-web/src/App.tsx`, `RequestsView.tsx`
+- Готово, когда: отправляются только изменённые в форме поля; `npm run build` и lint чистые.
+- Размер: small; Риск-флаги: —; Зависит от: BE-200
+
+## BE-231 Лог: ошибка Postgres с ПДн вне `storageFailure` [x]
+- 2026-12-22 · тесты 2987/2987 (unit+api 2531, Postgres 456), tsc и ESLint чистые · новый `shared/describeError.ts` (стек, `code`, `constraint`, `table`, вложенные `cause`/`errors`; без `detail` и `where`); через него пишут ошибку репозитории, воркеры, use case, middleware, раннер миграций, `processErrorHandlers`, `gracefulShutdown`, `scripts/migrate.ts`; ESLint запрещает передавать пойманную ошибку в `console` напрямую (инъецированный `log()` и `logger` правило не видит). `file_catalog.md`. Ревью: `code-reviewer` и `privacy-reviewer` — CRITICAL и HIGH нет, MEDIUM исправлены; остаток → BE-239.
+- Зачем: LOW, ревью BE-205. Репозитории (`PostgresUserRepository.ts` и другие), `GetLeaveRequestsUseCase`, `GetBoardingRosterUseCase`, `AwardHousePointsUseCase` и `errorHandlerMiddleware` пишут ошибку pg целиком: `detail` содержит строку таблицы с email и телефоном.
+- Где: `src/infrastructure/database/postgres/*`, `errorHandlerMiddleware.ts`, `shared/storageFailure.ts` (`describeCause`)
+- Готово, когда: все эти места пишут причину через общую функцию без `detail`; тест.
+- Размер: small; Риск-флаги: ПДн; Зависит от: BE-205
+
+## BE-232 Заявки на выезд: микрозаявки и общий счётчик частоты [x]
+- 2026-12-22 · тесты 2995/2995 (вместе с Postgres), tsc и ESLint чистые · заявка должна длиться не меньше 60 минут от выезда, а если он уже начался — от момента подачи (одной минимальной длительности мало: «с 00:00 до через секунду» её проходит); `writeRateLimiter` считает по `userId` на всех роутах, счётчик между ними общий; `leaveRequestLimits.test.ts` (+8). docs: `api_and_interfaces.md`, `architecture.md`, `file_catalog.md`. Ревью: `code-reviewer` и `security-reviewer` APPROVE; остаток → BE-240. Пропущены: BE-39 и BE-47 (зависимости), BE-129 (клиенты).
+- Зачем: LOW, ревью BE-206. Минимальной длительности нет: заявки на миллисекунды сразу истекают и не входят в лимит 5 `PENDING`, занимая список `?status=PENDING`. `writeRateLimiter` считает по IP и общий для всех роутов: за школьным NAT один ученик может вызвать 429 у остальных.
+- Где: `CreateWeekendLeaveRequestUseCase.ts`, `rateLimiter.ts`
+- Готово, когда: есть минимальная длительность или лимит заявок за сутки; лимит записи считается по `userId`; тесты.
+- Размер: small; Риск-флаги: security, validation; Зависит от: BE-206
+
+## AW-12 Admin-web: листание списка заявок [ ]
+- Зачем: LOW, ревью BE-209. `/admin/requests` отдаёт не больше 100 заявок за раз, а панель запрашивает одну страницу: старые закрытые заявки (и открытые сверх 100) не видны, «Всего заявок» и счётчики по статусам считаются только по полученным.
+- Где: `admin-web/src/App.tsx` (`loadRequestsData`), `admin-web/src/pages/RequestsView.tsx`; для счётчиков нужен общий итог от backend
+- Готово, когда: можно загрузить следующие страницы (`offset`); счётчики не выдают страницу за всю историю.
+- Размер: small; Риск-флаги: —; Зависит от: BE-209
+
+## AW-13 Admin-web: показывать комментарий к замене из `substitutionComment` [ ]
+- Зачем: LOW, найдено при BE-213. Панель сама дописывает `[Замена: …]` к описанию ДЗ на экране, а сервер теперь хранит комментарий отдельно: после перезагрузки страницы он пропадает.
+- Где: `admin-web/src/App.tsx` (обработчик замены), `admin-web/src/pages/ScheduleView.tsx`
+- Готово, когда: комментарий берётся из `substitutionComment` и виден после перезагрузки; описание ДЗ не меняется.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-213
+
+## BE-233 Заявки на выезд: индекс для `PENDING` и ранний выход воркера [x]
+- 2026-12-22 · тесты 2568/2568 без БД (+430 skipped), на Postgres 458/458 (первый прогон 457: проверка плана в новом тесте была слишком строгой, после правки файл прогнан отдельно — 65/65), tsc и ESLint чистые · миграция `047_AddPendingLeaveIndex.sql` (частичный индекс `idx_weekend_leave_pending_created`); `findPending` читает индекс с границы страницы; `closeEndedPendingLeaves` отдаёт `{ closedIds, skippedIds }`, воркер не берёт пропущенные повторно в том же тике и продолжает с остальными; `database.md` (заодно исправлены имена индексов таблицы), `file_catalog.md`. Ревью: `code-reviewer` и `database-reviewer` — APPROVE, остаток LOW → BE-241.
+- Зачем: MEDIUM, ревью BE-219. Страницы `PENDING` без ученика читаются полным просмотром таблицы: индекс есть только по `student_id`. LOW: если `SKIP LOCKED` пропустил строку из полной пачки, воркер заканчивает тик, и остальные просроченные ждут 15 минут.
+- Где: новая миграция (частичный индекс `(created_at DESC, id) WHERE status = 'PENDING'`), `PostgresBoardingRepository.ts` (`findPending`, `closeEndedPendingLeaves`), `LeaveRequestExpiryWorker.ts`
+- Готово, когда: `EXPLAIN` на большой таблице показывает индекс; пропущенная строка не прерывает тик; тесты на Postgres.
+- Размер: small; Риск-флаги: migration, SQL; Зависит от: BE-219
+
+## BE-234 Docs: интерфейсы дедлайнов и отзывов по коду [x]
+- 2026-12-22 · тесты не запускались (код не менялся), сигнатуры сверены с `domain/repositories` скриптом: 5/5 и 7/7 · блоки `IDeadlineRepository` и `IRatingRepository` в `api_and_interfaces.md` переписаны по коду (`Result`, `update`, `getPendingDeadlines`, `deleteOlderThan`, коды ошибок); `IUserRepository` и `IScheduleRepository` расхождений не имеют.
+- Зачем: LOW, найдено при BE-215. Блоки `IDeadlineRepository` и `IRatingRepository` в `api_and_interfaces.md`, похоже, устарели; с кодом не сверялись.
+- Где: `docs/api_and_interfaces.md`, раздел 3.1
+- Готово, когда: сигнатуры совпадают с `domain/repositories`.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-235 Тесты: `SeedDemo` падает по таймауту при параллельном прогоне [x]
+- 2026-12-22 · тесты 2998/2998 с Postgres, пять полных параллельных прогонов подряд зелёные; tsc и ESLint чистые · причина — `DROP DATABASE`: под нагрузкой до ~9 с вместо ~20 мс, в `SeedDemo` он шёл в теле теста с лимитом 15 с. Создание и удаление баз вынесено в хуки с лимитом 180 с; тот же лимит у всех `afterAll`, удаляющих базу (25 наборов: на промежуточном прогоне по этой же причине упал `MigrationsCleanDatabase`). Проверки и общий `testTimeout` не менялись. Ревью — сам (trivial).
+- Зачем: найдено при BE-220…224. Полный `npx jest` с `MIGRATION_TEST_DATABASE_URL` запускает наборы параллельно, и тест «без DEMO_MODE падает, а БД остаётся пустой» не укладывается в 15 с; отдельно и в `test:pg` (`--runInBand`) нагрузки нет.
+- Где: `backend/tests/integration/SeedDemo.test.ts`
+- Готово, когда: полный параллельный прогон с Postgres зелёный несколько раз подряд.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-236 Раннер миграций: `query_timeout` пула короче таймаута миграции [x]
+- 2026-12-22 · тесты 3000/3000 (unit+api 2541, Postgres 459), tsc и ESLint чистые · подтверждено тестом: клиент обрывал миграцию по `query_timeout` пула (`Query read timeout`), несмотря на `SET LOCAL statement_timeout`. `migrationRunner.ts`: `LOCK TABLE`, операторы файла и `COMMIT` идут со своим `query_timeout` 310 с — чуть больше серверных 300 с, поэтому долгий запрос отменяет сервер. `database.ts` не менялся: у остальных запросов пула прежние 2 минуты. Ревью `database-reviewer`: CRITICAL, HIGH и MEDIUM нет; LOW (запас по времени в новом тесте) исправлен.
+- Зачем: найдено при BE-225. Пул создаётся с `query_timeout: 120000`, поэтому клиент прерывает запрос миграции через 2 минуты, и 5 минут из `SET LOCAL statement_timeout`, похоже, не действуют (ревью: MEDIUM, было и раньше); тестом не проверялось. Ошибка `Query read timeout` не повторяется, а запрос на сервере может продолжаться.
+- Где: `backend/src/infrastructure/config/database.ts`, `migrationRunner.ts`
+- Готово, когда: запрос миграции может идти до 5 минут при пуле приложения; тест на Postgres с уменьшенными таймаутами.
+- Размер: trivial; Риск-флаги: migration; Зависит от: BE-225
+
+## BE-237 Уведомления о дедлайнах: остановка посреди тика [x]
+- 2026-12-22 · тесты 3002/3002 с Postgres (+2), tsc и ESLint чистые · `DeadlineNotificationWorker.stop()` ждёт идущий тик, а use case через `shouldStop` не начинает следующий дедлайн — их возьмёт следующий запуск. Расхождение с описанием: после BE-152 порог занимается до отправки, поэтому обрыв грозил не дублем, а потерей напоминания (неудачная отправка не освобождала порог). `SERVER_UPDATE_GUIDE.md`. Ревью — сам (trivial).
+- Зачем: LOW, ревью BE-226. `DeadlineNotificationWorker.stop()` не ждёт тик: пуш может уйти, а отметка об отправке — не сохраниться, и после перезапуска придёт дубль (сейчас отправка на моке).
+- Где: `backend/src/application/deadline/DeadlineNotificationWorker.ts`
+- Готово, когда: `stop()` ждёт идущий тик, как в `ServiceDeskSLAWorker`; тест.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-226
+
+## BE-238 Импорт учёток: аудит при остановке дольше 8 секунд [x]
+- 2026-12-22 · тесты 3005/3005 с Postgres (+3), tsc и ESLint чистые · замер 200 учёток на Postgres: импорт 4–5 с, при одном потоке bcrypt 16–20 с (дольше срока), 201 запись аудита ~0,4 с. Запись об учётке пишется сразу после её создания (`onUserCreated` → `recordAuditCreated`), итоговая — после ответа, как раньше; срок остановки не менялся. Остаётся окно между созданием учётки и её записью (до 4 учёток при принудительном завершении). Ревью `code-reviewer` и `security-reviewer`: CRITICAL, HIGH и MEDIUM нет; LOW (исключение в одной строке пачки: соседние учётки записывались как `FAILED`) исправлен, второй LOW → BE-243. docs: `SERVER_UPDATE_GUIDE.md`, `api_and_interfaces.md`, `features.md`, `file_catalog.md`.
+- Зачем: LOW, ревью BE-226. Импорт до 200 учёток пишет аудит в конце; если остановка сервера попала на него и он не уложился в 8 с, учётки созданы, а записей нет или только часть. Время импорта не замерялось.
+- Где: `AdminBatchImportUsersUseCase.ts`, `auditMiddleware.ts`, `gracefulShutdown.ts`
+- Готово, когда: замерен импорт 200 учёток; если он дольше срока — аудит пишется по мере создания или срок остановки увеличен согласованно (`stop_grace_period`, `processErrorHandlers`).
+- Размер: small; Риск-флаги: security; Зависит от: BE-226
+
+## BE-239 Лог: значения из запроса и строк таблицы в тексте ошибки Postgres [x]
+- 2026-12-22 · тесты 3020/3020 с Postgres (+15), tsc и ESLint чистые · `describeError.ts`: у ошибок pg класса `22` всё от первой кавычки до последней заменено на `"…"` в тексте и в стеке (кавычки внутри значения Postgres не экранирует); новый `describeMessage()` — его же используют раннер миграций и `DataRetentionWorker` (писал сырой `err.message`, в бэклоге не был назван). Значения без кавычек не скрываются (`date field value out of range: 2026-13-45` у `make_date`). Ревью — сам (trivial). Ручные скрипты → BE-244. docs: `file_catalog.md`. BE-39 и BE-47 пропущены: зависят от BE-01 и BE-44.
+- Зачем: LOW, ревью BE-231. Сам текст ошибки pg бывает со значением: `invalid input syntax for type uuid: "…"`, `invalid input value for enum`; при конвертации в миграции — значение из строки. Конкретный маршрут, где так утекают ПДн, не искали.
+- Где: `src/shared/describeError.ts`, `migrationRunner.ts` (`errorMessage(stmtError)`)
+- Готово, когда: для ошибок pg класса `22` значение в кавычках в логе скрыто, причина понятна; тест.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-231
+
+## BE-240 Общий лимит 100/мин на IP: один ученик закрывает API всей школе [x]
+- 2026-12-22 · тесты 3028/3028 (вместе с Postgres), tsc и ESLint чистые · с действительным токеном (подпись и срок, без БД) — 100/мин на `userId` и версию пароля, без токена или с неверным — 300/мин на IP; лимит перенесён из `rateLimiter.ts` в `presentation/middleware/generalRateLimiter.ts` (нужен общий разбор заголовка); `generalRateLimit.test.ts` (+8). docs: `api_and_interfaces.md`, `architecture.md`, `file_catalog.md`. Ревью: `code-reviewer` и `security-reviewer` APPROVE; LOW (украденный токен расходовал лимит владельца после смены пароля) исправлен, остаток → BE-245. Пропущены: BE-39 и BE-47 (зависимости), BE-129 (клиенты).
+- Зачем: MEDIUM, ревью BE-232 (было и раньше). `generalRateLimiter` стоит до аутентификации и считает по IP: за школьным NAT больше 100 запросов в минуту от одного ученика (или обычная работа класса) дают 429 всем.
+- Где: `backend/src/main.ts`, `backend/src/infrastructure/config/rateLimiter.ts`
+- Готово, когда: запросы с действительным токеном считаются по `userId`, без токена или с неверным — по IP; порог по IP учитывает школьный NAT; тесты.
+- Размер: small; Риск-флаги: security, auth; Зависит от: BE-232
+
+## BE-241 Заявки на выезд: курсор страниц зависит от `DateStyle` [x]
+- 2026-12-23 · тесты 3030/3030 (вместе с Postgres), tsc и ESLint чистые · курсор `findPending` — ISO-текст в UTC с микросекундами (`to_char`) вместо `created_at::text`; тест на Postgres с `German` + `Asia/Kolkata` (до правки чтение зацикливалось) и unit-тест `stop()` при полностью пропущенной пачке (+2). Docs не менялись: API, схема и поведение при `ISO` прежние. Ревью — сам (trivial). Пропущены: BE-39 и BE-47 (зависимости), BE-49, BE-91 и BE-129 (клиенты).
+- Зачем: LOW, ревью BE-233 (было и раньше). Курсор `findPending` — `created_at::text`; при нестандартном `DateStyle` сервера (проверено: `German` + `Asia/Kolkata`) время разбирается обратно неверно, и чтение страниц зацикливается. При `ISO` по умолчанию проблемы нет.
+- Где: `backend/src/infrastructure/database/postgres/PostgresBoardingRepository.ts` (`findPending`)
+- Готово, когда: курсор не зависит от настроек сессии и сохраняет микросекунды; тест на Postgres с другим `DateStyle`. Заодно тест: `stop()` прерывает тик, в котором все заявки пачки пропущены (`LeaveRequestExpiryWorker`).
+- Размер: trivial; Риск-флаги: SQL; Зависит от: BE-233
+
+## BE-242 Тесты: `authRateLimit` близко к таймауту при параллельном прогоне [x]
+- 2026-12-23 · тесты 3030/3030 с Postgres (без новых), tsc и ESLint изменённого файла чистые · причина подтверждена замером: одно сравнение bcrypt — ~55 мс, в тесте их до 100+ подряд. Последовательные циклы запоминают настоящий результат bcrypt для пары «хеш + пароль»; параллельные тесты идут на полном bcrypt, проверки не менялись. Самый долгий тест набора в полном прогоне — 1,4 с. docs не нужны: изменён только тест. Ревью — сам (trivial).
+- Зачем: LOW, найдено при BE-235. В полном параллельном прогоне отдельные тесты идут 7–13 с при лимите 15 с; падений не было. Вероятная причина — много последовательных bcrypt-проверок, не замерялось.
+- Где: `backend/tests/api/authRateLimit.test.ts`
+- Готово, когда: в полном прогоне самый долгий тест набора укладывается в ~5 с без ослабления проверок.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-243 Создание учётки: неизвестный исход INSERT остаётся без записи в аудите [x]
+- 2026-12-23 · тесты 3036/3036 с Postgres (+6), tsc и ESLint чистые · воспроизведено на Postgres: `query_timeout` клиента сработал, INSERT зафиксировался позже. Если `save` вернул ошибку (кроме занятого email), id сразу пишется в серверный лог и записью `UNCONFIRMED_CREATE_USER` в журнал — для одиночного создания и импорта; ответы API не менялись. Такая запись возможна и без учётки (БД отвергла INSERT): проверять по id. Остаётся окно, если процесс убит между фиксацией и записью в лог. `api_and_interfaces.md`, `features.md`, `file_catalog.md`. Ревью: `code-reviewer` — замечаний к коду нет; `security-reviewer` — CRITICAL и HIGH нет, MEDIUM (id попадал в лог только после журнала) исправлен через тест; остаток → BE-246.
+- Зачем: LOW, ревью BE-238 (было и раньше). Если соединение оборвалось или сработал `query_timeout` уже после фиксации в БД, `save` возвращает ошибку: учётка есть, а записи с её id нет — только итоговая запись запроса. Тестом не воспроизводилось.
+- Где: `backend/src/infrastructure/database/postgres/PostgresUserRepository.ts` (`save`), `AdminCreateUserUseCase.ts`
+- Готово, когда: запись аудита создаётся в одной транзакции с учёткой либо id учётки с неизвестным исходом попадает в журнал; тест на Postgres.
+- Размер: small; Риск-флаги: security; Зависит от: BE-238
+
+## BE-244 Ручные скрипты печатают ошибку pg целиком и ПДн [x]
+- 2026-12-23 · тесты 3042/3042 с Postgres (+6), tsc и ESLint чистые · `check-db` показывает число учёток по ролям и наличие демо-учётки, без email и хеша; ошибки в `check-db.ts` и `force-migrate` — через `describeError`, при сбое код выхода 1 (раньше 0). Так же исправлены скомпилированные копии `.js`: `check-db.js` запускается без ts-node и печатает только код ошибки. `file_catalog.md`. Ревью — сам (trivial). Остальные скрипты → BE-247. Пропущены: BE-39 и BE-47 (зависимости), BE-49, BE-91 и BE-129 (клиенты).
+- Зачем: LOW, найдено при BE-239. `force-migrate.ts` и `check-db.ts` выводят `error.message` и всю ошибку через `.catch(console.error)` — вместе с `detail`; `check-db.ts` ещё печатает email всех учёток и начало хеша пароля. ESLint `scripts/` не проверяет.
+- Где: `backend/scripts/force-migrate.ts`, `backend/scripts/check-db.ts`
+- Готово, когда: ошибки идут через `describeError`; email и хеш не печатаются (или скрипты удалены вместе с BE-44).
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-239
+
+## BE-245 Вход: один ученик за школьным NAT закрывает вход всей школе [x]
+- 2026-12-23 · тесты 3097/3097 с Postgres (общий прогон BE-245…247), tsc и ESLint чистые · учётки, в которые с этого адреса уже входили (30 дней), не закрываются лимитом 60 неудач на IP: у них отдельный порог 300 / 5 мин; пороги 10 на пару и 50 на email прежние. `POST /auth/login` без токена с несжатым телом до 4 КБ выведен из общего лимита 300/мин на IP, взамен — 100 любых входов в минуту на пару email + IP. Остаётся: первый вход с адреса при исчерпанном лимите закрыт; 300 неудач за 5 минут по 30+ доверенным учёткам закрывают вход и доверенным; перезапуск забывает доверенные адреса. `loginTrustedAddress.test.ts`, `generalRateLimit.test.ts`; `api_and_interfaces.md`, `architecture.md`, `file_catalog.md`. Ревью: `security-reviewer` и `code-reviewer` — две HIGH (gzip обходил предел тела; отказы 429 по одной учётке расходовали порог 300) исправлены через тесты, повторного ревью не было; остаток → BE-248. После коммита автоматическая проверка нашла ещё одно (MEDIUM): запросы без пароля с доверенным email расходовали порог 300 — исправлено отдельным коммитом с тестом.
+- Зачем: LOW, ревью BE-240 (было и раньше). 60 неудачных входов за 5 минут с одного IP (`createLoginIpLimiter`) или 300 запросов в минуту без токена дают 429 на вход всем за этим адресом. Уже вошедших не задевает.
+- Где: `backend/src/infrastructure/config/rateLimiter.ts`, `backend/src/presentation/middleware/generalRateLimiter.ts`
+- Готово, когда: исчерпанный лимит по IP не закрывает вход в учётки, в которые с этого адреса уже входили (как `TrustedLoginStore`, BE-202), либо риск письменно принят; подбор по-прежнему ограничен; тесты.
+- Размер: small; Риск-флаги: security, auth; Зависит от: BE-240
+
+## BE-246 Аудит: при сбое записи в логе нет действия и id [x]
+- 2026-12-23 · тесты 3097/3097 с Postgres (общий прогон BE-245…247), tsc и ESLint чистые · строка о сбое: `action=… entityId=…` и ошибка через `describeError`; email, IP и детали не пишутся. `AuditLogging.test.ts` (+5). Docs не менялись: лог там не описан. Ревью: `code-reviewer` — замечаний нет.
+- Зачем: LOW, ревью BE-243 (было и раньше). Если запись в журнал не удалась, в серверный лог идёт только текст ошибки. При импорте id созданной учётки тогда не остаётся нигде: в ответе только email и пароль.
+- Где: `backend/src/presentation/middleware/auditMiddleware.ts` (`recordEntry`)
+- Готово, когда: строка лога о сбое содержит `action` и `entityId` (без ПДн); тест.
+- Размер: trivial; Риск-флаги: security; Зависит от: BE-243
+
+## BE-247 Остальные ручные скрипты печатают ошибку pg целиком [x]
+- 2026-12-23 · тесты 3097/3097 с Postgres (общий прогон BE-245…247), tsc и ESLint чистые · в `.ts` — `describeError`, в `.js` — только код; у всех скриптов `scripts/` обработаны отказ точки входа и событие `error` пула, при сбое код выхода 1. Новый `ManualScriptsErrorOutput.test.ts` проверяет текст всех скриптов; `run-single-migration` и `test-connection` запускаются на временной БД. `force-unlock`, `unlock-migrations` и три `.js` с зашитым адресом БД не запускались (адрес и пароль по умолчанию — BE-44). Docs не менялись. Ревью — сам (trivial).
+- Зачем: LOW, найдено при BE-244. `force-unlock.ts`, `run-single-migration.ts`, `test-connection.ts` и `unlock-migrations.ts` передают в `console.error` всю ошибку вместе с `detail`; `add-user-id-column.js`, `create-new-tables.js` и `seed-schedules.js` печатают `error.message`.
+- Где: `backend/scripts/*.ts`, `backend/scripts/*.js`
+- Готово, когда: ошибки в `.ts` идут через `describeError`, в `.js` печатается только код (или скрипты удалены вместе с BE-44); тест.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: BE-244
+
+## BE-248 Вход: запасной потолок запросов на IP [x]
+- 2026-12-23 · тесты 3110/3110 с Postgres, tsc и ESLint чистые · короткий `POST /auth/login` без токена — до 3000 в минуту на IP до разбора тела; неудачи — не больше чем в 100 разных доверенных учёток за 5 минут с одного IP (`LoginProbeStore`), сверх предела учётка идёт по обычному лимиту 60, в логе одна строка `[LOGIN_PROBE_LIMIT]` за окно. Первая версия считала любые email, и 300 выдуманных закрывали вход всем за адресом — исправлено вторым коммитом; третий (`55d5cb8`) убрал заголовки `RateLimit-*`, выдававшие доверие. Остаётся: 100 учёток за окно по-прежнему различимы (401 или 429) — перебор замедлен, а не исключён; полностью закрывает только токен устройства (правки клиентов). `loginProbeLimits.test.ts`, `LoginProbeStore.test.ts`; `api_and_interfaces.md`, `architecture.md`, `file_catalog.md`. Ревью: `security-reviewer` и `code-reviewer` — CRITICAL и HIGH нет, замечания исправлены. Пропущены: BE-49, BE-91, BE-129, FL-*, AW-* (клиенты).
+- Зачем: MEDIUM, ревью BE-245. Короткий битый JSON на `/api/auth/login` отклоняет парсер до лимитов входа, отказы 429 тоже не ограничены: растёт лог. Верные входы ограничены только парой email + IP: k известных учёток дают 100·k проверок bcrypt в минуту с одного адреса. Ещё (MEDIUM, проверка коммита BE-245): при исчерпанном лимите по IP ответ 401 вместо 429 выдаёт, что с этого адреса в учётку уже входили, и число таких проб по разным email не ограничено.
+- Где: `backend/src/presentation/middleware/generalRateLimiter.ts` (или `limit_req` в nginx)
+- Готово, когда: у входа есть высокий потолок на IP до разбора тела (например, 3000/мин); пробы разных email с одного адреса ограничены или ответы не различаются (для этого доверие нужно не по IP, а по подписанному токену устройства — понадобятся правки клиентов); тест.
+- Размер: small; Риск-флаги: security, auth; Зависит от: BE-245
+
+## BE-249 README: нет файлов скриншотов [x]
+- 2026-12-23 · только документация, тесты не нужны · раздел со скриншотами убран из `README.md`; список нужных кадров остался в `docs/screenshots/README.md`. Ревью: `code-reviewer` — битых ссылок на раздел нет.
+- Зачем: LOW, найдено при BE-47. `README.md` показывает 9 картинок из `docs/screenshots/`, которых там нет: на GitHub видны битые изображения.
+- Где: `README.md`, `docs/screenshots/`
+- Готово, когда: скриншоты добавлены (без ПДн) или раздел убран.
+- Размер: trivial; Риск-флаги: —; Зависит от: —
+
+## BE-250 Дашборд показывает выдуманные значения [ ]
+- Аудит W3 (P1) · Для GET /admin/dashboard согласовать определения DAU, посещаемости, заказов и доступности сервисов. Заменить константы и доли от числа учеников фактическими агрегатами. Отдавать источник, период и признак доступности каждой серии. При недоступности возвращать null, сохранять фактический ноль. Проверить контракт на пустых данных, нуле и отказе репозитория.
+- Зачем: MEDIUM, ревью BE-116. Без данных подставляются CSI 4.88, посещаемость 96.4, пансион 98.6; синхронизация МЭШ и задержка API тоже не измеряются. Администратор принимает их за настоящие.
+- Где: `AdminGetDashboardStatsUseCase.ts`, карточки дашборда в admin-web
+- Готово, когда: значения без источника приходят как `null` и не выдумываются; проверено, что admin-web на `null` не падает; тест.
+- Размер: small; Риск-флаги: контракт admin-web; Зависит от: —
+
+## BE-251 Push-уведомления [ ] — ждёт решения
+- Зачем: владелец хочет push, сервис выберет позже (BE-176). Сейчас отправка идёт в `MockPushNotificationService`.
+- Где: `IPushNotificationService`, Flutter
+- Готово, когда: владелец выбрал сервис (FCM, RuStore или другой); токены устройств хранятся и удаляются вместе с сессией; отправка настоящая.
+- Размер: large; Риск-флаги: ПДн, внешняя интеграция; Зависит от: BE-176, решение владельца
+
+## BE-252 Ученик видит, кто исполняет его заявку [ ] — ждёт решения
+- Зачем: MEDIUM, privacy-ревью BE-131. `GET /api/requests` отдаёт автору заявки `assigneeId`, а справочник по нему — имя и email сотрудника.
+- Где: `RequestController.ts`, `PostgresRequestRepository.ts`
+- Готово, когда: владелец решил, должен ли ученик знать исполнителя; если нет — поле скрыто, API-тест.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: решение владельца
+
+## BE-253 Пансион: выборки растут вместе с историей [ ]
+- Зачем: LOW, ревью БД BE-137. У `boarding_checkins` нет индекса `(student_id, check_in_time DESC)`; реестр при каждом открытии читает все одобренные выезды за всё время.
+- Где: новая миграция, `PostgresBoardingRepository.ts:43-50, 245-278`
+- Готово, когда: последняя отметка ученика читается по индексу, выборка выездов ограничена по времени; тест на Postgres.
+- Размер: small; Риск-флаги: migration; Зависит от: —
+
+## BE-254 Фото профиля целиком в списках пользователей [ ]
+- Зачем: MEDIUM, ревью безопасности BE-184. Справочник отдаёт до 100 записей с фото до 200 000 символов — до 20 МБ на ответ любому вошедшему; `/admin/users` — до 500 записей. `findByRole` грузит фото всех учеников при импорте оценок.
+- Где: `SearchUsersDirectoryUseCase.ts:8,98`, `PostgresUserRepository.ts:120`
+- Готово, когда: списки и `findByRole` не читают `avatar_url`, фото отдаёт отдельный маршрут с кешем; старые APK без фото в списке не падают.
+- Размер: small; Риск-флаги: контракт APK, ПДн; Зависит от: BE-184
+
+## BE-255 Фото профиля: проверять содержимое файла [ ]
+- Зачем: LOW, ревью безопасности BE-184. Под `image/png` проходят любые байты, в том числе картинка с огромными размерами.
+- Где: `domain/validation/userSchemas.ts`
+- Готово, когда: сигнатура файла совпадает с типом, размеры из заголовка ограничены; тесты.
+- Размер: small; Риск-флаги: validation; Зависит от: BE-184
+
+## BE-256 Урок: нет маршрута правки ДЗ [ ]
+- Зачем: MEDIUM, найдено при BE-153. ДЗ задаётся только при создании урока (`POST /api/admin/schedules/lessons`): исправить или убрать его нельзя, поэтому обновление дедлайнов готово, но недостижимо. Срок не пересчитывается, если следующий урок добавили позже.
+- Где: `adminRoutes.ts`, `IScheduleRepository`, `AutoHomeworkSyncUseCase.ts` (после записи вызвать `execute(lessonId)`)
+- Готово, когда: есть `PATCH` ДЗ урока с проверкой ролей и аудитом; дедлайны обновляются и удаляются; добавление и удаление урока пересчитывают сроки предыдущего ДЗ этого предмета; смена статуса учеником пишет только статус, а не весь дедлайн (`PostgresDeadlineRepository.ts:119`, иначе откатит правку); сбой синхронизации можно повторить; тесты.
+- Размер: small; Риск-флаги: RBAC, новый маршрут; Зависит от: BE-153
+
+## BE-257 Мелкие остатки ревью сессий и уведомлений [ ]
+- Зачем: LOW, ревью BE-164 и BE-176. Вход одновременно со сменой пароля оставляет в списке мёртвую сессию (доступа она не даёт). Перенос срока дедлайна во время тика воркера может потерять одно напоминание. Уведомление о выезде или смене учителя после сбоя БД не повторяется.
+- Где: `PostgresSessionRepository.ts` (`insertSession`), `ProcessDeadlineNotificationsUseCase.ts`, `LeaveRequestExpiryWorker.ts`
+- Готово, когда: сессия создаётся, только если пароль и роль не изменились; порог напоминания занимается вместе с проверкой срока; решения по выезду без уведомления досылаются; тесты на Postgres.
+- Размер: small; Риск-флаги: auth, background job; Зависит от: BE-164, BE-176
+
+## AW-14 Admin-web: просмотры сторис из `viewCount` [x]
+- 2026-12-23 · Панель и демоданные перешли на `viewCount`. Тест рендера проверяет 42 и 0 при одном ID в обоих ответах. Прошли 6 тестов и сборка.
+- Зачем: HIGH, BE-97. Панель считает `viewedBy.length` и с новым backend покажет 0 или 1.
+- Где: `StoriesView.tsx:237`, `types.ts:199`
+- Готово, когда: показывается `viewCount ?? 0`; в типе есть `viewed` и `viewCount`, нет `author`. Выкладывать вместе с backend.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-97
+
+## AW-15 Admin-web: автор отзыва только для SUPERADMIN [ ]
+- Зачем: LOW, BE-57. Для ADMIN `userId` не приходит, в колонке «Аноним».
+- Где: `RatingsView.tsx:33-39,177`, `types.ts:96`
+- Готово, когда: `userId` необязателен, для ADMIN колонки нет; после этого подпись «Аноним» можно убрать из backend.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-57
+
+## AW-16 Admin-web: история комментариев заявки [ ]
+- Зачем: MEDIUM, BE-131. Панель показывает только последний комментарий.
+- Где: `RequestsView.tsx:188`
+- Готово, когда: карточка заявки читает `GET /requests/:id/comments`, есть загрузка и ошибка.
+- Размер: small; Риск-флаги: —; Зависит от: BE-131
+
+## AW-17 Admin-web: помета «вне кампуса» в реестре пансиона [ ]
+- Зачем: MEDIUM, BE-137.
+- Где: `types.ts:221`, `BoardingView.tsx:219`
+- Готово, когда: `campusPresence` показан у отметки, `UNKNOWN` не выглядит нарушением.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-137
+
+## AW-18 Admin-web: предпросмотр импорта МЭШ и удалённые оценки [ ]
+- Зачем: MEDIUM, BE-204. Предпросмотр выбирает разделитель построчно и расходится с сервером; число удалённых оценок не показано. Фото `data:image` в карточке пользователя тоже проверить (BE-184).
+- Где: `ImportMeshGradesModal.tsx:67,89,150`
+- Готово, когда: разделитель один на файл, показан `removedGradesCount`, есть предупреждение, что импорт заменяет оценки.
+- Размер: small; Риск-флаги: —; Зависит от: BE-204
+
+## FL-17 Flutter: не показывать блок ДЗ сотрудникам STAFF [ ]
+- Зачем: LOW, BE-96. Без полей ДЗ экраны пишут, что задания нет, — это неверно.
+- Где: `lesson_detail_screen.dart:202`, `schedule_screen.dart:536`
+- Готово, когда: у STAFF блока ДЗ нет.
+- Размер: trivial; Риск-флаги: —; Зависит от: BE-96
+
+## FL-18 Flutter: обещание анонимности отзывов [ ] — ждёт решения
+- Зачем: MEDIUM, BE-57. Экран обещает полную анонимность, но SUPERADMIN видит автора.
+- Где: `teacher_ratings_screen.dart:350`, `app_localizations.dart:185`
+- Готово, когда: владелец утвердил формулировку, тексты RU и EN исправлены.
+- Размер: trivial; Риск-флаги: ПДн; Зависит от: решение владельца
+
+## FL-19 Flutter: просмотр сторис из `viewed` [ ]
+- Зачем: LOW, BE-97. `story_provider.dart:66` добавляет `'current_user'`, а главный экран ищет настоящий `userId`.
+- Где: `api_models.dart:338`, `home_screen.dart:617`, `story_card.dart:20`
+- Готово, когда: читается `viewed`, `viewedBy` — запасной вариант.
+- Размер: small; Риск-флаги: —; Зависит от: BE-97
+
+## FL-20 Flutter: отправлять координаты отметки в пансионе [ ]
+- Зачем: HIGH, BE-137. Координаты не передаются, все отметки получают `UNKNOWN`.
+- Где: `boarding_provider.dart:25`, `boarding_screen.dart:226`
+- Готово, когда: разрешение запрашивается с объяснением; отказ не мешает отметиться.
+- Размер: small; Риск-флаги: ПДн, разрешения; Зависит от: BE-137
+
+## FL-21 Flutter: выбор фото профиля с телефона [x]
+- 2026-12-23 · Выбор из галереи, предпросмотр, сохранение и удаление. JPEG без EXIF до 200 000 символов вместе с префиксом. Прошли 106 тестов Flutter, включая 6 тестов фото. Системный выбор фото на телефоне не проверялся.
+- Зачем: HIGH, BE-184. Поле ссылки и готовые фото с Unsplash теперь дают 400.
+- Где: `profile_screen.dart:147-349,1557`, `people_directory_screen.dart:309`, `user_profile_detail_screen.dart:191`
+- Готово, когда: фото сжимается до `data:image` не длиннее 200 000 символов; показ через `Image.memory`. Делать вместе с FL-10.
+- Размер: small; Риск-флаги: ПДн; Зависит от: BE-184, FL-10
+
+## FL-22 Flutter: история комментариев заявки [ ]
+- Зачем: MEDIUM, BE-131.
+- Где: `request_service.dart`, экран заявки
+- Готово, когда: история читается из `GET /requests/:id/comments`, есть загрузка, пустое состояние и ошибка.
+- Размер: small; Риск-флаги: —; Зависит от: BE-131
+
+## AW-19 Admin-web: выход закрывает сессию на сервере [ ]
+- Зачем: MEDIUM, BE-164. Выход только стирает токен, сессия живёт до 7 дней.
+- Где: `App.tsx:196`
+- Готово, когда: при выходе вызывается `DELETE /users/me/sessions/<id текущей>`, ошибка сети выход не блокирует.
+- Размер: trivial; Риск-флаги: auth; Зависит от: BE-164
+
+## FL-23 Flutter: уведомления с сервера [ ]
+- Зачем: HIGH, BE-176. Экран показывает зашитые в код уведомления.
+- Где: `notification_provider.dart` (`_initSampleData`), `notification_center_screen.dart:98`
+- Готово, когда: список, счётчик и отметки идут через `/api/notifications`; `shouldDisplayNotification` к серверному списку не применяется (скрывает всё при выключенном push); кнопки «очистить» нет — такого маршрута нет.
+- Размер: small; Риск-флаги: —; Зависит от: BE-176
+
+## FL-24 Flutter: сессии и выход [ ]
+- Зачем: MEDIUM, BE-164. Выход только локальный, в списке устройств остаётся пустое «место • IP».
+- Где: `auth_provider.dart:259`, `profile_screen.dart:2389`, `ApiConfig`
+- Готово, когда: выход вызывает `DELETE /users/me/sessions/<id текущей>`; строка места и IP убрана; свой User-Agent со словом `Android` или `iPhone`, чтобы была видна платформа.
+- Размер: small; Риск-флаги: auth; Зависит от: BE-164
 
 ## Перед выкладкой
 
@@ -1515,9 +2270,13 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 
 - [ ] Пересобрать admin-web вместе с backend и проверить вход под STAFF и ADMIN.
 - [ ] Учётки STAFF выдавать только после раздачи нового APK и пересборки admin-web.
+- [ ] Задать на сервере `CAMPUS_LATITUDE`, `CAMPUS_LONGITUDE`, `CAMPUS_RADIUS_METERS` (BE-137): без них все отметки `UNKNOWN`.
+- [ ] Предупредить воспитанников: отметка раньше 20:00 после 21:30 не засчитывается (BE-137).
+- [ ] Выложить AW-14 вместе с backend (BE-97) и новый APK с FL-21 (BE-184): в старых APK смена фото даёт 400.
 
 ### Остальное
 
+- BE-39: первая выкладка пересоздаст все контейнеры (включая `postgres` и `nginx`): короткий перерыв в работе, старые логи контейнеров удалятся. Нужные логи сохранить заранее. После неё проверить `docker inspect -f '{{.HostConfig.LogConfig}}' primakov-backend`.
 - Не выкладывать `033` (BE-06), пока хотя бы у одного ADMIN на сервере не свой пароль: иначе в админку не войдёт никто. На демо-сервере после выкладки — `DEMO_MODE=true` и `docker compose -f docker-compose.prod.yml exec backend npm run seed:demo` (BE-07a).
 - BE-59: после выкладки backend не стартует, если у неудалённой учётки пароль `password123` с любой солью; такие учётки сменить или удалить заранее (на демо — `DEMO_MODE=true`).
 - Сменить пароль БД на сервере, если он совпадает с указанным по умолчанию в старых скриптах корня `backend/`: он остаётся в истории git и после удаления файлов (BE-59, BE-44).
@@ -1546,7 +2305,49 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - BE-82: отъезд действует только между указанными в заявке выездом и возвращением. До нового APK (FL-09) форма сама подставляет даты (+2 и +4 дня, время подачи): предупредить воспитателей, что для таких заявок возможны ложные нарушения комендантского часа.
 - BE-87: старые APK при каждом сохранении профиля шлют все заполненные контакты. Если в БД есть телефон или telegram не по новому формату, такой пользователь получит 400 даже при смене имени. Проверить: `SELECT id, phone, telegram FROM users WHERE (phone <> '' AND (phone !~ '^\+?[0-9 ().-]+$' OR length(regexp_replace(phone, '[^0-9]', '', 'g')) NOT BETWEEN 7 AND 15)) OR (telegram <> '' AND telegram !~ '^@?[A-Za-z0-9_][A-Za-z0-9_.+-]*$');` и исправить найденное в админке.
 - BE-88: импорт МЭШ больше не находит учеников без класса и по неполному имени. Перед импортом проверить, что у всех учеников заполнен класс, а имена в базе полные («Иван», не «Ваня»).
-
-### BE-190 · Источники показателей панели (W3, P1)
-
-Для GET /admin/dashboard согласовать определения DAU, посещаемости, заказов и доступности сервисов. Заменить константы и доли от числа учеников фактическими агрегатами. Отдавать источник, период и признак доступности каждой серии. При недоступности возвращать null, сохранять фактический ноль. Проверить контракт на пустых данных, нуле и отказе репозитория.
+- BE-99: если в БД есть сторис с картинкой не по `https://`, их нельзя сохранить в админке, пока ссылка не заменена (форма шлёт старую ссылку). Проверка: `SELECT id, title FROM stories WHERE image_url NOT LIKE 'https://%' AND image_url <> '' AND deleted_at IS NULL;`
+- BE-105: миграция `041` при старте необратимо заменяет неизвестные значения заявок: `type` → `MAINTENANCE`, `status` → `COMPLETED` при заполненном `completed_at`, иначе `PENDING` (заявка снова попадёт в очередь), `priority` → `MEDIUM`. До выкладки проверить: `SELECT id, type, status, priority FROM requests WHERE type NOT IN ('IT','MAINTENANCE','CLEANING') OR status NOT IN ('PENDING','IN_PROGRESS','COMPLETED','CANCELLED') OR priority NOT IN ('LOW','MEDIUM','HIGH','URGENT');` — если есть строки, решить по ним вручную.
+- BE-106: миграция `042` при старте удаляет view `active_requests` и `service_requests`. Перед выкладкой проверить, что их не читают внешние отчёты или ручные запросы на сервере (`SELECT * FROM active_requests` перестанет работать); данные заявок не затрагиваются.
+- BE-114: `ALLOWED_ORIGINS` на сервере должен содержать каждый адрес, с которого открывают админку, вместе с портом: `https://primakov.ddns.net:9443`, а пока открыт порт 3000 (до BE-01) — и `http://<IP>:3000`, иначе вход в панель с этого адреса отклоняется.
+- BE-138: лимиты входа живут в памяти процесса: перезапуск backend их сбрасывает, при нескольких экземплярах порог умножается. Учётку, заблокированную подбором (50 неудач за 15 минут с разных адресов), раньше срока открывает только перезапуск, но с адресов, откуда в неё входили за 30 дней, вход работает (BE-202); уже вошедшие пользователи продолжают работать.
+- BE-148: у оценок, импортированных до этой версии, случайные id: первый повторный импорт старой ведомости добавит её ещё раз. Перед импортом удалить прежние импортированные оценки (в базе только демо-данные).
+- BE-148: импорт рассчитан на накопительную ведомость (все оценки периода). Если в файле только новые оценки, такая же оценка (предмет, период, балл, вес), как импортированная раньше, будет пропущена. Подтвердить, что выгрузка МЭШ накопительная; если нет — нужна дата оценки в CSV. Ведомость прошлого учебного года после 1 сентября не импортировать: она добавится как новая.
+- BE-144…149: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет.
+- BE-150: до нового APK (FL-12) приложение показывает срок новых дедлайнов на 3 часа раньше выбранного: сервер хранит верный момент, а старый клиент не переводит UTC в местное время. Напоминания приходят вовремя.
+- BE-154: ученик не может подать заявку на даты, где уже есть его `PENDING` или `APPROVED`. Отозвать заявку в приложении нельзя: ошибочную `PENDING` должен отклонить воспитатель, а одобренную изменить нельзя (BE-79). Подтвердить, что этого хватает; иначе нужна отмена заявки.
+- BE-155: текст `reason` в ленте Домов видят все роли. Предупредить сотрудников: не вписывать туда ФИО учеников.
+- BE-150…155: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-206, BE-207.
+- BE-161: истёкшую сторис через API нельзя ни продлить, ни удалить (404); строка остаётся в БД. Подтвердить, что этого хватает; иначе разрешить `DELETE` истёкших.
+- BE-166: миграция `044` создаёт таблицу настроек уведомлений. Прежние настройки жили в памяти сервера и не переносятся: у всех снова всё включено.
+- BE-161…166: ревью `code-reviewer`, `security-reviewer`, `database-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-181, BE-210.
+- BE-168: внешний мониторинг не должен читать поле `error` из `/health` — его больше нет.
+- BE-170: правило действует только на новые назначения. Проверить старые: `SELECT l.id, u.role, u.is_active FROM lessons l JOIN users u ON u.id = l.teacher_id WHERE u.role <> 'TEACHER' OR NOT u.is_active;`
+- BE-167…170: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-211…BE-213.
+- BE-171: миграция `045` при старте необратимо сливает дубли. До выкладки — бэкап и подсчёт: `SELECT group_id, date, count(*) FROM schedules GROUP BY 1, 2 HAVING count(*) > 1;` и `SELECT date, meal_type, count(*), count(*) FILTER (WHERE is_active) FROM canteen_menu GROUP BY 1, 2 HAVING count(*) > 1;`. После — просмотреть `lessons_archive` и `canteen_menu_archive`. Разовые сиды в корне `backend/` под новые индексы не проверялись (BE-44).
+- BE-172…174, 179: ревью `code-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-216, BE-217.
+- BE-185: админка шлёт телефон и telegram при каждом сохранении учётки. Контакт не по формату даст 400 даже при смене роли — найти и исправить такие строки запросом из BE-87.
+- BE-183: просроченные нерешённые заявки на выезд пропадают из списка в admin-web (он запрашивает без `status`); увидеть их можно только через `?status=PENDING`. Подтвердить у воспитателей, что этого хватает.
+- BE-180…183, 185: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-218, BE-219.
+- BE-186, 187, 189…191: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-220, BE-221.
+- BE-198, 199, 201: ревью `security-reviewer`; BE-200: ревью `code-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-225…BE-227, BE-229, AW-11.
+- BE-206: пределы заявок на выезд выбраны без владельца: 5 нерассмотренных на ученика, выезд до 180 дней вперёд, длительность до 100 дней. Подтвердить у воспитателей; менять — константы в `WeekendLeaveRequest.ts` и `CreateWeekendLeaveRequestUseCase.ts`.
+- BE-202, 203, 205…207: ревью `code-reviewer` и `security-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-231, BE-232.
+- BE-209: ревью `code-reviewer` и `database-reviewer` (2026-12-22) — CRITICAL, HIGH и MEDIUM нет; остаток → AW-12. До AW-12 панель показывает администратору не больше 100 заявок, открытые первыми.
+- BE-212: перед выкладкой найти на сервере уроки с неверным временем — они читаются, но проверка пересечений и порядок для них ненадёжны: `SELECT id, start_time, end_time FROM lessons WHERE start_time::text !~ '^([01][0-9]|2[0-3]):[0-5][0-9]' OR end_time::text !~ '^([01][0-9]|2[0-3]):[0-5][0-9]' OR end_time <= start_time;`
+- BE-213: миграция `046` при старте необратимо переносит пометки `[Замена: …]` из ДЗ в отдельную колонку: из нескольких замен урока остаётся последний комментарий, длиннее 1000 символов — обрезается. Нужен бэкап БД. До AW-13 панель теряет комментарий с экрана после перезагрузки.
+- BE-210…214: ревью `code-reviewer`, миграция и SQL — `database-reviewer` (2026-12-22) — CRITICAL, HIGH и MEDIUM нет; остаток → AW-13.
+- BE-219: первый старт после выкладки сразу отклонит все накопленные нерешённые заявки на выезд с прошедшей датой возвращения. Вернуть их нельзя: решение окончательное.
+- BE-215…219: ревью `code-reviewer`, SQL — `database-reviewer` (2026-12-22) — CRITICAL и HIGH нет; остаток → BE-226, BE-233, BE-234.
+- BE-220…223: ревью `security-reviewer` (2026-12-22) — находок нет; BE-224 (только моки) проверена без агента.
+- BE-223: адрес самой admin-web должен быть в `ALLOWED_ORIGINS`, даже если её раздаёт backend: браузер шлёт `Origin` и на свой адрес, без записи вход получит 403 (раньше 500).
+- BE-177: после выкладки `docker ps` на сервере не должен показывать `[::]:` у портов `primakov-backend` и `primakov-nginx`. По IPv6 сервер перестанет отвечать; у домена AAAA-записи нет, клиентов по домену это не касается.
+- BE-232: минимальная длительность выезда (60 минут) выбрана без владельца. Заявку датами «на сегодня» после 23:00 МСК подать нельзя: до конца дня меньше часа. Подтвердить у воспитателей; менять — `MIN_LEAVE_DURATION_MINUTES` в `CreateWeekendLeaveRequestUseCase.ts`.
+- BE-240: порог 300 запросов в минуту на IP без токена выбран без замеров. Если в логах nginx при массовом входе видны 429, поднять `IP_MAX_PER_MINUTE` в `generalRateLimiter.ts`.
+- BE-248: пределы входа (3000 запросов в минуту и 100 доверенных учёток с неудачным входом за 5 минут на IP) выбраны без владельца. Если в логе есть `[LOGIN_PROBE_LIMIT]`, а подбора не было, поднять `PROBE_MAX_ACCOUNTS` в `rateLimiter.ts`.
+- BE-122, BE-184: миграции `048` и `051` при старте необратимо удаляют тела запросов из старого аудита и внешние ссылки на фото (подтвердил владелец, данные демонстрационные).
+- BE-57, 83, 96, 97, 116, 122, 131, 137, 184, 204: ревью `code-reviewer`, `security-reviewer`, `privacy-reviewer`, `database-reviewer` (2026-12-23) — CRITICAL нет, один HIGH (BE-204) исправлен; остаток → BE-250, BE-252…BE-255.
+- BE-204: период в ведомости должен содержать слово («1 триместр»); просто «1» — ошибка строки.
+- BE-204: повторный импорт удаляет оценки, которых нет в новой ведомости. Предупредить тех, кто загружает файлы: частичная ведомость по предмету и периоду сотрёт остальные оценки этой тройки.
+- BE-68: миграция `052` необратимо убирает имена и заголовки из старых записей аудита; первое стирание после выкладки обезличит заявки всех учёток, удалённых больше 30 дней назад.
+- BE-68, 153, 164, 176: ревью `security-reviewer`, `privacy-reviewer`, `database-reviewer` (2026-12-23) — CRITICAL и HIGH нет, MEDIUM исправлены; остаток → BE-256, BE-257.
+- BE-164: после выкладки старые токены без `jti` нельзя отозвать по одному ещё 7 дней; смена пароля и блокировка на них действуют.

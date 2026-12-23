@@ -161,52 +161,28 @@ describe("Lesson Entity", () => {
     });
   });
 
-  describe("isNow()", () => {
-    it("должен возвращать true если сейчас идёт урок", () => {
-      const now = new Date();
-      const startH = now.getHours();
-      const startM = now.getMinutes() - 1; // минута назад
-      const endH = now.getHours();
-      const endM = now.getMinutes() + 44; // 44 минуты вперёд
-
-      const start = `${String(startH).padStart(2, "0")}:${String(Math.max(startM, 0)).padStart(2, "0")}`;
-      const end = `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}`;
-
-      const lesson = makeLesson({ startTime: start, endTime: end });
-      expect(lesson.isNow()).toBe(true);
+  describe("текущее время", () => {
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date(2026, 0, 15, 10, 0));
+    });
+    afterEach(() => {
+      jest.useRealTimers();
     });
 
-    it("должен возвращать false для завтрашнего урока (те же часы не применимы, но слот в прошлом)", () => {
-      // Урок полностью в прошлом
-      const lesson = makeLesson({ startTime: "01:00", endTime: "01:45" });
-      // isNow работает только с текущим временем суток
-      // 01:00-01:45 сейчас точно закончился (если тест не в 1 ночи)
-      const now = new Date();
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
-      if (nowMinutes > 105) {
-        // после 1:45
-        expect(lesson.isNow()).toBe(false);
-      }
-    });
-  });
-
-  describe("isFinished()", () => {
-    it("должен возвращать true для урока который уже закончился", () => {
-      // 01:00-01:45 уже точно закончился (тест запускается не в 1 ночи)
-      const lesson = makeLesson({ startTime: "01:00", endTime: "01:45" });
-      const now = new Date();
-      if (now.getHours() * 60 + now.getMinutes() > 105) {
-        expect(lesson.isFinished()).toBe(true);
-      }
+    it("isNow: true, если сейчас идёт урок", () => {
+      expect(makeLesson({ startTime: "09:59", endTime: "10:44" }).isNow()).toBe(true);
     });
 
-    it("должен возвращать false для урока который ещё не начался", () => {
-      // 23:00-23:45 — ночью, скорее всего ещё не было
-      const now = new Date();
-      if (now.getHours() < 23) {
-        const lesson = makeLesson({ startTime: "23:00", endTime: "23:45" });
-        expect(lesson.isFinished()).toBe(false);
-      }
+    it("isNow: false для закончившегося урока", () => {
+      expect(makeLesson({ startTime: "01:00", endTime: "01:45" }).isNow()).toBe(false);
+    });
+
+    it("isFinished: true для закончившегося урока", () => {
+      expect(makeLesson({ startTime: "01:00", endTime: "01:45" }).isFinished()).toBe(true);
+    });
+
+    it("isFinished: false для урока, который ещё не начался", () => {
+      expect(makeLesson({ startTime: "23:00", endTime: "23:45" }).isFinished()).toBe(false);
     });
   });
 });

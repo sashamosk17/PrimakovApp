@@ -1,28 +1,41 @@
 import { NextFunction, Response } from "express";
 import { AuthenticatedRequest } from "../types";
+import { HousePointTransaction } from "../../domain/entities/HousePointTransaction";
 import { IHouseRepository } from "../../domain/repositories/IHouseRepository";
 import { GetHouseCupStandingsUseCase } from "../../application/house/GetHouseCupStandingsUseCase";
-import { AwardHousePointsUseCase, HOUSE_POINTS_AWARD_FAILED } from "../../application/house/AwardHousePointsUseCase";
+import {
+  AwardHousePointsUseCase,
+  HOUSE_AWARD_DUPLICATE,
+  HOUSE_POINTS_AWARD_FAILED,
+} from "../../application/house/AwardHousePointsUseCase";
+import { respondWithError } from "./respondWithError";
+
+/** Ленту начислений видят все роли: кто начислил и кому — не отдаём (BE-155). */
+const toFeedItem = (t: HousePointTransaction) => ({
+  id: t.id,
+  house: t.house,
+  points: t.points,
+  category: t.category,
+  reason: t.reason,
+  createdAt: t.createdAt.toISOString(),
+});
 
 export class HouseController {
   constructor(private readonly houseRepository: IHouseRepository) {}
 
-  getStandings = async (_req: AuthenticatedRequest, res: Response) => {
+  getStandings = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const useCase = new GetHouseCupStandingsUseCase(this.houseRepository);
     const result = await useCase.execute();
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error);
     }
 
     return res.json({
       status: "success",
       data: {
         standings: result.value.standings,
-        recentTransactions: result.value.recentTransactions.map((t) => t.toJSON()),
+        recentTransactions: result.value.recentTransactions.map(toFeedItem),
       },
     });
   };
@@ -54,10 +67,7 @@ export class HouseController {
     }
 
     if (result.isFailure) {
-      return res.status(400).json({
-        status: "error",
-        error: { message: result.error },
-      });
+      return respondWithError(res, next, result.error, result.error === HOUSE_AWARD_DUPLICATE ? 409 : 400);
     }
 
     return res.json({
