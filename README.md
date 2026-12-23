@@ -27,29 +27,6 @@ An enterprise-grade, cross-platform digital campus assistant and administrative 
 
 ---
 
-## 📸 Screenshots & Visual Tour
-
-> [!TIP]
-> High-resolution screenshots of both the mobile application and the administration portal are maintained in [`docs/screenshots/`](docs/screenshots/).
-
-### Mobile Application (Flutter — iOS & Android)
-
-| Daily Schedule & Stories | GPA Simulator (Progress) | House Cup League |
-| :---: | :---: | :---: |
-| ![Schedule & Stories](docs/screenshots/mobile_home_schedule.png) <br><sub>*Dynamic schedule with room badges & stories carousel*</sub> | ![GPA Simulator](docs/screenshots/mobile_gpa_simulator.png) <br><sub>*Weighted GPA & predictive grade forecasting*</sub> | ![House Cup](docs/screenshots/mobile_house_cup.png) <br><sub>*Leaderboard for North, South, East & West*</sub> |
-
-| Boarding Life (QR & GPS) | Canteen & Nutrition | Announcements Sheet |
-| :---: | :---: | :---: |
-| ![Boarding Life](docs/screenshots/mobile_boarding_pass.png) <br><sub>*Digital gate pass & geofenced evening roll call*</sub> | ![Canteen Menu](docs/screenshots/mobile_canteen_menu.png) <br><sub>*Daily menu, KBJU calories & allergens*</sub> | ![Announcements](docs/screenshots/mobile_stories_modal.png) <br><sub>*Interactive bottom sheet with copy action*</sub> |
-
-### Web Administration Portal (`admin-web` — React 19)
-
-| Product Health & System Pulse | Stories & Announcements CMS | Responsive Mobile Admin View |
-| :---: | :---: | :---: |
-| ![System Pulse](docs/screenshots/admin_dashboard_pulse.png) <br><sub>*Executive dashboard: DAU, attendance, SLA, CSI*</sub> | ![Stories CMS](docs/screenshots/admin_stories_announcements.png) <br><sub>*Publishing stories with links & announcements*</sub> | ![Responsive Mobile View](docs/screenshots/admin_responsive_mobile.png) <br><sub>*Touch-friendly navigation drawer & bottom bar*</sub> |
-
----
-
 ## 🚀 Key Modules & Ecosystem Capabilities
 
 ### 📅 1. Dynamic Timetable & Schedule Management
@@ -321,7 +298,7 @@ Primakov_App/
 │   │   └── services/      # Dio API clients and storage services
 │   └── test/              # 100 Flutter widget and unit tests
 ├── docs/                  # Technical & Academic Project Documentation
-│   ├── screenshots/       # Visual screenshots of mobile and web interfaces
+│   ├── screenshots/       # List of screenshots to capture (no images yet)
 │   ├── architecture.md    # Clean Architecture & DB diagrams
 │   ├── database.md        # Complete database schema and migration catalog
 │   ├── features.md        # Comprehensive functional catalog
