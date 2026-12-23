@@ -1,5 +1,5 @@
 /**
- * Разные email, в которые пытались войти с одного адреса за окно (BE-248). Ключи — хеши. В памяти процесса.
+ * Доверенные учётки, в которые пытались войти с одного адреса за окно (BE-248). Ключи — хеши. В памяти процесса.
  * Порядок в Map — по началу окна: первым вытесняется и истекает самое старое.
  */
 export class LoginProbeStore {
@@ -40,11 +40,6 @@ export class LoginProbeStore {
     if (!window) return;
     window.emails.delete(emailKey);
     if (window.emails.size === 0) this.windows.delete(ipKey);
-  }
-
-  retryAfterMs(ipKey: string): number {
-    const window = this.current(ipKey);
-    return window ? window.expiresAt - this.now() : 0;
   }
 
   private current(ipKey: string) {

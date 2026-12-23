@@ -38,8 +38,8 @@
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/src/infrastructure/config/TrustedLoginStore.ts | Адреса, с которых уже входили в учётку: хеш пары email + IP, 30 дней, до 50 000 записей (BE-202). | `TrustedLoginStore` |
-| backend/src/infrastructure/config/LoginProbeStore.ts | Разные email неудачных входов с одного IP за 5 минут, до 500 адресов (BE-248). | `LoginProbeStore` |
-| backend/tests/api/loginProbeLimits.test.ts, backend/tests/unit/LoginProbeStore.test.ts | BE-248: потолок входа на IP и предел проб разных email. | — |
+| backend/src/infrastructure/config/LoginProbeStore.ts | Доверенные учётки с неудачным входом с одного IP за 5 минут, до 500 адресов (BE-248). | `LoginProbeStore` |
+| backend/tests/api/loginProbeLimits.test.ts, backend/tests/unit/LoginProbeStore.test.ts | BE-248: потолок входа на IP и предел проб доверенных учёток. | — |
 | backend/tests/api/loginTrustedAddress.test.ts, backend/tests/unit/TrustedLoginStore.test.ts | BE-202, BE-245: подбор с чужих адресов и исчерпанный лимит по IP не закрывают вход с доверенного. | — |
 | backend/tests/api/authStorageFailure.test.ts | BE-201: сбой БД при входе — 500 без текста, лимит попыток не расходуется. | — |
 | backend/tests/api/authAbortedLogin.test.ts | BE-229: обрыв соединения до ответа не отменяет неудачную попытку входа (лимиты учётки и IP). | — |

@@ -71,31 +71,28 @@ const isTrustedLogin = (trusted: TrustedLoginStore, req: Request) =>
   loginSchema.safeParse(req.body).success && trusted.has(accountIpKey(req));
 
 const PROBE_WINDOW_MS = 5 * MINUTE_MS;
-const PROBE_MAX_EMAILS = 300;
+const PROBE_MAX_ACCOUNTS = 100;
 const PROBE_MAX_IPS = 500;
 
 /**
- * Неудачные входы с одного IP — не больше чем в 300 разных учёток за 5 минут (BE-248). При исчерпанном лимите по IP
- * ответ 401 вместо 429 выдаёт, что с этого адреса в учётку уже входили; предел ограничивает перебор таких email.
- * Дальше ответ одинаков для всех новых email, и для доверенных тоже. Повторы в одну учётку предел не расходуют;
- * успешный вход или сбой сервера снимает отметку с этого email целиком. Тело не по схеме пропускается: ответ на него от доверия не зависит.
+ * Решает один раз на запрос, действует ли доверие к адресу. При исчерпанном лимите по IP ответ 401 вместо 429 выдаёт,
+ * что с этого адреса в учётку уже входили, поэтому неудачи — не больше чем в 100 разных доверенных учёток за 5 минут
+ * (BE-248). Сверх предела учётка считается недоверенной: вход открыт, пока не исчерпан обычный лимит по IP.
+ * Выдуманные email предел не расходуют. Успешный вход или сбой сервера снимает отметку с учётки.
  */
-const loginProbeLimiter = (): RequestHandler => {
+const loginTrustDecision = (trusted: TrustedLoginStore, trustedRequests: WeakSet<Request>): RequestHandler => {
   const probes = new LoginProbeStore({
     windowMs: PROBE_WINDOW_MS,
-    maxEmails: PROBE_MAX_EMAILS,
+    maxEmails: PROBE_MAX_ACCOUNTS,
     maxIps: PROBE_MAX_IPS,
-    onLimit: () => logger.warn(`[LOGIN_PROBE_LIMIT] emails=${PROBE_MAX_EMAILS}`),
+    onLimit: () => logger.warn(`[LOGIN_PROBE_LIMIT] accounts=${PROBE_MAX_ACCOUNTS}`),
   });
   return (req, res, next) => {
-    if (process.env.NODE_ENV === 'test' || !loginSchema.safeParse(req.body).success) return next();
+    if (!isTrustedLogin(trusted, req)) return next();
     const ip = ipKey(req);
     const account = accountKey(req);
-    if (!probes.tryAdd(ip, account)) {
-      res.setHeader('Retry-After', String(Math.ceil(probes.retryAfterMs(ip) / 1000)));
-      res.status(429).json({ status: 'error', error: { code: 'RATE_LIMIT_EXCEEDED', message: LOGIN_IP_MESSAGE } });
-      return;
-    }
+    if (!probes.tryAdd(ip, account)) return next();
+    trustedRequests.add(req);
     res.on('finish', () => {
       if (res.statusCode < 400 || res.statusCode >= 500) probes.forget(ip, account);
     });
@@ -109,18 +106,18 @@ const loginProbeLimiter = (): RequestHandler => {
  * до 300: иначе один ученик за школьным NAT закрывает вход всей школе (BE-245). Второй порог — чтобы с одного
  * адреса нельзя было перебирать все такие учётки по 10 попыток.
  */
-const loginIpLimiters = (trusted: TrustedLoginStore): RequestHandler[] => [
+const loginIpLimiters = (trustedRequests: WeakSet<Request>): RequestHandler[] => [
   failedAttemptsLimiter({
     windowMinutes: 5,
     max: 60,
     message: LOGIN_IP_MESSAGE,
-    skip: (req) => isTrustedLogin(trusted, req),
+    skip: (req) => trustedRequests.has(req),
   }),
   failedAttemptsLimiter({
     windowMinutes: 5,
     max: 300,
     message: LOGIN_IP_MESSAGE,
-    skip: (req) => !isTrustedLogin(trusted, req),
+    skip: (req) => !trustedRequests.has(req),
     ignoreRejected: true, // Иначе порог исчерпали бы запросы в одну уже закрытую учётку
   }),
 ];
@@ -185,8 +182,9 @@ const loginAccountLimiters = (trusted: TrustedLoginStore): RequestHandler[] => {
  */
 export const createLoginLimiters = (): { byIp: RequestHandler[]; byAccount: RequestHandler[] } => {
   const trusted = new TrustedLoginStore({ ttlMs: TRUSTED_LOGIN_TTL_MS, maxEntries: TRUSTED_LOGIN_MAX_ENTRIES });
+  const trustedRequests = new WeakSet<Request>();
   return {
-    byIp: [loginProbeLimiter(), ...loginIpLimiters(trusted)],
+    byIp: [loginTrustDecision(trusted, trustedRequests), ...loginIpLimiters(trustedRequests)],
     byAccount: [loginRequestLimiter(), ...loginAccountLimiters(trusted)],
   };
 };

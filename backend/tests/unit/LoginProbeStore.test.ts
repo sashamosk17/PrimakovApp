@@ -21,7 +21,6 @@ describe("LoginProbeStore (BE-248)", () => {
     now += 60;
     store.tryAdd("ip", "b");
 
-    expect(store.retryAfterMs("ip")).toBe(40);
     now += 39;
     expect(store.tryAdd("ip", "c")).toBe(false);
     now += 1;

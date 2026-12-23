@@ -1,4 +1,4 @@
-/** BE-248: потолок запросов входа на IP до разбора тела и предел проб разных email с одного адреса. */
+/** BE-248: потолок запросов входа на IP до разбора тела и предел проб доверенных учёток с одного адреса. */
 import express from "express";
 import { createServer, type Server } from "http";
 import request from "supertest";
@@ -7,16 +7,19 @@ import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorH
 import { createGeneralRateLimiter } from "../../src/presentation/middleware/generalRateLimiter";
 import { jsonBodyParser } from "../../src/presentation/middleware/jsonBodyParser";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
+import { User } from "../../src/domain/entities/User";
+import { Email } from "../../src/domain/value-objects/Email";
 import { Password } from "../../src/domain/value-objects/Password";
 import { Result } from "../../src/shared/Result";
 
-const EMAIL = "ivan.petrov@primakov.school";
 const PASSWORD = "password123";
 const SCHOOL_IP = "203.0.113.7";
 const OTHER_IP = "198.51.100.1";
 const LOGIN_IP_MAX = 3000;
-const PROBE_MAX = 300;
+const PROBE_MAX = 100;
+const IP_FAILURES = 60;
 const BATCH = 100;
+const pupilEmail = (i: number) => `pupil${i}@primakov.school`;
 const START = Date.parse("2026-03-02T09:00:00Z");
 
 describe("Запасные пределы входа на IP (BE-248)", () => {
@@ -37,7 +40,10 @@ describe("Запасные пределы входа на IP (BE-248)", () => {
     jest.spyOn(Date, "now").mockImplementation(() => now);
     jest.spyOn(Password.prototype, "compare").mockImplementation(async (plain) => plain === PASSWORD);
     for (const level of ["log", "warn", "error"] as const) jest.spyOn(console, level).mockImplementation(() => undefined);
-    repository = new MockUserRepository();
+    const password = await Password.create(PASSWORD);
+    const pupil = (i: number) =>
+      new User(`pupil-${i}`, Email.create(pupilEmail(i)).value, password, "Имя", "Фамилия", "STUDENT", new Date(START));
+    repository = new MockUserRepository(Array.from({ length: PROBE_MAX + 2 }, (_, i) => pupil(i)));
     const app = express();
     app.set("trust proxy", "loopback");
     app.use(createGeneralRateLimiter());
@@ -59,17 +65,21 @@ describe("Запасные пределы входа на IP (BE-248)", () => {
       .set("Content-Type", "application/json")
       .send(body);
   const login = async (email: string, password: string, ip = SCHOOL_IP) => post({ email, password }, ip);
-  /** Пробы разных email с неверным паролем; возвращает набор полученных статусов. */
-  const probe = async (count: number, prefix = "probe") => {
+  /** Входы по списку email, пачками; возвращает набор полученных статусов. */
+  const loginAll = async (emails: string[], password: string) => {
     const statuses = new Set<number>();
-    for (let sent = 0; sent < count; sent += BATCH) {
-      const size = Math.min(BATCH, count - sent);
-      const responses = await Promise.all(
-        Array.from({ length: size }, (_, i) => login(`${prefix}${sent + i}@primakov.school`, "wrong"))
-      );
-      for (const { status } of responses) statuses.add(status);
+    for (let sent = 0; sent < emails.length; sent += IP_FAILURES / 2) {
+      const batch = emails.slice(sent, sent + IP_FAILURES / 2);
+      for (const { status } of await Promise.all(batch.map((email) => login(email, password)))) statuses.add(status);
     }
     return [...statuses];
+  };
+  const pupils = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => pupilEmail(from + i));
+  const unknown = (count: number) => Array.from({ length: count }, (_, i) => `nobody${i}@primakov.school`);
+  /** Все ученики уже входили с адреса школы, а лимит неудач по IP исчерпан соседом. */
+  const trustAllAndExhaustIp = async () => {
+    expect(await loginAll(pupils(0, PROBE_MAX + 2), PASSWORD)).toEqual([200]);
+    expect(await loginAll(unknown(IP_FAILURES), "wrong")).toEqual([401]);
   };
 
   it("битый JSON на вход упирается в потолок IP до разбора тела", async () => {
@@ -87,58 +97,65 @@ describe("Запасные пределы входа на IP (BE-248)", () => {
     expect((await post("{", OTHER_IP)).status).toBe(400);
   }, 60_000);
 
-  it("после предела проб доверенная и чужая учётки отвечают одинаково", async () => {
-    expect((await login(EMAIL, PASSWORD)).status).toBe(200);
-    await probe(PROBE_MAX);
+  it("выдуманные email не закрывают вход доверенным учёткам", async () => {
+    await trustAllAndExhaustIp();
 
-    const trusted = await login(EMAIL, "wrong");
-    const unknown = await login("nobody@primakov.school", "wrong");
+    expect(await loginAll(unknown(4 * PROBE_MAX), "wrong")).toEqual([429]);
+
+    expect((await login(pupilEmail(0), PASSWORD)).status).toBe(200);
+  }, 30_000);
+
+  it("после предела проб доверенная и чужая учётки отвечают одинаково", async () => {
+    await trustAllAndExhaustIp();
+    expect(await loginAll(pupils(0, PROBE_MAX), "wrong")).toEqual([401]);
+
+    const trusted = await login(pupilEmail(PROBE_MAX), "wrong");
+    const stranger = await login("stranger@primakov.school", "wrong");
 
     expect(trusted.status).toBe(429);
-    expect(trusted.headers["retry-after"]).toBe("300");
-    expect(unknown.status).toBe(429);
-    expect(trusted.body).toEqual(unknown.body);
+    expect(stranger.status).toBe(429);
+    expect(trusted.body).toEqual(stranger.body);
     // Счётчик потолка IP и время ответа меняются с каждым запросом, остальное должно совпадать
     const comparable = ({ headers }: request.Response) =>
       Object.fromEntries(Object.entries(headers).filter(([name]) => !["ratelimit-remaining", "date"].includes(name)));
-    expect(comparable(trusted)).toEqual(comparable(unknown));
+    expect(comparable(trusted)).toEqual(comparable(stranger));
   }, 30_000);
 
-  it("предел проб снимается через 5 минут и не действует на другие адреса", async () => {
-    expect((await login(EMAIL, PASSWORD)).status).toBe(200);
-    await probe(PROBE_MAX);
-    expect((await login(EMAIL, PASSWORD, OTHER_IP)).status).toBe(200);
-    expect((await login(EMAIL, PASSWORD)).status).toBe(429);
+  it("сверх предела вход открыт, пока сосед не исчерпал лимит неудач по IP", async () => {
+    expect(await loginAll(pupils(0, PROBE_MAX + 2), PASSWORD)).toEqual([200]);
+    expect(await loginAll(pupils(0, PROBE_MAX), "wrong")).toEqual([401]);
+
+    expect((await login(pupilEmail(PROBE_MAX), PASSWORD)).status).toBe(200);
+  }, 30_000);
+
+  it("предел снимается через 5 минут и не действует на другие адреса", async () => {
+    await trustAllAndExhaustIp();
+    await loginAll(pupils(0, PROBE_MAX), "wrong");
+    expect((await login(pupilEmail(PROBE_MAX), PASSWORD, OTHER_IP)).status).toBe(200);
+    expect((await login(pupilEmail(PROBE_MAX), PASSWORD)).status).toBe(429);
 
     now += 5 * 60 * 1000;
 
-    expect((await login(EMAIL, PASSWORD)).status).toBe(200);
+    expect((await login(pupilEmail(PROBE_MAX), PASSWORD)).status).toBe(200);
   }, 30_000);
 
-  it("до предела проб доверенная учётка входит, и вход место не занимает", async () => {
-    expect((await login(EMAIL, PASSWORD)).status).toBe(200);
-    await probe(PROBE_MAX - 1);
+  it("успешные входы и ответы 5xx пробами не считаются", async () => {
+    await trustAllAndExhaustIp();
+    expect(await loginAll(pupils(0, PROBE_MAX), PASSWORD)).toEqual([200]);
+    const outage = jest.spyOn(repository, "findByEmail").mockResolvedValue(Result.fail("db down"));
+    expect(await loginAll(pupils(0, PROBE_MAX), "wrong")).toEqual([500]);
+    outage.mockRestore();
 
-    expect((await login(EMAIL, PASSWORD)).status).toBe(200);
-    expect(await probe(1, "last")).toEqual([429]);
-    expect((await login(EMAIL, PASSWORD)).status).toBe(429);
+    expect((await login(pupilEmail(PROBE_MAX), PASSWORD)).status).toBe(200);
   }, 30_000);
 
-  it("срабатывание предела проб пишется в лог один раз за окно, без email и IP", async () => {
-    await probe(PROBE_MAX);
-    await probe(3, "extra");
+  it("срабатывание пишется в лог один раз за окно, без email и IP", async () => {
+    await trustAllAndExhaustIp();
+    await loginAll(pupils(0, PROBE_MAX + 2), "wrong");
 
     const lines = jest.mocked(console.warn).mock.calls.map(String).filter((line) => line.includes("[LOGIN_PROBE_LIMIT]"));
 
     expect(lines).toHaveLength(1);
-    expect(lines[0]).not.toMatch(/@|probe\d|extra|203\.0\.113/);
-  }, 30_000);
-
-  it("ответы 5xx пробами не считаются", async () => {
-    const outage = jest.spyOn(repository, "findByEmail").mockResolvedValue(Result.fail("db down"));
-    expect(await probe(PROBE_MAX)).toEqual([500]);
-    outage.mockRestore();
-
-    expect((await login(EMAIL, PASSWORD)).status).toBe(200);
+    expect(lines[0]).not.toMatch(/@|pupil|203\.0\.113/);
   }, 30_000);
 });
