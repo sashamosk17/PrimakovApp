@@ -20,7 +20,7 @@
 
 ## 🏗️ Архитектура развертывания (Docker Compose)
 
-Файл конфигурации: [`backend/docker-compose.prod.yml`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/docker-compose.prod.yml)
+Файл конфигурации: [`backend/docker-compose.prod.yml`](../backend/docker-compose.prod.yml)
 
 ```mermaid
 flowchart TD
@@ -60,6 +60,9 @@ flowchart TD
    - Запускается только после успешного прохождения проверки здоровья базы данных (`condition: service_healthy`).
    - Наружу проброшен порт `0.0.0.0:3000:3000`. Все порты прод-compose публикуются только на IPv4 (BE-177): IPv6-клиенты видны за docker как один адрес шлюза и делили бы общий лимит запросов. Не добавляйте домену AAAA-запись, пока IPv6 не настроен в docker.
 
+### Логи контейнеров
+У всех четырёх сервисов (`postgres`, `backend`, `nginx`, `certbot`) драйвер `json-file` с ротацией: до 5 файлов по 10 МБ, то есть до 50 МБ на контейнер (BE-39). Более старые строки удаляются: если лог нужен для разбора, сохраните его заранее (`docker compose -f docker-compose.prod.yml logs backend > backend.log`). Настройка действует только на пересозданные контейнеры; `up -d` сам пересоздаёт их при первой выкладке, накопленные до этого логи при этом удаляются.
+
 ---
 
 ## 🔄 Рабочий процесс обновления (Deploy Workflow)
@@ -82,7 +85,7 @@ cd ~/Primakov_App/backend
 ./scripts/server/deploy.sh
 ```
 
-Что делает скрипт [`deploy.sh`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/scripts/server/deploy.sh):
+Что делает скрипт [`deploy.sh`](../backend/scripts/server/deploy.sh):
 1. Выполняет `git pull origin main`.
 2. Пересобирает Docker-образ бэкенда (`docker compose build backend`). Скрипт сборки `scripts/copy-migrations.js` автоматически переносит все `.sql` файлы миграций в директорию `dist/`, поэтому контейнер гарантированно накатывает актуальные схемы БД.
 3. Бесшовно перезапускает контейнер (`docker compose up -d`).
@@ -184,7 +187,7 @@ npm run build && npm run seed:demo                                        # ло
 
 ## 💾 Резервное копирование и сохранность данных (Бэкапы)
 
-В репозитории подготовлен скрипт горячего резервного копирования [`backend/scripts/server/backup-db.sh`](file:///c:/Users/sasha/ВШЭ/3%20курс/Digital_PM/Primakov_App/backend/scripts/server/backup-db.sh).
+В репозитории подготовлен скрипт горячего резервного копирования [`backend/scripts/server/backup-db.sh`](../backend/scripts/server/backup-db.sh).
 
 ### Ручной запуск бэкапа:
 ```bash
