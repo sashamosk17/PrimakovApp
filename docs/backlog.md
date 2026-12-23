@@ -2182,6 +2182,13 @@ P0-3 (HTTPS в клиентах), P0-4 (согласия и политика П�
 - Где: `GetLeaveRequestsUseCase.ts`, `PostgresBoardingRepository.ts`
 - Размер: trivial; Риск-флаги: ПДн (только персонал пансиона); Зависит от: —
 
+## BE-260 Старая схема сервера ломает запросы [x]
+- 2026-12-23 · тесты 3574/3574 с Postgres (+7), tsc и ESLint чистые · миграция `056`, порядок приёмов пищи сравнивается как текст (`PostgresCanteenMenuRepository.getByDate`).
+- Зачем: HIGH, найдено сверкой колонок сервера с чистой базой. На сервере падали: `seed:demo` и сторис без картинки (`stories.image_url NOT NULL`), просмотр сторис (`story_views.id` без значения по умолчанию), меню на день (`meal_type` — enum), объявление без полного текста, стирание автора сторис.
+- Где: `056_AlignServerSchema.sql`, `tests/integration/postgres/ServerSchemaDrift.test.ts`
+- Оставлено: `announcements.date` на сервере — DATE (время публикации дня не хранится), `lessons.room_id` и `schedules.user_id` не используются.
+- Размер: small; Риск-флаги: миграция; Зависит от: —
+
 ## BE-259 Признак проживания в пансионе не работает [ ]
 - Зачем: HIGH, найдено при разборе аудита интерфейса. `isBoarding` есть в базе и в ответе API, но `PostgresUserRepository` его не читает: API всегда отвечает `false`, и карточка отметки на главной не видна никому. Поставить признак тоже негде: создание, правка и импорт учёток его не принимают. Если скрыть «Пансион» по нему сейчас, раздел пропадёт у всех.
 - Где: `PostgresUserRepository.ts` (`mapRowToUser`), `domain/validation/userSchemas.ts`, создание и правка пользователя в `application/admin`; admin-web — флажок в форме пользователя

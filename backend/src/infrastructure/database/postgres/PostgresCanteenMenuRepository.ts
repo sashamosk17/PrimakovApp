@@ -60,7 +60,7 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
         SELECT id, date, meal_type, is_active, created_at, updated_at
         FROM canteen_menu
         WHERE date = $1 AND is_active = true
-        ORDER BY array_position(ARRAY['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']::varchar[], meal_type)
+        ORDER BY array_position(ARRAY['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']::text[], meal_type::text)
       `;
 
       const menuResult = await this.pool.query(menuQuery, [dateString]);
