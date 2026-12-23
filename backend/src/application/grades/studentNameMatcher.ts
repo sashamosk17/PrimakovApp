@@ -13,7 +13,7 @@ const MAX_NAME_WORDS = 10;
 
 export type StudentMatch =
   | { kind: "found"; studentId: string }
-  | { kind: "ambiguous" }
+  | { kind: "ambiguous"; studentIds: string[] }
   | { kind: "not_found" };
 
 /** Пробелы (и неразрывные), дефисы, тире и знак минус — разделители в записи класса. */
@@ -85,7 +85,7 @@ export class StudentNameMatcher {
     for (const { order, name } of nameVariants(normalizeName(rawName))) {
       this.idsByKey.get(this.key(group, order, name))?.forEach((id) => ids.add(id));
     }
-    if (ids.size > 1) return { kind: "ambiguous" };
+    if (ids.size > 1) return { kind: "ambiguous", studentIds: [...ids] };
     const [studentId] = ids;
     return studentId ? { kind: "found", studentId } : { kind: "not_found" };
   }

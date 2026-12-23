@@ -106,17 +106,27 @@ describe.each(PATHS)("POST %s — валидация тела", (path) => {
     ["пустой предмет", "10А, Орлов Андрей, , 5(1), 1 триместр"],
     ["пустое имя ученика", "10А, , Алгебра, 5(1), 1 триместр"],
     ["имя из одной буквы", "10А, О, Алгебра, 5(1), 1 триместр"],
-    ["вес NaN", "10А, Орлов Андрей, Алгебра, 5(.), 1 триместр"],
-    ["нулевой вес", "10А, Орлов Андрей, Алгебра, 5(0), 1 триместр"],
-    ["вес, который БД округлит до нуля (BE-203)", "10А, Орлов Андрей, Алгебра, 4(1) 5(0.04), 1 триместр"],
-    ["вес больше допустимого", `10А, Орлов Андрей, Алгебра, 5(${MAX_GRADE_WEIGHT + 1}), 1 триместр`],
-    ["оценок в строке больше лимита", `10А, Орлов Андрей, Алгебра, ${"5 ".repeat(MAX_GRADES_PER_ROW + 1)}, 1 триместр`],
   ])("строка попадает в errors и не сохраняется: %s", async (_name, badRow) => {
     const { res, saved } = await post({ csvData: [badRow, ROW].join("\n") });
     expect(res.status).toBe(200);
     expect(res.body.data.importedGradesCount).toBe(1);
     expect(res.body.data.errors).toHaveLength(1);
     expect(saved).toHaveLength(1);
+  });
+
+  it.each([
+    ["вес NaN", "10А, Орлов Андрей, Алгебра, 5(.), 1 триместр"],
+    ["нулевой вес", "10А, Орлов Андрей, Алгебра, 5(0), 1 триместр"],
+    ["вес, который БД округлит до нуля (BE-203)", "10А, Орлов Андрей, Алгебра, 4(1) 5(0.04), 1 триместр"],
+    ["вес больше допустимого", `10А, Орлов Андрей, Алгебра, 5(${MAX_GRADE_WEIGHT + 1}), 1 триместр`],
+    ["оценок в строке больше лимита", `10А, Орлов Андрей, Алгебра, ${"5 ".repeat(MAX_GRADES_PER_ROW + 1)}, 1 триместр`],
+    ["оценок нет", "10А, Орлов Андрей, Алгебра, , 1 триместр"],
+  ])("ошибка в оценках — не импортируется вся тройка «ученик, предмет, период» (BE-204): %s", async (_name, badRow) => {
+    const { res, saved } = await post({ csvData: [badRow, ROW, ROW.replace("Алгебра", "Физика")].join("\n") });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ importedGradesCount: 1, removedGradesCount: 0 });
+    expect(res.body.data.errors).toHaveLength(2);
+    expect(saved.map((g) => g.subjectName)).toEqual(["Физика"]);
   });
 
   it("строка другого класса при classFilter не даёт ошибок", async () => {
@@ -143,7 +153,7 @@ describe.each(PATHS)("POST %s — валидация тела", (path) => {
 describe("AdminImportMeshGradesUseCase — сбой хранилища", () => {
   it("не возвращает клиенту текст внутренней ошибки", async () => {
     const ctx = await createApp();
-    jest.spyOn(ctx.gradeRepo, "saveBatch").mockRejectedValue(new Error('relation "grades" violates check constraint'));
+    jest.spyOn(ctx.gradeRepo, "replaceImported").mockRejectedValue(new Error('relation "grades" violates check constraint'));
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const res = await request(ctx.app).post(PATHS[0]).set("Authorization", `Bearer ${ctx.token}`).send({ csvData: ROW });
     expect(JSON.stringify(res.body)).not.toContain("constraint");

@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
-import { moscowDateKey } from "../../shared/utils/moscowTime";
+import { GradeDateRange, normalizeGradeText as normalize } from "../../domain/services/gradeReplacement";
+import { moscowDateKey, moscowWallTime } from "../../shared/utils/moscowTime";
 
 /** Содержание оценки в ведомости МЭШ: своего id и даты у неё в CSV нет. */
 export interface ImportedGradeContent {
@@ -18,7 +19,12 @@ export function schoolYear(now: Date): number {
   return month >= SCHOOL_YEAR_FIRST_MONTH ? year : year - 1;
 }
 
-const normalize = (text: string): string => text.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+/** Учебный год, в который попадает `now`: период его не содержит, а прошлогодние оценки заменять нельзя (BE-204). */
+export function schoolYearRange(now: Date): GradeDateRange {
+  const year = schoolYear(now);
+  const start = (y: number) => moscowWallTime(`${y}-0${SCHOOL_YEAR_FIRST_MONTH}-01`, "00:00");
+  return { from: start(year), to: start(year + 1) };
+}
 
 /**
  * Выдаёт оценкам одного импорта постоянные id (BE-148): тот же CSV даёт те же id, и повторный импорт

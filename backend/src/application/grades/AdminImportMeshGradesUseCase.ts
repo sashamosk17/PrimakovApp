@@ -11,8 +11,9 @@ import {
   MIN_GRADE_WEIGHT,
   MIN_STUDENT_NAME_LENGTH,
 } from "../../domain/validation/gradeSchemas";
-import { normalizeGroup, normalizeName, StudentNameMatcher } from "./studentNameMatcher";
-import { createGradeIdGenerator } from "./importedGradeId";
+import { normalizeGroup, normalizeName, StudentMatch, StudentNameMatcher } from "./studentNameMatcher";
+import { createGradeIdGenerator, schoolYearRange } from "./importedGradeId";
+import { gradeScopeKey } from "../../domain/services/gradeReplacement";
 import { storageFailure } from "../../shared/storageFailure";
 
 const GRADE_TOKEN = /([2-5])(?:\(([0-9.]+)\))?/g;
@@ -37,6 +38,23 @@ function parseGradeTokens(rawGrades: string): ParsedGrades {
   return { grades };
 }
 
+/** Строка ведомости, прошедшая проверку. */
+interface ImportRow {
+  line: number;
+  studentId: string;
+  subjectName: string;
+  period: string;
+  grades: { value: number; weight: number }[];
+}
+
+/** Почему строку нельзя импортировать; ненайденный ученик ошибкой не считается. */
+function rowError(parsed: ParsedGrades, match: StudentMatch): string | undefined {
+  if ("error" in parsed) return parsed.error;
+  if (match.kind === "ambiguous") return "ФИО подходит нескольким ученикам класса, оценки не импортированы";
+  if (match.kind === "found" && parsed.grades.length === 0) return "оценок нет, сохранённые оценки не изменены";
+  return undefined;
+}
+
 export interface AdminImportMeshGradesRequest {
   csvData: string;
   defaultPeriod?: string;
@@ -48,11 +66,17 @@ export interface AdminImportMeshGradesResponse {
   importedGradesCount: number;
   /** Уже были импортированы раньше — повторно не добавлены (BE-148). */
   skippedGradesCount: number;
+  /** Удалено: были сохранены, но в ведомости их больше нет (BE-204). */
+  removedGradesCount: number;
   matchedStudentsCount: number;
   unmatchedStudents: string[];
   errors: string[];
 }
 
+/**
+ * Ведомость заменяет оценки троек «ученик, предмет, период», которые в ней есть (BE-204).
+ * Тройка с ошибкой хотя бы в одной строке не меняется целиком, чтобы не потерять оценки.
+ */
 export class AdminImportMeshGradesUseCase {
   constructor(
     private readonly gradeRepository: IGradeRepository,
@@ -87,9 +111,13 @@ export class AdminImportMeshGradesUseCase {
       // Ключ — нормализованные класс и ФИО, значение — первое написание из файла (BE-221)
       const unmatchedByKey = new Map<string, string>();
       const errors: string[] = [];
-      const gradesToSave: Grade[] = [];
-      const importedAt = this.now();
-      const nextGradeId = createGradeIdGenerator(importedAt);
+      const rows: ImportRow[] = [];
+      let gradesCount = 0;
+      const blockedScopes = new Set<string>();
+      const blockScopes = (match: StudentMatch, subjectName: string, period: string) => {
+        const studentIds = match.kind === "found" ? [match.studentId] : match.kind === "ambiguous" ? match.studentIds : [];
+        studentIds.forEach((id) => blockedScopes.add(gradeScopeKey(id, subjectName, period)));
+      };
 
       // Check if line 0 is a header row
       let startIndex = 0;
@@ -112,6 +140,7 @@ export class AdminImportMeshGradesUseCase {
         if (columns.length < 4) {
           const echoed = line.length > MAX_ECHOED_LINE_LENGTH ? `${line.slice(0, MAX_ECHOED_LINE_LENGTH)}…` : line;
           errors.push(`Строка ${i + 1}: недостаточно колонок (${echoed})`);
+          if (columns.length === 3) blockScopes(matcher.match(columns[0], columns[1]), columns[2], defaultPeriod);
           continue;
         }
 
@@ -139,16 +168,14 @@ export class AdminImportMeshGradesUseCase {
         }
 
         const parsed = parseGradeTokens(rawGrades);
-        if ("error" in parsed) {
-          errors.push(`Строка ${i + 1}: ${parsed.error}`);
-          continue;
-        }
-
         const match = matcher.match(rawClass, rawStudentName);
-        if (match.kind === "ambiguous") {
-          errors.push(`Строка ${i + 1}: ФИО подходит нескольким ученикам класса, оценки не импортированы`);
+        const error = rowError(parsed, match);
+        if (error) {
+          errors.push(`Строка ${i + 1}: ${error}`);
+          blockScopes(match, rawSubject, rawPeriod);
           continue;
         }
+        if ("error" in parsed || match.kind === "ambiguous") continue; // уже в errors, проверка для типов
         if (match.kind === "not_found") {
           const key = `${normalizeGroup(rawClass)}|${normalizeName(rawStudentName)}`;
           if (!unmatchedByKey.has(key)) unmatchedByKey.set(key, `${rawClass} - ${rawStudentName}`);
@@ -157,31 +184,36 @@ export class AdminImportMeshGradesUseCase {
 
         matchedStudentIds.add(match.studentId);
 
-        if (gradesToSave.length + parsed.grades.length > MAX_GRADES_PER_IMPORT) {
+        gradesCount += parsed.grades.length;
+        if (gradesCount > MAX_GRADES_PER_IMPORT) {
           return Result.fail(`Импорт содержит больше ${MAX_GRADES_PER_IMPORT} оценок — разбейте файл`);
         }
 
-        for (const { value, weight } of parsed.grades) {
-          gradesToSave.push(
-            new Grade(
-              nextGradeId({ studentId: match.studentId, subjectName: rawSubject, period: rawPeriod, value, weight }),
-              match.studentId,
-              this.slugify(rawSubject),
-              rawSubject,
-              value,
-              weight,
-              importedAt.toISOString(),
-              rawPeriod
-            )
-          );
-        }
+        rows.push({
+          line: i + 1,
+          studentId: match.studentId,
+          subjectName: rawSubject,
+          period: rawPeriod,
+          grades: parsed.grades,
+        });
       }
 
-      const savedCount = await this.gradeRepository.saveBatch(gradesToSave);
+      const isBlocked = (row: ImportRow) => blockedScopes.has(gradeScopeKey(row.studentId, row.subjectName, row.period));
+      for (const { line } of rows.filter(isBlocked)) {
+        errors.push(`Строка ${line}: не импортирована — ошибка в другой строке того же ученика, предмета и периода`);
+      }
+
+      const importedAt = this.now();
+      const gradesToSave = this.toGrades(rows.filter((row) => !isBlocked(row)), importedAt);
+      const { addedCount, removedCount } = await this.gradeRepository.replaceImported(
+        gradesToSave,
+        schoolYearRange(importedAt)
+      );
 
       return Result.ok<AdminImportMeshGradesResponse>({
-        importedGradesCount: savedCount,
-        skippedGradesCount: gradesToSave.length - savedCount,
+        importedGradesCount: addedCount,
+        skippedGradesCount: gradesToSave.length - addedCount,
+        removedGradesCount: removedCount,
         matchedStudentsCount: matchedStudentIds.size,
         unmatchedStudents: Array.from(unmatchedByKey.values()),
         errors,
@@ -190,6 +222,25 @@ export class AdminImportMeshGradesUseCase {
       // Текст ошибки БД клиенту не отдаём — только в серверный лог.
       return storageFailure("[AdminImportMeshGrades] import failed", err);
     }
+  }
+
+  private toGrades(rows: ImportRow[], importedAt: Date): Grade[] {
+    const nextGradeId = createGradeIdGenerator(importedAt);
+    return rows.flatMap(({ studentId, subjectName, period, grades }) =>
+      grades.map(
+        ({ value, weight }) =>
+          new Grade(
+            nextGradeId({ studentId, subjectName, period, value, weight }),
+            studentId,
+            this.slugify(subjectName),
+            subjectName,
+            value,
+            weight,
+            importedAt.toISOString(),
+            period
+          )
+      )
+    );
   }
 
   private parseCsvLine(line: string): string[] {

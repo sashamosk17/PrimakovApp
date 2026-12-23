@@ -97,6 +97,7 @@
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
 | `domain/validation/authSchemas.ts` | Zod-схемы валидации регистрации и входа в систему. | `loginSchema`, `registerSchema` |
 | `domain/validation/requestSchemas.ts` | Zod-схемы создания заявки и смены её статуса (меняются только `status` и `notes`), изменения заявки администратором и UUID в `:id`. | `createRequestSchema`, `updateRequestStatusSchema`, `adminUpdateRequestSchema`, `requestIdParamsSchema` |
+| `domain/services/gradeReplacement.ts` | Какие оценки добавить и удалить при повторном импорте ведомости (BE-204); нормализация предмета и периода. | `planGradeReplacement()`, `gradeScopeKey()`, `normalizeGradeText()` |
 | `domain/services/requestStatusPolicy.ts` | Правила переходов статусов заявки: `COMPLETED` и `CANCELLED` окончательные. | `isStatusTransitionAllowed` |
 | `domain/services/requestAccessPolicy.ts` | Кто обрабатывает заявки: STAFF, ADMIN, SUPERADMIN. | `REQUEST_HANDLERS`, `isRequestHandler` |
 | `domain/validation/adminUserSchemas.ts` | Zod-схемы учёток в админке: создание, пакетный импорт (≤ 200 строк), изменение (email ≤ 254, имя/фамилия ≤ 100, класс ≤ 50; лишние поля и пустое тело → 400), статус `{ isActive }`. | `createUserSchema`, `importUsersSchema`, `updateUserSchema`, `updateUserStatusSchema` |
@@ -150,8 +151,8 @@
 | `application/announcement/GetAnnouncementsUseCase.ts` | Сценарий выборки объявлений гимназии. | `class GetAnnouncementsUseCase` |
 | `application/announcement/GetAnnouncementByCategoryUseCase.ts` | Сценарий выборки объявлений по категории. | `class GetAnnouncementByCategoryUseCase` |
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
-| `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и пакетного сохранения оценок с весами. | `class AdminImportMeshGradesUseCase` |
-| `application/grades/importedGradeId.ts` | Постоянный id импортированной оценки по её содержанию и учебному году: повторный импорт не создаёт дублей (BE-148). | `createGradeIdGenerator()`, `schoolYear()` |
+| `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и замены оценок троек «ученик, предмет, период» из файла (BE-204). | `class AdminImportMeshGradesUseCase` |
+| `application/grades/importedGradeId.ts` | Постоянный id импортированной оценки по её содержанию и учебному году: повторный импорт не создаёт дублей (BE-148); границы учебного года. | `createGradeIdGenerator()`, `schoolYear()`, `schoolYearRange()` |
 | `application/grades/studentNameMatcher.ts` | Поиск ученика для импорта МЭШ по классу и полному имени (с отчеством или без); тёзки в классе — неоднозначность; `10А` и `10-А` — один класс (BE-186). | `class StudentNameMatcher`, `normalizeGroup`, `normalizeName` |
 | `application/grades/GetStudentGradesUseCase.ts` | Сценарий выборки полной ведомости оценок и расчета средневзвешенного балла ученика. | `class GetStudentGradesUseCase` |
 | `application/house/AwardHousePointsUseCase.ts` | Сценарий начисления баллов Дому («Север», «Юг», «Восток», «Запад») по категориям; сбой БД — общий текст в `Result`, причина в серверном логе (BE-84). | `class AwardHousePointsUseCase` |
@@ -261,7 +262,7 @@
 | `postgres/PostgresRequestRepository.ts`| Реализация репозитория сервисных тикетов. | `class PostgresRequestRepository` |
 | `postgres/PostgresCanteenMenuRepository.ts`| Реализация репозитория столовой (джойн `canteen_menu` и `menu_items`); «меню на сегодня» — по московскому календарю (BE-109, тест `tests/unit/CanteenTodaysMenuMoscow.test.ts` для мока). | `class PostgresCanteenMenuRepository` |
 | `postgres/PostgresNotificationPreferencesRepository.ts` | Реализация `INotificationRepository`: настройки уведомлений пользователя, общие для профиля и воркера дедлайнов (BE-166); `update` атомарно меняет только переданные поля (BE-210). | `class PostgresNotificationPreferencesRepository` |
-| `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103; разбор — в `gradePeriodFilter.ts`). | `class PostgresGradeRepository` |
+| `postgres/PostgresGradeRepository.ts` | Реализация `IGradeRepository` (пакетный INSERT, замена оценок ведомости одной транзакцией, BE-204; расчет средневзвешенного балла; фильтр периода — номер триместра отдельным числом, текст через ILIKE с экранированием, BE-103; разбор — в `gradePeriodFilter.ts`). | `class PostgresGradeRepository` |
 | `postgres/PostgresHouseRepository.ts` | Реализация `IHouseRepository` (агрегация очков по домам, запись истории транзакций с проверкой ученика и повторной отправки в одной транзакции, BE-156). | `class PostgresHouseRepository` |
 | `postgres/PostgresBoardingRepository.ts`| Реализация `IBoardingRepository` (чек-ины переклички, заявления на выезд, ростер). | `class PostgresBoardingRepository` |
 | `migrations/migrationRunner.ts` | Автоматический загрузчик и исполнитель SQL-миграций из файлов 001-045. | `runMigrations()` |

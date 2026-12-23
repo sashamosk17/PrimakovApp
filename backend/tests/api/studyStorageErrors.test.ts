@@ -57,7 +57,7 @@ describe("Сбой хранилища: расписание и оценки (BE-
   ];
   const gradeCases: Case[] = [
     ["get", "/grades/my", "getStudentSummary", "STUDENT", undefined, (c) => jest.spyOn(c.grades, "getStudentSummary")],
-    ["post", "/admin/grades/import", "saveBatch", "ADMIN", CSV, (c) => jest.spyOn(c.grades, "saveBatch")],
+    ["post", "/admin/grades/import", "replaceImported", "ADMIN", CSV, (c) => jest.spyOn(c.grades, "replaceImported")],
   ];
 
   it.each([...scheduleCases, ...gradeCases])("%s %s: исключение %s → 500 без текста", async (method, path, _name, role, body, spyOn) => {

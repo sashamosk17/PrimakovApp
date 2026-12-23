@@ -190,6 +190,90 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
       });
     });
 
+    describe("replaceImported (BE-204)", () => {
+      const NOW = new Date("2026-10-08T09:00:00.000Z");
+      const YEAR = { from: new Date("2026-08-31T21:00:00.000Z"), to: new Date("2027-08-31T21:00:00.000Z") };
+
+      const importRows = async (...rows: string[]) => {
+        const useCase = new AdminImportMeshGradesUseCase(grades, new PostgresUserRepository(db.pool), () => NOW);
+        return (await useCase.execute({ csvData: rows.join("\n") })).value;
+      };
+      const row = (subject: string, marks: string, name = "Петров Иван") => `10А;${name};${subject};${marks};1 триместр`;
+      const saved = async (id = studentId) =>
+        (await grades.findByStudentAndPeriod(id)).map((g) => `${g.subjectName} ${g.value}(${g.weight})`).sort();
+
+      beforeEach(async () => {
+        await db.pool.query("UPDATE users SET group_name = '10А'");
+      });
+
+      it("3 → 5 и удалённая оценка: остаются оценки файла, неизменённая не переписана, другой предмет цел", async () => {
+        await importRows(row("Алгебра", "3 4(1.5) 2"), row("Физика", "3"));
+        const kept = (await grades.findByStudentAndPeriod(studentId)).find((g) => g.value === 4);
+
+        const result = await importRows(row(" алгебра ", "5 4(1.5)"));
+
+        expect(result).toMatchObject({ importedGradesCount: 1, skippedGradesCount: 1, removedGradesCount: 2 });
+        expect(await saved()).toEqual(["Алгебра 4(1.5)", "Физика 3(1)", "алгебра 5(1)"]);
+        expect(await grades.findByStudentAndPeriod(studentId)).toContainEqual(kept);
+      });
+
+      it("повтор файла с весом, который колонка округляет, ничего не меняет", async () => {
+        await importRows(row("Алгебра", "5(1.25) 5 5"));
+
+        await expect(importRows(row("Алгебра", "5(1.25) 5 5"))).resolves.toMatchObject({
+          importedGradesCount: 0, skippedGradesCount: 3, removedGradesCount: 0,
+        });
+      });
+
+      it("ошибочная строка и пустая ячейка не удаляют оценки", async () => {
+        await importRows(row("Алгебра", "3"), row("Физика", "4"));
+
+        const result = await importRows(row("Алгебра", "5(0)"), row("Алгебра", "5"), row("Физика", ""));
+
+        expect(result).toMatchObject({ importedGradesCount: 0, removedGradesCount: 0 });
+        expect(result.errors).toHaveLength(3);
+        expect(await saved()).toEqual(["Алгебра 3(1)", "Физика 4(1)"]);
+      });
+
+      it("оценка с датой вне учебного года не удаляется, на границе — удаляется", async () => {
+        await grades.saveBatch([
+          makeGrade(studentId, { value: 2, date: "2026-08-31T20:59:59.000Z" }),
+          makeGrade(studentId, { value: 3, date: "2026-08-31T21:00:00.000Z" }),
+        ]);
+
+        await expect(importRows(row("Алгебра", "5"))).resolves.toMatchObject({ removedGradesCount: 1 });
+        expect(await saved()).toEqual(["Алгебра 2(1)", "Алгебра 5(1)"]);
+      });
+
+      it("сбой вставки откатывает и удаление", async () => {
+        await grades.saveBatch([makeGrade(studentId, { value: 3 })]);
+
+        await expect(
+          grades.replaceImported([makeGrade(studentId, { value: 5 }), makeGrade(randomUUID())], YEAR),
+        ).rejects.toThrow(/foreign key/);
+
+        expect(await saved()).toEqual(["Алгебра 3(1)"]);
+      });
+
+      it("параллельные импорты разных ведомостей: итог — одна из них целиком, без deadlock", async () => {
+        const other = await insertUser(db.pool, "STUDENT", "Пётр", "Сидоров");
+        await db.pool.query("UPDATE users SET group_name = '10А'");
+        const names = ["Петров Иван", "Сидоров Пётр"];
+        const first = names.map((name) => row("Алгебра", "5 5 4", name));
+        const second = [...names].reverse().map((name) => row("Алгебра", "3 2", name));
+        const sheets = [["Алгебра 4(1)", "Алгебра 5(1)", "Алгебра 5(1)"], ["Алгебра 2(1)", "Алгебра 3(1)"]];
+
+        for (let i = 0; i < 15; i++) {
+          await db.pool.query("DELETE FROM grades");
+          await Promise.all([importRows(...first), importRows(...second), importRows(...first), importRows(...second)]);
+
+          const result = await saved();
+          expect(sheets).toContainEqual(result);
+          expect(await saved(other)).toEqual(result);
+        }
+      });
+    });
+
     describe("фильтр по периоду", () => {
       beforeEach(async () => {
         await grades.saveBatch([
