@@ -48,6 +48,11 @@ class CampusMapView extends StatefulWidget {
     this.indoor,
     this.route,
     this.onSelectSpace,
+    this.buildings = const [],
+    this.approach,
+    this.onApproach,
+    this.onEnter,
+    this.onLeave,
   });
 
   final CampusMap map;
@@ -69,6 +74,15 @@ class CampusMapView extends StatefulWidget {
 
   /// Помещение под пальцем или null, если нажали мимо.
   final ValueChanged<String?>? onSelectSpace;
+
+  /// Здания, которые раскрываются, если их приблизить, и закрываются при отдалении. Пусто — сами не переключаются.
+  final List<IndoorBuilding> buildings;
+
+  /// Здание, к которому приблизились, и его план: он нужен раньше, чем здание откроется.
+  final IndoorView? approach;
+  final ValueChanged<IndoorBuilding>? onApproach;
+  final ValueChanged<IndoorBuilding>? onEnter;
+  final VoidCallback? onLeave;
 
   @override
   State<CampusMapView> createState() => CampusMapViewState();
@@ -100,8 +114,29 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       if (status == AnimationStatus.dismissed && mounted) setState(() => _highlightedId = widget.selectedId);
     });
 
+  /// Масштаб, при котором здание целиком видно в середине экрана, — мера для всех порогов. Между входом и выходом запас вдвое.
+  static const double _previewAt = 1.12, _enterAt = 1.45, _leaveAt = .8, _previewShare = .55;
+
+  /// Секунд на полное раскрытие и закрытие.
+  static const double _openSeconds = .5, _closeSeconds = .34;
+
+  /// Здание под серединой экрана: к нему приближаются.
+  IndoorBuilding? _candidate;
+
+  /// Куда идёт раскрытие здания.
+  double _openingGoal = 0;
+  late final Ticker _opener = createTicker(_onOpening);
+  Duration _openingTime = Duration.zero;
+
+  /// Здание открылось или закрылось, потому что карту приблизили или отдалили: камера уже там, где нужно.
+  bool _isSwitchedByZoom = false;
+  bool _isHandFlight = false;
+
+  /// Масштаб, с которым этаж показали мы сами: на маленьком экране он мельче обычного порога выхода.
+  double _shownFloorZoom = double.infinity;
+
   // Здание открывается; этаж сменяется этажом; выделяется помещение; строится линия маршрута
-  late final AnimationController _inside = AnimationController(vsync: this, duration: const Duration(milliseconds: 520), reverseDuration: const Duration(milliseconds: 320))
+  late final AnimationController _inside = AnimationController(vsync: this)
     ..addStatusListener((status) {
       if (status == AnimationStatus.dismissed && mounted) setState(_dropFloors);
     });
@@ -119,8 +154,10 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   late final AnimationController _spaceHighlight = AnimationController(vsync: this, duration: const Duration(milliseconds: 240), value: 1);
   late final AnimationController _routeDrawing = AnimationController(vsync: this, value: 1);
   late final CurvedAnimation _roof = CurvedAnimation(parent: _inside, curve: const Interval(0, .7, curve: Curves.easeInOut));
-  late final CurvedAnimation _plan = CurvedAnimation(parent: _inside, curve: const Interval(.3, 1, curve: Curves.easeOut));
-  late final CurvedAnimation _planLabels = CurvedAnimation(parent: _inside, curve: const Interval(.7, 1));
+  late final CurvedAnimation _plan = CurvedAnimation(parent: _inside, curve: const Interval(0, .3));
+  late final CurvedAnimation _planLabels = CurvedAnimation(parent: _inside, curve: const Interval(.75, 1));
+  /// Подписи территории уходят раньше, чем появятся подписи этажа.
+  late final Animation<double> _outsideLabels = _Product(first: _labelsOpacity, next: ReverseAnimation(CurvedAnimation(parent: _inside, curve: const Interval(0, .4))));
   late final CurvedAnimation _routeCurve = CurvedAnimation(parent: _routeDrawing, curve: Curves.easeInOut);
 
   FloorScene? _floor, _previousFloor;
@@ -259,12 +296,13 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     }
     _updateIndoor(oldWidget);
     _moveCamera(oldWidget);
+    _isSwitchedByZoom = false;
+    _updateOpening();
   }
 
   void _updateIndoor(CampusMapView old) {
     final indoor = widget.indoor, before = old.indoor;
     camera.limit = indoor == null ? CampusCamera.maxZoomLimit : _indoorZoomLimit;
-    if (indoor == null && before != null) _isCalm ? _inside.value = 0 : _inside.reverse();
     if (indoor?.building.code != before?.building.code) _floorChange.value = 1;
     if (indoor?.selectedKey != null && indoor?.selectedKey != before?.selectedKey) _isCalm ? _spaceHighlight.value = 1 : _spaceHighlight.forward(from: 0);
     final route = widget.route;
@@ -279,6 +317,11 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   void _moveCamera(CampusMapView old) {
     final id = widget.selectedId, indoor = widget.indoor, before = old.indoor;
     final step = widget.route?.step, wasStep = old.route?.step;
+    if (_isSwitchedByZoom) {
+      _isFollowing = false;
+      _beforeInside = _returnPose = null;
+      return;
+    }
     final isSamePlace = id == old.selectedId && indoor?.building.code == before?.building.code;
     final here = _flight.isAnimating ? _to : camera.pose;
     if (id != old.selectedId && id != null) _returnPose ??= here;
@@ -334,6 +377,82 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
 
   CameraPose _poseOf(Rect area, double maxZoom) => camera.poseFor(area, padding: widget.focusPadding + const EdgeInsets.all(20), maxZoom: maxZoom);
 
+  // ——— Здание раскрывается при приближении ———
+
+  double _fitZoom(IndoorBuilding building) {
+    final area = _scene!.boundsOfObject(building.objectId), size = camera.viewport;
+    final fit = [size.width * .9 / area.width, size.height * .6 / area.height, _focusZoom].reduce(math.min);
+    // На большом экране здание и на общем виде немаленькое, а сам общий вид ничего открывать не должен
+    return math.max(fit, camera.homePose.zoom * 1.3);
+  }
+
+  /// Вызывается, только когда картой управляет человек: полёты к выбранному ничего не переключают.
+  void _onZoomedByHand({required bool isZoomingOut}) {
+    if (widget.buildings.isEmpty || _scene == null) return;
+    final middle = camera.toScene(widget.focusPadding.deflateRect(Offset.zero & camera.viewport).center);
+    if (widget.indoor?.building case final inside?) {
+      final area = _scene!.boundsOfObject(inside.objectId), leaveAt = math.max(_leaveAt * math.min(_fitZoom(inside), _shownFloorZoom), camera.minZoom * 1.02);
+      final isAway = !area.inflate(area.shortestSide * .4).contains(middle);
+      if (!isAway && !(isZoomingOut && camera.zoom < leaveAt)) return;
+      _candidate = null;
+      _isSwitchedByZoom = true;
+      widget.onLeave?.call();
+      return;
+    }
+    final next = _buildingAt(middle);
+    if (next?.code != _candidate?.code) _candidate = next;
+    if (next != null && widget.approach?.building.code != next.code) widget.onApproach?.call(next);
+    if (next != null && widget.approach?.building.code == next.code && widget.approach?.plan != null && camera.zoom >= _enterAt * _fitZoom(next)) {
+      _isSwitchedByZoom = true;
+      _shownFloorZoom = double.infinity;
+      widget.onEnter?.call(next);
+      return;
+    }
+    _updateOpening();
+  }
+
+  /// Пока здание не ушло из середины, соседнее его не вытесняет.
+  IndoorBuilding? _buildingAt(Offset middle) {
+    bool isNear(IndoorBuilding b) => camera.zoom >= .9 * _fitZoom(b);
+    if (_candidate case final now? when isNear(now) && _inside.value > 0 && _scene!.boundsOfObject(now.objectId).contains(middle)) return now;
+    final part = _scene!.partAt(middle);
+    for (final b in widget.buildings) {
+      // Во дворе между крыльями здание всё равно занимает экран
+      final isUnder = part == null ? _scene!.boundsOfObject(b.objectId).contains(middle) : widget.map.isWithin(part.objectId, b.objectId);
+      if (isUnder && isNear(b)) return b;
+    }
+    return null;
+  }
+
+  void _updateOpening() {
+    final approach = widget.approach, candidate = _candidate;
+    final double goal;
+    if (widget.indoor != null) {
+      // План ещё грузится: здание ждёт его как есть
+      goal = widget.indoor!.plan == null && _openingGoal < 1 ? _openingGoal : 1;
+    } else if (candidate == null || approach?.plan == null || approach!.building.code != candidate.code || widget.buildings.isEmpty || _isCalm) {
+      goal = 0;
+    } else {
+      final fit = _fitZoom(candidate);
+      goal = _previewShare * (math.log(camera.zoom / fit / _previewAt) / math.log(_enterAt / _previewAt)).clamp(0, 1);
+    }
+    _openingGoal = goal;
+    if (_isCalm) {
+      if (_inside.value != goal) _inside.value = goal;
+    } else if (_inside.value != goal && !_opener.isActive) {
+      _openingTime = Duration.zero;
+      _opener.start();
+    }
+  }
+
+  void _onOpening(Duration elapsed) {
+    final seconds = (elapsed - _openingTime).inMicroseconds / 1e6;
+    _openingTime = elapsed;
+    final left = _openingGoal - _inside.value, step = seconds / (left > 0 ? _openSeconds : _closeSeconds);
+    _inside.value = left.abs() <= step ? _openingGoal : _inside.value + step * left.sign;
+    if (_inside.value == _openingGoal) _opener.stop();
+  }
+
   void _dropFloors() {
     _floor?.dispose();
     _previousFloor?.dispose();
@@ -344,6 +463,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _loader.dispose();
+    _opener.dispose();
     _labelTicker.dispose();
     _highlightCurve.dispose();
     for (final c in [_roof, _plan, _planLabels, _routeCurve]) {
@@ -379,7 +499,11 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
 
   void _flyByHand(CameraPose target, Duration duration) {
     _takeOver();
+    final isZoomingOut = target.zoom < camera.zoom, shown = _shownFloorZoom;
     _flyTo(target, duration);
+    _shownFloorZoom = shown;
+    _isHandFlight = true;
+    if (_isCalm) _onZoomedByHand(isZoomingOut: isZoomingOut);
   }
 
   /// Картой управляет человек. Если объект уже выбран, следующий выбор запомнит новое положение.
@@ -416,6 +540,10 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     _stop();
     _from = camera.pose;
     _to = target;
+    _isHandFlight = false;
+    _candidate = null;
+    if (widget.indoor != null) _shownFloorZoom = target.zoom;
+    _updateOpening();
     if (_isCalm) {
       camera.pose = target;
       return;
@@ -426,11 +554,16 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       ..forward(from: 0);
   }
 
-  void _onFlight() => camera.pose = CameraPose.lerp(_from, _to, Curves.easeInOutCubic.transform(_flight.value));
+  void _onFlight() {
+    final before = camera.zoom;
+    camera.pose = CameraPose.lerp(_from, _to, Curves.easeInOutCubic.transform(_flight.value));
+    if (_isHandFlight) _onZoomedByHand(isZoomingOut: camera.zoom < before);
+  }
 
   void _onFling() {
     camera.panBy(_flingDirection * (_fling.value - _flingTravelled));
     _flingTravelled = _fling.value;
+    _onZoomedByHand(isZoomingOut: false);
   }
 
   void _stop() {
@@ -447,10 +580,12 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     _takeOver();
+    final before = camera.zoom;
     // Одно присваивание: каждое изменение камеры пересчитывает подписи
     final zoomed = camera.zoomedPose(details.localFocalPoint, details.scale / _gestureScale);
     _gestureScale = details.scale;
     camera.pose = CameraPose(zoomed.center - details.focalPointDelta / zoomed.zoom, zoomed.zoom);
+    _onZoomedByHand(isZoomingOut: camera.zoom < before);
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
@@ -467,6 +602,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       _stop();
       _takeOver();
       camera.zoomAt(event.localPosition, math.exp(-event.scrollDelta.dy / 500));
+      _onZoomedByHand(isZoomingOut: event.scrollDelta.dy > 0);
     });
   }
 
@@ -542,7 +678,9 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   }
 
   void _prepareFloor(CampusScene scene, CampusPalette palette, Object textKey) {
-    final indoor = widget.indoor, plan = indoor?.plan;
+    final indoor = widget.indoor ?? widget.approach, plan = indoor?.plan;
+    // Здание, к которому не приблизились, в памяти не остаётся
+    if (indoor == null && _inside.value == 0 && _openingGoal == 0) _dropFloors();
     if (indoor != null && plan != null) {
       final old = _floor;
       final isRestyled = old != null && (old.palette != palette || old.projection != scene.projection);
@@ -559,7 +697,6 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
           _floorChange.value = 1;
         }
       }
-      if (_inside.status == AnimationStatus.dismissed || _inside.status == AnimationStatus.reverse) _isCalm ? _inside.value = 1 : _inside.forward();
     }
     final floor = _floor;
     if (floor != null && _floorLabelsKey != (floor, textKey)) {
@@ -653,6 +790,8 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
                       cache: _cache!,
                       highlight: _highlightCurve,
                       indoor: _roof,
+                      opening: _inside,
+                      openedId: _floor?.building.objectId,
                       highlightedId: _highlightedId,
                     ),
                   ),
@@ -674,6 +813,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
                     ),
                   ),
                 ),
+                IgnorePointer(child: CustomPaint(size: size, painter: ShellPainter(camera: camera, cache: _cache!, opening: _inside, id: floor.building.objectId))),
                 RepaintBoundary(
                   child: CustomPaint(
                     size: size,
@@ -697,7 +837,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
                     painter: CampusLabelsPainter(
                       camera: camera,
                       labels: _labels!,
-                      opacity: _labelsOpacity,
+                      opacity: _outsideLabels,
                       selectedId: widget.selectedId,
                       onTap: widget.onSelect,
                     ),
@@ -716,6 +856,13 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   @visibleForTesting
   FloorScene? get floor => _floor;
 
+  /// 0 — здание целое, 1 — открыт план.
+  @visibleForTesting
+  double get opening => _inside.value;
+
+  @visibleForTesting
+  double fitZoomOf(IndoorBuilding building) => _fitZoom(building);
+
   @visibleForTesting
   FloorLabels? get floorLabels => _floorLabels;
 
@@ -730,4 +877,11 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     super.debugFillProperties(properties);
     properties.add(DoubleProperty('zoom', camera.zoom));
   }
+}
+
+class _Product extends CompoundAnimation<double> {
+  _Product({required super.first, required super.next});
+
+  @override
+  double get value => first.value * next.value;
 }

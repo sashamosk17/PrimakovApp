@@ -93,6 +93,9 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   /// Последний загруженный план открытого корпуса: он остаётся на экране, пока грузится следующий этаж.
   FloorPlan? _plan;
 
+  /// Здание, к которому приблизились: план нужен раньше, чем оно откроется.
+  IndoorBuilding? _approached;
+
   /// Кабинет, с которым открыли экран, пока он не показан.
   late String? _awaitedRoom = widget.roomId;
   ProviderSubscription<AsyncValue<RouteGraph>>? _graph;
@@ -213,6 +216,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
 
   void _onNavigation() {
     if (_nav.stage != MapStage.overview) _unplaced = null;
+    if (_nav.building != null) _approached = null;
     if (_nav.space?.id != _shownSpace) {
       _shownSpace = _nav.space?.id;
       _isScheduleOpen = false;
@@ -367,6 +371,12 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     return floor;
   }
 
+  IndoorView? _watchApproach() {
+    final building = _approached;
+    if (building == null || _nav.building != null) return null;
+    return (building: building, plan: ref.watch(floorPlanProvider((building: building, level: _nav.levelOf(building)))).valueOrNull, selectedKey: null);
+  }
+
   /// Карточка нынешней стадии и её ключ: по нему видно, что карточка сменилась.
   (Object, Widget)? _cardOf(AsyncValue<FloorPlan>? floor, {required bool canSwipe}) {
     final space = _nav.space, building = _nav.building;
@@ -438,7 +448,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     // При крупном шрифте поле поиска выше обычного
     final header = top + math.max(52, _measured.isEmpty ? 0 : _measured.first.height);
     final building = _nav.building, route = _nav.route;
-    final floor = _watchFloor();
+    final floor = _watchFloor(), approach = _watchApproach();
     final card = _cardOf(floor, canSwipe: !isWide);
     if (card?.$1 != _cardId) {
       _cardId = card?.$1;
@@ -492,6 +502,18 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
                       goal: _nav.to!.number,
                     ),
               onSelectSpace: _onTapSpace,
+              // Построенный маршрут сам решает, что показать; под справочником карта стоит
+              buildings: route == null && !isListOnly ? _nav.catalog.buildings : const [],
+              approach: approach,
+              onApproach: (building) => setState(() => _approached = building),
+              onEnter: (building) {
+                HapticFeedback.selectionClick();
+                _nav.enterByZoom(building);
+              },
+              onLeave: () {
+                _approached = null;
+                _nav.leaveByZoom();
+              },
               homePadding: EdgeInsets.fromLTRB(isListBeside ? _panelWidth + _margin * 2 : 12, _homeHeader + 28, 12, bottom + 34),
               focusPadding: isWide
                   ? EdgeInsets.only(left: _panelWidth + _margin, top: header * .5, right: floorsSide)
@@ -598,10 +620,15 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
                 : ConstrainedBox(
                     key: ValueKey(card.$1),
                     constraints: BoxConstraints(maxHeight: math.max(160, cardLimit)),
-                    child: SizedBox(
-                      key: _card,
-                      width: double.infinity,
-                      child: card.$2,
+                    // Расписание догружается внутри карточки, и она растёт без перестройки экрана
+                    child: NotificationListener<SizeChangedLayoutNotification>(
+                      onNotification: (_) {
+                        WidgetsBinding.instance.addPostFrameCallback(_measure);
+                        return true;
+                      },
+                      child: SizeChangedLayoutNotifier(
+                        child: SizedBox(key: _card, width: double.infinity, child: card.$2),
+                      ),
                     ),
                   ),
           ),

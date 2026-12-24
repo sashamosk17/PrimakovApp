@@ -17,11 +17,13 @@ class BuildingArtist {
   final CampusScene scene;
   final CampusPalette palette;
 
-  void paint(Canvas canvas, ScenePart part, SceneDetail detail) {
-    if (part.source.material == FacadeMaterial.frame) return _canopy(canvas, part);
+  /// Без крыши — одни фасады: так здание раскрывается.
+  void paint(Canvas canvas, ScenePart part, SceneDetail detail, {bool hasRoof = true}) {
+    if (part.source.material == FacadeMaterial.frame) return hasRoof ? _canopy(canvas, part) : null;
     for (final wall in part.walls) {
       _wall(canvas, part.source, wall, detail);
     }
+    if (!hasRoof) return;
     _roof(canvas, part, detail);
     for (final item in part.items) {
       _item(canvas, item, detail);

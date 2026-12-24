@@ -90,6 +90,13 @@ class SceneArtist {
         }
       });
 
+  /// Фасады объекта без крыш.
+  ui.Picture recordFacades(String id) => _record((canvas) {
+        for (final part in scene.partsOf(id)) {
+          _buildings.paint(canvas, part, SceneDetail.close, hasRoof: false);
+        }
+      });
+
   /// Силуэт объекта для обводки и свечения.
   Path outlineOf(String id) {
     final stadium = scene.map.objectById(id)?.stadium;

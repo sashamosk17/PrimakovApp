@@ -17,6 +17,12 @@ class CampusNavigation extends ChangeNotifier {
   String? _objectId;
   IndoorBuilding? _building;
   int _level = 0;
+
+  /// Что было открыто в здании, из которого вышли, отдалив карту: приблизят снова — вернётся то же.
+  ({String building, int level, IndoorSpace? space})? _visit;
+
+  /// Что было выбрано на территории, пока в здание не вошли приближением.
+  String? _objectBefore;
   bool _isFloorChosen = false;
   IndoorSpace? _space;
 
@@ -96,6 +102,34 @@ class CampusNavigation extends ChangeNotifier {
   /// К территории; корпус остаётся выбранным.
   void leaveBuilding() {
     _leave();
+    notifyListeners();
+  }
+
+  /// Этаж, который откроется, если приблизить здание.
+  int levelOf(IndoorBuilding building) => switch (_visit) {
+        final v? when v.building == building.code && building.hasLevel(v.level) => v.level,
+        _ => building.entryLevel,
+      };
+
+  /// Здание приблизили настолько, что видно, что внутри.
+  void enterByZoom(IndoorBuilding building) {
+    if (_building != null || route != null) return;
+    final visit = _visit, before = _objectId;
+    _open(building, levelOf(building));
+    _isFloorChosen = _level != building.entryLevel;
+    _space = visit?.building == building.code && _picking == null ? _catalog.space(visit!.space?.id) : null;
+    _objectBefore = before;
+    notifyListeners();
+  }
+
+  /// Карту отдалили: снова видна территория и то, что на ней было выбрано.
+  void leaveByZoom() {
+    final building = _building;
+    if (building == null || route != null) return;
+    _visit = (building: building.code, level: _level, space: _space);
+    final before = _objectBefore;
+    _leave();
+    _objectId = before;
     notifyListeners();
   }
 
@@ -223,6 +257,8 @@ class CampusNavigation extends ChangeNotifier {
   RouteField? get _nextField => _to == null && _from != null ? RouteField.to : (_from == null && _to != null ? RouteField.from : null);
 
   void _open(IndoorBuilding building, int level) {
+    if (_building?.code != building.code) _objectBefore = building.objectId;
+    _visit = null;
     _building = building;
     _objectId = building.objectId;
     _level = level;
@@ -230,6 +266,7 @@ class CampusNavigation extends ChangeNotifier {
 
   void _leave() {
     _building = null;
+    _objectBefore = null;
     _space = null;
     _isFloorChosen = false;
   }

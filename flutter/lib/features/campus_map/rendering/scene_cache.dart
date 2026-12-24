@@ -143,6 +143,15 @@ class SceneCache extends ChangeNotifier {
     return (_object!, _outline!);
   }
 
+  /// Здание, которое раскрывается: целиком, без крыш и силуэт.
+  BuildingShell shell(String id) {
+    if (_shell?.id == id) return _shell!;
+    _shell?.dispose();
+    return _shell = BuildingShell(id, artist.recordObject(id), artist.recordFacades(id), artist.outlineOf(id));
+  }
+
+  BuildingShell? _shell;
+
   String? _objectId;
   ui.Picture? _object;
   Path? _outline;
@@ -244,7 +253,23 @@ class SceneCache extends ChangeNotifier {
   void dispose() {
     _clear();
     _object?.dispose();
+    _shell?.dispose();
     artist.dispose();
     super.dispose();
+  }
+}
+
+class BuildingShell {
+  BuildingShell(this.id, this.whole, this.facades, this.outline);
+
+  final String id;
+  final ui.Picture whole;
+  final ui.Picture facades;
+  final Path outline;
+  late final Rect bounds = outline.getBounds().inflate(4);
+
+  void dispose() {
+    whole.dispose();
+    facades.dispose();
   }
 }
