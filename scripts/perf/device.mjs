@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseMeminfo } from './lib.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
@@ -23,18 +24,10 @@ function run(...a) {
 }
 const shell = c => run('shell', c);
 
-export function parseMeminfo(text) {
-  const kb = re => Number(re.exec(text)?.[1] ?? 0);
-  const mb = v => Math.round(v / 102.4) / 10;
-  return {
-    pss: mb(kb(/TOTAL PSS:\s+(\d+)/)), gl: mb(kb(/^\s+GL mtrack\s+(\d+)/m)), egl: mb(kb(/EGL mtrack\s+(\d+)/)),
-    native: mb(kb(/Native Heap\s+(\d+)/)), dart: mb(kb(/^\s+Unknown\s+(\d+)/m)),
-  };
-}
-
 shell(`mkdir -p ${dir}`);
+// Мост в Git Bash портит пути /data/...: из него запускать с MSYS_NO_PATHCONV=1
 run('push', join(root, 'backend/src/infrastructure/database/demo/demoIndoor.json'), `${dir}/indoor.json`);
-shell(`echo '{"mode":"${mode}","flags":"${process.env.BENCH_FLAGS ?? ''}"}' > ${dir}/config.json; chmod 755 ${dir}; chmod 644 ${dir}/*`);
+shell(`echo '{"mode":"${mode}"}' > ${dir}/config.json; chmod 755 ${dir}; chmod 644 ${dir}/*`);
 shell(`am force-stop ${pkg}; logcat -c; input keyevent KEYCODE_WAKEUP`);
 const started = /TotalTime: (\d+)/.exec(shell(`am start -W -n ${pkg}/com.example.primakov_app.MainActivity ${extra.join(' ')}`))?.[1];
 

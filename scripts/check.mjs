@@ -34,6 +34,7 @@ const paths = mode === 'fast' ? [
   'git ls-files --others --exclude-standard -z',
 ].flatMap(cmd => step('.', cmd, false).split('\0')).filter(Boolean) : [];
 const all = !paths.length || paths.some(p => !/^(flutter|admin-web)\//.test(p));
+step('.', 'node scripts/perf/check.mjs');
 const changed = dir => all || paths.some(p => p.startsWith(dir + '/'));
 if (changed('admin-web')) {
   if (mode === 'full' || !existsSync('admin-web/node_modules') ||
