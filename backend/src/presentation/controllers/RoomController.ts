@@ -1,17 +1,24 @@
-import { NextFunction, Request, Response } from "express";
+import { NextFunction, Response } from "express";
 import { IRoomRepository } from "../../domain/repositories/IRoomRepository";
 import { GetAllRoomsUseCase } from "../../application/room/GetAllRoomsUseCase";
 import { GetRoomByNumberUseCase } from "../../application/room/GetRoomByNumberUseCase";
 import { GetRoomsByBuildingUseCase } from "../../application/room/GetRoomsByBuildingUseCase";
 import { GetRoomsByFloorUseCase } from "../../application/room/GetRoomsByFloorUseCase";
+import { MapViewer } from "../../application/campus/indoorVisibility";
+import { AuthenticatedRequest } from "../types";
 import { respondWithError } from "./respondWithError";
 
 export class RoomController {
-  constructor(private repository: IRoomRepository) { }
+  constructor(private repository: IRoomRepository, private readonly demoMode: boolean) { }
 
-  getAll = async (req: Request, res: Response, next: NextFunction) => {
+  /** Роуты стоят за authMiddleware, поэтому req.user определён. */
+  private viewer(req: AuthenticatedRequest): MapViewer {
+    return { role: req.user!.role, demoMode: this.demoMode };
+  }
+
+  getAll = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const useCase = new GetAllRoomsUseCase(this.repository);
-    const result = await useCase.execute();
+    const result = await useCase.execute(this.viewer(req));
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);
@@ -23,10 +30,10 @@ export class RoomController {
     });
   };
 
-  getByNumber = async (req: Request, res: Response, next: NextFunction) => {
+  getByNumber = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const { number } = req.params;
     const useCase = new GetRoomByNumberUseCase(this.repository);
-    const result = await useCase.execute(number);
+    const result = await useCase.execute(number, this.viewer(req), req.query.building as string | undefined);
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);
@@ -45,10 +52,10 @@ export class RoomController {
     });
   };
 
-  getByBuilding = async (req: Request, res: Response, next: NextFunction) => {
+  getByBuilding = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const { building } = req.params;
     const useCase = new GetRoomsByBuildingUseCase(this.repository);
-    const result = await useCase.execute(building);
+    const result = await useCase.execute(building, this.viewer(req));
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);
@@ -60,11 +67,11 @@ export class RoomController {
     });
   };
 
-  getByFloor = async (req: Request, res: Response, next: NextFunction) => {
+  getByFloor = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const { building, floor } = req.params;
     const useCase = new GetRoomsByFloorUseCase(this.repository);
     // Этаж проверен floorParamsSchema в roomRoutes
-    const result = await useCase.execute(building, Number(floor));
+    const result = await useCase.execute(building, Number(floor), this.viewer(req));
 
     if (result.isFailure) {
       return respondWithError(res, next, result.error);

@@ -16,6 +16,8 @@ function makeRoom(fields: Partial<Room> = {}): Room {
     building: "A",
     floor: 1,
     isActive: true,
+    access: "all",
+    isDemo: false,
     createdAt: CREATED,
     updatedAt: CREATED,
     ...fields,
@@ -48,6 +50,11 @@ describeWithDb("PostgresRoomRepository (Postgres)", () => {
         latitude: 55.75222,
         longitude: 37.61556,
         description: "Сцена",
+        nameEn: "Assembly hall",
+        block: "N",
+        type: "hall",
+        access: "staff",
+        isDemo: true,
       }),
     );
 
@@ -90,10 +97,41 @@ describeWithDb("PostgresRoomRepository (Postgres)", () => {
     const active = await save(makeRoom());
     const closed = await save(makeRoom({ number: "102", isActive: false }));
 
-    expect((await repo.getByNumber("101")).value?.id).toBe(active.id);
-    expect((await repo.getByNumber("102")).value).toBeNull();
+    expect((await repo.getByNumber("101")).value.map((r) => r.id)).toEqual([active.id]);
+    expect((await repo.getByNumber("102")).value).toEqual([]);
     expect((await repo.getById(closed.id)).value?.isActive).toBe(false);
     expect((await repo.getById(randomUUID())).value).toBeNull();
+  });
+
+  it("номер повторяется в разных корпусах: недемонстрационные первыми, затем по корпусу; в одном корпусе — ошибка", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    await save(makeRoom({ building: "0", isDemo: true }));
+    await save(makeRoom({ building: "C" }));
+    await save(makeRoom({ building: "B" }));
+
+    expect((await repo.getByNumber("101")).value.map((r) => r.building)).toEqual(["B", "C", "0"]);
+    expect((await repo.save(makeRoom({ building: "B" }))).isFailure).toBe(true);
+  });
+
+  it("на опубликованных планах — только активные, проверенные или демонстрационные, с точным корпусом", async () => {
+    const version = async (status: string) => (await db.pool.query(
+      "INSERT INTO map_versions (package, title, status, checksum, source) VALUES ($1, 't', $1, repeat('0', 64), 's') RETURNING id", [status]
+    )).rows[0].id as string;
+    const [published, archived] = [await version("published"), await version("archived")];
+    const place = async (building: string, mapVersion: string | null, verification: string, fields: Partial<Room> = {}) => {
+      const room = await save(makeRoom({ building, ...fields }));
+      await db.pool.query("UPDATE rooms SET map_version_id = $2, verification = $3 WHERE id = $1", [room.id, mapVersion, verification]);
+    };
+    await place("OK", published, "verified");
+    await place("DEMO", published, "unverified", { isDemo: true });
+    await place("UNVERIFIED", published, "unverified");
+    await place("ARCHIVED", archived, "verified");
+    await place("NOPLAN", null, "verified");
+    await place("OFF", published, "verified", { isActive: false });
+
+    const refs = ["OK", "DEMO", "UNVERIFIED", "ARCHIVED", "NOPLAN", "OFF"].map((building) => ({ building, number: "101" }));
+    expect((await repo.findOnPublishedPlans(refs)).value.map((r) => r.building).sort()).toEqual(["DEMO", "OK"]);
+    expect((await repo.findOnPublishedPlans([{ building: "OK", number: "102" }])).value).toEqual([]);
   });
 
   it("update меняет поля и updatedAt", async () => {
@@ -120,6 +158,7 @@ describeWithDb("PostgresRoomRepository (Postgres)", () => {
     });
     expect((await repo.getAll()).isFailure).toBe(true);
     expect((await repo.getByNumber("101")).isFailure).toBe(true);
+    expect((await repo.findOnPublishedPlans([{ building: "A", number: "101" }])).isFailure).toBe(true);
     expect((await repo.getByBuilding("A")).isFailure).toBe(true);
     expect((await repo.getByFloor("A", 1)).isFailure).toBe(true);
   });

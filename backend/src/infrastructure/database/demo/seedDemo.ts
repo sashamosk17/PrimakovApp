@@ -5,9 +5,13 @@
  * Каждый запуск намеренно возвращает учёткам DEMO_ACCOUNTS демо-пароль, роль и активность
  * (даже если пароль сменили или учётку удалили), а всем учёткам, отключённым миграцией 033, — демо-пароль.
  */
+import fs from "fs";
+import path from "path";
 import { Pool, PoolClient } from "pg";
+import { ImportIndoorPackageUseCase } from "../../../application/campus/ImportIndoorPackageUseCase";
 import { Role } from "../../../shared/types";
 import { runMigrations } from "../migrations/migrationRunner";
+import { PostgresIndoorMapRepository } from "../postgres/PostgresIndoorMapRepository";
 import { DemoAccountIds, DemoContentSummary, seedDemoContent } from "./demoContent";
 import { moscowDate } from "./demoDates";
 
@@ -47,7 +51,10 @@ export interface DemoSeedOptions {
   readonly useExistingAccounts?: boolean;
 }
 
-export interface DemoSeedSummary extends DemoAccountsSummary, DemoContentSummary {}
+export interface DemoSeedSummary extends DemoAccountsSummary, DemoContentSummary {
+  /** Помещения с номером на опубликованных демо-планах. */
+  readonly indoorRooms: number;
+}
 
 interface DemoAccountsSummary {
   /** Демо-учётки из DEMO_ACCOUNTS, созданные или приведённые к демо-состоянию. */
@@ -99,12 +106,24 @@ async function upsertDemoAccounts(
   return { summary: { accounts: DEMO_ACCOUNTS.length, restored: restored.rowCount ?? 0 }, ids };
 }
 
+/** Публикует вымышленные планы этажей. Повторный запуск с тем же файлом ничего не меняет. */
+async function publishDemoIndoor(pool: Pool): Promise<number> {
+  const raw: unknown = JSON.parse(fs.readFileSync(path.join(__dirname, "demoIndoor.json"), "utf-8"));
+  const result = await new ImportIndoorPackageUseCase(new PostgresIndoorMapRepository(pool)).execute(raw, { publish: true, dryRun: false, demoMode: true });
+  if (result.isFailure) throw new Error(`Демо-планы не опубликованы: ${result.error}`);
+  if (!result.value.ok) {
+    const errors = result.value.issues.filter((issue) => issue.severity === "error").map((issue) => `${issue.path}: ${issue.message}`);
+    throw new Error(`Демо-планы не опубликованы: ${errors.slice(0, 5).join("; ")}`);
+  }
+  return result.value.content.rooms;
+}
+
 const DEMO_GROUPS: readonly string[] = [
   ...new Set(DEMO_ACCOUNTS.flatMap((a) => (a.role === "STUDENT" && a.groupName ? [a.groupName] : []))),
 ];
 
 /**
- * Приводит схему к актуальной и создаёт демо-учётки, меню, расписание и сторис. Идемпотентен.
+ * Приводит схему к актуальной и создаёт демо-учётки, меню, расписание, сторис и планы этажей. Идемпотентен.
  * Без demoMode бросает ошибку, не обращаясь к БД.
  * today (YYYY-MM-DD) — первый день меню и расписания, по умолчанию сегодня по Москве.
  */
@@ -119,6 +138,12 @@ export async function seedDemo(
   }
   await runMigrations(pool);
 
+  const content = await seedAccountsAndContent(pool, today, options);
+  // Отдельной транзакцией: у импорта планов своя блокировка
+  return { ...content, indoorRooms: await publishDemoIndoor(pool) };
+}
+
+async function seedAccountsAndContent(pool: Pool, today: string, options: DemoSeedOptions): Promise<Omit<DemoSeedSummary, "indoorRooms">> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

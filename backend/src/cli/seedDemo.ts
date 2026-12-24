@@ -30,6 +30,7 @@ async function main(): Promise<void> {
     });
     console.log(`✓ Демо-учёток: ${summary.accounts}, восстановлено после 033: ${summary.restored}`);
     console.log(`✓ Создано меню: ${summary.menus}, расписаний: ${summary.schedules}; сторис обновлено: ${summary.stories}`);
+    console.log(`✓ Демо-планы этажей опубликованы, кабинетов: ${summary.indoorRooms}`);
   } catch (error) {
     console.error("✗ Демо-данные не созданы:", describeError(error));
     process.exitCode = 1;

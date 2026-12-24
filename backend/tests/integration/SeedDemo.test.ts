@@ -17,6 +17,8 @@ import {
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { PostgresSessionRepository } from "../../src/infrastructure/database/postgres/PostgresSessionRepository";
 import { AuthService } from "../../src/domain/services/AuthService";
+import { ResolveLessonRoomsUseCase } from "../../src/application/schedule/ResolveLessonRoomsUseCase";
+import { PostgresRoomRepository } from "../../src/infrastructure/database/postgres/PostgresRoomRepository";
 
 const migrationsDir = path.join(__dirname, "../../src/infrastructure/database/migrations");
 const adminUrl = process.env.MIGRATION_TEST_DATABASE_URL;
@@ -218,6 +220,33 @@ describeWithDb("seedDemo на чистой БД", () => {
       )).toBe(0);
     });
 
+    it("в каждом расписании по два урока с планом без дублей, и их кабинеты находятся", async () => {
+      const { rows } = await pool.query(
+        `SELECT l.subject, l.start_time::text AS start, l.room_building AS building, l.room_number AS number, l.floor, count(*)::int AS n
+           FROM schedules s JOIN lessons l ON l.schedule_id = s.id
+          WHERE s.group_id = ANY($1) AND s.date BETWEEN $2::date AND $2::date + 13 AND l.room_building <> 'A'
+          GROUP BY 1, 2, 3, 4, 5 ORDER BY 2`,
+        [groups, today]
+      );
+      expect(rows).toEqual([
+        { subject: "Демо: робототехника", start: expect.stringMatching(/^14:45/), building: "DEMO-1", number: "205", floor: 2, n: 24 },
+        { subject: "Демо: студия движения", start: expect.stringMatching(/^15:45/), building: "DEMO-2", number: "101", floor: 1, n: 24 },
+      ]);
+
+      const resolved = await new ResolveLessonRoomsUseCase(new PostgresRoomRepository(pool)).execute(rows, { role: "STUDENT", demoMode: true });
+      for (const { building, number, floor } of rows) {
+        const id = resolved.value({ building, number });
+        const { rows: found } = await pool.query("SELECT floor, is_demo FROM rooms WHERE id = $1", [id]);
+        expect(found).toEqual([{ floor, is_demo: true }]);
+      }
+    });
+
+    it("демо-планы опубликованы одной версией, повторный запуск новую не создаёт", async () => {
+      const { rows } = await pool.query("SELECT package, status, is_demo FROM map_versions");
+      expect(rows).toEqual([{ package: "demo", status: "published", is_demo: true }]);
+      expect(await count("SELECT id FROM rooms WHERE is_demo")).toBeGreaterThan(100);
+    });
+
     it("демо-ученики состоят в классах, у которых есть расписание", async () => {
       const students = DEMO_ACCOUNTS.filter((a) => a.role === "STUDENT").map((a) => a.email);
       const { rows } = await pool.query("SELECT DISTINCT group_name FROM users WHERE email = ANY($1) ORDER BY 1", [students]);
@@ -254,7 +283,13 @@ describeWithDb("seedDemo на чистой БД", () => {
       await seedDemo(pool, true, seed.day);
 
       expect((await menuItems()).filter((i) => menuIds.has(i.menu_id))).toEqual(itemsBefore);
-      expect((await lessons()).filter((l) => scheduleIds.has(l.schedule_id))).toEqual(lessonsBefore);
+      // В существующее расписание добавляются только два урока с кабинетами на демо-плане
+      const lessonsAfter = (await lessons()).filter((l) => scheduleIds.has(l.schedule_id));
+      const ids = new Set(lessonsBefore.map((l) => l.id));
+      expect(lessonsAfter.filter((l) => ids.has(l.id))).toEqual(lessonsBefore);
+      const added = lessonsAfter.filter((l) => !ids.has(l.id));
+      expect(added.length).toBeGreaterThan(0);
+      expect(added.every((l) => l.subject.startsWith("Демо: ") && l.room_building.startsWith("DEMO-"))).toBe(true);
       expect(await count("SELECT date, meal_type FROM canteen_menu GROUP BY date, meal_type HAVING count(*) > 1")).toBe(0);
       expect(await count("SELECT group_id, date FROM schedules GROUP BY group_id, date HAVING count(*) > 1")).toBe(0);
     });

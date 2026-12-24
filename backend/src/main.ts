@@ -17,6 +17,7 @@ import { ratingRoutes } from "./presentation/routes/ratingRoutes";
 import { storyRoutes } from "./presentation/routes/storyRoutes";
 import { announcementRoutes } from "./presentation/routes/announcementRoutes";
 import { roomRoutes } from "./presentation/routes/roomRoutes";
+import { campusRoutes } from "./presentation/routes/campusRoutes";
 import { requestRoutes } from "./presentation/routes/requestRoutes";
 import { canteenRoutes } from "./presentation/routes/canteenRoutes";
 import { userRoutes } from "./presentation/routes/userRoutes";
@@ -56,6 +57,7 @@ import {
   PostgresStoryRepository,
   PostgresAnnouncementRepository,
   PostgresRoomRepository,
+  PostgresIndoorMapRepository,
   PostgresRequestRepository,
   PostgresCanteenMenuRepository,
   PostgresSubjectRepository,
@@ -115,6 +117,8 @@ async function startServer() {
     const storyRepository = new PostgresStoryRepository(pool);
     const ratingRepository = new PostgresRatingRepository(pool);
     const roomRepository = new PostgresRoomRepository(pool);
+    const indoorMapRepository = new PostgresIndoorMapRepository(pool);
+    const demoMode = isDemoMode();
     const requestRepository = new PostgresRequestRepository(pool);
     const canteenMenuRepository = new PostgresCanteenMenuRepository(pool);
     const subjectRepository = new PostgresSubjectRepository(pool);
@@ -235,13 +239,14 @@ async function startServer() {
       gradeRepository,
       deadlineRepository,
     }));
-    app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
+    app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository, { roomRepository, demoMode }));
     app.use("/api/deadlines", deadlineRoutes(deadlineRepository, processDeadlineNotificationsUseCase));
     app.use("/api/notifications", notificationRoutes(userNotificationRepository));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
     app.use("/api/stories", storyRoutes(storyRepository, auditRepository));
     app.use("/api/announcements", announcementRoutes(announcementRepository));
-    app.use("/api/rooms", roomRoutes(roomRepository));
+    app.use("/api/rooms", roomRoutes(roomRepository, { demoMode }));
+    app.use("/api/campus", campusRoutes(indoorMapRepository, { demoMode }));
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
     app.use("/api/grades", gradeRoutes(gradeRepository));
@@ -267,6 +272,8 @@ async function startServer() {
         boardingHours,
         deadlineRepository,
         notifySubstitution,
+        indoorMapRepository,
+        demoMode,
       })
     );
 

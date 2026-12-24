@@ -172,6 +172,25 @@ async function expectNotificationsTable(pool: Pool): Promise<void> {
   expect(await count()).toBe(0);
 }
 
+/** Планы этажей: номер кабинета уникален в корпусе, прежние кабинеты — ручные и непроверенные, повтор миграции безопасен. */
+async function expectIndoorMaps(pool: Pool): Promise<void> {
+  const { rows: before } = await pool.query("SELECT count(*)::int AS n FROM rooms");
+  expect(before[0].n).toBeGreaterThan(0);
+  const { rows } = await pool.query("SELECT DISTINCT verification, is_demo, source, access, map_version_id FROM rooms");
+  expect(rows).toEqual([{ verification: "unverified", is_demo: false, source: "manual", access: "all", map_version_id: null }]);
+
+  const insert = (building: string, access = "all") =>
+    pool.query("INSERT INTO rooms (number, building, floor, access) VALUES ('I-059', $1, 1, $2)", [building, access]);
+  await insert("X");
+  await insert("Y");
+  await expect(insert("X")).rejects.toThrow(/uq_rooms_building_number/);
+  await expect(insert("Z", "secret")).rejects.toThrow(/rooms_access_check/);
+
+  await pool.query(fs.readFileSync(path.join(migrationsDir, "059_AddIndoorMaps.sql"), "utf-8"));
+  await pool.query("DELETE FROM rooms WHERE number = 'I-059'");
+  expect((await pool.query("SELECT count(*)::int AS n FROM rooms")).rows).toEqual(before);
+}
+
 let clockShift = 0;
 
 async function migrate(pool: Pool, lock?: MigrationLockOptions): Promise<void> {
@@ -370,6 +389,10 @@ describeWithDb("Миграции на чистой БД", () => {
     await expectNotificationsTable(pool);
   });
 
+  it("059: планы этажей и номер кабинета в пределах корпуса", async () => {
+    await expectIndoorMaps(pool);
+  });
+
   it("BE-106: view active_requests и service_requests удалены", async () => {
     await expectRequestViewsDropped(pool);
   });
@@ -556,6 +579,11 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
   it("BE-176: таблица notifications работает и на прод-томе из init.sql", async () => {
     await expectNotificationsTable(pool);
+  });
+
+  it("059: планы этажей и номер кабинета в пределах корпуса — и на прод-томе из init.sql", async () => {
+    await pool.query("INSERT INTO rooms (number, building, floor) SELECT '101', 'A', 1 WHERE NOT EXISTS (SELECT 1 FROM rooms)");
+    await expectIndoorMaps(pool);
   });
 
   it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {

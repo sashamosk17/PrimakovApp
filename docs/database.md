@@ -211,7 +211,7 @@
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор аудитории |
-| `number` | `VARCHAR(20)` | Нет | `UNIQUE` | Номер кабинета (например, `304`, `А-12`) |
+| `number` | `VARCHAR(20)` | Нет | `UNIQUE (building, number)` (`059`) | Номер кабинета (например, `304`, `А-12`) |
 | `name` | `VARCHAR(100)`| Да | — | Название (например, `Лаборатория физики`) |
 | `building` | `VARCHAR(50)` | Нет | `DEFAULT 'Main'` | Корпус (`Main`, `A`, `B`) |
 | `floor` | `INTEGER` | Нет | `CHECK (floor BETWEEN -1 AND 6)` | Номер этажа |
@@ -220,8 +220,26 @@
 | `longitude` | `DECIMAL(11,8)`| Да| — | Гео-координата для карты кампуса |
 | `description` | `TEXT` | Да | — | Оснащение (проектор, интерактивная доска) |
 | `is_active` | `BOOLEAN` | Нет | `DEFAULT true` | Доступность для занятий |
+| `name_en`, `block` | `VARCHAR` | Да | — | Английское название, блок корпуса |
+| `type` | `VARCHAR(20)` | Да | `CHECK` по списку типов | Назначение помещения |
+| `access` | `VARCHAR(10)` | Нет | `DEFAULT 'all'`, `all` / `staff` | `staff` ученику не отдаётся |
+| `map_key`, `map_version_id` | `VARCHAR(64)`, `UUID` | Да | FK → `map_versions`, `ON DELETE SET NULL` | Помещение на опубликованном плане |
+| `verification` | `VARCHAR(10)` | Нет | `DEFAULT 'unverified'` | Подтверждён ли кабинет утверждёнными данными |
+| `source` | `VARCHAR(10)` | Нет | `DEFAULT 'manual'` | `manual`, `registry`, `plan` — кто ведёт запись |
+| `is_demo` | `BOOLEAN` | Нет | `DEFAULT false` | Вымышленный кабинет, отдаётся только при `DEMO_MODE=true` |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата занесения в реестр |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата обновления |
+
+Столбцы после `is_active` добавлены миграцией `059_AddIndoorMaps.sql`.
+
+#### Планы этажей: `map_versions`, `map_publications`, `floor_plans`
+Миграция: `059_AddIndoorMaps.sql`. Формат данных и правила — в [campus_indoor.md](campus_indoor.md).
+
+| Таблица | Содержимое | Ограничения |
+| :--- | :--- | :--- |
+| `map_versions` | Версия пакета: статус, `is_demo`, контрольная сумма, источник, `approval`, корпуса, граф проходов; для списка кабинетов — строки файла | `UNIQUE (package, checksum)`; одна `published` на пакет (частичный уникальный индекс) |
+| `map_publications` | Публикации по порядку: снимок кабинетов до и после, `reverted_at` у отменённых | FK → `map_versions`, `ON DELETE CASCADE` |
+| `floor_plans` | Контур, проёмы и помещения одного этажа в `JSONB` | `UNIQUE (version_id, building, level)` |
 
 ---
 
@@ -585,4 +603,5 @@
 | `056` | `056_AlignServerSchema.sql` | BE-260: приводит старую базу сервера к схеме миграций: `stories.image_url`, `stories.author_id` и `announcements.content` необязательны, у `story_views` появляются `id` по умолчанию и уникальная пара (повторные просмотры удаляются, остаётся самый ранний), `menu_items.name` — до 255 знаков, удалено неиспользуемое `todays_menu`. На чистой базе ничего не меняет. |
 | `057` | `057_AddBoardingHistoryIndexes.sql` | BE-253: индекс `idx_boarding_checkins_student_date` вместо `idx_boarding_checkins_student` и частичный `idx_weekend_leave_approved_return`. Данные не меняются. |
 | `058` | `058_AddLeavePendingNotice.sql` | BE-257: колонка `weekend_leave_requests.pending_notice` и частичный индекс по ней. Прежние решения (`NULL`) не досылаются. |
+| `059` | `059_AddIndoorMaps.sql` | Планы этажей: таблицы `map_versions`, `map_publications`, `floor_plans`, новые столбцы `rooms`. Номер кабинета уникален в пределах корпуса, а не школы. Прежние записи `rooms` не удаляются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

@@ -416,7 +416,18 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/rooms/building/:building` | Да | Аудитории корпуса (`A`, `B`, `Main`) |
 | `GET` | `/api/rooms/building/:building/floor/:floor` | Да | Аудитории конкретного этажа (целое число, иначе `400`) |
 
+Номер уникален в пределах корпуса, поэтому у `/api/rooms/:number` есть необязательный параметр `?building=`; без него при повторе номера возвращается первая запись, настоящие кабинеты раньше демонстрационных. Служебные кабинеты ученику не отдаются, демонстрационные — только при `DEMO_MODE=true`. В ответе также `nameEn`, `block`, `type`, `access`, `isDemo`.
+
 Все маршруты аудиторий — для любой вошедшей роли; без токена или с невалидным токеном → `401` (BE-34, `authMiddleware` на весь роутер).
+
+---
+
+### 2.8а. Планы этажей (`/api/campus`, `/api/admin/campus`)
+Реализация: [campusRoutes.ts](../backend/src/presentation/routes/campusRoutes.ts) | [CampusController.ts](../backend/src/presentation/controllers/CampusController.ts) | [CampusAdminController.ts](../backend/src/presentation/controllers/CampusAdminController.ts)
+
+Маршруты, ответы, правила доступа и формат импорта — в [campus_indoor.md](campus_indoor.md). Чтение — любая вошедшая роль, служебные помещения скрыты от STUDENT; версии, импорт, публикация и откат — ADMIN и SUPERADMIN.
+
+Уроки в `GET /api/schedule/*` получают необязательные `building` и `roomId`, если кабинет есть на опубликованном плане и доступен роли.
 
 ---
 
