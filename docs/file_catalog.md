@@ -377,6 +377,7 @@
 | `canteen_menu_screen.dart` | Меню столовой: Завтрак/Обед/Полдник, расчет калорий, КБЖУ, бейджи аллергенов. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
 | `rooms_list_screen.dart` | Навигационный справочник аудиторий кампуса с фильтрами по этажам и корпусам. |
+| `features/campus_map/` | Карта кампуса: `domain`, `data`, `rendering`, `camera`, `ui`. Данные — `assets/campus/campus_map.json`, их собирает `tool/campus_map/build_campus_map.py`. |
 | `create_request_screen.dart` | Оформление сервисной заявки на IT-помощь, ремонт или клининг. |
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 

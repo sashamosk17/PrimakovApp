@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primakov_app/config/api_config.dart';
 import 'package:primakov_app/config/app_theme.dart';
+import 'package:primakov_app/features/campus_map/ui/campus_map_screen.dart';
 import 'package:primakov_app/main.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/models/grades.dart';
@@ -176,7 +177,8 @@ final screens = <String, Widget Function()>{
   'заявки': () => const MyRequestsScreen(),
   'новая заявка': () => const CreateRequestScreen(),
   'объявления': () => const AnnouncementsScreen(),
-  'карта': () => const RoomsListScreen(),
+  'карта': () => const CampusMapScreen(),
+  'кабинеты': () => const RoomsListScreen(),
   'успеваемость': () => const GradesScreen(),
   'кубок': () => const HouseCupScreen(),
   'пансион': () => const BoardingScreen(),

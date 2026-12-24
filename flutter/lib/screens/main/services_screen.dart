@@ -12,7 +12,7 @@ import '../../config/app_localizations.dart';
 import '../../utils/directory_search_debouncer.dart';
 import '../../config/app_spacing.dart';
 import '../canteen_menu_screen.dart';
-import '../rooms_list_screen.dart';
+import '../../features/campus_map/ui/campus_map_screen.dart';
 import '../my_requests_screen.dart';
 import '../announcements_screen.dart';
 import '../teacher_ratings_screen.dart';
@@ -376,7 +376,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (context) => const RoomsListScreen(),
+                              builder: (context) => const CampusMapScreen(),
                             ),
                           );
                         },

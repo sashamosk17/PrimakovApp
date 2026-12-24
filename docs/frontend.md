@@ -92,12 +92,28 @@ graph TD
 | **CanteenMenuScreen** | [canteen_menu_screen.dart](../flutter/lib/screens/canteen_menu_screen.dart) | Меню столовой с табами по приемам пищи (Завтрак, Обед, Полдник), подсчет калорий, КБЖУ, бейджи аллергенов и цен. | `canteenProvider`. Выбор даты через календарь. Фильтрация блюд по категориям (Супы, Горячее, Салаты). |
 | **TeacherRatingsScreen**| [teacher_ratings_screen.dart](../flutter/lib/screens/teacher_ratings_screen.dart)| Список учителей, текущий рейтинг звезд 1-5, модальный диалог выставления анонимного отзыва. | `ratingProvider`, `userProvider` (список учителей). Защита от повторного голоса. Список отзывов запрашивается и показывается только ADMIN/SUPERADMIN (остальным `GET /api/ratings` отвечает 403). |
 | **RoomsListScreen** | [rooms_list_screen.dart](../flutter/lib/screens/rooms_list_screen.dart) | Справочник аудиторий кампуса гимназии, поиск по номеру, фильтры по корпусам (`A`, `B`, `Main`) и этажам (1-4). | `roomProvider`. Карточки аудиторий с указанием вместимости и описания. |
+| **CampusMapScreen** | [campus_map_screen.dart](../flutter/lib/features/campus_map/ui/campus_map_screen.dart) | Объёмная карта территории: масштаб, выбор корпуса или блока, карточка объекта, поиск, RU/EN, обе темы, работает без сети. Открывается плиткой «Карта» в «Сервисах»; список кабинетов — кнопкой в шапке карты. | `campusMapProvider` (данные из `assets/campus/campus_map.json`). |
 | **MyRequestsScreen** | [my_requests_screen.dart](../flutter/lib/screens/my_requests_screen.dart) | Список, обновление, статус и раскрытие истории ответов. | `requestProvider`, `requestCommentsProvider`. |
 | **CreateRequestScreen**| [create_request_screen.dart](../flutter/lib/screens/create_request_screen.dart)| Оформление внутренней заявки на IT-помощь, ремонт мебели или клининг помещения. Выбор типа, приоритета, аудитории. | `requestProvider`, `roomProvider` (для дропдауна выбора кабинета). |
 | **AnnouncementsScreen**| [announcements_screen.dart](../flutter/lib/screens/announcements_screen.dart)| Интерактивная лента объявлений. По нажатию открывается модальное окно (Apple-style Bottom Sheet) с полным текстом объявления (`SelectableText`), кнопкой копирования текста в буфер обмена и возможностью поделиться. Фильтры по категориям. | `announcementProvider`. |
 
+### 2.3.1. Модуль карты кампуса (`features/campus_map/`)
+| Слой | Что делает |
+| :--- | :--- |
+| `domain/` | Модель территории в метрах: покрытия, разметка, парковки, деревья, объекты; поиск, геометрия. Об экране не знает |
+| `data/` | Загрузка JSON; для данных с сервера заменяется только провайдер |
+| `rendering/` | Проекция, сцена (порядок отрисовки, попадание нажатия), палитра, раскладка подписей. Рисование разделено: `ground_artist`, `building_artist`, `tree_artist`; их собирает `scene_artist` |
+| `camera/` | Положение, пределы, перевод «экран ↔ сцена» |
+| `ui/` | Жесты и полёты камеры, карточка, поиск |
+
+- Сцена записывается в `Picture`, на экран идёт растровый снимок с запасом по краям. Он обновляется, когда камера остановилась, вышла за его край или масштаб изменился в 1,8 раза.
+- Деревья на общем и среднем плане — заранее нарисованные спрайты (`drawAtlas`), вблизи — контуры; крупный план записывается только для видимой области.
+- На вертикальном экране север сверху, на широком — слева.
+- Геометрию собирает `flutter/tool/campus_map/build_campus_map.py`; JSON вручную не правится. Источники, парковки и точность — в [campus_map_survey.md](campus_map_survey.md). Высоты приблизительные, число рядов окон — рисунок, а не официальная этажность.
+- Снимки: [docs/screenshots/campus_map](screenshots/campus_map).
+
 ### 2.4. Доступность и ошибки
-- У каждой команды есть имя, цель нажатия от 48 dp, контраст текста от 4,5 в обеих темах. Проверяют `test/screens_accessibility_test.dart` и `test/screens_contrast_test.dart` на 19 экранах; новый экран добавляется в `test/helpers/app_screens.dart`.
+- У каждой команды есть имя, цель нажатия от 48 dp, контраст текста от 4,5 в обеих темах. Проверяют `test/screens_accessibility_test.dart` и `test/screens_contrast_test.dart` на 20 экранах; новый экран добавляется в `test/helpers/app_screens.dart`.
 - Ширина от 320 до 1440 dp — `test/adaptive_layout_test.dart`. Плитки сервисов: от 2 до 4 колонок.
 - Текст исключения на экран не выводится: `lib/config/ui_error.dart` даёт понятное сообщение, `ApiFailure` различает нет сети, 429 со сроком и отказ сервера.
 - Рейтинги видят ученик и администрация, личные оценки — ученик: `UserRole.canOpenRatings`, `canRateTeachers`, `hasPersonalGrades` (FL-33).

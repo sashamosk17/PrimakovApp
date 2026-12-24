@@ -1,0 +1,130 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/painting.dart';
+
+import '../domain/campus_map.dart';
+import '../domain/geometry.dart';
+import 'building_artist.dart';
+import 'campus_palette.dart';
+import 'campus_scene.dart';
+import 'ground_artist.dart';
+import 'tree_artist.dart';
+
+/// Насколько подробно рисовать: общий вид, корпуса, крупный план.
+enum SceneDetail {
+  overview,
+  standard,
+  close;
+
+  static SceneDetail forZoom(double zoom) => zoom < .8 ? overview : (zoom < 3.6 ? standard : close);
+}
+
+/// Переводит сцену в готовые к повтору [ui.Picture]. Состояния не хранит — кэширует вызывающий.
+class SceneArtist {
+  SceneArtist(this.scene, this.palette)
+      : _ground = GroundArtist(scene, palette),
+        _buildings = BuildingArtist(scene, palette),
+        _trees = TreeArtist(palette);
+
+  final CampusScene scene;
+  final CampusPalette palette;
+  final GroundArtist _ground;
+  final BuildingArtist _buildings;
+  final TreeArtist _trees;
+
+  /// Куда падает тень от метра высоты, в метрах повёрнутой территории.
+  static const Offset _sun = Offset(0.66, -0.26);
+
+  Offset _project(Offset p) => scene.projection.project(p);
+
+  /// [within] — область сцены: крупному плану незачем записывать всю территорию.
+  ui.Picture recordScene(SceneDetail detail, {Rect? within}) => _record((canvas) {
+        // Запас на тени от построек за краем области
+        final area = within?.inflate(20);
+        final solids = area == null ? scene.solids : [for (final s in scene.solids) if (area.overlaps(s.bounds)) s];
+        _ground.paint(canvas);
+        _shadows(canvas, solids, detail);
+        final group = <SceneTree>[];
+        void flush() {
+          _trees.paintGroup(canvas, group);
+          group.clear();
+        }
+
+        for (final solid in solids) {
+          switch (solid) {
+            case ScenePart():
+              flush();
+              _buildings.paint(canvas, solid, detail);
+            case SceneTree():
+              // Вблизи спрайт размылся бы, поэтому там крона рисуется контурами
+              detail == SceneDetail.close ? _trees.paint(canvas, solid, isDetailed: true, isClose: true) : group.add(solid);
+          }
+        }
+        flush();
+        _ground.fadeEdges(canvas);
+      });
+
+  /// Один объект поверх затемнённой сцены.
+  ui.Picture recordObject(String id) => _record((canvas) {
+        final stadium = scene.map.objectById(id)?.stadium;
+        if (stadium != null) _ground.stadium(canvas, stadium);
+        for (final part in scene.partsOf(id)) {
+          _buildings.paint(canvas, part, SceneDetail.close);
+        }
+      });
+
+  /// Силуэт объекта для обводки и свечения.
+  Path outlineOf(String id) {
+    final stadium = scene.map.objectById(id)?.stadium;
+    if (stadium != null) return polygonPath(stadiumOutline(stadium).map(_project));
+    return scene.partsOf(id).fold(Path(), (path, part) => Path.combine(PathOperation.union, path, part.silhouette));
+  }
+
+  void dispose() => _trees.dispose();
+
+  static ui.Picture _record(void Function(Canvas) draw) {
+    final recorder = ui.PictureRecorder();
+    draw(Canvas(recorder));
+    return recorder.endRecording();
+  }
+
+  /// Тени собраны в общие контуры: перекрытия не темнеют дважды, размытие считается один раз.
+  void _shadows(Canvas canvas, List<SceneSolid> solids, SceneDetail detail) {
+    final isClose = detail == SceneDetail.close;
+    final projection = scene.projection;
+    final cast = Path(), contact = Path(), crowns = Path();
+    for (final solid in solids) {
+      switch (solid) {
+        case ScenePart(:final footprint, :final source):
+          final offset = _sun * source.height * projection.heightScale;
+          final hull = normalized(convexHull([...footprint, for (final p in footprint) p + offset]));
+          cast.addPolygon([for (final p in hull) projection.projectRotated(p)], true);
+          contact.addPolygon([for (final p in footprint) projection.projectRotated(p)], true);
+        case SceneTree():
+          if (isClose) TreeArtist.addShadow(crowns, solid);
+      }
+    }
+    Paint soft(double strength, double blur) => Paint()
+      ..color = palette.shadow.withValues(alpha: palette.shadow.a * strength)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur);
+    if (!isClose) _trees.paintShadows(canvas, solids.whereType<SceneTree>().toList());
+    canvas
+      ..drawPath(crowns, soft(.6, .7))
+      ..drawPath(contact, soft(.85, 2.4))
+      ..drawPath(cast, soft(.8, .8));
+    if (!palette.isDark) return;
+    // Вечером свет атриума ложится на землю вокруг
+    final glow = Path();
+    for (final part in solids.whereType<ScenePart>()) {
+      if (part.source.material == FacadeMaterial.glass || part.source.material == FacadeMaterial.colonnade) {
+        glow.addPolygon([for (final p in part.footprint) projection.projectRotated(p)], true);
+      }
+    }
+    canvas.drawPath(
+      glow,
+      Paint()
+        ..color = palette.windowLit.withValues(alpha: .34)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+  }
+}
