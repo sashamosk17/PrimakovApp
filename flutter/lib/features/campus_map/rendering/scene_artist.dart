@@ -106,6 +106,7 @@ class SceneArtist {
 
   void dispose() {
     _trees.dispose();
+    _ground.dispose();
     if (_hasGround) _groundPicture.dispose();
     for (final picture in _parts.values) {
       picture.dispose();

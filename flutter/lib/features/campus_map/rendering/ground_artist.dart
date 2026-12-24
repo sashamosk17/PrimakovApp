@@ -5,6 +5,7 @@ import '../domain/campus_map.dart';
 import '../domain/geometry.dart';
 import 'campus_palette.dart';
 import 'campus_scene.dart';
+import 'soft_patch.dart';
 
 Path polygonPath(Iterable<Offset> points) => Path()..addPolygon(points.toList(), true);
 Path linePath(Iterable<Offset> points) => Path()..addPolygon(points.toList(), false);
@@ -21,6 +22,9 @@ class GroundArtist {
 
   final CampusScene scene;
   final CampusPalette palette;
+
+  /// Размытые пятна: они повторяются в каждом тайле, поэтому размываются один раз.
+  final List<SoftPatch> _patches = [];
 
   Offset _project(Offset p) => scene.projection.project(p);
 
@@ -105,10 +109,10 @@ class GroundArtist {
     canvas.save();
     // Луг совпадает с фоном, поэтому его край не обрезаем: иначе видна прямая граница пятен
     if (surface.kind != SurfaceKind.wild) canvas.clipPath(clip);
-    canvas
+    _soft(canvas, light.getBounds().expandToInclude(dark.getBounds()).inflate(15), (canvas) => canvas
       ..drawPath(light, soft(Color.lerp(color, palette.surfaces[SurfaceKind.dirt], .30)!))
-      ..drawPath(dark, soft(Color.lerp(color, palette.crownShade, .07)!))
-      ..restore();
+      ..drawPath(dark, soft(Color.lerp(color, palette.crownShade, .07)!)));
+    canvas.restore();
   }
 
   void _markings(Canvas canvas) {
@@ -216,11 +220,25 @@ class GroundArtist {
         pools.addOval(Rect.fromCenter(center: _project(p), width: 9, height: 7));
       }
     }
-    canvas.drawPath(
-      pools,
-      Paint()
-        ..color = palette.windowLit.withValues(alpha: .22)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.2),
-    );
+    if (pools.getBounds().isEmpty) return;
+    _soft(canvas, pools.getBounds().inflate(10), (canvas) => canvas.drawPath(
+          pools,
+          Paint()
+            ..color = palette.windowLit.withValues(alpha: .22)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.2),
+        ));
+  }
+
+  void _soft(Canvas canvas, Rect area, void Function(Canvas) draw) {
+    final patch = SoftPatch.bake(area, draw);
+    _patches.add(patch);
+    patch.paint(canvas);
+  }
+
+  void dispose() {
+    for (final patch in _patches) {
+      patch.dispose();
+    }
+    _patches.clear();
   }
 }
