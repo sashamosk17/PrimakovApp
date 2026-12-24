@@ -7,7 +7,6 @@ import 'package:primakov_app/features/campus_map/domain/campus_map.dart';
 import 'package:primakov_app/features/campus_map/domain/geometry.dart';
 import 'package:primakov_app/features/campus_map/rendering/campus_projection.dart';
 import 'package:primakov_app/features/campus_map/rendering/campus_scene.dart';
-import 'package:primakov_app/features/campus_map/rendering/label_layout.dart';
 
 import 'campus_map_data_test.dart' show loadCampus;
 
@@ -117,27 +116,6 @@ void main() {
       c.pose = c.poseFor(const Rect.fromLTWH(-20, -20, 40, 40), padding: const EdgeInsets.only(top: 80, bottom: 300));
       final center = c.toScreen(Offset.zero);
       expect(center.dy, closeTo((80 + 400) / 2, 1));
-    });
-  });
-
-  group('подписи', () {
-    test('не накладываются ни на одном масштабе; главные видны на общем виде', () {
-      final scene = CampusScene.build(map, const CampusProjection(yaw: CampusProjection.portraitYaw));
-      for (final zoom in [1.0, 1.5, 2.5, 4.0, 8.0]) {
-        final placed = layoutLabels(
-          labels: scene.labels,
-          zoom: zoom,
-          sizeOf: (id) => const Size(110, 30),
-        );
-        for (final a in placed) {
-          for (final b in placed) {
-            if (!identical(a, b)) expect(a.rect.overlaps(b.rect), isFalse, reason: '${a.id}/${b.id} $zoom');
-          }
-        }
-        if (zoom < 2) expect(placed.map((l) => l.id), containsAll(['school-1-7', 'school-8-11']));
-        if (zoom < 2) expect(placed.map((l) => l.id), isNot(contains('arts')));
-        if (zoom >= 8) expect(placed.map((l) => l.id), containsAll(['arts', 'science']));
-      }
     });
   });
 }

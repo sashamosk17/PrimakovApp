@@ -561,6 +561,31 @@ def planting():
     return [[round(x, 1), round(y, 1), round(r, 1), k] for x, y, r, k in placed]
 
 
+# Слова, по которым объект ищут, хотя в названии их нет. Только общеизвестное: чего нет на территории, не обещаем.
+KEYWORDS = {
+    "school-1-7": ["начальная школа", "младшая школа", "средняя школа", "primary school", "middle school"]
+                  + [f"{n} класс" for n in range(1, 8)] + [f"grade {n}" for n in range(1, 8)],
+    "preschool": ["детский сад", "садик", "детсад", "дошколка", "kindergarten", "nursery"],
+    "school-8-11": ["старшая школа", "high school", "senior school"] + [f"{n} класс" for n in range(8, 12)] + [f"grade {n}" for n in range(8, 12)],
+    "arts": ["ИЗО", "рисование", "танцы", "музыка", "dance", "music"],
+    "extra": ["ДО", "допы", "допобразование", "кружки", "лекторий", "clubs"],
+    "canteen": ["столовка", "еда", "завтрак", "обед", "cafeteria", "food", "lunch"],
+    "science": ["лаборатория", "labs"],
+    "humanities": ["гуманитарии"],
+    "stage": ["концерт", "concert"],
+    "lobby": ["вход", "холл", "раздевалка", "entrance"],
+    "sports": ["ФОК", "спортзал", "спорткомплекс", "физкультура", "бассейн", "плавание", "тренажёры", "gym", "pool", "swimming"],
+    "stadium": ["футбол", "бег", "баскетбол", "football", "soccer", "running"],
+    "vzlet-1": ["ОЦ", "образовательный центр", "education center"],
+    "vzlet-2": ["ОЦ", "образовательный центр", "education center"],
+    "boarding-3": ["общежитие", "общага", "интернат", "dormitory", "dorm"],
+    "boarding-4": ["общежитие", "общага", "интернат", "dormitory", "dorm"],
+    "teachers": ["учителя", "преподаватели", "teachers"],
+}
+for item in OBJECTS:
+    if item["id"] in KEYWORDS:
+        item["keywords"] = KEYWORDS[item["id"]]
+
 DATA = dict(version=2, units="m", origin=[55.7558, 37.3172],
             note="Схема по спутниковым снимкам, масштаб сверен с OpenStreetMap. Высоты приблизительные. Не для измерений.",
             attribution="Соседние дома — © участники OpenStreetMap, ODbL",

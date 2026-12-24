@@ -5,14 +5,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../../config/app_localizations.dart';
 import '../camera/campus_camera.dart';
 import '../domain/campus_map.dart';
+import '../rendering/campus_labels.dart';
 import '../rendering/campus_painters.dart';
 import '../rendering/campus_palette.dart';
 import '../rendering/campus_projection.dart';
 import '../rendering/campus_scene.dart';
+import '../rendering/label_layout.dart';
+import '../rendering/scene_cache.dart';
 import 'campus_category_style.dart';
 
 /// Интерактивная карта: жесты, полёты камеры и отрисовка. О карточках и поиске не знает.
@@ -24,6 +29,8 @@ class CampusMapView extends StatefulWidget {
     required this.onSelect,
     this.homePadding = EdgeInsets.zero,
     this.focusPadding = EdgeInsets.zero,
+    this.obstacles = const [],
+    this.showLabels = true,
   });
 
   final CampusMap map;
@@ -36,19 +43,29 @@ class CampusMapView extends StatefulWidget {
   final EdgeInsets homePadding;
   final EdgeInsets focusPadding;
 
+  /// Плавающие элементы: подписи под них не заходят.
+  final List<Rect> obstacles;
+  final bool showLabels;
+
   @override
   State<CampusMapView> createState() => CampusMapViewState();
 }
 
-class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMixin {
+class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMixin, WidgetsBindingObserver {
   static const double _focusZoom = 7;
 
   final CampusCamera camera = CampusCamera();
-  final ValueNotifier<bool> _isSettled = ValueNotifier(true);
+  bool _isSettled = true;
+
+  /// Масштаб, под который сейчас готовится картинка: во время щипка он не гонится за пальцами.
+  double _aimedZoom = 1;
+  late final Ticker _loader = createTicker(_onLoad);
+  late final Ticker _labelTicker = createTicker(_onLabelTick);
+  Duration _labelTime = Duration.zero;
   Timer? _settleTimer;
   late final AnimationController _flight = AnimationController(vsync: this)..addListener(_onFlight);
   late final AnimationController _fling = AnimationController.unbounded(vsync: this)..addListener(_onFling);
-  late final AnimationController _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  late final AnimationController _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
   late final AnimationController _highlight = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 380),
@@ -56,15 +73,21 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   )..addStatusListener((status) {
       if (status == AnimationStatus.dismissed && mounted) setState(() => _highlightedId = widget.selectedId);
     });
-  late final Animation<double> _highlightCurve = CurvedAnimation(parent: _highlight, curve: Curves.easeOut);
-  late final Animation<double> _sceneOpacity = CurvedAnimation(parent: _entrance, curve: const Interval(0, .55, curve: Curves.easeOut));
-  late final Animation<double> _labelsOpacity = CurvedAnimation(parent: _entrance, curve: const Interval(.55, 1, curve: Curves.easeOut));
+  late final CurvedAnimation _highlightCurve = CurvedAnimation(parent: _highlight, curve: Curves.easeOut);
+  late final CurvedAnimation _sceneOpacity = CurvedAnimation(parent: _entrance, curve: const Interval(0, .55, curve: Curves.easeOut));
+  late final CurvedAnimation _labelsOpacity = CurvedAnimation(parent: _entrance, curve: const Interval(.55, 1, curve: Curves.easeOut));
 
   CampusScene? _scene;
   SceneCache? _cache;
   CampusLabels? _labels;
   Object? _labelsKey;
   String? _highlightedId;
+
+  /// Куда вернуться, когда выбор снимут. null — карту двигали рукой, возвращать некуда.
+  CameraPose? _returnPose;
+
+  /// Камера держит выбранный объект в кадре; false — карту с тех пор двигали рукой.
+  bool _isFollowing = false;
 
   CameraPose _from = const CameraPose(Offset.zero, 1);
   CameraPose _to = const CameraPose(Offset.zero, 1);
@@ -77,13 +100,88 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   void initState() {
     super.initState();
     camera.addListener(_onCameraMoved);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   void _onCameraMoved() {
-    _isSettled.value = false;
+    _isSettled = false;
     _settleTimer?.cancel();
-    _settleTimer = Timer(const Duration(milliseconds: 120), () => _isSettled.value = true);
+    _settleTimer = Timer(const Duration(milliseconds: 120), () {
+      _isSettled = true;
+      _aim();
+      _updateLabels();
+      // Программам чтения с экрана нужны новые места подписей
+      if (SemanticsBinding.instance.semanticsEnabled) setState(() {});
+    });
+    _aim();
+    _updateLabels();
   }
+
+  void _updateLabels() {
+    final labels = _labels;
+    if (labels == null || !widget.showLabels || camera.viewport.isEmpty) return;
+    final needsFrames = labels.update(
+      camera,
+      free: (MediaQuery.viewPaddingOf(context) + const EdgeInsets.all(4)).deflateRect(Offset.zero & camera.viewport),
+      obstacles: widget.obstacles,
+      selectedId: widget.selectedId,
+      isSettled: _isSettled,
+      isAnimated: !_isCalm,
+    );
+    if (needsFrames && !_labelTicker.isActive) {
+      _labelTime = Duration.zero;
+      _labelTicker.start();
+    }
+  }
+
+  void _onLabelTick(Duration elapsed) {
+    final seconds = (elapsed - _labelTime).inMicroseconds / 1e6;
+    _labelTime = elapsed;
+    if (!_labels!.advance(seconds)) _labelTicker.stop();
+  }
+
+  /// Говорит кэшу, что понадобится на экране. Во время полёта — точка назначения.
+  void _aim() {
+    final cache = _cache;
+    if (cache == null || camera.viewport.isEmpty) return;
+    final pose = _flight.isAnimating ? _to : camera.pose;
+    final ratio = pose.zoom / _aimedZoom;
+    if (_isSettled || _flight.isAnimating || ratio > 2 || ratio < .7) _aimedZoom = pose.zoom;
+    final view = Rect.fromCenter(center: pose.center, width: camera.viewport.width / pose.zoom, height: camera.viewport.height / pose.zoom);
+    cache.aim(view, _aimedZoom, MediaQuery.devicePixelRatioOf(context));
+    _startLoading();
+  }
+
+  /// Пока экран выезжает, карта не рисуется: анимация перехода не должна спотыкаться.
+  void _startLoading() {
+    final opening = ModalRoute.of(context)?.animation;
+    if (opening != null && opening.status == AnimationStatus.forward) {
+      if (_isWaiting) return;
+      _isWaiting = true;
+      void onStatus(AnimationStatus status) {
+        if (status == AnimationStatus.forward) return;
+        opening.removeStatusListener(onStatus);
+        _isWaiting = false;
+        if (mounted) _startLoading();
+      }
+
+      opening.addStatusListener(onStatus);
+      return;
+    }
+    if (!_loader.isActive) _loader.start();
+  }
+
+  bool _isWaiting = false;
+
+  void _onLoad(Duration _) {
+    final cache = _cache!;
+    final hasMore = _isSettled ? cache.work() : cache.work(maxTiles: 1, withMargin: false);
+    if (cache.hasBase && _entrance.isDismissed) _isCalm ? _entrance.value = 1 : _entrance.forward();
+    if (!hasMore) _loader.stop();
+  }
+
+  @override
+  void didHaveMemoryPressure() => _cache?.trim();
 
   bool get _isCalm => MediaQuery.disableAnimationsOf(context);
 
@@ -100,11 +198,26 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
         _isCalm ? _highlight.value = 1 : _highlight.forward(from: 0);
       }
     }
-    if (id != null && (id != oldWidget.selectedId || widget.focusPadding != oldWidget.focusPadding)) _focus(id);
+    if (id != null && id != oldWidget.selectedId) {
+      focusOn(id);
+    } else if (id != null && _isFollowing && widget.focusPadding != oldWidget.focusPadding) {
+      _flyToObject(id);
+    }
+    if (id == null && oldWidget.selectedId != null) {
+      if (_returnPose case final pose?) _flyTo(pose);
+      _returnPose = null;
+      _isFollowing = false;
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _loader.dispose();
+    _labelTicker.dispose();
+    _highlightCurve.dispose();
+    _sceneOpacity.dispose();
+    _labelsOpacity.dispose();
     _flight.dispose();
     _fling.dispose();
     _entrance.dispose();
@@ -112,7 +225,6 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     _cache?.dispose();
     _labels?.dispose();
     _settleTimer?.cancel();
-    _isSettled.dispose();
     camera.dispose();
     super.dispose();
   }
@@ -120,15 +232,38 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   // ——— Управление извне ———
 
   /// Плавно вернуться к общему виду.
-  void showAll() => _flyTo(camera.homePose);
-
-  void zoomBy(double factor) => _flyTo(camera.zoomedPose(camera.viewport.center(Offset.zero), factor), const Duration(milliseconds: 260));
-
-  void _focus(String id) {
-    final scene = _scene;
-    if (scene == null || camera.viewport.isEmpty) return;
-    _flyTo(camera.poseFor(scene.boundsOfObject(id), padding: widget.focusPadding + const EdgeInsets.all(28), maxZoom: _focusZoom));
+  void showAll() {
+    _takeOver();
+    _flyTo(camera.homePose);
   }
+
+  void zoomBy(double factor) => _flyByHand(camera.zoomedPose(camera.viewport.center(Offset.zero), factor), const Duration(milliseconds: 260));
+
+  void _flyByHand(CameraPose target, Duration duration) {
+    _takeOver();
+    _flyTo(target, duration);
+  }
+
+  /// Картой управляет человек. Если объект уже выбран, следующий выбор запомнит новое положение.
+  void _takeOver() {
+    _returnPose = null;
+    _isFollowing = false;
+  }
+
+  /// Показать объект и запомнить, откуда к нему пришли.
+  void focusOn(String id) {
+    _returnPose ??= _flight.isAnimating ? _to : camera.pose;
+    _isFollowing = true;
+    _flyToObject(id);
+  }
+
+  void _flyToObject(String id) {
+    if (_scene != null && !camera.viewport.isEmpty) _flyTo(_focusPose(id));
+  }
+
+  /// Объект целиком в свободной части экрана.
+  CameraPose _focusPose(String id) =>
+      camera.poseFor(_scene!.boundsOfObject(id), padding: widget.focusPadding + const EdgeInsets.all(28), maxZoom: _focusZoom);
 
   void _flyTo(CameraPose target, [Duration? duration]) {
     _stop();
@@ -164,11 +299,11 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
-    if (details.scale != _gestureScale) {
-      camera.zoomAt(details.localFocalPoint, details.scale / _gestureScale);
-      _gestureScale = details.scale;
-    }
-    camera.panBy(details.focalPointDelta);
+    _takeOver();
+    // Одно присваивание: каждое изменение камеры пересчитывает подписи
+    final zoomed = camera.zoomedPose(details.localFocalPoint, details.scale / _gestureScale);
+    _gestureScale = details.scale;
+    camera.pose = CameraPose(zoomed.center - details.focalPointDelta / zoomed.zoom, zoomed.zoom);
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
@@ -183,6 +318,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     if (event is! PointerScrollEvent) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       _stop();
+      _takeOver();
       camera.zoomAt(event.localPosition, math.exp(-event.scrollDelta.dy / 500));
     });
   }
@@ -190,7 +326,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   void _onTapUp(TapUpDetails details) {
     final scene = _scene, labels = _labels;
     if (scene == null || labels == null) return;
-    final id = labels.hitTest(details.localPosition, camera, widget.selectedId) ?? _objectAt(scene, details.localPosition);
+    final id = (widget.showLabels ? labels.hitTest(details.localPosition) : null) ?? _objectAt(scene, details.localPosition);
     widget.onSelect(id);
   }
 
@@ -200,30 +336,32 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     final id = scene.hitTest(camera.toScene(screen));
     final parent = id == null ? null : widget.map.objectById(id)?.parentId;
     if (parent == null) return id;
-    final current = widget.selectedId;
-    final opened = current == parent || (current != null && widget.map.objectById(current)?.parentId == parent);
-    return opened || camera.zoom >= blockTapZoom ? id : parent;
+    // Блок выбирается тогда же, когда подписан
+    final isNear = widget.showLabels ? _labels!.layout.isNear : camera.zoom >= blocksZoom;
+    return isNear || widget.map.isWithin(widget.selectedId, parent) ? id : parent;
   }
-
-  static const double blockTapZoom = 3;
 
   // ——— Сборка ———
 
+  /// Порядок важен: [_configure] меняет положение камеры, а её слушатели сразу обращаются к [_cache] и [_labels].
   void _prepare(Size size, CampusPalette palette) {
     final yaw = size.width > size.height * 1.05 ? CampusProjection.landscapeYaw : CampusProjection.portraitYaw;
-    var scene = _scene;
+    final previous = _scene;
+    var scene = previous;
     if (scene == null || scene.projection.yaw != yaw) {
       scene = _scene = CampusScene.build(widget.map, CampusProjection(yaw: yaw));
       _cache?.dispose();
       _cache = null;
     }
     if (_cache?.palette != palette) {
+      // Новая картина проявляется, а не выскакивает по кускам
+      if (previous != null) _entrance.value = 0;
       _cache?.dispose();
       _cache = SceneCache(scene, palette);
     }
 
     final language = AppLocalizations.of(context).locale.languageCode;
-    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4);
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6);
     final fontSize = size.shortestSide < 600 ? 11.0 : 12.0;
     final key = (scene, palette, language, scaler, fontSize);
     if (_labelsKey != key) {
@@ -239,33 +377,35 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       );
     }
 
-    final isReset = camera.configure(viewport: size, world: scene.bounds, home: scene.home, homePadding: widget.homePadding);
-    if (!isReset) return;
-    _stop();
-    final id = widget.selectedId;
-    if (id != null) {
-      camera.pose = camera.poseFor(scene.boundsOfObject(id), padding: widget.focusPadding + const EdgeInsets.all(28), maxZoom: _focusZoom);
-    }
-    if (_entrance.isDismissed) _enter();
+    _configure(size, previous, scene);
   }
 
-  void _enter() {
-    if (_isCalm) {
-      _entrance.value = 1;
+  /// Новый размер, поворот или отступы: место на карте сохраняется, общий вид остаётся общим.
+  /// Прежнее положение читается заранее: `camera.configure` сбрасывает его к общему виду.
+  void _configure(Size size, CampusScene? previous, CampusScene scene) {
+    final isFirst = camera.viewport.isEmpty;
+    final oldHome = isFirst ? null : camera.homePose;
+    final pose = camera.pose, isFlying = _flight.isAnimating;
+    final isSameFrame = previous == scene && camera.viewport == size;
+    if (!camera.configure(viewport: size, world: scene.bounds, home: scene.home, homePadding: widget.homePadding)) return;
+    if (previous == null || oldHome == null) return _stop();
+    CameraPose moved(CameraPose pose) {
+      if ((pose.zoom / oldHome.zoom - 1).abs() < .01 && (pose.center - oldHome.center).distance * pose.zoom < 4) return camera.homePose;
+      final center = previous == scene ? pose.center : scene.projection.project(previous.projection.unprojectGround(pose.center));
+      return CameraPose(center, pose.zoom);
+    }
+
+    if (_returnPose case final pose?) _returnPose = moved(pose);
+    final id = widget.selectedId;
+    final target = id != null && _isFollowing ? _focusPose(id) : moved(isFlying ? _to : pose);
+    if (isSameFrame && isFlying) {
+      // Изменились только отступы: полёт продолжается к уточнённой цели
+      _to = target;
+      camera.pose = pose;
       return;
     }
-    // Первый кадр сцены самый дорогой: анимация начинается после него, а не во время
-    final home = camera.pose;
-    camera.pose = CameraPose(home.center, home.zoom * .88);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _entrance.forward();
-      _from = camera.pose;
-      _to = home;
-      _flight
-        ..duration = const Duration(milliseconds: 1000)
-        ..forward(from: .35);
-    });
+    _stop();
+    camera.pose = target;
   }
 
   @override
@@ -276,8 +416,12 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       child: LayoutBuilder(builder: (context, constraints) {
         final size = constraints.biggest;
         _prepare(size, palette);
+        _aim();
+        _updateLabels();
         return Listener(
           onPointerSignal: _onPointerSignal,
+          // Касание останавливает инерцию сразу, не дожидаясь распознавания жеста
+          onPointerDown: (_) => _fling.stop(),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
@@ -287,7 +431,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
             onScaleEnd: _onScaleEnd,
             onTapUp: _onTapUp,
             onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
-            onDoubleTap: () => _flyTo(camera.zoomedPose(_doubleTapAt, 2), const Duration(milliseconds: 320)),
+            onDoubleTap: () => _flyByHand(camera.zoomedPose(_doubleTapAt, 2), const Duration(milliseconds: 320)),
             child: Stack(fit: StackFit.expand, children: [
               FadeTransition(
                 opacity: _sceneOpacity,
@@ -298,19 +442,24 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
                       camera: camera,
                       cache: _cache!,
                       highlight: _highlightCurve,
-                      isSettled: _isSettled,
-                      pixelRatio: MediaQuery.devicePixelRatioOf(context),
                       highlightedId: _highlightedId,
                     ),
                   ),
                 ),
               ),
-              RepaintBoundary(
-                child: CustomPaint(
-                  size: size,
-                  painter: CampusLabelsPainter(camera: camera, labels: _labels!, opacity: _labelsOpacity, selectedId: widget.selectedId),
+              if (widget.showLabels)
+                RepaintBoundary(
+                  child: CustomPaint(
+                    size: size,
+                    painter: CampusLabelsPainter(
+                      camera: camera,
+                      labels: _labels!,
+                      opacity: _labelsOpacity,
+                      selectedId: widget.selectedId,
+                      onTap: widget.onSelect,
+                    ),
+                  ),
                 ),
-              ),
             ]),
           ),
         );
@@ -320,6 +469,12 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
 
   @visibleForTesting
   CampusScene get scene => _scene!;
+
+  @visibleForTesting
+  List<String> get labelIds => widget.showLabels ? [for (final p in _labels!.layout.placed) p.id] : const [];
+
+  @visibleForTesting
+  List<Rect> get labelRects => [for (final p in _labels!.layout.placed) _labels!.layout.rectOf(p)];
 
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {

@@ -59,16 +59,6 @@ bool containsPoint(List<Offset> polygon, Offset p) {
   return inside;
 }
 
-double distanceToPolyline(List<Offset> line, Offset p) {
-  var best = double.infinity;
-  for (var i = 0; i + 1 < line.length; i++) {
-    final a = line[i], ab = line[i + 1] - a;
-    final t = (dot(p - a, ab) / ab.distanceSquared).clamp(0.0, 1.0);
-    best = math.min(best, (p - a - ab * t).distance);
-  }
-  return best;
-}
-
 List<Offset> convexHull(List<Offset> points) {
   final sorted = [...points]..sort((a, b) => a.dx != b.dx ? a.dx.compareTo(b.dx) : a.dy.compareTo(b.dy));
   List<Offset> half(Iterable<Offset> source) {

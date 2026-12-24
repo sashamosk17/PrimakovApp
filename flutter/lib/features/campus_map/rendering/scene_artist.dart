@@ -19,7 +19,7 @@ enum SceneDetail {
   static SceneDetail forZoom(double zoom) => zoom < .8 ? overview : (zoom < 3.6 ? standard : close);
 }
 
-/// Переводит сцену в готовые к повтору [ui.Picture]. Состояния не хранит — кэширует вызывающий.
+/// Переводит сцену в готовые к повтору [ui.Picture]. Записи земли и зданий хранит у себя, готовую картинку кэширует вызывающий.
 class SceneArtist {
   SceneArtist(this.scene, this.palette)
       : _ground = GroundArtist(scene, palette),
@@ -37,39 +37,56 @@ class SceneArtist {
 
   Offset _project(Offset p) => scene.projection.project(p);
 
-  /// [within] — область сцены: крупному плану незачем записывать всю территорию.
-  ui.Picture recordScene(SceneDetail detail, {Rect? within}) => _record((canvas) {
-        // Запас на тени от построек за краем области
-        final area = within?.inflate(20);
-        final solids = area == null ? scene.solids : [for (final s in scene.solids) if (area.overlaps(s.bounds)) s];
-        _ground.paint(canvas);
-        _shadows(canvas, solids, detail);
-        final group = <SceneTree>[];
-        void flush() {
-          _trees.paintGroup(canvas, group);
-          group.clear();
-        }
+  /// Земля одинакова на всех планах, а собирать её дорого: записывается один раз.
+  late final ui.Picture _groundPicture = _record(_ground.paint);
+  bool _hasGround = false;
 
-        for (final solid in solids) {
-          switch (solid) {
-            case ScenePart():
-              flush();
-              _buildings.paint(canvas, solid, detail);
-            case SceneTree():
-              // Вблизи спрайт размылся бы, поэтому там крона рисуется контурами
-              detail == SceneDetail.close ? _trees.paint(canvas, solid, isDetailed: true, isClose: true) : group.add(solid);
-          }
-        }
-        flush();
-        _ground.fadeEdges(canvas);
-      });
+  /// Здание попадает в несколько тайлов, а его окна и швы собирать дорого: записывается один раз на план.
+  final Map<(ScenePart, SceneDetail), ui.Picture> _parts = {};
+
+  ui.Picture _partPicture(ScenePart part, SceneDetail detail) => _parts[(part, detail)] ??= _record((canvas) => _buildings.paint(canvas, part, detail));
+
+  bool get isWarm => _trees.isBaked;
+
+  /// Дорогая разовая подготовка до первого тайла.
+  void warmUp() => _trees.bake();
+
+  /// [within] — область сцены: незачем записывать всю территорию.
+  ui.Picture recordScene(SceneDetail detail, {Rect? within}) => _record((canvas) => paintArea(canvas, detail, within));
+
+  void paintArea(Canvas canvas, SceneDetail detail, [Rect? within]) {
+    // Запас на тени от построек за краем области
+    final area = within?.inflate(20);
+    final solids = area == null ? scene.solids : [for (final s in scene.solids) if (area.overlaps(s.bounds)) s];
+    _hasGround = true;
+    canvas.drawPicture(_groundPicture);
+    _shadows(canvas, solids, detail);
+    final group = <SceneTree>[];
+    void flush() {
+      _trees.paintGroup(canvas, group);
+      group.clear();
+    }
+
+    for (final solid in solids) {
+      switch (solid) {
+        case ScenePart():
+          flush();
+          canvas.drawPicture(_partPicture(solid, detail));
+        case SceneTree():
+          // Вблизи спрайт размылся бы, поэтому там крона рисуется контурами
+          detail == SceneDetail.close ? _trees.paint(canvas, solid, isDetailed: true, isClose: true) : group.add(solid);
+      }
+    }
+    flush();
+    _ground.fadeEdges(canvas);
+  }
 
   /// Один объект поверх затемнённой сцены.
   ui.Picture recordObject(String id) => _record((canvas) {
         final stadium = scene.map.objectById(id)?.stadium;
         if (stadium != null) _ground.stadium(canvas, stadium);
         for (final part in scene.partsOf(id)) {
-          _buildings.paint(canvas, part, SceneDetail.close);
+          canvas.drawPicture(_partPicture(part, SceneDetail.close));
         }
       });
 
@@ -80,7 +97,13 @@ class SceneArtist {
     return scene.partsOf(id).fold(Path(), (path, part) => Path.combine(PathOperation.union, path, part.silhouette));
   }
 
-  void dispose() => _trees.dispose();
+  void dispose() {
+    _trees.dispose();
+    if (_hasGround) _groundPicture.dispose();
+    for (final picture in _parts.values) {
+      picture.dispose();
+    }
+  }
 
   static ui.Picture _record(void Function(Canvas) draw) {
     final recorder = ui.PictureRecorder();

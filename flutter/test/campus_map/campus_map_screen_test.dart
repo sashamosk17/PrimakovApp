@@ -38,7 +38,7 @@ void main() {
 
     await tapObject(tester, 'sports');
     expect(card('Спортивное ядро'), findsOneWidget);
-    expect(find.text('Бассейн'), findsOneWidget);
+    expect(find.textContaining('Бассейн · '), findsOneWidget);
     expect(view(tester).camera.zoom, greaterThan(home * 1.3));
 
     // Здание целиком между поиском и карточкой
@@ -100,7 +100,9 @@ void main() {
     await tapObject(tester, 'science');
     for (final name in ['Искусство', 'Учебный корпус 8–11 классов', 'Наука', 'Учебный корпус 8–11 классов', 'Искусство']) {
       await tester.tap(find.descendant(of: find.byType(CampusObjectCard), matching: find.text(name)).last, warnIfMissed: false);
-      await tester.pump(const Duration(milliseconds: 60));
+      // Переход ещё идёт (320 мс), но кнопка уже на экране
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 200));
     }
     await settle(tester);
     expect(tester.takeException(), isNull);

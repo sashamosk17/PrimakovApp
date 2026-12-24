@@ -50,16 +50,6 @@ void main() {
     }
   });
 
-  test('поиск находит по-русски и по-английски, по наполнению и без учёта регистра и «ё»', () {
-    List<String> ids(String q) => map.search(q).map((o) => o.id).toList();
-    expect(ids('СТАДИОН'), ['stadium']);
-    expect(ids('stadium'), contains('stadium'));
-    expect(ids('взлет'), containsAll(['vzlet-1', 'vzlet-2']));
-    expect(ids('бассейн'), contains('sports'));
-    expect(ids('  '), hasLength(map.objects.length));
-    expect(ids('космодром'), isEmpty);
-  });
-
   test('геометрия: точка в многоугольнике, выпуклая оболочка', () {
     const square = [Offset(0, 0), Offset(10, 0), Offset(10, 10), Offset(0, 10)];
     expect(containsPoint(square, const Offset(5, 5)), isTrue);

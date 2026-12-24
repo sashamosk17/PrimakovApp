@@ -37,6 +37,9 @@ class CampusPalette {
     required this.accent,
     required this.labelSurface,
     required this.labelText,
+    required this.onAccent,
+    required this.veil,
+    this.labelEdge,
   });
 
   factory CampusPalette.of(Brightness brightness) => brightness == Brightness.dark ? dark : light;
@@ -44,48 +47,48 @@ class CampusPalette {
   static const CampusPalette light = CampusPalette._(
     isDark: false,
     surfaces: {
-      SurfaceKind.wild: Color(0xFFCFD3BF),
-      SurfaceKind.grove: Color(0xFFBAC4A8),
-      SurfaceKind.soil: Color(0xFFD3CBBB),
-      SurfaceKind.dirt: Color(0xFFDAD3C4),
-      SurfaceKind.track: Color(0xFFD0CDC5),
-      SurfaceKind.lane: Color(0xFFC1BFBA),
-      SurfaceKind.kerb: Color(0xFFDFDCD5),
-      SurfaceKind.road: Color(0xFFA3A5A7),
-      SurfaceKind.asphalt: Color(0xFFAFB0B0),
-      SurfaceKind.patch: Color(0xFF9FA1A2),
-      SurfaceKind.concrete: Color(0xFFC9C6C0),
-      SurfaceKind.sidewalk: Color(0xFFD8D4CC),
-      SurfaceKind.site: Color(0xFFE6E2DA),
-      SurfaceKind.lawn: Color(0xFFAEBC95),
-      SurfaceKind.bed: Color(0xFF9BA783),
-      SurfaceKind.plaza: Color(0xFFD0BDAF),
-      SurfaceKind.run: Color(0xFFB88B7E),
-      SurfaceKind.rubber: Color(0xFFBAB6AF),
-      SurfaceKind.play: Color(0xFFD8C8A2),
-      SurfaceKind.sand: Color(0xFFE0D7C1),
-      SurfaceKind.blue: Color(0xFF8DA3B8),
-      SurfaceKind.court: Color(0xFFB38376),
+      SurfaceKind.wild: Color(0xFFCAD5B4),
+      SurfaceKind.grove: Color(0xFFAFC396),
+      SurfaceKind.soil: Color(0xFFD8CAB0),
+      SurfaceKind.dirt: Color(0xFFDFD3BA),
+      SurfaceKind.track: Color(0xFFD3CDC0),
+      SurfaceKind.lane: Color(0xFFC0C2C3),
+      SurfaceKind.kerb: Color(0xFFE8E8E4),
+      SurfaceKind.road: Color(0xFF8C9194),
+      SurfaceKind.asphalt: Color(0xFFA6A9AB),
+      SurfaceKind.patch: Color(0xFF8D9193),
+      SurfaceKind.concrete: Color(0xFFCACBCB),
+      SurfaceKind.sidewalk: Color(0xFFCDCCC8),
+      SurfaceKind.site: Color(0xFFDDD7CB),
+      SurfaceKind.lawn: Color(0xFF9FBD80),
+      SurfaceKind.bed: Color(0xFF87A56B),
+      SurfaceKind.plaza: Color(0xFFDBC0A8),
+      SurfaceKind.run: Color(0xFFC08370),
+      SurfaceKind.rubber: Color(0xFFBCBDBE),
+      SurfaceKind.play: Color(0xFFE4CB88),
+      SurfaceKind.sand: Color(0xFFECDFBE),
+      SurfaceKind.blue: Color(0xFF7DA2C7),
+      SurfaceKind.court: Color(0xFFBA7463),
     },
-    kerbLine: Color(0xFFECE9E3),
-    marking: Color(0xFFF3F2EE),
+    kerbLine: Color(0xFFF1F0EC),
+    marking: Color(0xFFFBFBF8),
     fence: Color(0xFF6F716E),
-    trackLine: Color(0xFFDDB9AE),
-    field: Color(0xFF829C72),
-    fieldStripe: Color(0xFF8CA57B),
+    trackLine: Color(0xFFE6BDB0),
+    field: Color(0xFF6E9F60),
+    fieldStripe: Color(0xFF7BAB6C),
     fieldLine: Color(0xFFEEF2E8),
-    hardCourt: Color(0xFF85898C),
-    shadow: Color(0x4D343A44),
-    roof: Color(0xFFEBE7E0),
-    roofShade: Color(0xFFD9D4CB),
-    roofEdge: Color(0xFFF8F6F2),
-    roofDetail: Color(0xFFB9B4AB),
-    equipment: Color(0xFFD5D2CC),
+    hardCourt: Color(0xFF7F868B),
+    shadow: Color(0x572C3644),
+    roof: Color(0xFFF1EFEB),
+    roofShade: Color(0xFFDDDBD6),
+    roofEdge: Color(0xFFFFFFFF),
+    roofDetail: Color(0xFFB4B3AE),
+    equipment: Color(0xFFD3D5D6),
     facades: {
-      FacadeMaterial.brick: Color(0xFFAE6F5B),
-      FacadeMaterial.clinker: Color(0xFF8E5548),
-      FacadeMaterial.arched: Color(0xFF8E5548),
-      FacadeMaterial.round: Color(0xFF9C6051),
+      FacadeMaterial.brick: Color(0xFFB56A52),
+      FacadeMaterial.clinker: Color(0xFF8F4F41),
+      FacadeMaterial.arched: Color(0xFF8F4F41),
+      FacadeMaterial.round: Color(0xFFA05C4A),
       FacadeMaterial.colonnade: Color(0xFFD9D5CD),
       FacadeMaterial.glass: Color(0xFF8EA1AA),
       FacadeMaterial.seats: Color(0xFFC9C6C0),
@@ -100,22 +103,24 @@ class CampusPalette {
       FrameAccent.green: Color(0xFF85A072),
     },
     stone: Color(0xFFB5B0A8),
-    glass: Color(0xFF56676F),
-    glassLight: Color(0xFFAFC0C6),
-    windowLit: Color(0xFF8FA5AF),
+    glass: Color(0xFF4C6270),
+    glassLight: Color(0xFFA9C2CE),
+    windowLit: Color(0xFF86A5B5),
     wallLight: Color(0xFFFFEBD6),
     wallShade: Color(0xFF453A44),
     crowns: {
-      TreeKind.broadleaf: [Color(0xFF7F936A), Color(0xFF8A9A6C), Color(0xFF75896A), Color(0xFF93996B)],
-      TreeKind.conifer: [Color(0xFF5F7864), Color(0xFF687F66), Color(0xFF597160)],
-      TreeKind.shrub: [Color(0xFF8F9D77), Color(0xFF9BA37B), Color(0xFF85946F), Color(0xFFA3A07C)],
-      TreeKind.birch: [Color(0xFFA0A878), Color(0xFFAAAC7C), Color(0xFF98A376)],
+      TreeKind.broadleaf: [Color(0xFF6F9159), Color(0xFF7D9C5E), Color(0xFF65865A), Color(0xFF8C9F60)],
+      TreeKind.conifer: [Color(0xFF4D7258), Color(0xFF577B5B), Color(0xFF476B55)],
+      TreeKind.shrub: [Color(0xFF86A367), Color(0xFF94AB6C), Color(0xFF7A9862), Color(0xFFA0A96E)],
+      TreeKind.birch: [Color(0xFF99AE66), Color(0xFFA5B36B), Color(0xFF8FA764)],
     },
-    crownLight: Color(0xFFE9E3B8),
-    crownShade: Color(0xFF39483F),
+    crownLight: Color(0xFFEFEBB2),
+    crownShade: Color(0xFF2E4838),
     accent: AppColors.primaryAccent,
     labelSurface: Color(0xFFFFFFFF),
     labelText: AppColors.onSurface,
+    onAccent: Color(0xFFFFFFFF),
+    veil: Color(0x80E9E8E4),
   );
 
   /// Вечер: территория уходит в сине-серый, тепло дают окна, атриум и фонари у дорожек.
@@ -194,6 +199,9 @@ class CampusPalette {
     accent: AppColors.darkPrimary,
     labelSurface: Color(0xFF1F2430),
     labelText: AppColors.darkOnSurface,
+    onAccent: Color(0xFF0E1116),
+    veil: Color(0x9E192022),
+    labelEdge: Color(0xFF6B7587),
   );
 
   final bool isDark;
@@ -206,7 +214,13 @@ class CampusPalette {
   final Color stone, glass, glassLight, windowLit, wallLight, wallShade;
   final Map<TreeKind, List<Color>> crowns;
   final Color crownLight, crownShade;
-  final Color accent, labelSurface, labelText;
+  final Color accent, onAccent, labelSurface, labelText;
+
+  /// Приглушает всё, кроме выбранного объекта.
+  final Color veil;
+
+  /// Контур подписи: вечером её подложка почти совпадает с землёй.
+  final Color? labelEdge;
 
   Color get terrain => surfaces[SurfaceKind.wild]!;
 

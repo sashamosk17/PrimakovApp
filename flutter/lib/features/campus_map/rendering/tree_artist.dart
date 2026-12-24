@@ -87,16 +87,18 @@ class TreeArtist {
 
   // ——— Спрайты: на общем и среднем плане тысячи крон рисуются несколькими вызовами ———
 
-  static const double _unit = 48;
+  static const double _unit = 36;
   // Ячейка вмещает и крону, и тень, уходящую вправо
-  static const Size _cell = Size(188, 180);
-  static const Offset _root = Offset(72, 142);
+  static const Size _cell = Size(141, 135);
+  static const Offset _root = Offset(54, 106.5);
   static const int _columns = SceneTree.shapes;
   static final Paint _atlasPaint = Paint()..filterQuality = FilterQuality.medium;
 
   /// Строка на каждый вид и последняя — тени.
   late final Image _atlas = _bakeAtlas();
   bool _isBaked = false;
+  bool get isBaked => _isBaked;
+  void bake() => _atlas;
 
   Image _bakeAtlas() {
     final recorder = PictureRecorder();
@@ -119,7 +121,7 @@ class TreeArtist {
             path,
             Paint()
               ..color = palette.shadow.withValues(alpha: palette.shadow.a * .6)
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.25),
           );
         } else {
           paint(canvas, tree, isDetailed: true, isClose: true);

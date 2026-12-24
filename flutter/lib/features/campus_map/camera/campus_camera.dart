@@ -33,8 +33,11 @@ class CampusCamera extends ChangeNotifier {
   Size get viewport => _viewport;
   double get zoom => _pose.zoom;
   double get maxZoom => maxZoomLimit;
-  double get minZoom => homePose.zoom * 0.85;
-  CameraPose get homePose => poseFor(_home, padding: _homePadding, unclamped: true);
+  double get minZoom => _homeFit.zoom * 0.85;
+
+  /// Общий вид с учётом краёв территории.
+  CameraPose get homePose => _clamped(_homeFit);
+  CameraPose get _homeFit => poseFor(_home, padding: _homePadding, unclamped: true);
 
   CameraPose get pose => _pose;
   set pose(CameraPose value) {
@@ -42,14 +45,14 @@ class CampusCamera extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Возвращает true, если размеры изменились и вид сброшен к общему.
+  /// Возвращает true, если изменились размеры или отступы и вид сброшен к общему.
   bool configure({required Size viewport, required Rect world, required Rect home, EdgeInsets homePadding = EdgeInsets.zero}) {
     if (viewport == _viewport && world == _world && home == _home && homePadding == _homePadding) return false;
     _viewport = viewport;
     _world = world;
     _home = home;
     _homePadding = homePadding;
-    _pose = _clamped(homePose);
+    _pose = homePose;
     return true;
   }
 

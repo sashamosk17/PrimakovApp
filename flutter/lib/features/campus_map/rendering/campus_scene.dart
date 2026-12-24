@@ -4,6 +4,7 @@ import 'dart:ui';
 import '../domain/campus_map.dart';
 import '../domain/geometry.dart';
 import 'campus_projection.dart';
+import 'label_layout.dart';
 
 /// Видимая зрителю стена: нижние углы на земле слева направо.
 class SceneWall {
@@ -96,11 +97,21 @@ class SceneTree extends SceneSolid {
 }
 
 class SceneLabel {
-  const SceneLabel({required this.id, required this.anchor, required this.priority, required this.isBlock, required this.hasBlocks});
+  const SceneLabel({required this.id, required this.anchor, required this.area, required this.tips, required this.priority, required this.isBlock, required this.hasBlocks});
 
   final String id;
+
+  /// Середина главной крыши.
   final Offset anchor;
+
+  /// Объект целиком.
+  final Rect area;
+
+  /// Верхняя, нижняя, правая и левая точки контура.
+  final Map<LabelSpot, Offset> tips;
   final int priority;
+
+  Offset tipOf(LabelSpot spot) => tips[spot] ?? anchor;
 
   /// Блок внутри корпуса: подписывается только вблизи, тогда же пропадает подпись всего корпуса.
   final bool isBlock;
@@ -165,11 +176,20 @@ class CampusScene {
   /// Область общего вида: все объекты кампуса и размеченные парковки.
   final Rect home;
 
+  /// Постройки от ближних к дальним.
+  late final List<ScenePart> _nearestParts = solids.reversed.whereType<ScenePart>().toList();
+
+  /// Ближайшая к зрителю постройка под точкой сцены.
+  ScenePart? partAt(Offset p) {
+    for (final part in _nearestParts) {
+      if (part.contains(p)) return part;
+    }
+    return null;
+  }
+
   /// Объект под точкой сцены с учётом высоты и загораживания.
   String? hitTest(Offset p) {
-    for (final solid in solids.reversed) {
-      if (solid is ScenePart && solid.contains(p)) return solid.objectId;
-    }
+    if (partAt(p) case final part?) return part.objectId;
     final ground = projection.unprojectGround(p);
     for (final o in map.objects) {
       if (o.stadium != null && containsPoint(stadiumOutline(o.stadium!), ground)) return o.id;
@@ -250,9 +270,28 @@ class CampusScene {
       }
       anchor = projection.project(center, biggest.height);
     }
+    final outline = [
+      for (final p in parts)
+        for (final v in p.points) ...[projection.project(v), projection.project(v, p.height)],
+      if (o.stadium != null) ...stadiumOutline(o.stadium!).map(projection.project),
+    ];
+    final area = boundsOf(outline), middle = area.center;
+    // Крайняя точка, но не дальний угол: отход от середины стороны штрафуется
+    Offset extreme(Offset direction) {
+      double score(Offset p) => dot(p - middle, direction) - .5 * dot(p - middle, Offset(-direction.dy, direction.dx)).abs();
+      return outline.reduce((a, b) => score(a) >= score(b) ? a : b);
+    }
+
     return SceneLabel(
       id: o.id,
       anchor: anchor,
+      area: area,
+      tips: {
+        LabelSpot.above: extreme(const Offset(0, -1)),
+        LabelSpot.below: extreme(const Offset(0, 1)),
+        LabelSpot.right: extreme(const Offset(1, 0)),
+        LabelSpot.left: extreme(const Offset(-1, 0)),
+      },
       priority: o.priority,
       isBlock: o.parentId != null,
       hasBlocks: map.childrenOf(o.id).isNotEmpty,

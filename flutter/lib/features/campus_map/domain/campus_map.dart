@@ -174,6 +174,7 @@ class CampusObject {
     required this.priority,
     required this.parts,
     required this.features,
+    this.keywords = const [],
     this.about,
     this.parentId,
     this.stadium,
@@ -187,6 +188,7 @@ class CampusObject {
         priority: json['priority'] as int,
         parts: _list(json['parts'], BuildingPart.fromJson),
         features: [for (final f in json['features'] as List? ?? const []) LocalizedText.fromJson(f)],
+        keywords: (json['keywords'] as List?)?.cast<String>() ?? const [],
         about: json['about'] == null ? null : LocalizedText.fromJson(json['about']),
         parentId: json['parent'] as String?,
         stadium: json['stadium'] == null ? null : StadiumGeometry.fromJson(json['stadium'] as Map<String, dynamic>),
@@ -201,6 +203,9 @@ class CampusObject {
   final int priority;
   final List<BuildingPart> parts;
   final List<LocalizedText> features;
+
+  /// Синонимы и сокращения для поиска, на экране не показываются.
+  final List<String> keywords;
   final LocalizedText? about;
 
   /// Блок внутри корпуса.
@@ -346,6 +351,9 @@ class CampusMap {
 
   CampusObject? objectById(String id) => _byId[id];
 
+  /// Сам объект или его блок.
+  bool isWithin(String? id, String? wholeId) => id != null && wholeId != null && (id == wholeId || _byId[id]?.parentId == wholeId);
+
   List<CampusObject> childrenOf(String id) => [for (final o in objects) if (o.parentId == id) o];
 
   /// Объёмы объекта вместе со вложенными блоками.
@@ -353,20 +361,6 @@ class CampusMap {
         ...?_byId[id]?.parts,
         for (final child in childrenOf(id)) ...child.parts,
       ];
-
-  List<CampusObject> search(String query) {
-    final needle = _fold(query);
-    if (needle.isEmpty) return objects;
-    bool matches(LocalizedText text) => text.all.any((v) => _fold(v).contains(needle));
-    return [
-      for (final o in objects)
-        if (matches(o.name) || matches(o.short)) o,
-      for (final o in objects)
-        if (!matches(o.name) && !matches(o.short) && o.features.any(matches)) o,
-    ];
-  }
-
-  static String _fold(String text) => text.trim().toLowerCase().replaceAll('ё', 'е');
 }
 
 double _number(Object? value) => (value! as num).toDouble();
