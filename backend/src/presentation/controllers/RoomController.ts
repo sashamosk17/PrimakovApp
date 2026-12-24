@@ -99,6 +99,8 @@ export class RoomController {
   };
 }
 
+const UNASSIGNED_GROUP = "__unassigned__";
+
 /** ДЗ, комментарий к замене и id учителя здесь не нужны, поэтому не отдаются никому. */
 function serializeRoomSchedule({ roomId, scope, days }: RoomSchedule) {
   return {
@@ -113,8 +115,8 @@ function serializeRoomSchedule({ roomId, scope, days }: RoomSchedule) {
         startTime: lesson.timeSlot.startTime,
         endTime: lesson.timeSlot.endTime,
         teacherName: lesson.teacherName,
-        // У старых строк вместо класса — id ученика (миграция 031)
-        ...(scope === "all" && !isUuid(groupId) && { groupName: groupId }),
+        // У старых строк вместо класса — id ученика или метка «без класса» (миграция 031)
+        ...(scope === "all" && !isUuid(groupId) && groupId !== UNASSIGNED_GROUP && { groupName: groupId }),
       })),
     })),
   };

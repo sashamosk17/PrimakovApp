@@ -189,6 +189,13 @@ describe("Проверка пакета планов", () => {
       })).toEqual([]);
     });
 
+    it("служебное место помечено и на улице", () => {
+      const result = check((p) => { p.graph.nodes[0].place = { kind: "gate", name: { ru: "Служебная калитка", en: "Staff gate" }, access: "staff" }; });
+      const node = result.package!.graph.nodes[0];
+      expect(node).toMatchObject({ staff: true, place: { kind: "gate" } });
+      expect(node.place).not.toHaveProperty("access");
+    });
+
     it("место на карте не может быть помещением", () => {
       const place = { kind: "entrance", name: { ru: "Вход", en: "Entrance" } };
       expect(errors((p) => { p.graph.nodes[1].place = place; })).toEqual(["place_in_space graph.nodes[1].place"]);

@@ -134,6 +134,11 @@ void main() {
       expect(route.steps.single.points.length, 3);
     });
 
+    test('остановка у входа в здание, куда и шли: путь на ней кончается', () {
+      final route = found(findRoute(campus(), [stopOfNode('gate'), stopOfNode('door'), stopOfBuilding('A')]));
+      expect(route.steps.map((s) => s.end), [StepEnd.arrive]);
+    });
+
     test('соседние корпуса соединены, только если переход описан', () {
       final around = found(findRoute(campus(), [stop('a'), stop('b', 'B')]));
       expect(around.steps.map((s) => s.end), [StepEnd.exit, StepEnd.enter, StepEnd.arrive]);

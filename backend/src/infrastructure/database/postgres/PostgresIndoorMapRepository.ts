@@ -10,7 +10,7 @@ import { limitIssues } from "../../../domain/services/indoor/checkIndoorPackage"
 import { IncomingRoom, mergeRooms, revertRooms, RoomChange, RoomPlan, RoomRow, RoomValues } from "../../../domain/services/indoor/mergeRooms";
 import {
   IIndoorMapRepository, MAP_VERSION_NO_SNAPSHOT, MAP_VERSION_NOT_FOUND, MAP_VERSION_NOT_PUBLISHED, MapDraft, MapImportOptions,
-  MapPublishOptions, MapReport, MapVersionStatus, MapVersionSummary, PublishedBuilding, PublishedFloor, PublishedGraph, PublishedMap,
+  MapPublishOptions, MapReport, MapVersionStatus, MapVersionSummary, PublishedBuilding, PublishedFloor, PublishedGraph, PublishedMap, PlaceNode,
 } from "../../../domain/repositories/IIndoorMapRepository";
 import { inTransaction } from "./inTransaction";
 
@@ -72,6 +72,13 @@ const SPACES_WITH_ROOMS = `
 const SPACE_ACCESS = "CASE WHEN r.access = 'staff' THEN 'staff' ELSE s.space->>'access' END";
 
 const NO_CHANGES = { created: 0, updated: 0, deactivated: 0, unlinked: 0 };
+
+/** Помещения, которые план показывает всем, а справочник объявил служебными. */
+const CLOSED_BY_REGISTRY = `COALESCE((
+                  SELECT jsonb_agg(s.space || jsonb_build_object('building', p.building, 'level', p.level))
+                    FROM floor_plans p ${SPACES_WITH_ROOMS}
+                   WHERE p.version_id = v.id AND r.access = 'staff' AND s.space->>'access' <> 'staff'
+                ), '[]'::jsonb) AS closed`;
 
 export class PostgresIndoorMapRepository implements IIndoorMapRepository {
   constructor(private readonly pool: Pool) {}
@@ -156,7 +163,7 @@ export class PostgresIndoorMapRepository implements IIndoorMapRepository {
   async getPublishedMaps(): Promise<Result<PublishedMap[]>> {
     return this.read("Failed to get published maps", async () => {
       // Один запрос: публикация между двумя дала бы корпуса одной версии и кабинеты другой
-      const { rows } = await this.pool.query<PublishedMap>(
+      const { rows } = await this.pool.query<Omit<PublishedMap, "places"> & StoredGraph>(
         `SELECT v.id AS "versionId", v.is_demo AS "isDemo", v.buildings,
                 COALESCE((
                   SELECT jsonb_agg(
@@ -167,30 +174,28 @@ export class PostgresIndoorMapRepository implements IIndoorMapRepository {
                     FROM floor_plans p ${SPACES_WITH_ROOMS}
                    WHERE p.version_id = v.id
                 ), '[]'::jsonb) AS spaces,
-                jsonb_path_query_array(v.graph, '$.nodes[*] ? (exists(@.place))') AS places
+                v.graph, ${CLOSED_BY_REGISTRY}
            FROM map_versions v
           WHERE v.status = 'published' AND v.kind = 'plan'
           ORDER BY v.package`
       );
-      return rows;
+      return rows.map(({ graph, closed, ...map }) => ({
+        ...map,
+        places: visibleGraph({ graph, closed }).nodes.filter((node): node is PlaceNode => node.place !== undefined),
+      }));
     });
   }
 
   async getPublishedGraphs(): Promise<Result<PublishedGraph[]>> {
     return this.read("Failed to get indoor graph", async () => {
-      const { rows } = await this.pool.query<PublishedGraph & { closed: StaffSpace[] }>(
+      const { rows } = await this.pool.query<Pick<PublishedGraph, "isDemo"> & StoredGraph>(
         `SELECT v.is_demo AS "isDemo", v.graph,
-                COALESCE((
-                  SELECT jsonb_agg(s.space || jsonb_build_object('building', p.building, 'level', p.level))
-                    FROM floor_plans p ${SPACES_WITH_ROOMS}
-                   WHERE p.version_id = v.id AND r.access = 'staff' AND s.space->>'access' <> 'staff'
-                ), '[]'::jsonb) AS closed
+                ${CLOSED_BY_REGISTRY}
            FROM map_versions v
           WHERE v.status = 'published' AND v.kind = 'plan'
           ORDER BY v.package`
       );
-      // Помещения, служебные на самом плане, помечены в графе ещё при импорте
-      return rows.map(({ isDemo, graph, closed }) => ({ isDemo, graph: closed.length > 0 ? markStaffNodes(graph, closed) : graph }));
+      return rows.map(({ isDemo, ...stored }) => ({ isDemo, graph: visibleGraph(stored) }));
     });
   }
 
@@ -224,6 +229,11 @@ export class PostgresIndoorMapRepository implements IIndoorMapRepository {
     }
   }
 }
+
+interface StoredGraph { graph: IndoorGraph; closed: StaffSpace[] }
+
+/** Помещения, служебные на самом плане, помечены в графе ещё при импорте; здесь — закрытые справочником позже. */
+const visibleGraph = ({ graph, closed }: StoredGraph): IndoorGraph => (closed.length > 0 ? markStaffNodes(graph, closed) : graph);
 
 function versionOf(draft: MapDraft): MapVersion {
   if (draft.kind === "rooms") {

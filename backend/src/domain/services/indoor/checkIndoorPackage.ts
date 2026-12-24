@@ -113,6 +113,7 @@ function normalizeGraph(raw: RawIndoorPackage): IndoorGraph {
       ...(node.level !== undefined && { level: node.level }),
       ...(node.space !== undefined && { space: node.space }),
       ...(node.place && { place: { kind: node.place.kind, name: { ru: node.place.name.ru, en: node.place.name.en } } }),
+      ...(node.place?.access === "staff" && { staff: true as const }),
     })),
     edges: raw.graph.edges.map(({ a, b, kind, closed }) => ({ a, b, kind, ...(closed && { closed }) })),
   };

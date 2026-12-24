@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../config/app_localizations.dart';
+import '../data/indoor_repository.dart';
 import '../domain/indoor.dart';
 import '../domain/room_info.dart';
 import '../rendering/campus_palette.dart';
@@ -11,7 +13,7 @@ import 'indoor_cards.dart';
 import 'room_schedule_view.dart';
 
 /// Кабинет: одна карточка для карты, справочника, поиска и урока.
-class RoomCard extends StatelessWidget {
+class RoomCard extends ConsumerWidget {
   const RoomCard({
     super.key,
     required this.catalog,
@@ -36,7 +38,7 @@ class RoomCard extends StatelessWidget {
   final bool canSwipe;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context), language = loc.locale.languageCode;
     final palette = CampusPalette.of(Theme.of(context).brightness), onSurface = Theme.of(context).colorScheme.onSurface;
     final typeName = loc.translate((room.type ?? SpaceType.classroom).labelKey);
@@ -90,7 +92,19 @@ class RoomCard extends StatelessWidget {
         if (details.isNotEmpty) line(details),
         // Описание на одном языке: в другом оно было бы непонятным
         if (room.description case final d? when d.trim().isNotEmpty && language == 'ru') line(d.trim()),
-        if (!hasPlan) line(loc.translate('roomNoPlan')),
+        if (!hasPlan)
+          ...switch (ref.watch(indoorCatalogProvider)) {
+            AsyncValue(isLoading: true) => [line(loc.translate('roomPlansLoading'))],
+            AsyncError() => [
+                line(loc.translate('roomPlansFailed')),
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => ref.invalidate(indoorCatalogProvider),
+                  child: Text(loc.translate('retry')),
+                ),
+              ],
+            _ => [line(loc.translate('roomNoPlan'))],
+          },
         if (canGo)
           TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: palette.route, minimumSize: const Size(48, 48), padding: const EdgeInsets.only(right: 12)),

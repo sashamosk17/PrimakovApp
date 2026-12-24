@@ -181,10 +181,17 @@ RouteAnswer findRoute(RouteGraph graph, List<RouteStop> stops, [RouteOptions opt
     final from = at == null ? graph._nodesOf(stops[i]) : [at];
     final path = _shortest(graph, from, stops[i + 1], options);
     if (path == null) return NoRoute(_explain(graph, from, stops[i + 1], options));
-    // Начало у самого входа в здание, куда идут: пути нет
-    if (path.length == 1) return const NoRoute(RouteProblem.same);
     at = path.last.$1;
-    steps.addAll(_split(path, isLast: i + 2 == stops.length));
+    final isLast = i + 2 == stops.length;
+    if (path.length > 1) {
+      steps.addAll(_split(path, isLast: isLast));
+      continue;
+    }
+    // Уже на месте: начало или остановка — сам вход в здание, куда идут
+    if (!isLast) continue;
+    if (steps.isEmpty) return const NoRoute(RouteProblem.same);
+    final RouteStep(:floor, :points, :metres, :seconds) = steps.removeLast();
+    steps.add(RouteStep(floor: floor, points: points, end: StepEnd.arrive, nextFloor: null, metres: metres, seconds: seconds));
   }
   return FoundRoute(steps);
 }

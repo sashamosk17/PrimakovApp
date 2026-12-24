@@ -34,6 +34,24 @@ class RoomInfo {
     );
   }
 
+  /// Тот же кабинет, когда планы загрузились позже справочника.
+  RoomInfo placedOn(IndoorCatalog catalog) {
+    final found = space == null ? catalog.spaceOfRoom(roomId ?? '') : null;
+    if (found == null) return this;
+    return RoomInfo(
+      roomId: roomId,
+      number: number,
+      name: name ?? found.name,
+      type: type ?? found.type,
+      building: building,
+      level: level,
+      capacity: capacity ?? found.capacity,
+      description: description,
+      isDemo: isDemo,
+      space: found,
+    );
+  }
+
   /// Запись справочника: по ней находится расписание.
   final String? roomId;
   final String? number;

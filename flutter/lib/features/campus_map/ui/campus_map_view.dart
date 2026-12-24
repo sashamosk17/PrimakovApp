@@ -632,7 +632,7 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     if (widget.indoor != null) return _onTapInside(details.localPosition);
     final scene = _scene, labels = _labels;
     if (scene == null || labels == null) return;
-    if (widget.onSelectPlace case final select?) {
+    if (widget.onSelectPlace case final select? when widget.indoor == null && _outsideLabels.value > 0) {
       final place = PlacesPainter.placeAt(camera, scene.projection, widget.places, widget.selectedPlaceId, details.localPosition);
       if (place != null) return select(place);
     }

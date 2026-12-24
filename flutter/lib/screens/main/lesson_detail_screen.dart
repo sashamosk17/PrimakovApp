@@ -14,9 +14,13 @@ import '../teacher_ratings_screen.dart';
 class LessonDetailScreen extends ConsumerWidget {
   final Lesson lesson;
 
+  /// День, на который открыт урок: с ним же откроется расписание кабинета.
+  final DateTime? date;
+
   const LessonDetailScreen({
     Key? key,
     required this.lesson,
+    this.date,
   }) : super(key: key);
 
   @override
@@ -266,7 +270,7 @@ class LessonDetailScreen extends ConsumerWidget {
                       icon: LucideIcons.map,
                       label: AppLocalizations.of(context).translate('showOnMap'),
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => CampusMapScreen(roomId: roomId)),
+                        MaterialPageRoute<void>(builder: (_) => CampusMapScreen(roomId: roomId, date: date)),
                       ),
                     )
                   else

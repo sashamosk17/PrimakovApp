@@ -115,6 +115,17 @@ void main() {
     expect(nav.isDemoRoute, isTrue);
   });
 
+  test('схема проходов пришла после выбора концов — путь сразу показан', () {
+    final late = CampusNavigation()..updateData(catalog: demo.catalog);
+    addTearDown(late.dispose);
+    late
+      ..plan()
+      ..setStop(RouteField.to, SpacePoint(room('205')));
+    expect(late.route, isNull);
+    late.updateData(graph: demo.graph);
+    expect((late.isWholeRoute, late.stage), (true, MapStage.routePreview));
+  });
+
   test('главного входа нет в данных — начало выбирает человек', () {
     nav
       ..updateData(catalog: IndoorCatalog(buildings: demo.catalog.buildings, spaces: demo.catalog.spaces))

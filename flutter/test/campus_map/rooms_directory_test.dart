@@ -29,6 +29,7 @@ void main() {
   late ResponseBody Function(RequestOptions) onRooms;
   late ResponseBody Function(RequestOptions) onSchedule;
   var roomRequests = 0;
+  var arePlansBroken = false;
   final weeks = <String>[];
 
   ResponseBody week(RequestOptions o, {String scope = 'own', bool hasSchedule = true, List<Object> lessons = const []}) {
@@ -48,6 +49,7 @@ void main() {
 
   setUp(() {
     roomRequests = 0;
+    arePlansBroken = false;
     weeks.clear();
     onSchedule = week;
     onRooms = (_) => jsonReply(200, {'status': 'success', 'data': _rooms});
@@ -62,6 +64,7 @@ void main() {
       weeks.add(o.queryParameters['from'] as String);
       return onSchedule(o);
     }
+    if (o.path == '/campus/indoor' && arePlansBroken) return errorReply(500, 'later');
     final floor = RegExp(r'/campus/indoor/buildings/(.+)/floors/(\d+)').firstMatch(o.path);
     return jsonReply(200, {
       'status': 'success',
@@ -217,6 +220,21 @@ void main() {
     expect(find.byType(RoomDirectoryView), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'робот');
     expect(find.text('Кабинет языков'), findsNothing);
+  });
+
+  testWidgets('планы не загрузились — так и сказано, после повтора кабинет на плане', (tester) async {
+    arePlansBroken = true;
+    await pumpApp(tester, const CampusMapScreen(), reply: reply);
+    await openList(tester);
+    await tester.tap(find.text('Кабинет языков'));
+    await settle(tester);
+    final card = find.byType(RoomCard);
+    expect(find.text('На планах этажей этого кабинета пока нет'), findsNothing);
+    expect(find.descendant(of: card, matching: find.text('Планы этажей не загрузились')), findsOneWidget);
+    arePlansBroken = false;
+    await tester.tap(find.descendant(of: card, matching: find.text('Повторить')));
+    await settle(tester);
+    expect(find.descendant(of: card, matching: find.text('Маршрут')), findsOneWidget);
   });
 
   testWidgets('маршрут из справочника открывает карту с выбранным концом', (tester) async {

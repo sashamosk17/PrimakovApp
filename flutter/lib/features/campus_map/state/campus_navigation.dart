@@ -381,6 +381,7 @@ class CampusNavigation extends ChangeNotifier {
       _step = 0;
       return;
     }
+    final hadRoute = route != null;
     final stops = [from.stop, if (_via != null) _via!.stop, to.stop];
     _answer = findRoute(
       graph,
@@ -397,7 +398,7 @@ class CampusNavigation extends ChangeNotifier {
       _step = 0;
       return;
     }
-    if (keepStep && _step < found.steps.length) return;
+    if (keepStep && hadRoute && _step < found.steps.length) return;
     _isNavigating = false;
     hasWholeRoute ? _showWhole() : _show(0);
   }

@@ -74,6 +74,7 @@ class PlacesPainter extends CustomPainter {
 
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) => [
+        if (opacity.value > 0)
         for (final (place, at) in shown(camera, projection, places, selectedId))
           CustomPainterSemantics(
             key: ValueKey(place.id),

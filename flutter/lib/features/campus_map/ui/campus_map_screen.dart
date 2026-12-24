@@ -35,10 +35,13 @@ final campusLabelsProvider = StateProvider<bool>((_) => true);
 
 /// Карта территории гимназии: карта во весь экран, поиск сверху, карточка объекта снизу.
 class CampusMapScreen extends ConsumerWidget {
-  const CampusMapScreen({super.key, this.roomId});
+  const CampusMapScreen({super.key, this.roomId, this.date});
 
   /// Кабинет, который надо сразу показать: из расписания или списка кабинетов.
   final String? roomId;
+
+  /// День, на который смотрели урок: расписание кабинета открывается на нём.
+  final DateTime? date;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,7 +51,7 @@ class CampusMapScreen extends ConsumerWidget {
       backgroundColor: palette.terrain,
       resizeToAvoidBottomInset: false,
       body: ref.watch(campusMapProvider).when(
-            data: (map) => _CampusMapBody(map: map, roomId: roomId),
+            data: (map) => _CampusMapBody(map: map, roomId: roomId, date: date),
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (_, __) => SafeArea(
               child: Column(children: [
@@ -70,10 +73,11 @@ class CampusMapScreen extends ConsumerWidget {
 }
 
 class _CampusMapBody extends ConsumerStatefulWidget {
-  const _CampusMapBody({required this.map, this.roomId});
+  const _CampusMapBody({required this.map, this.roomId, this.date});
 
   final CampusMap map;
   final String? roomId;
+  final DateTime? date;
 
   @override
   ConsumerState<_CampusMapBody> createState() => _CampusMapBodyState();
@@ -139,6 +143,13 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     });
     _nav.addListener(_onNavigation);
     ref.listenManual(indoorCatalogProvider, _onCatalog, fireImmediately: true);
+    // Дата живёт, пока открыта карта: при переходе между кабинетами и карточками она не сбрасывается
+    ref.listenManual(roomDayProvider, (_, __) {});
+    if (widget.date case final date?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(roomDayProvider.notifier).state = DateTime.utc(date.year, date.month, date.day);
+      });
+    }
   }
 
   void _onRoomQuery() {
@@ -171,7 +182,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   }
 
   /// На телефоне карточка поверх списка: закрыл — список на том же месте.
-  Future<void> _showRoomSheet(RoomInfo room) {
+  Future<void> _showRoomSheet(RoomInfo opened) {
     void then(VoidCallback action) {
       Navigator.of(context).pop();
       action();
@@ -185,12 +196,14 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
       backgroundColor: Colors.transparent,
       elevation: 0,
       builder: (context) => StatefulBuilder(
-        builder: (context, setSheet) => Padding(
+        builder: (context, setSheet) => Consumer(builder: (context, ref, _) {
+          final catalog = ref.watch(indoorCatalogProvider).valueOrNull ?? _nav.catalog, room = opened.placedOn(catalog);
+          return Padding(
           padding: EdgeInsets.fromLTRB(_margin, 0, _margin, _margin + MediaQuery.viewPaddingOf(context).bottom),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85),
             child: RoomCard(
-              catalog: _nav.catalog,
+              catalog: catalog,
               room: room,
               isScheduleOpen: isScheduleOpen,
               onSchedule: () => setSheet(() => isScheduleOpen = !isScheduleOpen),
@@ -200,7 +213,8 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
               onClose: () => Navigator.of(context).pop(),
             ),
           ),
-        ),
+          );
+        }),
       ),
     );
   }
@@ -239,6 +253,10 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   void _onCatalog(AsyncValue<IndoorCatalog>? _, AsyncValue<IndoorCatalog> next) {
     if (next.isLoading) return;
     if (next case AsyncData(:final value)) _nav.updateData(catalog: value);
+    if (_unplaced?.placedOn(_nav.catalog).space case final space?) {
+      _unplaced = null;
+      _nav.selectSpace(space);
+    }
     final room = _awaitedRoom;
     if (room == null) return;
     if (next.hasError) return _say('campusRoomsOffline', onRetry: () => ref.invalidate(indoorCatalogProvider));
@@ -298,6 +316,8 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     if (space != null && space.id == _nav.space?.id) return _view.currentState?.refocus();
     if (space != null) HapticFeedback.selectionClick();
     if (space == null && _nav.space == null) return;
+    // Выбрали на карте: «назад» ведёт по карте, а не в справочник
+    _lastRoom = null;
     _nav.selectSpace(space);
   }
 

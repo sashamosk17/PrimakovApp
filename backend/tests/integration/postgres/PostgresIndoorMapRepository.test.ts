@@ -343,6 +343,19 @@ describeWithDb("PostgresIndoorMapRepository (Postgres)", () => {
     const student = { role: "STUDENT" as const, demoMode: false };
     const teacher = { role: "TEACHER" as const, demoMode: false };
 
+    it("вход, который ведёт в такой кабинет, ученику тоже не показывается", async () => {
+      await load(changed((pkg) => {
+        pkg.graph.nodes.find((node) => node.id === "B-1-01-door")!.place = { kind: "entrance", name: { ru: "Боковой вход", en: "Side entrance" } };
+      }));
+      const seen = async (viewer: typeof student | typeof teacher) =>
+        (await new GetIndoorIndexUseCase(repo).execute(viewer)).value.places.map((place) => place.id);
+      expect(await seen(student)).toEqual(["B-1-01-door"]);
+
+      await loadRooms("building,number,floor,access\nB,101,1,staff");
+      expect(await seen(student)).toEqual([]);
+      expect(await seen(teacher)).toEqual(["B-1-01-door"]);
+    });
+
     it("ученик не видит его ни в указателе, ни на плане, ни в графе; учитель видит", async () => {
       await load(approvedPackage());
       expect(await loadRooms("building,number,floor,access\nB,101,1,staff")).toMatchObject({ ok: true });

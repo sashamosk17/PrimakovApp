@@ -78,7 +78,7 @@ export const indoorPackageSchema = z.strictObject({
       building: buildingCode.optional(),
       level: floorLevel.optional(),
       space: code(64).optional(),
-      place: z.strictObject({ kind: z.enum(PLACE_KINDS), name: localized(100) }).optional(),
+      place: z.strictObject({ kind: z.enum(PLACE_KINDS), name: localized(100), access: z.enum(["all", "staff"]).default("all") }).optional(),
     })).max(20_000),
     edges: z.array(z.strictObject({
       a: z.string().max(100),

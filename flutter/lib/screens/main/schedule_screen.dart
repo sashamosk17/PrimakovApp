@@ -384,7 +384,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                               onTap: () {
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
-                                    builder: (context) => LessonDetailScreen(lesson: lesson),
+                                    builder: (context) => LessonDetailScreen(lesson: lesson, date: _selectedDate),
                                   ),
                                 );
                               },
@@ -404,7 +404,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (context) => LessonDetailScreen(lesson: lesson),
+                                builder: (context) => LessonDetailScreen(lesson: lesson, date: _selectedDate),
                               ),
                             );
                           },

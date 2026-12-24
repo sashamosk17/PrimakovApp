@@ -66,6 +66,12 @@ describe("GET /api/rooms/:id/schedule", () => {
     expect(JSON.stringify(body)).not.toMatch(/11-Б|Право|болеет|Параграф|t1/);
   });
 
+  it("служебная метка вместо класса не показывается", async () => {
+    await schedules.save(schedule("__unassigned__", "2027-03-03", [lesson("l9", "История", "09:00", "09:45")]));
+    const { body } = await get(week, "TEACHER");
+    expect(body.data.days[2].lessons).toEqual([{ id: "l9", subject: "История", startTime: "09:00", endTime: "09:45", teacherName: "Анна Петрова" }]);
+  });
+
   it.each<Role>(["TEACHER", "STAFF", "ADMIN", "SUPERADMIN"])("%s видит занятия всех классов, без ДЗ и комментария к замене", async (role) => {
     const { body } = await get(week, role);
     expect(body.data.scope).toBe("all");

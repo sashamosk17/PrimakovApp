@@ -318,12 +318,15 @@ void main() {
 
   testWidgets('из урока: кабинет сразу открыт, «назад» возвращает к уроку', (tester) async {
     final lesson = Lesson.fromJson({..._lesson, 'roomId': 'room-DEMO-1-205'});
-    await pumpApp(tester, LessonDetailScreen(lesson: lesson), reply: reply);
+    await pumpApp(tester, LessonDetailScreen(lesson: lesson, date: DateTime(2027, 3, 2)), reply: reply);
     await tester.scrollUntilVisible(find.text('Показать на карте'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Показать на карте'));
     await settle(tester, 25);
     expect(find.byType(RoomCard), findsOneWidget);
     expect(view(tester).floor!.plan.level, 2);
+    await tester.tap(find.text('Расписание'));
+    await settle(tester);
+    expect(find.text('Вторник, 2 марта'), findsOneWidget, reason: 'расписание кабинета — на день урока');
     await systemBack(tester);
     expect(find.byType(LessonDetailScreen), findsOneWidget);
     expect(find.byType(CampusMapScreen), findsNothing);
