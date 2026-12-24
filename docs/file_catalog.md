@@ -97,6 +97,7 @@
 | `domain/repositories/IUserNotificationRepository.ts` | Контракт списка уведомлений: пачка без дублей, страница с числом непрочитанных, отметка, очистка (BE-176). | `interface IUserNotificationRepository` |
 | `domain/services/AuthService.ts` | Доменный сервис аутентификации: сверка bcrypt-паролей, генерация JWT токенов. | `class AuthService` |
 | `domain/services/describeDevice.ts` | Подпись устройства и платформа из `User-Agent` (только известные значения). | `describeDevice` |
+| `domain/services/indoor/` | Планы этажей: проверка пакета и графа, геометрия, слияние со справочником кабинетов, разбор CSV/JSON. | — |
 | `domain/services/ScheduleService.ts` | Доменный сервис выборки расписания с fallback логикой. | `class ScheduleService` |
 | `domain/services/DeadlineService.ts` | Доменный сервис управления жизненным циклом дедлайнов. | `class DeadlineService` |
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
@@ -130,6 +131,9 @@
 | `application/auth/LoginUseCase.ts` | Сценарий входа пользователя: проверка email, пароля, выдача токена. | `class LoginUseCase` |
 | `application/auth/DemoPasswordGuard.ts` | Startup-guard (BE-08): без DEMO_MODE отказ старта, если у неудалённой учётки демо-пароль (любая соль, BE-59); ошибка чтения — тоже отказ. | `checkNoDemoPasswords()` |
 | `application/audit/PurgeExpiredAuditLogsUseCase.ts` | Retention (BE-12): удаляет записи `audit_logs` старше `AUDIT_RETENTION_DAYS` вместе с IP. | `class PurgeExpiredAuditLogsUseCase` |
+| `application/campus/` | Планы этажей: чтение с учётом роли и DEMO_MODE, импорт, публикация, откат. | — |
+| `application/schedule/ResolveLessonRoomsUseCase.ts` | Связь урока с кабинетом на опубликованном плане по корпусу и номеру. | — |
+| `cli/indoor.ts` | Команда `npm run indoor`: импорт, публикация и откат планов, список кабинетов. | — |
 | `application/audit/DataRetentionWorker.ts` | Фоновый воркер сроков хранения: при старте и раз в сутки выполняет задачи очистки; ошибка одной не останавливает остальные. | `class DataRetentionWorker` |
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
 | `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней; общие записи обезличиваются (BE-68). | `class PurgeDeletedUsersUseCase` |
@@ -377,7 +381,7 @@
 | `canteen_menu_screen.dart` | Меню столовой: Завтрак/Обед/Полдник, расчет калорий, КБЖУ, бейджи аллергенов. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
 | `rooms_list_screen.dart` | Навигационный справочник аудиторий кампуса с фильтрами по этажам и корпусам. |
-| `features/campus_map/` | Карта кампуса: `domain`, `data`, `rendering`, `camera`, `ui`. Данные — `assets/campus/campus_map.json`, их собирает `tool/campus_map/build_campus_map.py`. |
+| `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py`. |
 | `create_request_screen.dart` | Оформление сервисной заявки на IT-помощь, ремонт или клининг. |
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 
@@ -453,6 +457,7 @@
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |
+| `campus_indoor.md` | Планы этажей и маршруты: формат пакета, проверки, БД, API, команды импорта, список данных от гимназии. |
 | `verification_c1_c2.md` | Чеклист проверки C1 и C2 (ACC-01): автотесты, миграция 030, ручной сценарий, карта файлов по фичам. |
 | `llm_context.xml` | Высокоплотный XML-манифест для сессий больших языковых моделей (LLM). |
 | `NEXT_STEPS.md` | Что делать дальше: чек-лист со статусом, промпты для Codex. |
