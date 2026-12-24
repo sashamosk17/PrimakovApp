@@ -4,12 +4,18 @@ import { GetAllRoomsUseCase } from "../../application/room/GetAllRoomsUseCase";
 import { GetRoomByNumberUseCase } from "../../application/room/GetRoomByNumberUseCase";
 import { GetRoomsByBuildingUseCase } from "../../application/room/GetRoomsByBuildingUseCase";
 import { GetRoomsByFloorUseCase } from "../../application/room/GetRoomsByFloorUseCase";
+import { GetRoomScheduleUseCase, ROOM_NOT_FOUND, RoomSchedule } from "../../application/room/GetRoomScheduleUseCase";
+import { isUuid } from "../../shared/utils/isUuid";
 import { MapViewer } from "../../application/campus/indoorVisibility";
 import { AuthenticatedRequest } from "../types";
 import { respondWithError } from "./respondWithError";
 
 export class RoomController {
-  constructor(private repository: IRoomRepository, private readonly demoMode: boolean) { }
+  constructor(
+    private repository: IRoomRepository,
+    private readonly demoMode: boolean,
+    private readonly roomSchedule?: GetRoomScheduleUseCase
+  ) { }
 
   /** Роуты стоят за authMiddleware, поэтому req.user определён. */
   private viewer(req: AuthenticatedRequest): MapViewer {
@@ -81,5 +87,35 @@ export class RoomController {
       status: "success",
       data: result.value,
     });
+  };
+
+  getSchedule = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const { from, to } = req.query as { from: string; to: string }; // Проверены roomScheduleQuerySchema в roomRoutes
+    const result = await this.roomSchedule!.execute(req.params.id, from, to, { ...this.viewer(req), userId: req.user!.userId });
+    if (result.isFailure) {
+      return respondWithError(res, next, result.error, result.error === ROOM_NOT_FOUND ? 404 : 400);
+    }
+    return res.json({ status: "success", data: serializeRoomSchedule(result.value) });
+  };
+}
+
+/** ДЗ, комментарий к замене и id учителя здесь не нужны, поэтому не отдаются никому. */
+function serializeRoomSchedule({ roomId, scope, days }: RoomSchedule) {
+  return {
+    roomId,
+    scope,
+    days: days.map(({ date, hasSchedule, lessons }) => ({
+      date,
+      hasSchedule,
+      lessons: lessons.map(({ groupId, lesson }) => ({
+        id: lesson.id,
+        subject: lesson.subject,
+        startTime: lesson.timeSlot.startTime,
+        endTime: lesson.timeSlot.endTime,
+        teacherName: lesson.teacherName,
+        // У старых строк вместо класса — id ученика (миграция 031)
+        ...(scope === "all" && !isUuid(groupId) && { groupName: groupId }),
+      })),
+    })),
   };
 }

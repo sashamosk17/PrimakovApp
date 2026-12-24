@@ -443,6 +443,34 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
     });
   });
 
+  describe("getRoomLessons", () => {
+    it("занятия кабинета за период: корпус различается, границы включены, класс сужает и занятия, и дни", async () => {
+      const inRoom = (start: string, end: string, subject: string) => makeLesson(teacherId, { start, end, subject, room: "777", building: "ZR" });
+      await saveOk(makeSchedule("10А", "2026-11-02", [inRoom("10:00", "10:45", "Физика"), makeLesson(teacherId, { room: "777", building: "ZX" })]));
+      await saveOk(makeSchedule("11Б", "2026-11-02", [inRoom("09:00", "09:45", "Право")]));
+      await saveOk(makeSchedule("11Б", "2026-11-03"));
+      await saveOk(makeSchedule("10А", "2026-11-04", [inRoom("09:00", "09:45", "Химия")]));
+      await saveOk(makeSchedule("10А", "2026-11-05", [inRoom("09:00", "09:45", "Вне периода")]));
+      const room = { building: "ZR", number: "777" };
+      const brief = (r: Awaited<ReturnType<typeof repo.getRoomLessons>>) => r.value.lessons.map((l) => [l.date, l.groupId, l.lesson.subject]);
+
+      const all = await repo.getRoomLessons(room, "2026-11-02", "2026-11-04");
+      expect(all.value.scheduledDates).toEqual(["2026-11-02", "2026-11-03", "2026-11-04"]);
+      expect(brief(all)).toEqual([["2026-11-02", "11Б", "Право"], ["2026-11-02", "10А", "Физика"], ["2026-11-04", "10А", "Химия"]]);
+      expect(all.value.lessons[0].lesson.teacherName).toBeTruthy();
+
+      const own = await repo.getRoomLessons(room, "2026-11-02", "2026-11-04", "10А");
+      expect(own.value.scheduledDates).toEqual(["2026-11-02", "2026-11-04"]);
+      expect(brief(own)).toEqual([["2026-11-02", "10А", "Физика"], ["2026-11-04", "10А", "Химия"]]);
+    });
+
+    it("сбой БД — fail", async () => {
+      silenceErrors();
+      jest.spyOn(db.pool, "query").mockRejectedValueOnce(new Error("connection lost") as never);
+      await expect(repo.getRoomLessons({ building: "ZR", number: "777" }, "2026-11-02", "2026-11-04")).resolves.toMatchObject({ isFailure: true });
+    });
+  });
+
   describe("getAll", () => {
     it("возвращает все расписания от поздних к ранним с уроками", async () => {
       const first = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]);

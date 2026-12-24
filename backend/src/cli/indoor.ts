@@ -17,7 +17,7 @@ import { RollbackMapVersionUseCase } from "../application/campus/RollbackMapVers
 import { IIndoorMapRepository, MapReport, MapVersionStatus } from "../domain/repositories/IIndoorMapRepository";
 import { closeDatabasePool, createDatabasePool } from "../infrastructure/config/database";
 import { isDemoMode } from "../infrastructure/config/validateEnv";
-import { isUuid } from "../infrastructure/database/postgres/isUuid";
+import { isUuid } from "../shared/utils/isUuid";
 import { PostgresIndoorMapRepository } from "../infrastructure/database/postgres/PostgresIndoorMapRepository";
 import { describeError, describeMessage } from "../shared/describeError";
 import { Result } from "../shared/Result";

@@ -18,7 +18,7 @@ import {
   RequestPriority,
   IRequestRepository,
 } from "../../../domain/repositories/IRequestRepository";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 import { describeError } from "../../../shared/describeError";
 export { Request, RequestType, RequestStatus, RequestPriority, IRequestRepository };
 

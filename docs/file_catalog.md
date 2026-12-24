@@ -132,6 +132,7 @@
 | `application/auth/DemoPasswordGuard.ts` | Startup-guard (BE-08): без DEMO_MODE отказ старта, если у неудалённой учётки демо-пароль (любая соль, BE-59); ошибка чтения — тоже отказ. | `checkNoDemoPasswords()` |
 | `application/audit/PurgeExpiredAuditLogsUseCase.ts` | Retention (BE-12): удаляет записи `audit_logs` старше `AUDIT_RETENTION_DAYS` вместе с IP. | `class PurgeExpiredAuditLogsUseCase` |
 | `application/campus/` | Планы этажей: чтение с учётом роли и DEMO_MODE, импорт, публикация, откат. | — |
+| `application/room/GetRoomScheduleUseCase.ts` | Занятия в кабинете за период: ученику — только его класса, видимость кабинета по роли и DEMO_MODE. | — |
 | `application/schedule/ResolveLessonRoomsUseCase.ts` | Связь урока с кабинетом на опубликованном плане по корпусу и номеру. | — |
 | `cli/indoor.ts` | Команда `npm run indoor`: импорт, публикация и откат планов, список кабинетов. | — |
 | `application/audit/DataRetentionWorker.ts` | Фоновый воркер сроков хранения: при старте и раз в сутки выполняет задачи очистки; ошибка одной не останавливает остальные. | `class DataRetentionWorker` |
@@ -275,7 +276,7 @@
 | :--- | :--- | :--- |
 | `postgres/inTransaction.ts` | Транзакция для репозиториев, возвращающих `Result`: успех — COMMIT, отказ или исключение — ROLLBACK. | `inTransaction()` |
 | `postgres/anonymiseUserRecords.ts` | Обезличивание заявок, комментариев, баллов Домов и аудита стираемых учёток в транзакции `purgeDeletedBefore` (BE-68). | `anonymiseUserRecords()` |
-| `postgres/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
+| `shared/utils/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
 | `postgres/pgErrors.ts` | Разбор SQLSTATE: нарушение UNIQUE и внешнего ключа — ожидаемый отказ, а не сбой (BE-144). | `isUniqueViolation()`, `isForeignKeyViolation()` |
 | `gradePeriodFilter.ts` | Разбор периода из запроса оценок: номер триместра, итоговые или подстрока; одни правила для SQL и мока (BE-195). | `parseGradePeriod()`, `trimesterPattern()`, `matchesGradePeriod()` |
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |

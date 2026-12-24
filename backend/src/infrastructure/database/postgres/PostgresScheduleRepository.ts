@@ -11,17 +11,19 @@ import { Lesson } from "../../../domain/entities/Lesson";
 import {
   IScheduleRepository,
   LESSON_NOT_FOUND,
+  RoomLessons,
   LessonCheck,
   LessonSubstitution,
   SCHEDULE_NOT_FOUND,
   SCHEDULE_OR_LESSON_NOT_FOUND,
 } from "../../../domain/repositories/IScheduleRepository";
+import { RoomRef } from "../../../domain/repositories/IRoomRepository";
 import { Result } from "../../../shared/Result";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
 import { formatDateColumn } from "./PostgresUserRepository";
 import { inTransaction } from "./inTransaction";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 import { describeError } from "../../../shared/describeError";
 
 /**
@@ -136,6 +138,35 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     } catch (error) {
       console.error("Error getting lessons by teacher:", describeError(error));
       return Result.fail("Failed to get lessons");
+    }
+  }
+
+  async getRoomLessons(room: RoomRef, from: string, to: string, groupId?: string): Promise<Result<RoomLessons>> {
+    try {
+      const { rows: days } = await this.pool.query<{ date: string }>(
+        `SELECT DISTINCT to_char(date, 'YYYY-MM-DD') AS date FROM schedules
+          WHERE date BETWEEN $1 AND $2 AND ($3::text IS NULL OR group_id = $3) ORDER BY 1`,
+        [from, to, groupId ?? null]
+      );
+      const { rows } = await this.pool.query(
+        `SELECT to_char(s.date, 'YYYY-MM-DD') AS date, s.group_id, l.id, l.subject, l.teacher_id, l.start_time, l.end_time,
+                l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment,
+                NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
+           FROM schedules s
+           JOIN lessons l ON l.schedule_id = s.id
+           LEFT JOIN users u ON u.id = l.teacher_id
+          WHERE s.date BETWEEN $1 AND $2 AND ($3::text IS NULL OR s.group_id = $3)
+            AND l.room_building = $4 AND l.room_number = $5
+          ORDER BY s.date, l.start_time, s.group_id, l.id`,
+        [from, to, groupId ?? null, room.building, room.number]
+      );
+      return Result.ok({
+        scheduledDates: days.map(({ date }) => date),
+        lessons: rows.map((row) => ({ date: row.date, groupId: row.group_id, lesson: this.mapRowToLesson(row) })),
+      });
+    } catch (error) {
+      console.error("Error getting room lessons:", describeError(error));
+      return Result.fail("Failed to get room lessons");
     }
   }
 

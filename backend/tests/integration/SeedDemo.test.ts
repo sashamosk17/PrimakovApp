@@ -220,18 +220,20 @@ describeWithDb("seedDemo на чистой БД", () => {
       )).toBe(0);
     });
 
-    it("в каждом расписании по два урока с планом без дублей, и их кабинеты находятся", async () => {
+    it("в каждом расписании по три занятия с планом без дублей, и их кабинеты находятся", async () => {
       const { rows } = await pool.query(
         `SELECT l.subject, l.start_time::text AS start, l.room_building AS building, l.room_number AS number, l.floor, count(*)::int AS n
            FROM schedules s JOIN lessons l ON l.schedule_id = s.id
           WHERE s.group_id = ANY($1) AND s.date BETWEEN $2::date AND $2::date + 13 AND l.room_building <> 'A'
-          GROUP BY 1, 2, 3, 4, 5 ORDER BY 2`,
+          GROUP BY 1, 2, 3, 4, 5 ORDER BY 2, 1`,
         [groups, today]
       );
-      expect(rows).toEqual([
+      expect(rows.slice(0, 2)).toEqual([
         { subject: "Демо: робототехника", start: expect.stringMatching(/^14:45/), building: "DEMO-1", number: "205", floor: 2, n: 24 },
         { subject: "Демо: студия движения", start: expect.stringMatching(/^15:45/), building: "DEMO-2", number: "101", floor: 1, n: 24 },
       ]);
+      // Шесть кружков: у каждого свой день недели, две недели, два класса
+      expect(rows.slice(2).map((r) => r.n)).toEqual([4, 4, 4, 4, 4, 4]);
 
       const resolved = await new ResolveLessonRoomsUseCase(new PostgresRoomRepository(pool)).execute(rows, { role: "STUDENT", demoMode: true });
       for (const { building, number, floor } of rows) {
@@ -283,7 +285,7 @@ describeWithDb("seedDemo на чистой БД", () => {
       await seedDemo(pool, true, seed.day);
 
       expect((await menuItems()).filter((i) => menuIds.has(i.menu_id))).toEqual(itemsBefore);
-      // В существующее расписание добавляются только два урока с кабинетами на демо-плане
+      // В существующее расписание добавляются только занятия с кабинетами на демо-плане
       const lessonsAfter = (await lessons()).filter((l) => scheduleIds.has(l.schedule_id));
       const ids = new Set(lessonsBefore.map((l) => l.id));
       expect(lessonsAfter.filter((l) => ids.has(l.id))).toEqual(lessonsBefore);

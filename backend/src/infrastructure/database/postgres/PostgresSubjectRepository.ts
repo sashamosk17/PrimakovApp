@@ -9,7 +9,7 @@ import {
 } from "../../../domain/repositories/ISubjectRepository";
 import { Subject } from "../../../domain/entities/Subject";
 import { Result } from "../../../shared/Result";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 import { isForeignKeyViolation, isUniqueViolation } from "./pgErrors";
 import { describeError } from "../../../shared/describeError";
 

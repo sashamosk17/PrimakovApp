@@ -1,11 +1,13 @@
 import {
   IScheduleRepository,
   LESSON_NOT_FOUND,
+  RoomLessons,
   LessonCheck,
   LessonSubstitution,
   SCHEDULE_NOT_FOUND,
   SCHEDULE_OR_LESSON_NOT_FOUND,
 } from "../../../domain/repositories/IScheduleRepository";
+import { RoomRef } from "../../../domain/repositories/IRoomRepository";
 import { Result } from "../../../shared/Result";
 import { moscowDateKey, utcDateKey } from "../../../shared/utils/moscowTime";
 import { Schedule } from "../../../domain/entities/Schedule";
@@ -228,6 +230,17 @@ export class MockScheduleRepository implements IScheduleRepository {
       .filter((l) => l.teacherId === teacherId)
       .sort((a, b) => a.timeSlot.startTime.localeCompare(b.timeSlot.startTime));
     return Result.ok(lessons);
+  }
+
+  async getRoomLessons(room: RoomRef, from: string, to: string, groupId?: string): Promise<Result<RoomLessons>> {
+    const schedules = this.schedules
+      .map((schedule) => ({ schedule, date: utcDateKey(schedule.date) }))
+      .filter(({ schedule, date }) => date >= from && date <= to && (groupId === undefined || schedule.groupId === groupId));
+    const lessons = schedules
+      .flatMap(({ schedule, date }) => schedule.lessons.map((lesson) => ({ date, groupId: schedule.groupId, lesson })))
+      .filter(({ lesson }) => lesson.room.building === room.building && lesson.room.number === room.number)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.lesson.timeSlot.startTime.localeCompare(b.lesson.timeSlot.startTime) || a.groupId.localeCompare(b.groupId));
+    return Result.ok({ scheduledDates: [...new Set(schedules.map(({ date }) => date))].sort(), lessons });
   }
 
   async findById(id: string): Promise<Schedule | undefined> {

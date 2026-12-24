@@ -19,7 +19,7 @@ import { DeadlineStatus } from "../../../domain/value-objects/DeadlineStatus";
 import { describeError } from "../../../shared/describeError";
 import { normalizedNameSql as normalized } from "../normalizedName";
 import { inTransaction } from "./inTransaction";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 
 export class PostgresDeadlineRepository implements IDeadlineRepository {
   constructor(private readonly pool: Pool) {}

@@ -245,7 +245,7 @@ async function startServer() {
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
     app.use("/api/stories", storyRoutes(storyRepository, auditRepository));
     app.use("/api/announcements", announcementRoutes(announcementRepository));
-    app.use("/api/rooms", roomRoutes(roomRepository, { demoMode }));
+    app.use("/api/rooms", roomRoutes(roomRepository, { demoMode, schedule: { scheduleRepository, userRepository } }));
     app.use("/api/campus", campusRoutes(indoorMapRepository, { demoMode }));
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
