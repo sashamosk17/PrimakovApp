@@ -60,7 +60,7 @@ class SceneArtist {
     final solids = area == null ? scene.solids : [for (final s in scene.solids) if (area.overlaps(s.bounds)) s];
     _hasGround = true;
     canvas.drawPicture(_groundPicture);
-    _shadows(canvas, solids, detail);
+    _shadows(canvas, solids, detail, within);
     final group = <SceneTree>[];
     void flush() {
       _trees.paintGroup(canvas, group);
@@ -119,8 +119,18 @@ class SceneArtist {
     return recorder.endRecording();
   }
 
+  /// Запас вокруг тайла: самое широкое размытие (7) за ним уже не видно.
+  static const double _blurReach = 22;
+
   /// Тени собраны в общие контуры: перекрытия не темнеют дважды, размытие считается один раз.
-  void _shadows(Canvas canvas, List<SceneSolid> solids, SceneDetail detail) {
+  /// Контур обрезается по [tile]: буфер размытия заводится под весь контур, а не под его видимую часть.
+  void _shadows(Canvas canvas, List<SceneSolid> solids, SceneDetail detail, Rect? tile) {
+    final near = tile?.inflate(_blurReach);
+    void add(Path path, Iterable<Offset> points) {
+      final polygon = near == null ? points.toList() : clippedTo(near, points.toList());
+      if (polygon.length > 2) path.addPolygon(polygon, true);
+    }
+
     final isClose = detail == SceneDetail.close;
     final projection = scene.projection;
     final cast = Path(), contact = Path(), crowns = Path();
@@ -129,10 +139,11 @@ class SceneArtist {
         case ScenePart(:final footprint, :final source):
           final offset = _sun * source.height * projection.heightScale;
           final hull = normalized(convexHull([...footprint, for (final p in footprint) p + offset]));
-          cast.addPolygon([for (final p in hull) projection.projectRotated(p)], true);
-          contact.addPolygon([for (final p in footprint) projection.projectRotated(p)], true);
+          add(cast, hull.map(projection.projectRotated));
+          add(contact, footprint.map(projection.projectRotated));
         case SceneTree():
-          if (isClose) TreeArtist.addShadow(crowns, solid);
+          // Крона высокого дерева задевает тайл и тогда, когда тень лежит далеко от него
+          if (isClose && (near == null || near.contains(solid.base))) TreeArtist.addShadow(crowns, solid);
       }
     }
     Paint soft(double strength, double blur) => Paint()
@@ -148,7 +159,7 @@ class SceneArtist {
     final glow = Path();
     for (final part in solids.whereType<ScenePart>()) {
       if (part.source.material == FacadeMaterial.glass || part.source.material == FacadeMaterial.colonnade) {
-        glow.addPolygon([for (final p in part.footprint) projection.projectRotated(p)], true);
+        add(glow, part.footprint.map(projection.projectRotated));
       }
     }
     canvas.drawPath(

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../domain/geometry.dart';
@@ -9,6 +9,7 @@ import '../domain/indoor.dart';
 import 'campus_palette.dart';
 import 'campus_projection.dart';
 import 'indoor_palette.dart';
+import 'soft_patch.dart';
 
 /// Этаж, готовый к показу: одна запись рисунка на тему и поворот. Рисуется в метрах на плоскости земли,
 /// поэтому толщина стен и наклон те же, что у карты, а масштаб камеры запись не меняет.
@@ -44,17 +45,31 @@ class FloorScene {
       ..[15] = 1;
   }
 
+  /// План перерисовывается каждый кадр, а размытие большого контура вблизи занимало бы сотни мегабайт.
+  SoftPatch? _shadow;
+
   ui.Picture _record() {
     _isRecorded = true;
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
+    draw(Canvas(recorder));
+    return recorder.endRecording();
+  }
+
+  @visibleForTesting
+  void draw(Canvas canvas) {
     final outline = _rings([...plan.outline, ...plan.holes]);
+    final shadow = _shadow ??= SoftPatch.bake(
+      outline.getBounds().inflate(7),
+      (canvas) => canvas.drawPath(outline, Paint()..color = palette.shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2)),
+      density: 2,
+    );
     // Толща перекрытия: сдвиг вниз по экрану, а не по карте
     canvas
       ..save()
       ..translate(0, 1.1)
-      ..transform(ground)
-      ..drawPath(outline, Paint()..color = palette.shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2))
+      ..transform(ground);
+    shadow.paint(canvas);
+    canvas
       ..drawPath(outline, Paint()..color = palette.slab)
       ..restore()
       ..save()
@@ -65,7 +80,6 @@ class FloorScene {
     }
     _walls(canvas);
     canvas.restore();
-    return recorder.endRecording();
   }
 
   static Path _rings(List<List<Offset>> rings) {
@@ -150,6 +164,7 @@ class FloorScene {
 
   void dispose() {
     if (_isRecorded) picture.dispose();
+    _shadow?.dispose();
   }
 }
 

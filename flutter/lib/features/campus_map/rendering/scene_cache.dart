@@ -23,7 +23,7 @@ class SceneCache extends ChangeNotifier {
   final CampusPalette palette;
   final SceneArtist artist;
 
-  /// Предел только для плиток: записи зданий и спрайты деревьев ограничены их числом.
+  /// Верхний предел только для плиток: записи зданий и спрайты деревьев ограничены их числом.
   static const int maxBytes = 72 << 20;
 
   /// Больше точек на экран не нужно: выигрыш в чёткости незаметен, а память растёт квадратично.
@@ -34,6 +34,10 @@ class SceneCache extends ChangeNotifier {
 
   /// Перекрытие соседних тайлов, чтобы сглаживание на стыке брало настоящие точки.
   static const int _gutter = 1;
+
+  /// Сколько плиткам можно на этом экране: хватает на общий вид и крупный план вместе, поэтому возврат ничего не перерисовывает.
+  int get budget => _budget;
+  int _budget = maxBytes;
 
   final LinkedHashMap<_TileKey, ui.Image> _tiles = LinkedHashMap();
   int _bytes = 0;
@@ -71,12 +75,14 @@ class SceneCache extends ChangeNotifier {
   /// Есть хотя бы грубая картинка всей территории.
   bool get hasBase => _keys(_base, _bounds).every(_tiles.containsKey);
 
-  /// Что показать: область сцены, масштаб и плотность экрана.
-  void aim(Rect view, double zoom, double pixelRatio) {
+  /// Что показать: область сцены, масштаб и плотность экрана. [viewport] — размер экрана, если он не равен области в этом масштабе.
+  void aim(Rect view, double zoom, double pixelRatio, {Size? viewport}) {
     if (pixelRatio != _pixelRatio) {
       _clear();
       _pixelRatio = pixelRatio;
     }
+    final size = (viewport ?? view.size * zoom) * pixelRatio;
+    _budget = math.min(maxBytes, (10 << 20) + (math.min(size.width * size.height, _maxViewPixels) * 4 * 2.5).round());
     // На экране с тройной плотностью двойной чёткости достаточно, на обычном недобор размыл бы картинку
     final slack = pixelRatio < 1.5 ? 1.05 : math.max(1.15, pixelRatio / 2);
     final limit = math.sqrt(_maxViewPixels / (view.width * view.height));
@@ -217,17 +223,17 @@ class SceneCache extends ChangeNotifier {
 
   /// Вытесняются давно не показанные тайлы; нужные сейчас и грубый слой остаются.
   void _evict() {
-    if (_bytes <= maxBytes) return;
+    if (_bytes <= budget) return;
     final keep = {..._wanted(withMargin: true), if (_shown != null) ..._keys(_shown!, _view)};
     for (final key in _tiles.keys.where((k) => !keep.contains(k)).toList()) {
-      if (_bytes <= maxBytes) return;
+      if (_bytes <= budget) return;
       _remove(key);
     }
     // Запас по краям и прежний уровень уступают видимому
     _isFull = true;
     final must = {..._keys(_base, _bounds), ..._keys(_level, _view)};
     for (final key in _tiles.keys.where((k) => !must.contains(k)).toList()) {
-      if (_bytes <= maxBytes) return;
+      if (_bytes <= budget) return;
       _remove(key);
     }
   }

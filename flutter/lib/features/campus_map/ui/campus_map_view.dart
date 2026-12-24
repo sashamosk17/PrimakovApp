@@ -264,7 +264,9 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     // Территория под планом приглушена: чётче, чем обычно, она не нужна
     if (_isSettled || _flight.isAnimating || ratio > 2 || ratio < .7) _aimedZoom = math.min(pose.zoom, CampusCamera.maxZoomLimit);
     final view = Rect.fromCenter(center: pose.center, width: camera.viewport.width / pose.zoom, height: camera.viewport.height / pose.zoom);
-    cache.aim(view, _aimedZoom, MediaQuery.devicePixelRatioOf(context));
+    // Под открытым планом территория — приглушённый фон: половины чёткости достаточно
+    final isBackdrop = widget.indoor != null && _inside.value == 1;
+    cache.aim(view, isBackdrop ? _aimedZoom / 2 : _aimedZoom, MediaQuery.devicePixelRatioOf(context), viewport: camera.viewport);
     _startLoading();
   }
 
@@ -813,20 +815,18 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
             onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
             onDoubleTap: () => _flyByHand(camera.zoomedPose(_doubleTapAt, 2), const Duration(milliseconds: 320)),
             child: Stack(fit: StackFit.expand, children: [
-              FadeTransition(
-                opacity: _sceneOpacity,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    size: size,
-                    painter: CampusScenePainter(
-                      camera: camera,
-                      cache: _cache!,
-                      highlight: _highlightCurve,
-                      indoor: _roof,
-                      opening: _inside,
-                      openedId: _floor?.building.objectId,
-                      highlightedId: _highlightedId,
-                    ),
+              RepaintBoundary(
+                child: CustomPaint(
+                  size: size,
+                  painter: CampusScenePainter(
+                    camera: camera,
+                    cache: _cache!,
+                    entrance: _sceneOpacity,
+                    highlight: _highlightCurve,
+                    indoor: _roof,
+                    opening: _inside,
+                    openedId: _floor?.building.objectId,
+                    highlightedId: _highlightedId,
                   ),
                 ),
               ),
@@ -899,6 +899,9 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
 
   @visibleForTesting
   CampusScene get scene => _scene!;
+
+  @visibleForTesting
+  SceneCache get sceneCache => _cache!;
 
   @visibleForTesting
   FloorScene? get floor => _floor;

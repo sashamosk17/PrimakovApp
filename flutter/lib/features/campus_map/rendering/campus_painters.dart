@@ -12,15 +12,19 @@ class CampusScenePainter extends CustomPainter {
   CampusScenePainter({
     required this.camera,
     required this.cache,
+    required this.entrance,
     required this.highlight,
     required this.indoor,
     required this.opening,
     this.openedId,
     this.highlightedId,
-  }) : super(repaint: Listenable.merge([camera, highlight, indoor, opening, cache]));
+  }) : super(repaint: Listenable.merge([camera, entrance, highlight, indoor, opening, cache]));
 
   final CampusCamera camera;
   final SceneCache cache;
+
+  /// Появление карты. Вместо прозрачного слоя во весь экран поверх кладётся цвет фона: на вид то же, а второй буфер не нужен.
+  final Animation<double> entrance;
   final Animation<double> highlight;
 
   /// Здание открыто внутри: всё вокруг приглушается сильнее.
@@ -56,6 +60,7 @@ class CampusScenePainter extends CustomPainter {
       final shown = 1 - const Interval(0, .3).transform(opening.value);
       if (id != null && t > 0 && shown > 0) _object(canvas, id, t, shown, zoom);
     }
+    if (entrance.value < 1) canvas.drawPaint(Paint()..color = cache.palette.terrain.withValues(alpha: 1 - entrance.value));
     canvas.restore();
   }
 

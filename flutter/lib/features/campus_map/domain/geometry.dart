@@ -145,3 +145,23 @@ double hash01(int a, int b) {
   final v = math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return v - v.floorToDouble();
 }
+
+/// Часть многоугольника внутри [area]. У невыпуклого контура по краю области могут остаться соединяющие линии.
+List<Offset> clippedTo(Rect area, List<Offset> polygon) {
+  List<Offset> cut(List<Offset> points, double Function(Offset) depth) {
+    final result = <Offset>[];
+    for (var i = 0; i < points.length; i++) {
+      final a = points[i], b = points[(i + 1) % points.length], from = depth(a), to = depth(b);
+      if (from >= 0) result.add(a);
+      if ((from >= 0) != (to >= 0)) result.add(Offset.lerp(a, b, from / (from - to))!);
+    }
+    return result;
+  }
+
+  return [
+    (Offset p) => p.dx - area.left,
+    (Offset p) => area.right - p.dx,
+    (Offset p) => p.dy - area.top,
+    (Offset p) => area.bottom - p.dy,
+  ].fold(polygon, cut);
+}
