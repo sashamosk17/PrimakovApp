@@ -101,11 +101,22 @@ class SpacePlace extends CampusPlace {
   final IndoorSpace space;
 }
 
+class EntrancePlace extends CampusPlace {
+  const EntrancePlace(this.place);
+  final MapPlace place;
+}
+
 /// Объекты и помещения одним списком: ближе к запросу — выше, при равенстве — объект.
-List<CampusPlace> searchPlaces(CampusMap map, IndoorCatalog catalog, String query, {bool onlySpaces = false}) {
+List<CampusPlace> searchPlaces(CampusMap map, IndoorCatalog catalog, String query, {bool isPicking = false}) {
+  final words = searchWords(query);
+  // Концом маршрута бывает только то, до чего есть проходы
+  bool isReachable(CampusObject o) => !isPicking || catalog.buildingOfObject(o.id) != null;
   final found = <(double, CampusPlace)>[
-    if (!onlySpaces)
-      for (final h in searchCampus(map, query)) (h.score, ObjectPlace(h)),
+    if (words.isNotEmpty || isPicking)
+      for (final p in catalog.places)
+        if (words.fold(0.0, (sum, w) => sum + wordDistance(w, p.name.all.expand(searchWords))) case final score when score.isFinite)
+          (score + (p.kind == PlaceKind.mainEntrance ? 0 : .05), EntrancePlace(p)),
+    for (final h in searchCampus(map, query)) if (isReachable(h.object)) (h.score + (words.isEmpty ? 1 : 0), ObjectPlace(h)),
     for (final h in searchSpaces(catalog, map, query)) (h.score + .1, SpacePlace(h.space)),
   ];
   final order = {for (final (i, f) in found.indexed) f.$2: i};
@@ -121,7 +132,8 @@ class CampusSearchResults extends StatelessWidget {
     required this.query,
     required this.onSelect,
     required this.onSelectSpace,
-    this.onlySpaces = false,
+    required this.onSelectPlace,
+    this.isPicking = false,
     this.onRetry,
   });
 
@@ -130,9 +142,10 @@ class CampusSearchResults extends StatelessWidget {
   final String query;
   final ValueChanged<String> onSelect;
   final ValueChanged<IndoorSpace> onSelectSpace;
+  final ValueChanged<MapPlace> onSelectPlace;
 
-  /// Выбирается конец маршрута: он всегда внутри здания.
-  final bool onlySpaces;
+  /// Выбирается конец маршрута.
+  final bool isPicking;
 
   /// Задан, если список помещений не загрузился.
   final VoidCallback? onRetry;
@@ -142,8 +155,8 @@ class CampusSearchResults extends StatelessWidget {
     final loc = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final secondary = campusSecondary(context);
-    final found = searchPlaces(map, catalog, query, onlySpaces: onlySpaces);
-    final isAsking = onlySpaces && query.trim().isEmpty;
+    final found = searchPlaces(map, catalog, query, isPicking: isPicking);
+    final isAsking = isPicking && query.trim().isEmpty;
     return Material(
       type: MaterialType.transparency,
       child: Container(
@@ -159,7 +172,7 @@ class CampusSearchResults extends StatelessWidget {
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text(loc.translate(isAsking ? 'campusRoutePickTitle' : 'campusMapNothing'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
                     const SizedBox(height: 4),
-                    Text(loc.translate(onlySpaces ? 'campusRoutePickHint' : 'campusMapNothingHint'), style: TextStyle(fontSize: 13, height: 1.35, color: secondary)),
+                    Text(loc.translate(isPicking ? 'campusRoutePickHint' : 'campusMapNothingHint'), style: TextStyle(fontSize: 13, height: 1.35, color: secondary)),
                   ]),
                 ),
               ),
@@ -174,6 +187,7 @@ class CampusSearchResults extends StatelessWidget {
                 itemBuilder: (context, index) => switch (found[index]) {
                   ObjectPlace(:final hit) => _object(context, hit),
                   SpacePlace(:final space) => _space(context, space),
+                  EntrancePlace(:final place) => _entrance(context, place),
                 },
               ),
             ),
@@ -216,6 +230,17 @@ class CampusSearchResults extends StatelessWidget {
       // Корпус и этаж — всегда: номера в разных корпусах повторяются
       subtitle: TextSpan(text: [placeOf(catalog, space, loc), if (isDemo) loc.translate('campusDemo')].join(' · ')),
       onTap: () => onSelectSpace(space),
+    );
+  }
+
+  Widget _entrance(BuildContext context, MapPlace place) {
+    final loc = AppLocalizations.of(context);
+    return _tile(
+      context,
+      icon: Icon(SpaceType.entrance.icon, size: 20, color: CampusPalette.of(Theme.of(context).brightness).route),
+      title: _marked(place.name.of(loc.locale.languageCode), query),
+      subtitle: TextSpan(text: [placeOfEntrance(catalog, place, loc), if (place.isDemo) loc.translate('campusDemo')].join(' · ')),
+      onTap: () => onSelectPlace(place),
     );
   }
 

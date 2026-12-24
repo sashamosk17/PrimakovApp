@@ -7,6 +7,7 @@ import 'package:primakov_app/features/campus_map/domain/indoor.dart';
 import 'package:primakov_app/features/campus_map/state/campus_navigation.dart';
 import 'package:primakov_app/features/campus_map/ui/campus_map_screen.dart';
 import 'package:primakov_app/features/campus_map/ui/campus_map_view.dart';
+import 'package:primakov_app/features/campus_map/ui/campus_search.dart';
 import 'package:primakov_app/features/campus_map/ui/campus_object_card.dart';
 import 'package:primakov_app/features/campus_map/ui/indoor_cards.dart';
 import 'package:primakov_app/features/campus_map/ui/room_card.dart';
@@ -150,7 +151,7 @@ void main() {
     expect(find.textContaining('мин'), findsNothing, reason: 'время по вымышленному плану ничего не значит');
     expect(view(tester).floor!.plan.level, 1);
 
-    await tester.tap(find.text('Начать'));
+    await tester.tap(find.text('Начать маршрут'));
     await settle(tester);
     expect(find.textContaining('Этап 1 из'), findsOneWidget);
     await tester.tap(find.text('Дальше'));
@@ -160,6 +161,83 @@ void main() {
     await tester.tap(find.text('Готово'));
     await settle(tester);
     expect(find.byType(RoutePanel), findsNothing);
+  });
+
+  testWidgets('с карты: маршрут от главного входа до кабинета и до конца', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('Маршрут'));
+    await settle(tester);
+    expect(find.text('Главный вход'), findsOneWidget, reason: 'начало подставлено');
+    await search(tester, '205', titleRu(demo, 'DEMO-1', '205'));
+    expect(find.text('Вымышленный маршрут, не идите по нему'), findsOneWidget);
+    expect(view(tester).widget.route!.step, isNull, reason: 'сначала виден весь путь');
+    expect(view(tester).widget.indoor, isNull);
+    await tester.tap(find.text('Начать маршрут'));
+    await settle(tester);
+    expect(find.text('Войдите: Демо-корпус 1'), findsOneWidget);
+    while (find.text('Дальше').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Дальше'));
+      await settle(tester);
+    }
+    expect(view(tester).floor!.plan.level, 2, reason: 'этаж переключился сам');
+    await tester.tap(find.text('Готово'));
+    await settle(tester);
+    expect(find.byType(RoutePanel), findsNothing);
+    expect(find.byType(RoomCard), findsOneWidget);
+  });
+
+  testWidgets('конец маршрута выбирают нажатием на здание; к зданию без схемы пути нет', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('Маршрут'));
+    await settle(tester);
+    Future<void> tapRoof(String id) async {
+      final part = view(tester).scene.partsOf(id).first;
+      await tester.tapAt(view(tester).camera.toScreen(part.roof.reduce((a, b) => a + b) / part.roof.length.toDouble()));
+      await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 20));
+      await settle(tester, 4);
+    }
+
+    await tapRoof('preschool');
+    expect(find.text('Проходов к этому месту на карте пока нет'), findsOneWidget);
+    await tapRoof('school-1-7');
+    expect(find.text('Начать маршрут'), findsOneWidget);
+    expect(find.text('Ближайший вход'), findsOneWidget);
+    await tester.tap(find.byTooltip('Поменять местами'));
+    await settle(tester);
+    expect(find.text('Начать маршрут'), findsOneWidget);
+  });
+
+  testWidgets('экранный диктор вернул фокус в поле сразу после выбора — поиск не открывается снова', (tester) async {
+    await open(tester);
+    await tester.tap(find.byType(TextField));
+    await settle(tester, 3);
+    await search(tester, '205', titleRu(demo, 'DEMO-1', '205'));
+    final focus = tester.widget<TextField>(find.byType(TextField)).focusNode!;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byType(TextField));
+    await settle(tester, 3);
+    expect(find.byType(CampusSearchResults), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '205');
+    await settle(tester, 3);
+    await tester.tap(find.text(titleRu(demo, 'DEMO-1', '205')).last);
+    await tester.pump(const Duration(milliseconds: 50));
+    focus.requestFocus();
+    await settle(tester);
+    expect(focus.hasFocus, isFalse);
+    expect(find.byType(CampusSearchResults), findsNothing);
+  });
+
+  testWidgets('нажатие на вход открывает его карточку', (tester) async {
+    await open(tester);
+    final state = view(tester);
+    await tester.tapAt(state.camera.toScreen(state.scene.projection.project(demo.catalog.mainEntrance!.at)));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 20));
+    await settle(tester);
+    expect(find.byType(PlaceCard), findsOneWidget);
+    expect(find.textContaining('гимназия их ещё не подтвердила'), findsOneWidget);
+    await tester.tap(find.text('Маршрут отсюда'));
+    await settle(tester);
+    expect(find.byType(RoutePanel), findsOneWidget);
   });
 
   testWidgets('схема проходов не загрузилась: сообщение и повтор; остановку можно добавить и убрать', (tester) async {
@@ -173,7 +251,7 @@ void main() {
     await tester.ensureVisible(find.text('Повторить'));
     await tester.tap(find.text('Повторить'));
     await settle(tester);
-    expect(find.text('Начать'), findsOneWidget);
+    expect(find.text('Начать маршрут'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Остановка'));
     await tester.tap(find.text('Остановка'));
@@ -186,7 +264,7 @@ void main() {
     await tester.tap(find.byTooltip('Убрать остановку'));
     await settle(tester);
     expect(find.textContaining('104, '), findsNothing);
-    expect(find.text('Начать'), findsOneWidget);
+    expect(find.text('Начать маршрут'), findsOneWidget);
   });
 
   testWidgets('на низком экране предупреждение о демо-маршруте видно без прокрутки', (tester) async {
@@ -273,8 +351,8 @@ void main() {
       await tester.tap(find.byType(ListTile).last);
       await settle(tester);
       expect(find.byType(RoutePanel), findsOneWidget);
-      expect(find.text(lang == 'ru' ? 'Начать' : 'Start'), findsOneWidget);
-      await tester.tap(find.text(lang == 'ru' ? 'Начать' : 'Start'));
+      expect(find.text(lang == 'ru' ? 'Начать маршрут' : 'Start route'), findsOneWidget);
+      await tester.tap(find.text(lang == 'ru' ? 'Начать маршрут' : 'Start route'));
       await settle(tester);
       expect(tester.takeException(), isNull);
     });

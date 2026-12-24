@@ -48,8 +48,7 @@ void main() {
     }
   }
 
-  /// Свободная середина экрана: по ней карта понимает, к чему приблизились.
-  Offset middle(WidgetTester tester) => view(tester).widget.focusPadding.deflateRect(Offset.zero & view(tester).camera.viewport).center;
+  Offset middle(WidgetTester tester) => view(tester).camera.viewport.center(Offset.zero);
 
   /// Ставит точку крыши объекта под середину, масштаб — в долях «здание целиком в кадре».
   Future<void> place(WidgetTester tester, String objectId, double share) async {
@@ -172,6 +171,19 @@ void main() {
     final zoom = state.fitZoomOf(school) * 1.3;
     state.camera.pose = CameraPose(yard! - (middle(tester) - state.camera.viewport.center(Offset.zero)) / zoom, zoom);
     await wheel(tester, 1.1, clicks: 3);
+    await settle(tester);
+    expect(view(tester).widget.indoor?.building.code, 'DEMO-1');
+  });
+
+  testWidgets('приближают то, что под курсором, а не то, что в середине', (tester) async {
+    await open(tester, width: 1366);
+    await place(tester, 'school-1-7', 1.05);
+    final state = view(tester), at = middle(tester) + const Offset(150, 0);
+    state.camera.panBy(const Offset(150, 0));
+    for (var i = 0; i < 5; i++) {
+      await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -50)));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
     await settle(tester);
     expect(view(tester).widget.indoor?.building.code, 'DEMO-1');
   });

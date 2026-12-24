@@ -4,6 +4,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../config/app_colors.dart';
 import '../../../config/app_localizations.dart';
 import '../domain/indoor.dart';
+import '../domain/map_point.dart';
 import '../domain/room_info.dart';
 import '../rendering/campus_palette.dart';
 import '../rendering/indoor_palette.dart';
@@ -35,6 +36,81 @@ String floorName(IndoorBuilding? building, int level, AppLocalizations loc) {
 /// Короткое имя: «205, Лаборатория робототехники».
 String titleOf(IndoorSpace space, AppLocalizations loc) =>
     [space.number, space.name?.of(loc.locale.languageCode) ?? loc.translate(space.type.labelKey)].nonNulls.join(', ');
+
+/// Имя конца маршрута.
+String titleOfPoint(MapPoint point, AppLocalizations loc) => switch (point) {
+      SpacePoint(:final space) => titleOf(space, loc),
+      PlacePoint(:final place) => place.name.of(loc.locale.languageCode),
+      BuildingPoint(:final value) => value.name.of(loc.locale.languageCode),
+    };
+
+/// Где он: корпус и этаж, корпус входа или «Любой вход».
+String subtitleOfPoint(IndoorCatalog catalog, MapPoint point, AppLocalizations loc) => switch (point) {
+      SpacePoint(:final space) => placeOf(catalog, space, loc),
+      PlacePoint(:final place) => placeOfEntrance(catalog, place, loc),
+      BuildingPoint() => loc.translate('campusAnyEntrance'),
+    };
+
+String placeOfEntrance(IndoorCatalog catalog, MapPlace place, AppLocalizations loc) =>
+    catalog.building(place.building)?.name.of(loc.locale.languageCode) ?? loc.translate('campusOutdoors');
+
+/// Вход, выбранный на карте.
+class PlaceCard extends StatelessWidget {
+  const PlaceCard({super.key, required this.catalog, required this.place, required this.onRoute, required this.onRouteFrom, required this.onClose, this.canSwipe = false});
+
+  final IndoorCatalog catalog;
+  final MapPlace place;
+  final VoidCallback onRoute;
+  final VoidCallback onRouteFrom;
+  final VoidCallback onClose;
+  final bool canSwipe;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context), palette = CampusPalette.of(Theme.of(context).brightness);
+    return CampusSheet(
+      canSwipe: canSwipe,
+      onClose: onClose,
+      leading: CampusBadge(color: palette.route, child: Icon(SpaceType.entrance.icon, size: 22, color: palette.route)),
+      title: place.name.of(loc.locale.languageCode),
+      subtitle: placeOfEntrance(catalog, place, loc),
+      actions: Row(children: [
+        Expanded(child: CampusAction(label: loc.translate('roomRouteFrom'), icon: LucideIcons.navigation, onPressed: onRouteFrom, isMain: true)),
+        const SizedBox(width: 8),
+        Expanded(child: CampusAction(label: loc.translate('campusRouteHere'), icon: LucideIcons.flag, onPressed: onRoute)),
+      ]),
+      children: [if (place.isDemo) DemoNotice(loc.translate('campusDemoPlace'))],
+    );
+  }
+}
+
+/// Кнопка в карточке: синяя — главное действие, серая — остальные.
+class CampusAction extends StatelessWidget {
+  const CampusAction({super.key, required this.label, required this.icon, required this.onPressed, this.isMain = false});
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final bool isMain;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = CampusPalette.of(Theme.of(context).brightness);
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: isMain ? palette.route : campusChip(context),
+        foregroundColor: isMain ? palette.routeEdge : Theme.of(context).colorScheme.onSurface,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon, size: 16),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
+}
 
 /// Здание открыто внутри, помещение не выбрано.
 class IndoorBar extends StatelessWidget {

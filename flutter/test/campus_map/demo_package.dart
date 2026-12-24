@@ -43,6 +43,10 @@ class DemoPackage {
                     if (s['number'] != null) 'roomId': 'room-${b['code']}-${s['number']}',
                   },
         ],
+        'places': [
+          for (final n in ((_json['graph'] as Map<String, dynamic>)['nodes'] as List).cast<Map<String, dynamic>>())
+            if (n['place'] case final Map<String, dynamic> place) {...place, 'id': n['id'], 'at': n['at'], if (n['building'] != null) 'building': n['building'], 'isDemo': true},
+        ],
       };
 
   Map<String, dynamic> graphJson() {

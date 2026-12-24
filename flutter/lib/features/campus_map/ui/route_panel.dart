@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../config/app_localizations.dart';
 import '../domain/indoor.dart';
+import '../domain/map_point.dart';
 import '../domain/routing.dart';
 import '../rendering/campus_palette.dart';
 import '../rendering/indoor_palette.dart';
@@ -27,7 +28,7 @@ class RoutePanel extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => nav.stage == MapStage.navigation ? _Steps(nav: nav, onClose: onClose) : _plan(context);
+  Widget build(BuildContext context) => nav.stage == MapStage.navigation ? _Steps(nav: nav) : _plan(context);
 
   Widget _plan(BuildContext context) {
     final loc = AppLocalizations.of(context);
@@ -95,17 +96,9 @@ class RoutePanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6, right: 8),
             child: Wrap(spacing: 6, runSpacing: 2, children: [
+              if (nav.hasWholeRoute) _stepChip(context, loc.translate('campusRouteWhole'), nav.showWholeRoute, isSelected: nav.isWholeRoute),
               for (final (i, step) in route.steps.indexed)
-                ChoiceChip(
-                  label: Text(_placeOfStep(step, loc)),
-                  selected: i == nav.stepIndex,
-                  showCheckmark: false,
-                  selectedColor: palette.route.withValues(alpha: .18),
-                  backgroundColor: campusChip(context),
-                  side: BorderSide(color: i == nav.stepIndex ? palette.route : Colors.transparent),
-                  labelStyle: TextStyle(fontSize: 13, color: onSurface),
-                  onSelected: (_) => nav.goToStep(i),
-                ),
+                _stepChip(context, _placeOfStep(step, loc), () => nav.goToStep(i), isSelected: !nav.isWholeRoute && i == nav.stepIndex),
             ]),
           ),
         Row(children: [
@@ -130,7 +123,21 @@ class RoutePanel extends StatelessWidget {
     );
   }
 
-  Widget _field(BuildContext context, RouteField field, IndoorSpace? space) {
+  Widget _stepChip(BuildContext context, String label, VoidCallback onTap, {required bool isSelected}) {
+    final palette = CampusPalette.of(Theme.of(context).brightness);
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      showCheckmark: false,
+      selectedColor: palette.route.withValues(alpha: .18),
+      backgroundColor: campusChip(context),
+      side: BorderSide(color: isSelected ? palette.route : Colors.transparent),
+      labelStyle: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
+      onSelected: (_) => onTap(),
+    );
+  }
+
+  Widget _field(BuildContext context, RouteField field, MapPoint? point) {
     final loc = AppLocalizations.of(context);
     final palette = CampusPalette.of(Theme.of(context).brightness), onSurface = Theme.of(context).colorScheme.onSurface;
     final isActive = nav.picking == field;
@@ -139,7 +146,7 @@ class RoutePanel extends StatelessWidget {
       RouteField.via => (LucideIcons.moreVertical, 'campusRouteVia', 'campusRouteViaHint'),
       RouteField.to => (LucideIcons.flag, 'campusRouteTo', 'campusRouteToHint'),
     };
-    final text = space == null ? loc.translate(hint) : titleOf(space, loc);
+    final text = point == null ? loc.translate(hint) : titleOfPoint(point, loc);
     final body = Semantics(
       button: true,
       label: '${loc.translate(label)}: $text',
@@ -161,9 +168,9 @@ class RoutePanel extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: space == null ? FontWeight.w400 : FontWeight.w600, color: space == null ? campusSecondary(context) : onSurface)),
-                    if (space != null)
-                      Text(placeOf(nav.catalog, space, loc), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: campusSecondary(context))),
+                    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: point == null ? FontWeight.w400 : FontWeight.w600, color: point == null ? campusSecondary(context) : onSurface)),
+                    if (point != null)
+                      Text(subtitleOfPoint(nav.catalog, point, loc), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: campusSecondary(context))),
                   ]),
                 ),
               ),
@@ -196,10 +203,9 @@ class RoutePanel extends StatelessWidget {
 
 /// Этап за этапом. Где человек, приложение не знает, поэтому дальше он листает сам.
 class _Steps extends StatelessWidget {
-  const _Steps({required this.nav, required this.onClose});
+  const _Steps({required this.nav});
 
   final CampusNavigation nav;
-  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -212,9 +218,21 @@ class _Steps extends StatelessWidget {
       title: _instruction(step, loc),
       subtitle: '${loc.translate('campusRouteStep').replaceAll('{i}', '${index + 1}').replaceAll('{n}', '$count')} · ${step.floor == null ? loc.translate('campusOutdoors') : floorName(nav.building, step.floor!.level, loc)}',
       warning: nav.isDemoRoute ? loc.translate('campusDemoRoute') : null,
-      closeLabel: loc.translate('campusRouteStop'),
-      onClose: nav.stop,
-      actions: Row(children: [
+      closeLabel: loc.translate('campusRouteEnd'),
+      onClose: nav.closeRoute,
+      actions: Column(mainAxisSize: MainAxisSize.min, children: [
+        // Доля пройденных этапов, а не места человека: где он, приложение не знает
+        Row(children: [
+          for (var i = 0; i < count; i++)
+            Expanded(
+              child: Container(
+                height: 4,
+                margin: EdgeInsets.only(right: i == count - 1 ? 0 : 4, bottom: 10),
+                decoration: BoxDecoration(color: i <= index ? palette.route : campusChip(context), borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+        ]),
+        Row(children: [
         Expanded(
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), shape: buttonShape, foregroundColor: Theme.of(context).colorScheme.onSurface),
@@ -226,18 +244,35 @@ class _Steps extends StatelessWidget {
         Expanded(
           child: FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 48), shape: buttonShape, backgroundColor: palette.route, foregroundColor: palette.routeEdge),
-            onPressed: isLast ? onClose : () => nav.goToStep(index + 1),
+            onPressed: isLast ? nav.finish : () => nav.goToStep(index + 1),
             child: Text(loc.translate(isLast ? 'campusRouteFinish' : 'campusRouteNext')),
           ),
         ),
+        ]),
       ]),
+      children: [
+        if (!isLast)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, right: 8),
+            child: Text(
+              loc.translate('campusRouteThen').replaceAll('{x}', _instruction(nav.route!.steps[index + 1], loc)),
+              style: TextStyle(fontSize: 14, height: 1.35, color: campusSecondary(context)),
+            ),
+          ),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: palette.route, minimumSize: const Size(48, 48), padding: const EdgeInsets.only(right: 12)),
+          onPressed: nav.stop,
+          icon: const Icon(LucideIcons.map, size: 16),
+          label: Text(loc.translate('campusRouteStop')),
+        ),
+      ],
     );
   }
 
   IconData _icon(RouteStep step) => switch (step.end) {
         StepEnd.stairs => SpaceType.stairs.icon,
         StepEnd.lift => SpaceType.lift.icon,
-        StepEnd.enter || StepEnd.exit => SpaceType.entrance.icon,
+        StepEnd.enter || StepEnd.exit || StepEnd.passage => SpaceType.entrance.icon,
         StepEnd.stop => LucideIcons.moreVertical,
         StepEnd.arrive => LucideIcons.flag,
       };
@@ -249,8 +284,9 @@ class _Steps extends StatelessWidget {
       StepEnd.lift => ('campusStepLift', '${next!.level}'),
       StepEnd.exit => ('campusStepExit', ''),
       StepEnd.enter => ('campusStepEnter', nav.catalog.building(next!.building)?.name.of(loc.locale.languageCode) ?? ''),
-      StepEnd.stop => ('campusStepStop', nav.via == null ? '' : titleOf(nav.via!, loc)),
-      StepEnd.arrive => ('campusStepArrive', nav.to == null ? '' : titleOf(nav.to!, loc)),
+      StepEnd.passage => ('campusStepPassage', nav.catalog.building(next!.building)?.name.of(loc.locale.languageCode) ?? ''),
+      StepEnd.stop => ('campusStepStop', nav.via == null ? '' : titleOfPoint(nav.via!, loc)),
+      StepEnd.arrive => ('campusStepArrive', nav.to == null ? '' : titleOfPoint(nav.to!, loc)),
     };
     return loc.translate(key).replaceAll('{x}', value);
   }

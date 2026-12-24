@@ -151,17 +151,54 @@ class IndoorBuilding {
   IndoorBlock? blockOf(String? code) => code == null ? null : blocks.where((b) => b.code == code).firstOrNull;
 }
 
+enum PlaceKind {
+  mainEntrance,
+  entrance,
+  gate;
+
+  static PlaceKind parse(Object? name) => switch (name) { 'main_entrance' => mainEntrance, 'gate' => gate, _ => entrance };
+}
+
+/// Вход или калитка: отсюда начинают и сюда приходят.
+class MapPlace {
+  const MapPlace({required this.id, required this.at, required this.kind, required this.name, this.building, this.isDemo = false});
+
+  factory MapPlace.fromJson(Map<String, dynamic> json) => MapPlace(
+        id: json['id'] as String,
+        at: Offset(_number((json['at'] as List)[0]), _number((json['at'] as List)[1])),
+        kind: PlaceKind.parse(json['kind']),
+        name: LocalizedText.fromJson(json['name']),
+        building: json['building'] as String?,
+        isDemo: json['isDemo'] == true,
+      );
+
+  /// Узел схемы проходов.
+  final String id;
+  final Offset at;
+  final PlaceKind kind;
+  final LocalizedText name;
+
+  /// Корпус, в который ведёт вход; null — на территорию.
+  final String? building;
+  final bool isDemo;
+}
+
 /// Какие корпуса открыты внутри и что в них есть.
 class IndoorCatalog {
-  IndoorCatalog({required List<IndoorBuilding> buildings, required this.spaces}) : buildings = [for (final b in buildings) if (b.floors.isNotEmpty) b];
+  IndoorCatalog({required List<IndoorBuilding> buildings, required this.spaces, this.places = const []}) : buildings = [for (final b in buildings) if (b.floors.isNotEmpty) b];
 
   factory IndoorCatalog.fromJson(Map<String, dynamic> json) =>
-      IndoorCatalog(buildings: _list(json['buildings'], IndoorBuilding.fromJson), spaces: _list(json['spaces'], IndoorSpace.fromJson));
+      IndoorCatalog(buildings: _list(json['buildings'], IndoorBuilding.fromJson), spaces: _list(json['spaces'], IndoorSpace.fromJson), places: _list(json['places'], MapPlace.fromJson));
 
   static final IndoorCatalog empty = IndoorCatalog(buildings: const [], spaces: const []);
 
   final List<IndoorBuilding> buildings;
   final List<IndoorSpace> spaces;
+
+  /// Входы и калитки.
+  final List<MapPlace> places;
+  MapPlace? get mainEntrance => places.where((p) => p.kind == PlaceKind.mainEntrance).firstOrNull;
+  MapPlace? place(String? id) => places.where((p) => p.id == id).firstOrNull;
 
   late final Map<String, IndoorBuilding> _byCode = {for (final b in buildings) b.code: b};
   late final Map<SpaceId, IndoorSpace> _byId = {for (final s in spaces) if (_byCode[s.building]?.hasLevel(s.level) ?? false) s.id: s};

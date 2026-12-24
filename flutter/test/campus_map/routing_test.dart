@@ -101,6 +101,64 @@ void main() {
     expect(route.steps.first.seconds, closeTo(5 / 1.2 + 36, 1e-9));
   });
 
+  group('входы, здания и переходы', () {
+    /// Комната в A — дверь — улица — вход; переход из A в соседний B, если он есть в данных.
+    RouteGraph campus({bool withPassage = false}) => RouteGraph([
+          node('gate', -50, 0, level: null),
+          node('door', 0, 0),
+          node('back', 30, 0),
+          node('a', 10, 0, space: 'a'),
+          node('b-door', 32, 0, building: 'B'),
+          node('b', 40, 0, building: 'B', space: 'b'),
+          node('b-main', 40, 80, building: 'B'),
+        ], [
+          const RouteLink('gate', 'door', LinkKind.outdoor),
+          const RouteLink('door', 'a', LinkKind.walk),
+          const RouteLink('a', 'back', LinkKind.walk),
+          const RouteLink('b-door', 'b', LinkKind.walk),
+          const RouteLink('b', 'b-main', LinkKind.walk),
+          const RouteLink('gate', 'b-main', LinkKind.outdoor),
+          if (withPassage) const RouteLink('back', 'b-door', LinkKind.passage),
+        ]);
+
+    test('от входа на территорию до комнаты и обратно', () {
+      final there = found(findRoute(campus(), [stopOfNode('gate'), stop('a')]));
+      expect(there.steps.map((s) => (s.floor, s.end)), [(null, StepEnd.enter), ((building: 'A', level: 1), StepEnd.arrive)]);
+      final back = found(findRoute(campus(), [stop('a'), stopOfNode('gate')]));
+      expect(back.steps.map((s) => s.end), [StepEnd.exit, StepEnd.arrive]);
+    });
+
+    test('от здания до здания: пустых этапов у дверей нет', () {
+      final route = found(findRoute(campus(), [stopOfBuilding('A'), stopOfBuilding('B')]));
+      expect(route.steps.map((s) => (s.floor, s.end)), [(null, StepEnd.arrive)]);
+      expect(route.steps.single.points.length, 3);
+    });
+
+    test('соседние корпуса соединены, только если переход описан', () {
+      final around = found(findRoute(campus(), [stop('a'), stop('b', 'B')]));
+      expect(around.steps.map((s) => s.end), [StepEnd.exit, StepEnd.enter, StepEnd.arrive]);
+      final through = found(findRoute(campus(withPassage: true), [stop('a'), stop('b', 'B')]));
+      expect(through.steps.map((s) => s.end), [StepEnd.passage, StepEnd.arrive]);
+      expect(through.steps.first.nextFloor, (building: 'B', level: 1));
+    });
+
+    test('незнакомый вид прохода не ломает схему и не используется', () {
+      final graph = RouteGraph.fromJson({
+        'nodes': [
+          {'id': 'a', 'at': [0, 0], 'building': 'A', 'level': 1, 'space': 'a'},
+          {'id': 'b', 'at': [5, 0], 'building': 'A', 'level': 1, 'space': 'b'},
+        ],
+        'edges': [{'a': 'a', 'b': 'b', 'kind': 'teleport'}],
+      });
+      expect(problem(findRoute(graph, [stop('a'), stop('b')])), RouteProblem.none);
+    });
+
+    test('здание без входов и его собственный вход — понятный отказ', () {
+      expect(problem(findRoute(campus(), [stop('a'), stopOfBuilding('Z')])), RouteProblem.none);
+      expect(problem(findRoute(campus(), [stopOfBuilding('A'), stopOfNode('door')])), RouteProblem.same);
+    });
+  });
+
   group('демо-пакет', () {
     final demo = DemoPackage();
     final dead = {for (final s in demo.catalog.spaces) if (!s.type.isPassage) s.id};
@@ -155,6 +213,24 @@ void main() {
       final route = found(findRoute(demo.graph, [from, to], options));
       expect(route.steps.map((s) => s.floor?.building), ['DEMO-1', 'DEMO-1', null, 'DEMO-2', 'DEMO-2']);
       expect(route.steps.map((s) => s.end).skip(1), [StepEnd.exit, StepEnd.enter, StepEnd.stairs, StepEnd.arrive]);
+    });
+
+    test('от главного входа есть путь в оба корпуса, и по улице он не идёт сквозь здания', () {
+      final map = DemoPackage.campus();
+      final walls = [
+        for (final p in [for (final o in map.objects) ...o.parts, ...map.context])
+          for (var i = 0; i < p.points.length; i++) (p.points[i], p.points[(i + 1) % p.points.length]),
+      ];
+      bool crosses(Offset a, Offset b, (Offset, Offset) w) =>
+          cross(b - a, w.$1 - a) * cross(b - a, w.$2 - a) < 0 && cross(w.$2 - w.$1, a - w.$1) * cross(w.$2 - w.$1, b - w.$1) < 0;
+      for (final code in ['DEMO-1', 'DEMO-2']) {
+        final outside = found(findRoute(demo.graph, [stopOfNode(demo.catalog.mainEntrance!.id), stopOfBuilding(code)], options)).steps.single;
+        final points = [for (final p in outside.points) Offset(p.x, p.y)];
+        // Последний отрезок ведёт в саму дверь
+        for (var i = 0; i + 2 < points.length; i++) {
+          expect(walls.any((w) => crosses(points[i], points[i + 1], w)), isFalse, reason: '$code: ${points[i]} → ${points[i + 1]}');
+        }
+      }
     });
 
     test('во втором корпусе лифта нет: без лестниц на второй этаж не попасть', () {

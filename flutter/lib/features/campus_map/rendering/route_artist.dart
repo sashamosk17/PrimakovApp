@@ -12,9 +12,9 @@ import 'indoor_palette.dart';
 class RouteArtist {
   RouteArtist(this.steps, this.current, this.projection, this.palette, {this.goal, required this.textStyle});
 
-  /// Все этапы пути и номер открытого.
+  /// Все этапы пути и номер открытого; null — путь виден целиком.
   final List<RouteStep> steps;
-  final int current;
+  final int? current;
   final CampusProjection projection;
   final CampusPalette palette;
 
@@ -28,6 +28,8 @@ class RouteArtist {
 
   /// [progress] — построение линии: 0..1.
   void paint(Canvas canvas, CampusCamera camera, double progress) {
+    final current = this.current;
+    if (current == null) return _whole(canvas, camera);
     final step = steps[current];
     for (final (i, other) in steps.indexed) {
       // Остальные этапы на этом же этаже видны, но не спорят с текущим
@@ -43,6 +45,23 @@ class RouteArtist {
     final points = pointsOf(step).map(camera.toScreen).toList();
     current == 0 ? _start(canvas, points.first) : _dot(canvas, points.first);
     if (progress >= 1) _end(canvas, step, points.last);
+  }
+
+  /// Поверх зданий: часть внутри них бледнее, потому что идёт под крышей.
+  void _whole(Canvas canvas, CampusCamera camera) {
+    for (final s in steps.where((s) => s.floor != null)) {
+      _line(canvas, _path(s, camera), palette.route.withValues(alpha: .4), isEdged: false);
+    }
+    for (final s in steps.where((s) => s.floor == null)) {
+      final path = _path(s, camera);
+      _line(canvas, path, palette.route);
+      _arrows(canvas, path);
+    }
+    for (final s in steps.skip(1)) {
+      _dot(canvas, camera.toScreen(pointsOf(s).first));
+    }
+    _start(canvas, camera.toScreen(pointsOf(steps.first).first));
+    _flag(canvas, camera.toScreen(pointsOf(steps.last).last));
   }
 
   Path _path(RouteStep step, CampusCamera camera) {

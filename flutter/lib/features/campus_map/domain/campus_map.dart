@@ -177,6 +177,7 @@ class CampusObject {
     this.keywords = const [],
     this.about,
     this.parentId,
+    this.complex,
     this.stadium,
   });
 
@@ -191,6 +192,7 @@ class CampusObject {
         keywords: (json['keywords'] as List?)?.cast<String>() ?? const [],
         about: json['about'] == null ? null : LocalizedText.fromJson(json['about']),
         parentId: json['parent'] as String?,
+        complex: json['complex'] as String?,
         stadium: json['stadium'] == null ? null : StadiumGeometry.fromJson(json['stadium'] as Map<String, dynamic>),
       );
 
@@ -210,6 +212,9 @@ class CampusObject {
 
   /// Блок внутри корпуса.
   final String? parentId;
+
+  /// Комплекс, частью которого архитектурно является корпус. Внутреннего прохода это не обещает.
+  final String? complex;
   final StadiumGeometry? stadium;
 }
 
@@ -353,6 +358,9 @@ class CampusMap {
 
   /// Сам объект или его блок.
   bool isWithin(String? id, String? wholeId) => id != null && wholeId != null && (id == wholeId || _byId[id]?.parentId == wholeId);
+
+  /// Остальные корпуса того же комплекса.
+  List<CampusObject> neighboursOf(CampusObject object) => [for (final o in objects) if (object.complex != null && o.complex == object.complex && o.id != object.id) o];
 
   List<CampusObject> childrenOf(String id) => [for (final o in objects) if (o.parentId == id) o];
 

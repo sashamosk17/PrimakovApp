@@ -11,10 +11,17 @@ typedef Place = math.Point<double>;
 /// Этаж корпуса; null — улица.
 typedef FloorRef = ({String building, int level});
 
-/// Помещение, до которого или через которое идут.
+/// Место, до которого или через которое идут: помещение (корпус и ключ), вход или здание целиком.
 typedef RouteStop = ({String building, String key});
 
-enum LinkKind { walk, stairs, lift, outdoor }
+/// Именованный узел схемы.
+RouteStop stopOfNode(String id) => (building: '', key: id);
+
+/// Любой вход в здание с улицы.
+RouteStop stopOfBuilding(String code) => (building: code, key: '');
+
+/// [passage] — подтверждённый переход между корпусами. Сам по себе он не появляется: соседство зданий прохода не означает.
+enum LinkKind { walk, stairs, lift, outdoor, passage }
 
 class RouteNode {
   const RouteNode({required this.id, required this.at, this.floor, this.space});
@@ -39,8 +46,11 @@ class RouteNode {
 class RouteLink {
   const RouteLink(this.a, this.b, this.kind, {this.isClosed = false});
 
-  factory RouteLink.fromJson(Map<String, dynamic> json) =>
-      RouteLink(json['a'] as String, json['b'] as String, LinkKind.values.byName(json['kind'] as String), isClosed: json['closed'] == true);
+  /// null — вид прохода из более новой версии данных: что это, приложение не знает и вести по нему не станет.
+  static RouteLink? fromJson(Map<String, dynamic> json) {
+    final kind = LinkKind.values.asNameMap()[json['kind']];
+    return kind == null ? null : RouteLink(json['a'] as String, json['b'] as String, kind, isClosed: json['closed'] == true);
+  }
 
   final String a;
   final String b;
@@ -55,6 +65,10 @@ class RouteGraph {
       if (!_nodes.containsKey(l.a) || !_nodes.containsKey(l.b)) continue;
       (_links[l.a] ??= []).add((l.b, l));
       (_links[l.b] ??= []).add((l.a, l));
+      if (l.kind != LinkKind.outdoor) continue;
+      for (final id in [l.a, l.b]) {
+        if (_nodes[id]!.floor case final floor?) (_entrances[floor.building] ??= {}).add(_nodes[id]!);
+      }
     }
     for (final n in _nodes.values) {
       if (n.stop case final stop?) (_stops[stop] ??= []).add(n);
@@ -63,14 +77,21 @@ class RouteGraph {
 
   factory RouteGraph.fromJson(Map<String, dynamic> json) => RouteGraph(
         [for (final n in json['nodes'] as List) RouteNode.fromJson(n as Map<String, dynamic>)],
-        [for (final e in json['edges'] as List) RouteLink.fromJson(e as Map<String, dynamic>)],
+        [for (final e in json['edges'] as List) RouteLink.fromJson(e as Map<String, dynamic>)].nonNulls,
       );
 
   final Map<String, RouteNode> _nodes;
   final Map<String, List<(String, RouteLink)>> _links = {};
   final Map<RouteStop, List<RouteNode>> _stops = {};
 
-  bool has(RouteStop stop) => _stops.containsKey(stop);
+  /// Узлы у дверей на улицу.
+  final Map<String, Set<RouteNode>> _entrances = {};
+
+  bool has(RouteStop stop) => _nodesOf(stop).isNotEmpty;
+
+  List<RouteNode> _nodesOf(RouteStop stop) => stop.building.isEmpty
+      ? [if (_nodes[stop.key] case final node?) node]
+      : (stop.key.isEmpty ? [...?_entrances[stop.building]] : _stops[stop] ?? const []);
 }
 
 class RouteOptions {
@@ -110,7 +131,7 @@ class NoRoute extends RouteAnswer {
 }
 
 /// Чем кончается этап.
-enum StepEnd { stairs, lift, enter, exit, stop, arrive }
+enum StepEnd { stairs, lift, enter, exit, passage, stop, arrive }
 
 /// Часть пути на одном этаже или на улице.
 class RouteStep {
@@ -157,9 +178,11 @@ RouteAnswer findRoute(RouteGraph graph, List<RouteStop> stops, [RouteOptions opt
   RouteNode? at;
   for (var i = 0; i + 1 < stops.length; i++) {
     // Следующий участок продолжается из того узла, где закончился прошлый
-    final from = at == null ? graph._stops[stops[i]] ?? const [] : [at];
+    final from = at == null ? graph._nodesOf(stops[i]) : [at];
     final path = _shortest(graph, from, stops[i + 1], options);
     if (path == null) return NoRoute(_explain(graph, from, stops[i + 1], options));
+    // Начало у самого входа в здание, куда идут: пути нет
+    if (path.length == 1) return const NoRoute(RouteProblem.same);
     at = path.last.$1;
     steps.addAll(_split(path, isLast: i + 2 == stops.length));
   }
@@ -174,8 +197,9 @@ RouteProblem _explain(RouteGraph graph, List<RouteNode> from, RouteStop to, Rout
 
 /// Узлы пути и ребро, которым пришли в каждый; у первого ребра нет.
 List<(RouteNode, RouteLink?)>? _shortest(RouteGraph graph, List<RouteNode> from, RouteStop to, RouteOptions options, {bool ignoreClosed = false}) {
-  final goals = graph._stops[to] ?? const <RouteNode>[];
+  final goals = graph._nodesOf(to);
   if (goals.isEmpty) return null;
+  final goalIds = {for (final g in goals) g.id};
   double remaining(RouteNode n) => goals.map((g) => g.at.distanceTo(n.at)).reduce(math.min) / _walkingSpeed;
 
   final starts = {for (final n in from) n.stop};
@@ -189,7 +213,7 @@ List<(RouteNode, RouteLink?)>? _shortest(RouteGraph graph, List<RouteNode> from,
     final id = queue.removeFirst();
     if (!done.add(id)) continue;
     final node = graph._nodes[id]!;
-    if (node.stop == to) {
+    if (goalIds.contains(id)) {
       final path = <(RouteNode, RouteLink?)>[];
       for (String? at = id; at != null; at = came[at]?.$1) {
         path.add((graph._nodes[at]!, came[at]?.$2));
@@ -199,7 +223,7 @@ List<(RouteNode, RouteLink?)>? _shortest(RouteGraph graph, List<RouteNode> from,
     for (final (nextId, link) in graph._links[id] ?? const <(String, RouteLink)>[]) {
       if (done.contains(nextId) || (link.isClosed && !ignoreClosed) || (options.avoidStairs && link.kind == LinkKind.stairs)) continue;
       final next = graph._nodes[nextId]!, stop = next.stop;
-      if (stop != null && stop != to && (options.closed.contains(stop) || (options.dead.contains(stop) && !starts.contains(stop)))) continue;
+      if (stop != null && !goalIds.contains(nextId) && (options.closed.contains(stop) || (options.dead.contains(stop) && !starts.contains(stop)))) continue;
       final total = cost[id]! + _cost(link, node, next);
       if (total >= (cost[nextId] ?? double.infinity)) continue;
       cost[nextId] = total;
@@ -226,8 +250,15 @@ List<RouteStep> _split(List<(RouteNode, RouteLink?)> path, {required bool isLast
     final (node, link) = path[i];
     final (previous, _) = path[i - 1];
     final isVertical = link!.kind == LinkKind.stairs || link.kind == LinkKind.lift;
-    seconds += _cost(link, previous, node);
-    if (!isVertical) metres += previous.at.distanceTo(node.at);
+    final legSeconds = _cost(link, previous, node), legMetres = isVertical ? 0.0 : previous.at.distanceTo(node.at);
+    // За дверью путь уже уличный
+    if (node.floor == null && floor != null) {
+      close(StepEnd.exit, null);
+      points = [previous.at];
+      floor = null;
+    }
+    seconds += legSeconds;
+    metres += legMetres;
     if (node.floor == floor) {
       points.add(node.at);
       continue;
@@ -238,9 +269,10 @@ List<RouteStep> _split(List<(RouteNode, RouteLink?)> path, {required bool isLast
       if (next?.kind == link.kind) continue;
       close(link.kind == LinkKind.stairs ? StepEnd.stairs : StepEnd.lift, node.floor);
       points = [node.at];
-    } else if (node.floor == null) {
-      close(StepEnd.exit, null);
-      points = [previous.at, node.at];
+    } else if (link.kind == LinkKind.passage) {
+      points.add(node.at);
+      close(StepEnd.passage, node.floor);
+      points = [node.at];
     } else {
       points.add(node.at);
       close(StepEnd.enter, node.floor);
@@ -248,7 +280,16 @@ List<RouteStep> _split(List<(RouteNode, RouteLink?)> path, {required bool isLast
     }
     floor = node.floor;
   }
-  close(isLast ? StepEnd.arrive : StepEnd.stop, null);
+  final end = isLast ? StepEnd.arrive : StepEnd.stop;
+  close(end, null);
+  // Путь от входа или до входа: этапа «внутри» длиной в ноль метров нет
+  bool isEmpty(RouteStep s) => s.points.length == 1;
+  if (steps.length > 1 && isEmpty(steps.first) && steps.first.end == StepEnd.exit) steps.removeAt(0);
+  if (steps.length > 1 && isEmpty(steps.last)) {
+    steps.removeLast();
+    final last = steps.removeLast();
+    steps.add(RouteStep(floor: last.floor, points: last.points, end: end, metres: last.metres, seconds: last.seconds));
+  }
   return steps;
 }
 

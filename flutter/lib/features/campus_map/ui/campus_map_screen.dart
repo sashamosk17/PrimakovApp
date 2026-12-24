@@ -14,6 +14,7 @@ import '../data/campus_map_repository.dart';
 import '../data/indoor_repository.dart';
 import '../domain/campus_map.dart';
 import '../domain/indoor.dart';
+import '../domain/map_point.dart';
 import '../domain/room_info.dart';
 import '../domain/routing.dart';
 import '../rendering/campus_palette.dart';
@@ -132,7 +133,9 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     _query.addListener(() => setState(() {}));
     _roomQuery.addListener(_onRoomQuery);
     _searchFocus.addListener(() {
-      if (_searchFocus.hasFocus) setState(() => _isSearching = true);
+      if (!_searchFocus.hasFocus) return;
+      if (_searchPause?.isActive ?? false) return _searchFocus.unfocus();
+      setState(() => _isSearching = true);
     });
     _nav.addListener(_onNavigation);
     ref.listenManual(indoorCatalogProvider, _onCatalog, fireImmediately: true);
@@ -211,8 +214,10 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
 
   void _routeWith(RouteField field, RoomInfo room) {
     _setMode(isDirectory: false);
-    _nav.setStop(field, room.space);
+    _planRoute(field, SpacePoint(room.space!));
   }
+
+  void _planRoute(RouteField field, MapPoint point) => field == RouteField.from ? _nav.plan(from: point) : _nav.plan(to: point);
 
   void _onNavigation() {
     if (_nav.stage != MapStage.overview) _unplaced = null;
@@ -242,7 +247,10 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     space == null ? _say('campusRoomMissing') : _nav.selectSpace(space);
   }
 
-  void _say(String key, {VoidCallback? onRetry}) => WidgetsBinding.instance.addPostFrameCallback((_) {
+  void _say(String key, {VoidCallback? onRetry}) => WidgetsBinding.instance
+    // Нажатие само по себе кадра не вызывает: без этого сообщение ждало бы следующего движения
+    ..ensureVisualUpdate()
+    ..addPostFrameCallback((_) {
         if (!mounted) return;
         final loc = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -253,6 +261,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
 
   @override
   void dispose() {
+    _searchPause?.cancel();
     _nav.dispose();
     _query.dispose();
     _searchFocus.dispose();
@@ -266,6 +275,11 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     if (isFromSearch) _closeSearch();
     // Случайное нажатие на территорию не должно обрывать маршрут, а поиск — осознанный выбор
     if (_nav.isRouting) {
+      if (_nav.picking case final field? when id != null) {
+        final object = widget.map.objectById(id);
+        final building = _nav.catalog.buildingOfObject(id) ?? _nav.catalog.buildingOfObject(object?.parentId);
+        return building == null ? _say('campusNoWay') : _nav.setStop(field, BuildingPoint(building));
+      }
       if (!isFromSearch) return;
       _nav.closeRoute();
     }
@@ -287,6 +301,13 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     _nav.selectSpace(space);
   }
 
+  void _selectPlace(MapPlace place) {
+    if (_isSearching) _closeSearch();
+    if (_nav.isRouting && _nav.picking == null) return;
+    HapticFeedback.selectionClick();
+    _nav.selectPlace(place);
+  }
+
   void _onTapSpace(String? key) {
     final building = _nav.building;
     if (building == null) return;
@@ -295,6 +316,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
 
   void _pick(RouteField field) {
     _nav.pick(field);
+    _searchPause?.cancel();
     _searchFocus.requestFocus();
   }
 
@@ -326,11 +348,13 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
 
   void _submitSearch() {
     if (_query.text.trim().isEmpty) return;
-    switch (searchPlaces(widget.map, _nav.catalog, _query.text, onlySpaces: _nav.picking != null).firstOrNull) {
+    switch (searchPlaces(widget.map, _nav.catalog, _query.text, isPicking: _nav.picking != null).firstOrNull) {
       case ObjectPlace(:final hit):
         _select(hit.object.id);
       case SpacePlace(:final space):
         _selectSpace(space);
+      case EntrancePlace(:final place):
+        _selectPlace(place);
       case null:
         return;
     }
@@ -339,8 +363,14 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   void _closeSearch() {
     _query.clear();
     _searchFocus.unfocus();
+    // С включённым экранным диктором браузер возвращает фокус в поле сразу после нажатия в списке, и поиск открывался бы снова.
+    // Запрет фокуса у самого узла не помогает: TextField снимает его при каждой перестройке
+    _searchPause?.cancel();
+    _searchPause = Timer(const Duration(milliseconds: 500), () {});
     setState(() => _isSearching = false);
   }
+
+  Timer? _searchPause;
 
   /// Открыли ради одного кабинета и ничего больше не трогали: «назад» возвращает туда, откуда пришли.
   bool get _isAtEntry => widget.roomId != null && _nav.stage == MapStage.room && _nav.space?.roomId == widget.roomId;
@@ -394,8 +424,8 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
           canSwipe: canSwipe,
           isScheduleOpen: _isScheduleOpen,
           onSchedule: () => setState(() => _isScheduleOpen = !_isScheduleOpen),
-          onRoute: () => _nav.setStop(RouteField.to, room.space),
-          onRouteFrom: () => _nav.setStop(RouteField.from, room.space),
+          onRoute: () => _planRoute(RouteField.to, SpacePoint(room.space!)),
+          onRouteFrom: () => _planRoute(RouteField.from, SpacePoint(room.space!)),
           onShow: () => _view.currentState?.refocus(),
           onClose: () => _unplaced == null ? _nav.selectSpace(null) : setState(() => _unplaced = null),
         ),
@@ -415,6 +445,19 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
         ),
       );
     }
+    if (_nav.place case final place?) {
+      return (
+        place.id,
+        PlaceCard(
+          catalog: _nav.catalog,
+          place: place,
+          canSwipe: canSwipe,
+          onRoute: () => _planRoute(RouteField.to, PlacePoint(place)),
+          onRouteFrom: () => _planRoute(RouteField.from, PlacePoint(place)),
+          onClose: () => _nav.selectObject(null),
+        ),
+      );
+    }
     final object = _nav.objectId == null ? null : widget.map.objectById(_nav.objectId!);
     if (object == null) return null;
     final parent = object.parentId;
@@ -427,6 +470,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
         onSelect: _select,
         onClose: () => _select(null),
         onEnter: inside == null ? null : () => _nav.enter(inside),
+        onRoute: inside == null ? null : () => _planRoute(RouteField.to, BuildingPoint(inside)),
         canSwipe: canSwipe,
       ),
     );
@@ -494,16 +538,19 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
               indoor: building == null ? null : (building: building, plan: _plan, selectedKey: _nav.space?.key),
               route: route == null ? null : (
                       route: route,
-                      step: _nav.stepIndex,
+                      step: _nav.isWholeRoute ? null : _nav.stepIndex,
                       covered: {
-                        if (_nav.stepIndex == 0) _nav.from!.key,
-                        if (_nav.stepIndex == route.steps.length - 1) _nav.to!.key,
+                        if (_nav.from case SpacePoint(:final space) when _nav.stepIndex == 0) space.key,
+                        if (_nav.to case SpacePoint(:final space) when _nav.stepIndex == route.steps.length - 1) space.key,
                       },
-                      goal: _nav.to!.number,
+                      goal: switch (_nav.to) { SpacePoint(:final space) => space.number, _ => null },
                     ),
               onSelectSpace: _onTapSpace,
               // Построенный маршрут сам решает, что показать; под справочником карта стоит
-              buildings: route == null && !isListOnly ? _nav.catalog.buildings : const [],
+              places: _nav.catalog.places,
+              selectedPlaceId: _nav.place?.id,
+              onSelectPlace: _selectPlace,
+              buildings: (route == null || _nav.picking != null) && !isListOnly ? _nav.catalog.buildings : const [],
               approach: approach,
               onApproach: (building) => setState(() => _approached = building),
               onEnter: (building) {
@@ -561,7 +608,17 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
             left: _margin,
             bottom: bottom,
             right: _margin + 60,
-            child: Align(alignment: Alignment.bottomLeft, child: _Notice(key: _notice, loc.translate('campusMapNotice'))),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Column(key: _notice, mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (_nav.stage == MapStage.overview && _nav.catalog.places.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: CampusAction(label: loc.translate('roomRoute'), icon: LucideIcons.navigation, onPressed: _nav.plan, isMain: true),
+                  ),
+                _Notice(loc.translate('campusMapNotice')),
+              ]),
+            ),
           ),
 
         if (_isDirectory)
@@ -667,7 +724,8 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
                 query: _query.text,
                 onSelect: _select,
                 onSelectSpace: _selectSpace,
-                onlySpaces: _nav.picking != null,
+                onSelectPlace: _selectPlace,
+                isPicking: _nav.picking != null,
                 onRetry: ref.watch(indoorCatalogProvider) is AsyncError ? () => ref.invalidate(indoorCatalogProvider) : null,
               ),
             ),
@@ -792,7 +850,7 @@ class _MapControls extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice(this.text, {super.key});
+  const _Notice(this.text);
 
   final String text;
 

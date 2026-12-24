@@ -10,7 +10,7 @@ import 'campus_sheet.dart';
 import 'indoor_cards.dart';
 
 class CampusObjectCard extends StatelessWidget {
-  const CampusObjectCard({super.key, required this.map, required this.object, required this.onSelect, required this.onClose, this.onEnter, this.canSwipe = false});
+  const CampusObjectCard({super.key, required this.map, required this.object, required this.onSelect, required this.onClose, this.onEnter, this.onRoute, this.canSwipe = false});
 
   final CampusMap map;
   final CampusObject object;
@@ -19,6 +19,9 @@ class CampusObjectCard extends StatelessWidget {
 
   /// Задан, если у корпуса есть план этажей.
   final VoidCallback? onEnter;
+
+  /// Задан, если к корпусу можно проложить путь.
+  final VoidCallback? onRoute;
 
   /// Карточка снизу экрана: её можно смахнуть вниз.
   final bool canSwipe;
@@ -31,6 +34,7 @@ class CampusObjectCard extends StatelessWidget {
     final color = CampusPalette.of(theme.brightness).category(object.category);
     final secondary = campusSecondary(context), chip = campusChip(context);
     final blocks = map.childrenOf(object.id);
+    final neighbours = map.neighboursOf(object);
     final parent = object.parentId == null ? null : map.objectById(object.parentId!);
 
     Widget pill(String text, CampusCategory category) => Container(
@@ -51,7 +55,15 @@ class CampusObjectCard extends StatelessWidget {
       leading: CampusBadge(color: color, child: Icon(object.category.icon, color: color, size: 22)),
       title: object.name.of(language),
       subtitle: loc.translate(object.category.labelKey),
-      actions: onEnter == null ? null : EnterBuildingButton(onPressed: onEnter!),
+      actions: onEnter == null
+          ? null
+          : Row(children: [
+              Expanded(child: EnterBuildingButton(onPressed: onEnter!)),
+              if (onRoute != null) ...[
+                const SizedBox(width: 8),
+                Expanded(child: CampusAction(label: loc.translate('roomRoute'), icon: LucideIcons.navigation, onPressed: onRoute!)),
+              ],
+            ]),
       children: [
         if (object.about != null)
           Padding(
@@ -76,6 +88,17 @@ class CampusObjectCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6, right: 8),
             child: Wrap(spacing: 8, children: [
               for (final b in blocks) TapTarget(onTap: () => onSelect(b.id), child: pill(b.short.of(language), b.category)),
+            ]),
+          ),
+        if (neighbours.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12, right: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(loc.translate('campusComplex'), style: TextStyle(fontSize: 13, color: secondary)),
+              Wrap(spacing: 8, children: [
+                for (final n in neighbours) TapTarget(onTap: () => onSelect(n.id), child: pill(n.short.of(language), n.category)),
+              ]),
+              Text(loc.translate('campusComplexPassages'), style: TextStyle(fontSize: 12.5, height: 1.35, color: secondary)),
             ]),
           ),
         if (parent != null)

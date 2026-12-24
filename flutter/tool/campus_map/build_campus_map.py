@@ -349,6 +349,10 @@ def units(points, *spots):
     return [("unit", 1.5, box(points, u - w / 2, v - l / 2, u + w / 2, v + l / 2)) for u, v, w, l in spots]
 
 
+# Корпуса, которые архитектурно составляют одно целое. Есть ли между ними проход внутри, отсюда не следует.
+COMPLEX = {"school-1-7", "preschool", "school-8-11", "sports"}
+
+
 def O(id, cat, name, short, priority, parts, about=None, features=(), parent=None, **extra):
     d = dict(id=id, category=cat, name=name, short=short, priority=priority)
     if parent:
@@ -357,6 +361,8 @@ def O(id, cat, name, short, priority, parts, about=None, features=(), parent=Non
         d["about"] = about
     if features:
         d["features"] = list(features)
+    if id in COMPLEX:
+        d["complex"] = "main"
     d["parts"] = parts
     d.update(extra)
     OBJECTS.append(d)
@@ -420,7 +426,7 @@ O("humanities", "study", T("Гуманитарные науки", "Humanities bl
 b = [(-57.4, -42), (-37.4, -47), (-31.2, -23.6), (-52, -18.2)]
 O("stage", "common", T("Сцена", "Stage"), T("Сцена", "Stage"), 6, [
     P(b, 13, "clinker", 2, items=[("hall", .8, box(b, .3, .3, .82, .78))] + units(b, (.5, .34, .3, .06), (.84, .4, .06, .12)))], parent=pa)
-O("lobby", "common", T("Входной вестибюль", "Entrance lobby"), T("Главный вход", "Main entrance"), 5, [
+O("lobby", "common", T("Входной вестибюль", "Entrance lobby"), T("Вестибюль", "Lobby"), 5, [
     P([(-80, -39), (-53.2, -23), (-61.2, -9), (-89, -25)], 10.5, "colonnade", 1, "folded")], features=[T("Гардероб", "Cloakroom")], parent=pa)
 g1, g2 = [(5, 56), (35.8, 73.8), (20, 100.6), (-11, 82.2)], [(-11, 82.2), (20, 100.6), (-4, 139.6), (-35.6, 121), (-18.6, 86)]
 g3 = [(-35.6, 121), (-4, 139.6), (-9.8, 149.6), (-41.2, 131)]

@@ -64,14 +64,14 @@ class RoomCard extends StatelessWidget {
           ? null
           : Row(children: [
               if (canGo) ...[
-                Expanded(child: _Action(label: loc.translate('roomRoute'), icon: LucideIcons.navigation, onPressed: onRoute, isMain: true)),
+                Expanded(child: CampusAction(label: loc.translate('roomRoute'), icon: LucideIcons.navigation, onPressed: onRoute, isMain: true)),
                 const SizedBox(width: 8),
               ],
               if (room.roomId != null) ...[
                 Expanded(
                   child: Semantics(
                     expanded: isScheduleOpen,
-                    child: _Action(label: loc.translate('roomSchedule'), icon: isScheduleOpen ? LucideIcons.chevronUp : LucideIcons.calendar, onPressed: onSchedule),
+                    child: CampusAction(label: loc.translate('roomSchedule'), icon: isScheduleOpen ? LucideIcons.chevronUp : LucideIcons.calendar, onPressed: onSchedule),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -100,33 +100,6 @@ class RoomCard extends StatelessWidget {
           ),
         if (room.isDemo) DemoNotice(loc.translate(hasPlan ? 'campusDemoRoom' : 'roomDemo')),
       ],
-    );
-  }
-}
-
-class _Action extends StatelessWidget {
-  const _Action({required this.label, required this.icon, required this.onPressed, this.isMain = false});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final bool isMain;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = CampusPalette.of(Theme.of(context).brightness);
-    return FilledButton.icon(
-      style: FilledButton.styleFrom(
-        backgroundColor: isMain ? palette.route : campusChip(context),
-        foregroundColor: isMain ? palette.routeEdge : Theme.of(context).colorScheme.onSurface,
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 }

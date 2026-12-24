@@ -809,6 +809,7 @@
    "short": {"ru": "1–7 классы", "en": "Grades 1–7"},
    "priority": 1,
    "about": {"ru": "Трёхэтажное здание с внутренним двором.", "en": "Three-storey building with a courtyard."},
+   "complex": "main",
    "parts": [
     {
      "points": [[-44.5, -147], [10.5, -114.5], [2.5, -101], [-52.5, -133.5]],
@@ -956,6 +957,7 @@
     {"ru": "Бассейн", "en": "Pool"},
     {"ru": "Игровые площадки", "en": "Playgrounds"}
    ],
+   "complex": "main",
    "parts": [
     {
      "points": [[-47, -231.5], [-4.5, -204.5], [-12.5, -191.8], [-55, -218.8]],
@@ -1019,6 +1021,7 @@
    "short": {"ru": "8–11 классы", "en": "Grades 8–11"},
    "priority": 1,
    "about": {"ru": "Блоки собраны вокруг общего атриума под решётчатой кровлей.", "en": "Blocks gathered around a shared atrium under a lattice roof."},
+   "complex": "main",
    "parts": [],
    "keywords": ["старшая школа", "high school", "senior school", "8 класс", "9 класс", "10 класс", "11 класс", "grade 8", "grade 9", "grade 10", "grade 11"]
   },
@@ -1214,7 +1217,7 @@
    "id": "lobby",
    "category": "common",
    "name": {"ru": "Входной вестибюль", "en": "Entrance lobby"},
-   "short": {"ru": "Главный вход", "en": "Main entrance"},
+   "short": {"ru": "Вестибюль", "en": "Lobby"},
    "priority": 5,
    "parent": "school-8-11",
    "features": [
@@ -1236,6 +1239,7 @@
     {"ru": "Спортивный зал", "en": "Sports hall"},
     {"ru": "Фитнес", "en": "Fitness"}
    ],
+   "complex": "main",
    "parts": [
     {
      "points": [[5, 56], [35.8, 73.8], [20, 100.6], [-11, 82.2]],
