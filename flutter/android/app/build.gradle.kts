@@ -28,6 +28,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Замеры и демо ставятся рядом с основным приложением: flutter build apk -P appIdSuffix=.bench
+        (project.findProperty("appIdSuffix") as String?)?.let { applicationIdSuffix = it }
     }
 
     buildTypes {

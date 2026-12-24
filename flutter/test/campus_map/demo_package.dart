@@ -7,7 +7,7 @@ import 'package:primakov_app/features/campus_map/domain/routing.dart';
 
 /// Тот же демо-пакет, что загружает backend, в виде ответов API (docs/campus_indoor.md).
 class DemoPackage {
-  DemoPackage() : _json = jsonDecode(File('../backend/src/infrastructure/database/demo/demoIndoor.json').readAsStringSync()) as Map<String, dynamic>;
+  DemoPackage([String path = '../backend/src/infrastructure/database/demo/demoIndoor.json']) : _json = jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
 
   final Map<String, dynamic> _json;
 
