@@ -620,6 +620,13 @@ class Room {
   final double? longitude;
   final String? description;
   final bool isActive;
+  final String? nameEn;
+
+  /// Назначение: те же слова, что у помещений на плане; null — не указано.
+  final String? type;
+
+  /// Вымышленный кабинет демонстрационного плана.
+  final bool isDemo;
 
   Room({
     required this.id,
@@ -632,6 +639,9 @@ class Room {
     this.longitude,
     this.description,
     required this.isActive,
+    this.nameEn,
+    this.type,
+    this.isDemo = false,
   });
 
   factory Room.fromJson(Map<String, dynamic> json) {
@@ -646,6 +656,9 @@ class Room {
       longitude: json['longitude'] != null ? (json['longitude'] as num).toDouble() : null,
       description: json['description'] as String?,
       isActive: json['isActive'] as bool? ?? true,
+      nameEn: json['nameEn'] as String?,
+      type: json['type'] as String?,
+      isDemo: json['isDemo'] == true,
     );
   }
 

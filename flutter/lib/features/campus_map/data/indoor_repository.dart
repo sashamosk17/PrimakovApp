@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../models/api_models.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/session_client_provider.dart';
 import '../../../services/cache/offline_cache_service.dart';
@@ -38,11 +39,15 @@ class IndoorRepository {
     await _quietly(() => _cache.keepIndoor(_scope, {
           'catalog',
           'graph',
+          'rooms',
           for (final b in catalog.buildings)
             for (final f in b.floors) _floorKey(b, f.level),
         }));
     return catalog;
   }
+
+  /// Справочник кабинетов: в нём и те, которых нет ни на одном плане.
+  Future<List<Room>> rooms() async => [for (final r in (await _load('rooms', '/rooms'))['items'] as List) Room.fromJson(r as Map<String, dynamic>)];
 
   Future<RouteGraph> graph() async => RouteGraph.fromJson(await _load('graph', '/campus/indoor/graph'));
 
@@ -70,7 +75,8 @@ class IndoorRepository {
   Future<Map<String, dynamic>> _load(String key, String path) async {
     try {
       final response = await _client.get<Map<String, dynamic>>(path);
-      final data = response.data!['data'] as Map<String, dynamic>;
+      final raw = response.data!['data'];
+      final data = raw is List ? <String, dynamic>{'items': raw} : raw as Map<String, dynamic>;
       await _quietly(() => _cache.saveIndoor(_scope, key, data));
       return data;
     } on DioException catch (e) {

@@ -40,7 +40,8 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
     final roomState = ref.watch(roomProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    var filteredRooms = roomState.rooms;
+    final allRooms = roomState.rooms ?? const <Room>[];
+    var filteredRooms = allRooms;
     if (_searchQuery.isNotEmpty) {
       filteredRooms = filteredRooms.where((room) {
         return room.number.toLowerCase().contains(_searchQuery.toLowerCase()) ||
@@ -52,7 +53,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
     }
 
     final buildings = <String>[];
-    for (var room in roomState.rooms) {
+    for (var room in allRooms) {
       if (!buildings.contains(room.building)) {
         buildings.add(room.building);
       }
@@ -126,7 +127,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                     ...buildings.map((building) => Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: _buildFilterChip(
-                            'Корпус $building',
+                            _nameOf(building),
                             _selectedBuilding == building,
                             () => setState(() => _selectedBuilding = building),
                           ),
@@ -135,10 +136,18 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                 ),
               ),
             ),
+          if (allRooms.isNotEmpty && roomState.failure != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.sm, 0),
+              child: Row(children: [
+                Expanded(child: Text(AppLocalizations.of(context).translate('campusRoomsStale'), style: AppTypography.bodyMedium.copyWith(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary))),
+                TextButton(onPressed: () => ref.read(roomProvider.notifier).fetchRooms(), child: Text(AppLocalizations.of(context).translate('retry'))),
+              ]),
+            ),
           Expanded(
-            child: roomState.isLoading
+            child: roomState.isLoading && allRooms.isEmpty
                 ? const Center(child: CircularProgressIndicator())
-                : roomState.error != null
+                : roomState.failure != null && allRooms.isEmpty
                     ? Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -150,7 +159,8 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              'Ошибка загрузки аудиторий',
+                              AppLocalizations.of(context).translate(roomState.failure == RoomsFailure.offline ? 'campusNoConnection' : 'campusServerBusy'),
+                              textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 16,
                                 color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
@@ -204,6 +214,9 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
       ),
     );
   }
+
+  String _nameOf(String building) =>
+      ref.watch(indoorCatalogProvider).valueOrNull?.building(building)?.name.of(AppLocalizations.of(context).locale.languageCode) ?? 'Корпус $building';
 
   Widget _buildFilterChip(String label, bool isSelected, VoidCallback onTap) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -286,7 +299,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          'Корпус ${room.building}',
+                          _nameOf(room.building),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,

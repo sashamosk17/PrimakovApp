@@ -1,67 +1,46 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../models/api_models.dart';
-import '../../services/api/room_service.dart';
-import 'session_client_provider.dart';
+
+import '../features/campus_map/data/indoor_repository.dart';
+import '../models/api_models.dart';
+
+enum RoomsFailure { offline, server }
 
 class RoomState {
-  final List<Room> rooms;
+  const RoomState({this.rooms, this.isLoading = false, this.failure});
+
+  /// null — ещё ни разу не загрузились. Неудачное обновление прежний список не стирает.
+  final List<Room>? rooms;
   final bool isLoading;
-  final String? error;
-  final Room? selectedRoom;
 
-  RoomState({
-    this.rooms = const [],
-    this.isLoading = false,
-    this.error,
-    this.selectedRoom,
-  });
-
-  RoomState copyWith({
-    List<Room>? rooms,
-    bool? isLoading,
-    String? error,
-    Room? selectedRoom,
-  }) {
-    return RoomState(
-      rooms: rooms ?? this.rooms,
-      isLoading: isLoading ?? this.isLoading,
-      error: error,
-      selectedRoom: selectedRoom ?? this.selectedRoom,
-    );
-  }
+  /// Чем кончилась последняя загрузка, если не удалась.
+  final RoomsFailure? failure;
 }
 
 class RoomNotifier extends StateNotifier<RoomState> {
-  final RoomService _roomService;
+  RoomNotifier(this._repository) : super(const RoomState());
 
-  RoomNotifier(this._roomService) : super(RoomState());
+  final IndoorRepository _repository;
 
   Future<void> fetchRooms() async {
-    state = state.copyWith(isLoading: true, error: null);
+    if (state.isLoading) return;
+    state = RoomState(rooms: state.rooms, isLoading: true);
+    RoomsFailure? failure;
+    List<Room>? rooms;
     try {
-      final rooms = await _roomService.getAllRooms();
-      if (mounted) state = state.copyWith(rooms: rooms, isLoading: false);
-    } catch (e) {
-      if (mounted) state = state.copyWith(error: e.toString(), isLoading: false);
+      rooms = await _repository.rooms();
+    } on DioException catch (e) {
+      failure = e.response == null ? RoomsFailure.offline : RoomsFailure.server;
+    } on Object {
+      // Ответ не разобрался
+      failure = RoomsFailure.server;
     }
-  }
-
-  Future<void> fetchRoomByNumber(String number) async {
-    state = state.copyWith(isLoading: true, error: null);
-    try {
-      final room = await _roomService.getRoomByNumber(number);
-      if (mounted) state = state.copyWith(selectedRoom: room, isLoading: false);
-    } catch (e) {
-      if (mounted) state = state.copyWith(error: e.toString(), isLoading: false);
-    }
+    if (mounted) state = RoomState(rooms: rooms ?? state.rooms, failure: failure);
   }
 }
 
-final roomServiceProvider = Provider<RoomService>((ref) {
-  return RoomService(ref.watch(sessionClientProvider));
-});
-
-final roomProvider = StateNotifierProvider<RoomNotifier, RoomState>((ref) {
-  final service = ref.watch(roomServiceProvider);
-  return RoomNotifier(service);
+/// Живёт до выхода из аккаунта: другому пользователю видны другие кабинеты.
+final roomProvider = StateNotifierProvider.autoDispose<RoomNotifier, RoomState>((ref) {
+  ref.keepAlive();
+  return RoomNotifier(ref.watch(indoorRepositoryProvider));
 });
