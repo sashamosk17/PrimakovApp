@@ -4,19 +4,27 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../config/app_colors.dart';
 import '../../../config/app_localizations.dart';
 import '../domain/indoor.dart';
+import '../domain/room_info.dart';
 import '../rendering/campus_palette.dart';
 import '../rendering/indoor_palette.dart';
 import 'campus_sheet.dart';
 
 /// «Демо-корпус 1 · Блок А · 2 этаж».
-String placeOf(IndoorCatalog catalog, IndoorSpace space, AppLocalizations loc) {
-  final language = loc.locale.languageCode, building = catalog.building(space.building);
+String placeOf(IndoorCatalog catalog, IndoorSpace space, AppLocalizations loc) => placeOfRoom(catalog, RoomInfo.ofSpace(space, catalog), loc);
+
+String placeOfRoom(IndoorCatalog catalog, RoomInfo room, AppLocalizations loc) {
+  final building = catalog.building(room.building);
   return [
-    building?.name.of(language),
-    building?.blockOf(space.block)?.name.of(language),
-    floorName(building, space.level, loc),
+    buildingName(catalog, room.building, loc, isDemo: room.isDemo),
+    building?.blockOf(room.space?.block)?.name.of(loc.locale.languageCode),
+    floorName(building, room.level, loc),
   ].nonNulls.join(' · ');
 }
+
+/// Имя корпуса для человека. Код вроде DEMO-1 на экран не попадает, даже если планы не загрузились.
+String buildingName(IndoorCatalog catalog, String code, AppLocalizations loc, {required bool isDemo}) =>
+    catalog.building(code)?.name.of(loc.locale.languageCode) ??
+    (isDemo ? loc.translate('roomsDemoBuilding').replaceAll('{x}', code.replaceAll(RegExp(r'\D'), '')).trim() : loc.translate('roomsBuilding').replaceAll('{x}', code));
 
 String floorName(IndoorBuilding? building, int level, AppLocalizations loc) {
   final name = building?.floors.where((f) => f.level == level).firstOrNull?.name.of(loc.locale.languageCode) ?? '$level';
@@ -57,107 +65,6 @@ class IndoorBar extends StatelessWidget {
           ]),
         if (building.isDemo) DemoNotice(loc.translate('campusDemoPlan')),
       ],
-    );
-  }
-}
-
-class IndoorSpaceCard extends StatelessWidget {
-  const IndoorSpaceCard({
-    super.key,
-    required this.catalog,
-    required this.space,
-    required this.onFrom,
-    required this.onTo,
-    required this.onShow,
-    required this.onClose,
-    this.canSwipe = false,
-  });
-
-  final IndoorCatalog catalog;
-  final IndoorSpace space;
-  final VoidCallback onFrom;
-  final VoidCallback onTo;
-  final VoidCallback onShow;
-  final VoidCallback onClose;
-  final bool canSwipe;
-
-  @override
-  Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context);
-    final palette = CampusPalette.of(Theme.of(context).brightness);
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    final typeName = loc.translate(space.type.labelKey);
-    final name = space.name?.of(loc.locale.languageCode) ?? typeName;
-    final isDemo = catalog.building(space.building)?.isDemo ?? false;
-    return CampusSheet(
-      canSwipe: canSwipe,
-      onClose: onClose,
-      leading: CampusBadge(
-        color: palette.accent,
-        child: space.number == null
-            ? Icon(space.type.icon, size: 22, color: palette.accent)
-            : Text(space.number!, style: TextStyle(fontFamily: 'Manrope', fontSize: 17, fontWeight: FontWeight.w800, color: palette.accent)),
-      ),
-      title: name,
-      subtitle: placeOf(catalog, space, loc),
-      actions: space.isClosed
-          ? null
-          : Row(children: [
-              Expanded(child: _Action(label: loc.translate('campusFrom'), icon: LucideIcons.circleDot, onPressed: onFrom)),
-              const SizedBox(width: 8),
-              Expanded(child: _Action(label: loc.translate('campusTo'), icon: LucideIcons.flag, onPressed: onTo, isMain: true)),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: loc.translate('showOnMap'),
-                onPressed: onShow,
-                style: IconButton.styleFrom(backgroundColor: campusChip(context), foregroundColor: onSurface, minimumSize: const Size(48, 48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                icon: const Icon(LucideIcons.locateFixed, size: 18),
-              ),
-            ]),
-      children: [
-        if (space.isClosed)
-          Padding(
-            padding: const EdgeInsets.only(top: 10, right: 8),
-            child: Text(loc.translate('campusClosedPlace'), style: TextStyle(fontSize: 14, color: onSurface)),
-          ),
-        // Тип — только если он не повторяет название
-        if (name != typeName || space.capacity != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6, right: 8),
-            child: Text(
-              [if (name != typeName) typeName, if (space.capacity != null) loc.translate('campusCapacity').replaceAll('{n}', '${space.capacity}')].join(' · '),
-              style: TextStyle(fontSize: 14, color: onSurface),
-            ),
-          ),
-        if (isDemo) DemoNotice(loc.translate('campusDemoRoom')),
-      ],
-    );
-  }
-}
-
-class _Action extends StatelessWidget {
-  const _Action({required this.label, required this.icon, required this.onPressed, this.isMain = false});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final bool isMain;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = CampusPalette.of(Theme.of(context).brightness);
-    return FilledButton.icon(
-      style: FilledButton.styleFrom(
-        backgroundColor: isMain ? palette.route : campusChip(context),
-        foregroundColor: isMain ? palette.routeEdge : Theme.of(context).colorScheme.onSurface,
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 }

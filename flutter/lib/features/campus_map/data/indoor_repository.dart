@@ -8,6 +8,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/session_client_provider.dart';
 import '../../../services/cache/offline_cache_service.dart';
 import '../domain/indoor.dart';
+import '../domain/room_schedule.dart';
 import '../domain/routing.dart';
 
 /// Планы этажей с сервера. Что показать, решает сервер по роли; копия на устройстве — только на случай без сети.
@@ -48,6 +49,16 @@ class IndoorRepository {
 
   /// Справочник кабинетов: в нём и те, которых нет ни на одном плане.
   Future<List<Room>> rooms() async => [for (final r in (await _load('rooms', '/rooms'))['items'] as List) Room.fromJson(r as Map<String, dynamic>)];
+
+  /// Неделя с понедельника [monday]. Копии нет: устаревшее расписание хуже честного «нет связи».
+  Future<RoomWeek> roomWeek(String roomId, DateTime monday) async {
+    String key(DateTime d) => d.toIso8601String().substring(0, 10);
+    final response = await _client.get<Map<String, dynamic>>(
+      '/rooms/${Uri.encodeComponent(roomId)}/schedule',
+      queryParameters: {'from': key(monday), 'to': key(monday.add(const Duration(days: 6)))},
+    );
+    return RoomWeek.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
 
   Future<RouteGraph> graph() async => RouteGraph.fromJson(await _load('graph', '/campus/indoor/graph'));
 
@@ -111,6 +122,10 @@ final indoorRepositoryProvider = Provider.autoDispose<IndoorRepository>(
 final indoorCatalogProvider = FutureProvider.autoDispose<IndoorCatalog>((ref) => ref.watch(indoorRepositoryProvider).catalog());
 
 final routeGraphProvider = FutureProvider.autoDispose<RouteGraph>((ref) => ref.watch(indoorRepositoryProvider).graph());
+
+final roomWeekProvider = FutureProvider.autoDispose.family<RoomWeek, ({String roomId, DateTime monday})>(
+  (ref, week) => ref.watch(indoorRepositoryProvider).roomWeek(week.roomId, week.monday),
+);
 
 final floorPlanProvider = FutureProvider.autoDispose.family<FloorPlan, ({IndoorBuilding building, int level})>(
   (ref, floor) => ref.watch(indoorRepositoryProvider).floor(floor.building, floor.level),

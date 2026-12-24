@@ -1,6 +1,7 @@
 import 'campus_map.dart';
 import 'campus_search.dart';
 import 'indoor.dart';
+import 'room_info.dart';
 
 class SpaceSearchHit {
   const SpaceSearchHit(this.space, this.score);
@@ -29,10 +30,7 @@ final RegExp _floorPattern = RegExp(r'(-?\d+)\s*-?\s*(?:й|ый|ой|ий|м|о�
 
 /// Помещения по номеру, названию, типу, корпусу, блоку, этажу и синонимам. Все слова запроса должны найтись.
 List<SpaceSearchHit> searchSpaces(IndoorCatalog catalog, CampusMap map, String query) {
-  final text = query.toLowerCase().replaceAll('ё', 'е');
-  final onFloor = _floorPattern.firstMatch(text);
-  final level = onFloor == null ? null : int.parse(onFloor[1] ?? onFloor[2]!);
-  final words = searchWords(onFloor == null ? text : text.replaceRange(onFloor.start, onFloor.end, ' '));
+  final (words, level) = _parse(query);
   if (words.isEmpty && level == null) return const [];
   final hits = <SpaceSearchHit>[];
   for (final s in catalog.spaces) {
@@ -46,18 +44,8 @@ List<SpaceSearchHit> searchSpaces(IndoorCatalog catalog, CampusMap map, String q
       ...?building.blockOf(s.block)?.name.all.expand(searchWords),
       ...?map.objectById(building.objectId)?.short.all.expand(searchWords),
     ];
-    var total = 0.0, isOwn = s.number != null;
-    for (final word in words) {
-      final byNumber = _numberDistance(word, s.number);
-      // Одна буква — это имя блока, а не начало любого слова
-      double distance(List<String> candidates) => word.length == 1 && int.tryParse(word) == null
-          ? (candidates.contains(word) ? 0 : double.infinity)
-          : wordDistance(word, candidates);
-      final byOwn = distance(own) + .5, byPlace = distance(place) + 1;
-      if (byOwn.isFinite) isOwn = true;
-      total += [byNumber, byOwn, byPlace].reduce((a, b) => a < b ? a : b);
-    }
-    if (total.isFinite && isOwn) hits.add(SpaceSearchHit(s, total));
+    final (total, isOwn) = _score(words, s.number, own, place);
+    if (total.isFinite && (isOwn || s.number != null)) hits.add(SpaceSearchHit(s, total));
   }
   int byPlace(IndoorSpace a, IndoorSpace b) {
     final building = a.building.compareTo(b.building);
@@ -66,6 +54,47 @@ List<SpaceSearchHit> searchSpaces(IndoorCatalog catalog, CampusMap map, String q
   }
 
   return hits..sort((a, b) => a.score != b.score ? a.score.compareTo(b.score) : byPlace(a.space, b.space));
+}
+
+/// Кабинеты справочника по тем же правилам, в исходном порядке. Пустой запрос — все.
+Iterable<RoomInfo> searchRooms(Iterable<RoomInfo> rooms, IndoorCatalog catalog, CampusMap map, String query) {
+  final (words, level) = _parse(query);
+  return rooms.where((r) {
+    if (level != null && r.level != level) return false;
+    final building = catalog.building(r.building);
+    final own = [...?r.name?.all.expand(searchWords), ...?r.space?.keywords.expand(searchWords), ...?_typeWords[r.type]];
+    final place = [
+      r.building.toLowerCase(),
+      ...?building?.name.all.expand(searchWords),
+      ...?building?.blockOf(r.space?.block)?.name.all.expand(searchWords),
+      ...?map.objectById(building?.objectId ?? '')?.short.all.expand(searchWords),
+    ];
+    return _score(words, r.number, own, place).$1.isFinite;
+  });
+}
+
+/// Слова запроса и этаж, если он назван.
+(List<String>, int?) _parse(String query) {
+  final text = query.toLowerCase().replaceAll('ё', 'е');
+  final onFloor = _floorPattern.firstMatch(text);
+  return (
+    searchWords(onFloor == null ? text : text.replaceRange(onFloor.start, onFloor.end, ' ')),
+    onFloor == null ? null : int.parse(onFloor[1] ?? onFloor[2]!),
+  );
+}
+
+/// Насколько далеко место от запроса (бесконечность — не оно) и нашлось ли что-то в его собственном имени.
+(double, bool) _score(List<String> words, String? number, List<String> own, List<String> place) {
+  var total = 0.0, isOwn = false;
+  for (final word in words) {
+    // Одна буква — это имя блока, а не начало любого слова
+    double distance(List<String> candidates) =>
+        word.length == 1 && int.tryParse(word) == null ? (candidates.contains(word) ? 0 : double.infinity) : wordDistance(word, candidates);
+    final byOwn = distance(own) + .5;
+    if (byOwn.isFinite) isOwn = true;
+    total += [_numberDistance(word, number), byOwn, distance(place) + 1].reduce((a, b) => a < b ? a : b);
+  }
+  return (total, isOwn);
 }
 
 /// Номер набирают с начала: «20» — это 201, 202…

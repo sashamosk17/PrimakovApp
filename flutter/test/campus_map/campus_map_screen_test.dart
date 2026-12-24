@@ -6,7 +6,7 @@ import 'package:primakov_app/features/campus_map/ui/campus_map_screen.dart';
 import 'package:primakov_app/features/campus_map/ui/campus_map_view.dart';
 import 'package:primakov_app/features/campus_map/ui/campus_object_card.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
-import 'package:primakov_app/screens/rooms_list_screen.dart';
+import 'package:primakov_app/features/campus_map/ui/room_directory_view.dart';
 
 import '../helpers/app_screens.dart';
 
@@ -172,7 +172,7 @@ void main() {
       await tapObject(tester, 'science');
       expect(tester.takeException(), isNull, reason: '$width');
       final cardBox = tester.getRect(find.byType(CampusObjectCard));
-      for (final tip in [if (width >= 840) ...['Приблизить', 'Отдалить', 'Показать весь кампус'], 'Список кабинетов']) {
+      for (final tip in [if (width >= 840) ...['Приблизить', 'Отдалить', 'Показать весь кампус']]) {
         expect(tester.getRect(find.byTooltip(tip)).overlaps(cardBox), isFalse, reason: '$width $tip');
       }
       expect(tester.getRect(find.byType(TextField)).overlaps(cardBox), isFalse, reason: '$width');
@@ -197,9 +197,9 @@ void main() {
     await tester.tap(find.text('Карта'));
     await settle(tester);
     expect(find.byType(CampusMapScreen), findsOneWidget);
-    await tester.tap(find.byTooltip('Список кабинетов'));
+    await tester.tap(find.text('Аудитории'));
     await settle(tester);
-    expect(find.byType(RoomsListScreen), findsOneWidget);
+    expect(find.byType(RoomDirectoryView), findsOneWidget);
   });
 
   testWidgets('тёмная тема открывается без ошибок', (tester) async {

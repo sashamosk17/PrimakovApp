@@ -28,7 +28,6 @@ import 'package:primakov_app/screens/main/profile_screen.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
 import 'package:primakov_app/screens/my_requests_screen.dart';
-import 'package:primakov_app/screens/rooms_list_screen.dart';
 import 'package:primakov_app/screens/teacher_ratings_screen.dart';
 import 'package:primakov_app/services/api/auth_service.dart';
 import 'package:primakov_app/services/api/user_service.dart';
@@ -185,7 +184,6 @@ final screens = <String, Widget Function()>{
   'новая заявка': () => const CreateRequestScreen(),
   'объявления': () => const AnnouncementsScreen(),
   'карта': () => const CampusMapScreen(),
-  'кабинеты': () => const RoomsListScreen(),
   'успеваемость': () => const GradesScreen(),
   'кубок': () => const HouseCupScreen(),
   'пансион': () => const BoardingScreen(),

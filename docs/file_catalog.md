@@ -328,7 +328,6 @@
 | `deadline_service.dart` | HTTP-клиент для создания, чтения и завершения дедлайнов. |
 | `rating_service.dart` | HTTP-клиент для отправки оценки преподавателю и чтения рейтинга. |
 | `canteen_service.dart` | HTTP-клиент для загрузки меню столовой по датам и приемам пищи. |
-| `room_service.dart` | HTTP-клиент для поиска аудиторий кампуса по корпусам и этажам. |
 | `request_service.dart` | HTTP-клиент для создания и смены статуса тикетов техподдержки. |
 | `story_service.dart` | HTTP-клиент для получения сторис и отправки отметки о просмотре. |
 | `announcement_service.dart`| HTTP-клиент для получения объявлений по категориям. |
@@ -347,7 +346,7 @@
 | `deadline_provider.dart` | Реактивный список учебных задач, оптимистичные обновления. | `deadlineProvider`, `pendingDeadlinesProvider` |
 | `rating_provider.dart` | Состояние рейтингов учителей, отправка оценок и отзывов. | `ratingProvider` |
 | `canteen_provider.dart` | Загрузка меню на дату и выбранный прием пищи. | `canteenProvider`, `selectedMealTypeProvider` |
-| `room_provider.dart` | Каталог аудиторий с возможностью фильтрации по корпусу. | `roomProvider` |
+| `room_provider.dart` | Справочник аудиторий; неудачное обновление не стирает загруженный список. | `roomProvider` |
 | `request_provider.dart` | Управление тикетами техподдержки пользователя. | `requestProvider` |
 | `story_provider.dart` | Список историй гимназии и локальный трекинг просмотров. | `storyProvider` |
 | `announcement_provider.dart`| Список официальных объявлений с фильтрами категорий. | `announcementProvider` |
@@ -381,7 +380,6 @@
 | `boarding_pass_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
 | `canteen_menu_screen.dart` | Меню столовой: Завтрак/Обед/Полдник, расчет калорий, КБЖУ, бейджи аллергенов. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
-| `rooms_list_screen.dart` | Навигационный справочник аудиторий кампуса с фильтрами по этажам и корпусам. |
 | `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py`. |
 | `create_request_screen.dart` | Оформление сервисной заявки на IT-помощь, ремонт или клининг. |
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |

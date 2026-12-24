@@ -91,8 +91,7 @@ graph TD
 | **BoardingScreen** | [boarding_screen.dart](../flutter/lib/screens/main/boarding_screen.dart) | Сервис гимназического пансиона (Boarding Life): динамический QR-код пропуска на КПП, статус вечерней переклички (roll call) с геолокацией, подача и отслеживание статуса заявки на выезд на выходные (Weekend Leave). | `boardingProvider` (с кэшированием в Hive `boarding_cache_box`). |
 | **CanteenMenuScreen** | [canteen_menu_screen.dart](../flutter/lib/screens/canteen_menu_screen.dart) | Меню столовой с табами по приемам пищи (Завтрак, Обед, Полдник), подсчет калорий, КБЖУ, бейджи аллергенов и цен. | `canteenProvider`. Выбор даты через календарь. Фильтрация блюд по категориям (Супы, Горячее, Салаты). |
 | **TeacherRatingsScreen**| [teacher_ratings_screen.dart](../flutter/lib/screens/teacher_ratings_screen.dart)| Список учителей, текущий рейтинг звезд 1-5, модальный диалог выставления анонимного отзыва. | `ratingProvider`, `userProvider` (список учителей). Защита от повторного голоса. Список отзывов запрашивается и показывается только ADMIN/SUPERADMIN (остальным `GET /api/ratings` отвечает 403). |
-| **RoomsListScreen** | [rooms_list_screen.dart](../flutter/lib/screens/rooms_list_screen.dart) | Справочник аудиторий кампуса гимназии, поиск по номеру, фильтры по корпусам (`A`, `B`, `Main`) и этажам (1-4). | `roomProvider`. Карточки аудиторий с указанием вместимости и описания. |
-| **CampusMapScreen** | [campus_map_screen.dart](../flutter/lib/features/campus_map/ui/campus_map_screen.dart) | Объёмная карта территории: масштаб, выбор корпуса или блока, карточка объекта, поиск, RU/EN, обе темы, работает без сети. Внутри корпусов, для которых опубликован план: этажи, помещения, маршруты. Открывается плиткой «Карта» в «Сервисах», а с `roomId` — из урока и списка кабинетов. | `campusMapProvider` (`assets/campus/campus_map.json`), `indoorCatalogProvider`, `floorPlanProvider`, `routeGraphProvider`. |
+| **CampusMapScreen** | [campus_map_screen.dart](../flutter/lib/features/campus_map/ui/campus_map_screen.dart) | Объёмная карта территории: масштаб, выбор корпуса или блока, карточка объекта, поиск, RU/EN, обе темы, работает без сети. Внутри корпусов, для которых опубликован план: этажи, помещения, маршруты. Открывается плиткой «Карта» в «Сервисах», а с `roomId` — из урока. Переключатель «Карта \| Аудитории»: справочник с поиском, фильтрами (корпус, этаж, назначение) и группировкой по этажам; на телефоне он заменяет карту, от 840 dp стоит слева от неё. Карточка кабинета одна для карты, справочника и поиска: маршрут, показ на карте, расписание по дням недели. | `campusMapProvider` (`assets/campus/campus_map.json`), `indoorCatalogProvider`, `floorPlanProvider`, `routeGraphProvider`, `roomProvider`, `roomFilterProvider`, `roomWeekProvider`. |
 | **MyRequestsScreen** | [my_requests_screen.dart](../flutter/lib/screens/my_requests_screen.dart) | Список, обновление, статус и раскрытие истории ответов. | `requestProvider`, `requestCommentsProvider`. |
 | **CreateRequestScreen**| [create_request_screen.dart](../flutter/lib/screens/create_request_screen.dart)| Оформление внутренней заявки на IT-помощь, ремонт мебели или клининг помещения. Выбор типа, приоритета, аудитории. | `requestProvider`, `roomProvider` (для дропдауна выбора кабинета). |
 | **AnnouncementsScreen**| [announcements_screen.dart](../flutter/lib/screens/announcements_screen.dart)| Интерактивная лента объявлений. По нажатию открывается модальное окно (Apple-style Bottom Sheet) с полным текстом объявления (`SelectableText`), кнопкой копирования текста в буфер обмена и возможностью поделиться. Фильтры по категориям. | `announcementProvider`. |
@@ -143,7 +142,7 @@ graph TD
 | **`deadlineProvider`**| [deadline_provider.dart](../flutter/lib/providers/deadline_provider.dart)| `AsyncValue<List<Deadline>>` | `loadDeadlines()`, `createDeadline(...)`, `completeDeadline(id)` | Вызывает `DeadlineService`. При отметке выполнения делает оптимистичное обновление списка в UI. |
 | **`ratingProvider`** | [rating_provider.dart](../flutter/lib/providers/rating_provider.dart) | `AsyncValue<List<Rating>>` | `loadRatings()`, `rateTeacher(teacherId, rate, comment)` | Отправляет отзыв через `RatingService`, обновляет локальное состояние. |
 | **`canteenProvider`** | [canteen_provider.dart](../flutter/lib/providers/canteen_provider.dart) | `AsyncValue<CanteenMenu?>` | `loadMenu(date, mealType)`, `selectMealType(MealType)` | Вызывает `CanteenService` (`GET /api/canteen/menu/:date/:mealType`). |
-| **`roomProvider`** | [room_provider.dart](../flutter/lib/providers/room_provider.dart) | `AsyncValue<List<Room>>` | `loadRooms()`, `filterByBuilding(building)`, `filterByFloor(floor)` | Вызывает `RoomService` (`GET /api/rooms`). |
+| **`roomProvider`** | [room_provider.dart](../flutter/lib/providers/room_provider.dart) | `RoomState` | `fetchRooms()` | `GET /api/rooms` через `IndoorRepository`, без связи — сохранённая копия. Неудачное обновление не стирает загруженный список, а отмечается в `failure` (нет связи / отказ сервера). |
 | **`requestProvider`** | [request_provider.dart](../flutter/lib/providers/request_provider.dart) | `RequestState` | `fetchUserRequests(more: ...)`, `createRequest(...)` | Вызывает `RequestService` (`POST /api/requests`, `GET /api/requests`). |
 | **`storyProvider`** | [story_provider.dart](../flutter/lib/providers/story_provider.dart) | `AsyncValue<List<Story>>` | `loadStories()`, `markAsViewed(storyId)` | Вызывает `StoryService`. Локально добавляет `userId` в список `viewedBy`. |
 | **`announcementProvider`**| [announcement_provider.dart](../flutter/lib/providers/announcement_provider.dart)| `AsyncValue<List<Announcement>>` | `loadAnnouncements()`, `filterByCategory(cat)` | Вызывает `AnnouncementService` (`GET /api/announcements`). |
@@ -199,11 +198,9 @@ graph TD
    - `getTodaysMenu()` $\rightarrow$ `GET /api/canteen/menu/today`
    - `getMenuByDate(date)` $\rightarrow$ `GET /api/canteen/menu/$date`
    - `getMenuByDateAndMealType(date, mealType)` $\rightarrow$ `GET /api/canteen/menu/$date/$mealType`
-6. **`room_service.dart`**:
-   - `getAllRooms()` $\rightarrow$ `GET /api/rooms`
-   - `getRoomByNumber(number)` $\rightarrow$ `GET /api/rooms/$number`
-   - `getRoomsByBuilding(building)` $\rightarrow$ `GET /api/rooms/building/$building`
-   - `getRoomsByFloor(building, floor)` $\rightarrow$ `GET /api/rooms/building/$building/floor/$floor`
+6. **Кабинеты** — `features/campus_map/data/indoor_repository.dart`:
+   - `rooms()` $\rightarrow$ `GET /api/rooms`
+   - `roomWeek(roomId, monday)` $\rightarrow$ `GET /api/rooms/$id/schedule`
 7. **`request_service.dart`**:
    - `createRequest(request)` $\rightarrow$ `POST /api/requests`
    - `getUserRequests()` $\rightarrow$ `GET /api/requests`

@@ -9,6 +9,7 @@ import 'package:primakov_app/features/campus_map/ui/campus_map_screen.dart';
 import 'package:primakov_app/features/campus_map/ui/campus_map_view.dart';
 import 'package:primakov_app/features/campus_map/ui/campus_object_card.dart';
 import 'package:primakov_app/features/campus_map/ui/indoor_cards.dart';
+import 'package:primakov_app/features/campus_map/ui/room_card.dart';
 import 'package:primakov_app/features/campus_map/ui/route_panel.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/screens/main/lesson_detail_screen.dart';
@@ -89,8 +90,8 @@ void main() {
     expect(view(tester).floor!.plan.level, 2);
 
     await tapSpace(tester, '205');
-    if (find.byType(IndoorSpaceCard).evaluate().isEmpty) await tapSpace(tester, '205');
-    expect(find.descendant(of: find.byType(IndoorSpaceCard), matching: find.text('Лаборатория робототехники')), findsOneWidget);
+    if (find.byType(RoomCard).evaluate().isEmpty) await tapSpace(tester, '205');
+    expect(find.descendant(of: find.byType(RoomCard), matching: find.text('Лаборатория робототехники')), findsOneWidget);
     expect(find.textContaining('Вымышленное помещение'), findsOneWidget);
 
     await systemBack(tester);
@@ -140,8 +141,8 @@ void main() {
   testWidgets('маршрут между этажами: «Сюда», поиск начала, этапы и завершение', (tester) async {
     await open(tester);
     await search(tester, '301', titleRu(demo, 'DEMO-1', '301'));
-    expect(find.byType(IndoorSpaceCard), findsOneWidget);
-    await tester.tap(find.text('Сюда'));
+    expect(find.byType(RoomCard), findsOneWidget);
+    await tester.tap(find.text('Маршрут'));
     await settle(tester);
     expect(find.byType(RoutePanel), findsOneWidget);
     await search(tester, '101', titleRu(demo, 'DEMO-1', '101'));
@@ -164,7 +165,7 @@ void main() {
   testWidgets('схема проходов не загрузилась: сообщение и повтор; остановку можно добавить и убрать', (tester) async {
     broken = {'/graph'};
     await open(tester, roomId: 'room-DEMO-1-205');
-    await tester.tap(find.text('Сюда'));
+    await tester.tap(find.text('Маршрут'));
     await settle(tester);
     await search(tester, '101', titleRu(demo, 'DEMO-1', '101'));
     expect(find.text('Схема проходов не загрузилась'), findsOneWidget);
@@ -192,7 +193,7 @@ void main() {
     await open(tester, roomId: 'room-DEMO-1-205', width: 411);
     tester.view.physicalSize = const Size(411, 660) * tester.view.devicePixelRatio;
     await settle(tester);
-    await tester.tap(find.text('Сюда'));
+    await tester.tap(find.text('Маршрут'));
     await settle(tester);
     await search(tester, '301', titleRu(demo, 'DEMO-1', '301'));
     expect(find.text('Вымышленный маршрут, не идите по нему').hitTestable(), findsOneWidget);
@@ -243,7 +244,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('Показать на карте'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Показать на карте'));
     await settle(tester, 25);
-    expect(find.byType(IndoorSpaceCard), findsOneWidget);
+    expect(find.byType(RoomCard), findsOneWidget);
     expect(view(tester).floor!.plan.level, 2);
     await systemBack(tester);
     expect(find.byType(LessonDetailScreen), findsOneWidget);
@@ -265,7 +266,7 @@ void main() {
   for (final (name, width, dark, lang) in [('широкий экран', 1200.0, false, 'ru'), ('тёмная тема, EN', 390.0, true, 'en')]) {
     testWidgets('весь путь без ошибок раскладки: $name', (tester) async {
       await open(tester, roomId: 'room-DEMO-1-205', width: width, dark: dark, lang: lang);
-      await tester.tap(find.text(lang == 'ru' ? 'Отсюда' : 'From here'));
+      await tester.tap(find.text(lang == 'ru' ? 'Маршрут отсюда' : 'Route from here'));
       await settle(tester);
       await tester.enterText(find.byType(TextField), '203');
       await settle(tester, 3);
@@ -295,9 +296,9 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await open(tester, roomId: 'room-DEMO-1-205', width: 320);
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.byIcon(LucideIcons.flag).first);
+    await tester.ensureVisible(find.byIcon(LucideIcons.navigation).first);
     await tester.pump();
-    await tester.tap(find.byIcon(LucideIcons.flag).first);
+    await tester.tap(find.byIcon(LucideIcons.navigation).first);
     await settle(tester);
     await search(tester, '101', titleRu(demo, 'DEMO-1', '101'));
     expect(find.byType(RoutePanel), findsOneWidget);
