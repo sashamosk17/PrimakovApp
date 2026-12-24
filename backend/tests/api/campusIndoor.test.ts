@@ -51,7 +51,7 @@ describe("GET /api/campus/indoor*", () => {
 
   it("без планов — пустые списки", async () => {
     const { get } = await createApp();
-    expect((await get("/api/campus/indoor")).body).toEqual({ status: "success", data: { buildings: [], spaces: [] } });
+    expect((await get("/api/campus/indoor")).body).toEqual({ status: "success", data: { buildings: [], spaces: [], places: [] } });
     expect((await get("/api/campus/indoor/graph")).body.data).toEqual({ nodes: [], edges: [] });
   });
 
@@ -70,6 +70,26 @@ describe("GET /api/campus/indoor*", () => {
       building: "B", level: 1, key: "n-101", type: "classroom", number: "101", name: { ru: "Кабинет 101", en: "Room 101" },
       block: "N", keywords: ["математика"], capacity: 24, roomId: expect.any(String),
     });
+  });
+
+  it("индекс: входы с именами; служебный вход и вход демо-пакета лишним не показываются", async () => {
+    const raw = approvedPackage();
+    raw.graph.nodes.push(
+      { id: "gate", at: [-5, -5], place: { kind: "main_entrance", name: { ru: "Главный вход", en: "Main entrance" } } },
+      { id: "staff-door", at: [7, 7], building: "B", level: 1, place: { kind: "entrance", name: { ru: "Служебный вход", en: "Staff door" } } },
+    );
+    const { get } = await createApp([raw]);
+    const places = async (role: Role) => (await get("/api/campus/indoor", role)).body.data.places;
+
+    expect(await places("STUDENT")).toEqual([
+      { id: "gate", at: [-5, -5], kind: "main_entrance", name: { ru: "Главный вход", en: "Main entrance" }, isDemo: false },
+    ]);
+    expect((await places("TEACHER")).map((p: { id: string; building?: string }) => [p.id, p.building])).toEqual([["gate", undefined], ["staff-door", "B"]]);
+
+    const demo = indoorPackage();
+    demo.graph.nodes.push({ id: "demo-gate", at: [-5, -5], place: { kind: "gate", name: { ru: "Калитка", en: "Gate" } } });
+    const hidden = await createApp([demo], false);
+    expect((await hidden.get("/api/campus/indoor", "ADMIN")).body.data.places).toEqual([]);
   });
 
   it("этаж: геометрия и проёмы", async () => {

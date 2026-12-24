@@ -1,11 +1,21 @@
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
 import { IIndoorMapRepository, PublishedBuilding, PublishedSpace } from "../../domain/repositories/IIndoorMapRepository";
-import { canSeeAccess, canSeeDemo, MapViewer } from "./indoorVisibility";
+import { NodePlace, Point } from "../../domain/entities/IndoorMap";
+import { canSeeAccess, canSeeDemo, canSeeStaff, MapViewer } from "./indoorVisibility";
 
 export interface IndoorIndex {
   buildings: (PublishedBuilding & { isDemo: boolean; versionId: string })[];
   spaces: Omit<PublishedSpace, "access">[];
+  places: IndoorPlace[];
+}
+
+/** Вход или калитка; `id` — узел графа проходов. */
+export interface IndoorPlace extends NodePlace {
+  id: string;
+  at: Point;
+  building?: string;
+  isDemo: boolean;
 }
 
 /** Корпуса, этажи и помещения для поиска — без геометрии. */
@@ -19,6 +29,9 @@ export class GetIndoorIndexUseCase {
     return Result.ok({
       buildings: maps.flatMap(({ buildings, isDemo, versionId }) => buildings.map((building) => ({ ...building, isDemo, versionId }))),
       spaces: maps.flatMap((map) => map.spaces).filter((space) => canSeeAccess(space, viewer)).map(({ access: _access, ...space }) => space),
+      places: maps.flatMap(({ places, isDemo }) => places
+        .filter((node) => !node.staff || canSeeStaff(viewer))
+        .map(({ id, at, building, place }) => ({ id, at, ...(building !== undefined && { building }), ...place, isDemo }))),
     });
   }
 }

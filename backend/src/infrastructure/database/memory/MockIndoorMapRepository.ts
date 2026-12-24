@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import {
   IIndoorMapRepository, MAP_VERSION_NOT_FOUND, MAP_VERSION_NOT_PUBLISHED, MapDraft, MapImportOptions, MapPublishOptions,
-  MapReport, MapVersionSummary, PublishedFloor, PublishedGraph, PublishedMap,
+  MapReport, MapVersionSummary, PlaceNode, PublishedFloor, PublishedGraph, PublishedMap,
 } from "../../../domain/repositories/IIndoorMapRepository";
 import { hasErrors, importError, importWarning, ImportIssue, IndoorPackage } from "../../../domain/entities/IndoorMap";
 import { Result } from "../../../shared/Result";
@@ -68,6 +68,7 @@ export class MockIndoorMapRepository implements IIndoorMapRepository {
       spaces: pkg.buildings.flatMap((b) => b.floors.flatMap((f) => f.spaces.map(({ polygon: _p, holes: _h, doors: _d, ...space }) => ({
         building: b.code, level: f.level, ...space, ...(space.number !== undefined && { roomId: `${b.code}/${space.number}` }),
       })))),
+      places: pkg.graph.nodes.filter((node): node is PlaceNode => node.place !== undefined),
     })));
   }
 

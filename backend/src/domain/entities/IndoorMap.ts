@@ -10,7 +10,16 @@ export const SPACE_TYPES = [
 export type SpaceType = (typeof SPACE_TYPES)[number];
 
 export type SpaceAccess = "all" | "staff";
-export type EdgeKind = "walk" | "stairs" | "lift" | "outdoor";
+/** `passage` — подтверждённый переход между корпусами: соседство контуров прохода не означает. */
+export const EDGE_KINDS = ["walk", "stairs", "lift", "outdoor", "passage"] as const;
+export type EdgeKind = (typeof EDGE_KINDS)[number];
+
+export const PLACE_KINDS = ["main_entrance", "entrance", "gate"] as const;
+/** Именованная точка вне помещений: вход или калитка. С неё начинают и ею заканчивают маршрут. */
+export interface NodePlace {
+  kind: (typeof PLACE_KINDS)[number];
+  name: LocalizedName;
+}
 
 export interface LocalizedName {
   ru: string;
@@ -61,6 +70,7 @@ export interface IndoorNode {
   building?: string;
   level?: number;
   space?: string;
+  place?: NodePlace;
   /** Внутри служебного помещения или в его двери: ученику узел не отдаётся. Клиенту признак не уходит. */
   staff?: true;
 }

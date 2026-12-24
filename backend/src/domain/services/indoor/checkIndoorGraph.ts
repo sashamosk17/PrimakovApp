@@ -67,6 +67,9 @@ class GraphCheck {
   private checkNode(node: IndoorNode, path: string) {
     if (this.nodes.has(node.id)) return this.error("duplicate_node", `${path}.id`, `Узел «${node.id}» уже описан`);
     this.nodes.set(node.id, node);
+    if (node.place && node.space !== undefined) {
+      this.error("place_in_space", `${path}.place`, `Узел «${node.id}»: место на карте не может быть помещением`);
+    }
     const floor = this.floorOf(node);
     if (!floor) {
       if (node.building === undefined && node.level === undefined && node.space === undefined) return;
@@ -184,6 +187,7 @@ function edgeProblem(kind: string, a: IndoorNode, b: IndoorNode): string | undef
   if (a.id === b.id) return "начало и конец совпадают";
   if (kind === "walk") return !isOutdoor(a) && sameFloor(a, b) ? undefined : "walk соединяет узлы одного этажа";
   if (kind === "outdoor") return isOutdoor(a) || isOutdoor(b) ? undefined : "outdoor — это улица или вход с улицы";
+  if (kind === "passage") return !isOutdoor(a) && !isOutdoor(b) && a.building !== b.building ? undefined : "passage соединяет разные корпуса";
   return !isOutdoor(a) && a.building === b.building && a.level !== b.level ? undefined : `${kind} соединяет разные этажи одного корпуса`;
 }
 

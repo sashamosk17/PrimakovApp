@@ -92,6 +92,9 @@ class Graph:
     def __init__(self):
         self.nodes, self.edges = [], []
 
+    def place(self, id, kind, ru, en):
+        next(n for n in self.nodes if n['id'] == id)['place'] = {'kind': kind, 'name': {'ru': ru, 'en': en}}
+
     def node(self, id, at, floor=None, space=None):
         n = {'id': id, 'at': at}
         if floor is not None:
@@ -322,6 +325,19 @@ def main():
     chain = ['demo-1-south', *(id for id, _ in street), 'demo-2-main']
     for a, b in zip(chain, chain[1:]):
         graph.edge(a, b, 'outdoor')
+
+    # Вход со стороны парковки: где он, сказал заказчик; проходы от него придуманы для демонстрации
+    west = [('main', (-88, -34)), ('front-1', (-79, -46)), ('front-2', (-74, -68)), ('front-3', (-60, -50)), ('front-4', (-37, -50.7)),
+            ('front-5', (-27, -46.5)), ('front-6', (-20, -48.5)), ('front-7', (-4, -42))]
+    for id, at in west:
+        graph.node(id, list(at))
+    for a, b in (('main', 'front-1'), ('front-1', 'front-2'), ('front-2', 'demo-1-west'), ('front-1', 'front-3'), ('front-3', 'front-4'),
+                 ('front-4', 'front-5'), ('front-5', 'front-6'), ('front-6', 'front-7'), ('front-7', 'yard-1')):
+        graph.edge(a, b, 'outdoor')
+    graph.place('main', 'main_entrance', 'Главный вход', 'Main entrance')
+    graph.place('demo-1-west', 'entrance', 'Западный вход', 'West entrance')
+    graph.place('demo-1-south', 'entrance', 'Южный вход', 'South entrance')
+    graph.place('demo-2-main', 'entrance', 'Вход в зал', 'Hall entrance')
 
     def building(code, object_id, ru, en, blocks):
         return {'code': code, 'objectId': object_id, 'name': {'ru': ru, 'en': en},

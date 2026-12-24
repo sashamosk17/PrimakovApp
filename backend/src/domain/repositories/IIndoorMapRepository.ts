@@ -1,6 +1,6 @@
 import { Result } from "../../shared/Result";
 import {
-  Door, ImportIssue, IndoorApproval, IndoorBlock, IndoorGraph, IndoorPackage, LocalizedName, Point, SpaceAccess, SpaceType,
+  Door, ImportIssue, IndoorApproval, IndoorBlock, IndoorGraph, IndoorNode, IndoorPackage, LocalizedName, NodePlace, Point, SpaceAccess, SpaceType,
 } from "../entities/IndoorMap";
 import { IncomingRoom, RoomCounts } from "../services/indoor/mergeRooms";
 
@@ -82,11 +82,15 @@ export interface PublishedSpace {
   roomId?: string;
 }
 
+/** Узел графа, у которого есть имя: вход, калитка. */
+export type PlaceNode = IndoorNode & { place: NodePlace };
+
 export interface PublishedMap {
   versionId: string;
   isDemo: boolean;
   buildings: PublishedBuilding[];
   spaces: PublishedSpace[];
+  places: PlaceNode[];
 }
 
 export interface PublishedGraph {

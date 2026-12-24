@@ -173,7 +173,9 @@ describeWithDb("PostgresIndoorMapRepository (Postgres)", () => {
     const manualId = await insertRoom("B", "101", 1, "Кабинет Иванова");
     await insertRoom("A", "101", 1, "В другом корпусе");
 
-    const report = await load(approvedPackage());
+    const raw = approvedPackage();
+    raw.graph.nodes.push({ id: "gate", at: [-5, -5], place: { kind: "main_entrance", name: { ru: "Главный вход", en: "Main entrance" } } });
+    const report = await load(raw);
 
     expect(await room("101")).toMatchObject({
       id: manualId, name: "Кабинет Иванова", name_en: "Room 101", capacity: 24, block: "N", type: "classroom",
@@ -183,7 +185,7 @@ describeWithDb("PostgresIndoorMapRepository (Postgres)", () => {
     expect(await room("101", "A")).toMatchObject({ map_version_id: null, verification: "unverified" });
 
     const [map] = (await repo.getPublishedMaps()).value;
-    expect(map).toMatchObject({ versionId: report.versionId, isDemo: false });
+    expect(map).toMatchObject({ versionId: report.versionId, isDemo: false, places: [{ id: "gate", at: [-5, -5], place: { kind: "main_entrance" } }] });
     expect(map.buildings[0]).toEqual({
       code: "B", objectId: "school-1", name: { ru: "Корпус", en: "Building" },
       blocks: [{ code: "N", name: { ru: "Северный", en: "North" }, color: "yellow" }],
@@ -196,7 +198,7 @@ describeWithDb("PostgresIndoorMapRepository (Postgres)", () => {
     });
     expect((await repo.getPublishedFloor("B", 2)).value).toMatchObject({ versionId: report.versionId, building: "B", level: 2, holes: [], spaces: [{ key: "hall-2" }, { doors: [[2, 4, 3, 4]] }, {}] });
     expect((await repo.getPublishedFloor("B", 3)).value).toBeNull();
-    expect((await repo.getPublishedGraphs()).value[0].graph.nodes).toHaveLength(11);
+    expect((await repo.getPublishedGraphs()).value[0].graph.nodes).toHaveLength(12);
     expect((await repo.listVersions()).value).toEqual([expect.objectContaining({ id: report.versionId, package: "main", kind: "plan", status: "published", buildings: ["B"] })]);
   });
 

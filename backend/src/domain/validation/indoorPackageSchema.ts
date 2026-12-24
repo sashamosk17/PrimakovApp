@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SPACE_TYPES } from "../entities/IndoorMap";
+import { EDGE_KINDS, PLACE_KINDS, SPACE_TYPES } from "../entities/IndoorMap";
 import { calendarDate } from "./calendarDate";
 
 /**
@@ -78,11 +78,12 @@ export const indoorPackageSchema = z.strictObject({
       building: buildingCode.optional(),
       level: floorLevel.optional(),
       space: code(64).optional(),
+      place: z.strictObject({ kind: z.enum(PLACE_KINDS), name: localized(100) }).optional(),
     })).max(20_000),
     edges: z.array(z.strictObject({
       a: z.string().max(100),
       b: z.string().max(100),
-      kind: z.enum(["walk", "stairs", "lift", "outdoor"]),
+      kind: z.enum(EDGE_KINDS),
       closed: z.boolean().default(false),
     })).max(40_000),
   }),

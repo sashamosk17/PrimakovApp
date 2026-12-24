@@ -180,6 +180,20 @@ describe("Проверка пакета планов", () => {
       })).toEqual(["wall_crossing graph.edges[10]"]);
     });
 
+    it("переход между корпусами есть, только если он описан", () => {
+      const second = indoorPackage({ code: "DEMO-8" });
+      expect(errors((p) => {
+        p.buildings.push(...second.buildings);
+        p.graph.nodes.push(...second.graph.nodes);
+        p.graph.edges.push(...second.graph.edges, { a: "DEMO-9-1-hall", b: "DEMO-8-1-hall", kind: "passage" });
+      })).toEqual([]);
+    });
+
+    it("место на карте не может быть помещением", () => {
+      const place = { kind: "entrance", name: { ru: "Вход", en: "Entrance" } };
+      expect(errors((p) => { p.graph.nodes[1].place = place; })).toEqual(["place_in_space graph.nodes[1].place"]);
+    });
+
     it("узел на глухой стене не позволяет пройти сквозь неё двумя рёбрами", () => {
       expect(errors((p) => {
         p.graph.nodes.push({ id: "w", building: "DEMO-9", level: 1, at: [4.5, 4] });
@@ -193,6 +207,8 @@ describe("Проверка пакета планов", () => {
       ["лестница на одном этаже", "stairs", "DEMO-9-1-hall", "DEMO-9-1-01-door"],
       ["лифт на улицу", "lift", "DEMO-9-street", "DEMO-9-1-hall"],
       ["outdoor внутри", "outdoor", "DEMO-9-1-hall", "DEMO-9-1-01-door"],
+      ["переход внутри корпуса", "passage", "DEMO-9-1-hall", "DEMO-9-2-hall"],
+      ["переход на улицу", "passage", "DEMO-9-1-hall", "DEMO-9-street"],
       ["петля", "walk", "DEMO-9-1-hall", "DEMO-9-1-hall"],
     ])("%s", (_name, kind, a, b) => {
       expect(errors((p) => { p.graph.edges.push({ a, b, kind }); })).toEqual(["edge_kind graph.edges[10]"]);

@@ -3,7 +3,7 @@
  *   y=0..4 коридор, y=4..10 слева 101, справа 102; двери — в стене y=4. Второй этаж такой же, с 201.
  */
 export interface RawSpace { key: string; type: string; polygon: number[][]; [field: string]: unknown }
-export interface RawNode { id: string; at: number[]; building?: string; level?: number; space?: string }
+export interface RawNode { id: string; at: number[]; building?: string; level?: number; space?: string; place?: { kind: string; name: { ru: string; en: string } } }
 export interface RawEdge { a: string; b: string; kind: string; closed?: boolean }
 export interface RawFloor { level: number; name: { ru: string; en: string }; outline: number[][][]; holes: number[][][]; spaces: RawSpace[] }
 export interface RawBuilding { code: string; floors: RawFloor[]; [field: string]: unknown }

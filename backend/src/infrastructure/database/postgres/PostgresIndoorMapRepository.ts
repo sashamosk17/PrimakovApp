@@ -166,7 +166,8 @@ export class PostgresIndoorMapRepository implements IIndoorMapRepository {
                            ORDER BY p.building, p.level, s.position)
                     FROM floor_plans p ${SPACES_WITH_ROOMS}
                    WHERE p.version_id = v.id
-                ), '[]'::jsonb) AS spaces
+                ), '[]'::jsonb) AS spaces,
+                jsonb_path_query_array(v.graph, '$.nodes[*] ? (exists(@.place))') AS places
            FROM map_versions v
           WHERE v.status = 'published' AND v.kind = 'plan'
           ORDER BY v.package`
