@@ -172,6 +172,11 @@ void main() {
     expect(find.text('Вымышленный маршрут, не идите по нему'), findsOneWidget);
     expect(view(tester).widget.route!.step, isNull, reason: 'сначала виден весь путь');
     expect(view(tester).widget.indoor, isNull);
+    final state = view(tester), end = state.widget.route!.route.steps.last.points.last;
+    final goal = state.camera.toScreen(state.scene.projection.project(Offset(end.x, end.y)));
+    for (final shift in const [Offset(0, -24), Offset(-18, -24), Offset(18, -24)]) {
+      expect(state.labels!.hitTest(goal + shift), isNull, reason: 'подпись закрыла флажок');
+    }
     await tester.tap(find.text('Начать маршрут'));
     await settle(tester);
     expect(find.text('Войдите: Демо-корпус 1'), findsOneWidget);

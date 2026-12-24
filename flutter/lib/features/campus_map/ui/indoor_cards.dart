@@ -107,7 +107,7 @@ class CampusAction extends StatelessWidget {
       ),
       onPressed: onPressed,
       icon: Icon(icon, size: 16),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      label: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
     );
   }
 }

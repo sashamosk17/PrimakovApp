@@ -230,6 +230,9 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       obstacles: [
         ...widget.obstacles,
         for (final (_, at) in _shownPlaces) Rect.fromCircle(center: at, radius: PlacesPainter.radius + 2),
+        if (widget.route case final route?)
+          for (final (end, isGoal) in [(_shownSteps(route).first.points.first, false), (_shownSteps(route).last.points.last, true)])
+            _markArea(camera.toScreen(_scene!.projection.project(Offset(end.x, end.y))), isGoal: isGoal),
       ],
       selectedId: widget.selectedId,
       isSettled: _isSettled,
@@ -240,6 +243,9 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       _labelTicker.start();
     }
   }
+
+  /// Начало пути — кружок, конец — флажок над точкой: подписи их не закрывают.
+  static Rect _markArea(Offset at, {required bool isGoal}) => isGoal ? Rect.fromLTRB(at.dx - 36, at.dy - 44, at.dx + 36, at.dy + 6) : Rect.fromCircle(center: at, radius: 14);
 
   Iterable<(MapPlace, Offset)> get _shownPlaces => PlacesPainter.shown(camera, _scene!.projection, widget.places, widget.selectedPlaceId);
 
@@ -898,6 +904,9 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   FloorScene? get floor => _floor;
 
   /// 0 — здание целое, 1 — открыт план.
+  @visibleForTesting
+  CampusLabels? get labels => _labels;
+
   @visibleForTesting
   double get opening => _inside.value;
 
