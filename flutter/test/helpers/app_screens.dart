@@ -120,6 +120,7 @@ Object _data(String path) {
   if (path.startsWith('/boarding')) return {'recentCheckIns': <Object>[]};
   if (path.startsWith('/houses') || path.startsWith('/house')) return {'standings': <Object>[], 'recentTransactions': <Object>[]};
   if (path == '/users/me') return _user('STUDENT').toJson();
+  if (path == '/campus/indoor') return {'buildings': <Object>[], 'spaces': <Object>[]};
   return <Object>[];
 }
 
@@ -152,6 +153,12 @@ class _NoCache extends OfflineCacheService {
   Future<void> saveCachedGrades(String userId, String period, List<SubjectGradeSummary> summaries) async {}
   @override
   Future<List<SubjectGradeSummary>?> getCachedGrades(String userId, String period) async => null;
+  @override
+  Future<void> saveIndoor(String scope, String key, Map<String, dynamic> data) async {}
+  @override
+  Future<Map<String, dynamic>?> getIndoor(String scope, String key) async => null;
+  @override
+  Future<void> keepIndoor(String scope, Set<String> keep) async {}
   @override
   DateTime? getScheduleLastUpdated(String groupId, String date) => null;
   @override
@@ -196,8 +203,8 @@ Future<void> loadFonts() async {
   }
 }
 
-Future<void> pumpApp(WidgetTester tester, Widget screen, {String role = 'STUDENT', String lang = 'ru', double width = 390, bool dark = false, bool signedIn = true}) async {
-  installServer();
+Future<void> pumpApp(WidgetTester tester, Widget screen, {String role = 'STUDENT', String lang = 'ru', double width = 390, bool dark = false, bool signedIn = true, StubReply? reply}) async {
+  reply == null ? installServer() : ApiStub.install(reply);
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);

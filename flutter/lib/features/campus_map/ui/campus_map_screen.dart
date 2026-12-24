@@ -10,19 +10,28 @@ import '../../../config/app_colors.dart';
 import '../../../config/app_localizations.dart';
 import '../../../screens/rooms_list_screen.dart';
 import '../data/campus_map_repository.dart';
+import '../data/indoor_repository.dart';
 import '../domain/campus_map.dart';
-import '../domain/campus_search.dart';
+import '../domain/indoor.dart';
+import '../domain/routing.dart';
 import '../rendering/campus_palette.dart';
+import '../state/campus_navigation.dart';
 import 'campus_map_view.dart';
 import 'campus_object_card.dart';
 import 'campus_search.dart';
+import 'campus_sheet.dart';
+import 'indoor_cards.dart';
+import 'route_panel.dart';
 
 /// Показывать ли подписи: выбор живёт до закрытия приложения.
 final campusLabelsProvider = StateProvider<bool>((_) => true);
 
 /// Карта территории гимназии: карта во весь экран, поиск сверху, карточка объекта снизу.
 class CampusMapScreen extends ConsumerWidget {
-  const CampusMapScreen({super.key});
+  const CampusMapScreen({super.key, this.roomId});
+
+  /// Кабинет, который надо сразу показать: из расписания или списка кабинетов.
+  final String? roomId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,7 +41,7 @@ class CampusMapScreen extends ConsumerWidget {
       backgroundColor: palette.terrain,
       resizeToAvoidBottomInset: false,
       body: ref.watch(campusMapProvider).when(
-            data: (map) => _CampusMapBody(map: map),
+            data: (map) => _CampusMapBody(map: map, roomId: roomId),
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (_, __) => SafeArea(
               child: Column(children: [
@@ -54,9 +63,10 @@ class CampusMapScreen extends ConsumerWidget {
 }
 
 class _CampusMapBody extends ConsumerStatefulWidget {
-  const _CampusMapBody({required this.map});
+  const _CampusMapBody({required this.map, this.roomId});
 
   final CampusMap map;
+  final String? roomId;
 
   @override
   ConsumerState<_CampusMapBody> createState() => _CampusMapBodyState();
@@ -68,8 +78,18 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
 
   final GlobalKey<CampusMapViewState> _view = GlobalKey();
 
-  /// Новый на каждый выбор: уходящая и новая карточки какое-то время в дереве вместе.
+  final CampusNavigation _nav = CampusNavigation();
+
+  /// Новый на каждую карточку: уходящая и новая какое-то время в дереве вместе.
   GlobalKey _card = GlobalKey();
+  Object? _cardId;
+
+  /// Последний загруженный план открытого корпуса: он остаётся на экране, пока грузится следующий этаж.
+  FloorPlan? _plan;
+
+  /// Кабинет, с которым открыли экран, пока он не показан.
+  late String? _awaitedRoom = widget.roomId;
+  ProviderSubscription<AsyncValue<RouteGraph>>? _graph;
   final GlobalKey _header = GlobalKey();
   final GlobalKey _notice = GlobalKey();
 
@@ -77,7 +97,6 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   List<Rect> _measured = const [];
   final TextEditingController _query = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  String? _selectedId;
   double _cardHeight = 0;
   bool _isSearching = false;
 
@@ -88,10 +107,44 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     _searchFocus.addListener(() {
       if (_searchFocus.hasFocus) setState(() => _isSearching = true);
     });
+    _nav.addListener(_onNavigation);
+    ref.listenManual(indoorCatalogProvider, _onCatalog, fireImmediately: true);
   }
+
+  void _onNavigation() {
+    // Схема проходов нужна только тем, кто строит маршрут
+    if (_nav.isRouting) {
+      _graph ??= ref.listenManual(routeGraphProvider, (_, next) {
+        if (next case AsyncData(:final value)) _nav.updateData(graph: value);
+        if (mounted) setState(() {});
+      }, fireImmediately: true);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _onCatalog(AsyncValue<IndoorCatalog>? _, AsyncValue<IndoorCatalog> next) {
+    if (next.isLoading) return;
+    if (next case AsyncData(:final value)) _nav.updateData(catalog: value);
+    final room = _awaitedRoom;
+    if (room == null) return;
+    if (next.hasError) return _say('campusRoomsOffline', onRetry: () => ref.invalidate(indoorCatalogProvider));
+    _awaitedRoom = null;
+    final space = _nav.catalog.spaceOfRoom(room);
+    space == null ? _say('campusRoomMissing') : _nav.selectSpace(space);
+  }
+
+  void _say(String key, {VoidCallback? onRetry}) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final loc = AppLocalizations.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(loc.translate(key)),
+          action: onRetry == null ? null : SnackBarAction(label: loc.translate('retry'), onPressed: onRetry),
+        ));
+      });
 
   @override
   void dispose() {
+    _nav.dispose();
     _query.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -100,15 +153,38 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   void _select(String? id) {
     final isFromSearch = _isSearching;
     if (isFromSearch) _closeSearch();
-    if (id == _selectedId) {
+    // Случайное нажатие на территорию не должно обрывать маршрут, а поиск — осознанный выбор
+    if (_nav.isRouting) {
+      if (!isFromSearch) return;
+      _nav.closeRoute();
+    }
+    if (id == _nav.objectId && _nav.building == null) {
       if (isFromSearch && id != null) _view.currentState?.focusOn(id);
       return;
     }
     if (id != null) HapticFeedback.selectionClick();
-    setState(() {
-      _selectedId = id;
-      _card = GlobalKey();
-    });
+    _nav.selectObject(id);
+  }
+
+  void _selectSpace(IndoorSpace? space) {
+    final isFromSearch = _isSearching;
+    if (isFromSearch) _closeSearch();
+    if (isFromSearch && _nav.isRouting && _nav.picking == null) _nav.closeRoute();
+    if (space != null && space.id == _nav.space?.id) return _view.currentState?.refocus();
+    if (space != null) HapticFeedback.selectionClick();
+    if (space == null && _nav.space == null) return;
+    _nav.selectSpace(space);
+  }
+
+  void _onTapSpace(String? key) {
+    final building = _nav.building;
+    if (building == null) return;
+    _selectSpace(key == null ? null : _nav.catalog.space((building: building.code, key: key)));
+  }
+
+  void _pick(RouteField field) {
+    _nav.pick(field);
+    _searchFocus.requestFocus();
   }
 
   /// Размеры известны только после раскладки: по ним карта решает, где свободное место.
@@ -129,19 +205,24 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     }
   }
 
-  /// Закрыть карточку: карта сама вернётся туда, где была до выбора.
-  void _close() => _select(null);
-
   void _overview() {
+    if (_nav.route != null) return _view.currentState?.refocus();
+    if (_nav.building != null) return _view.currentState?.showFloor();
     // Сначала общий вид: он забывает прежнее место, и снятие выбора камеру уже не тронет
     _view.currentState?.showAll();
     _select(null);
   }
 
   void _submitSearch() {
-    final hits = searchCampus(widget.map, _query.text);
-    if (_query.text.trim().isEmpty || hits.isEmpty) return;
-    _select(hits.first.object.id);
+    if (_query.text.trim().isEmpty) return;
+    switch (searchPlaces(widget.map, _nav.catalog, _query.text, onlySpaces: _nav.picking != null).firstOrNull) {
+      case ObjectPlace(:final hit):
+        _select(hit.object.id);
+      case SpacePlace(:final space):
+        _selectSpace(space);
+      case null:
+        return;
+    }
   }
 
   void _closeSearch() {
@@ -150,10 +231,73 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     setState(() => _isSearching = false);
   }
 
+  /// Открыли ради одного кабинета и ничего больше не трогали: «назад» возвращает туда, откуда пришли.
+  bool get _isAtEntry => widget.roomId != null && _nav.stage == MapStage.room && _nav.space?.roomId == widget.roomId;
+
+  bool get _canLeave => !_isSearching && (_nav.stage == MapStage.overview || _isAtEntry);
+
   void _back() {
     if (_isSearching) return _closeSearch();
-    if (_selectedId != null) return _close();
-    Navigator.of(context).maybePop();
+    if (_canLeave || !_nav.back()) Navigator.of(context).maybePop();
+  }
+
+  /// План открытого этажа и состояние его загрузки.
+  AsyncValue<FloorPlan>? _watchFloor() {
+    final building = _nav.building;
+    final floor = building == null ? null : ref.watch(floorPlanProvider((building: building, level: _nav.level)));
+    if (building == null || floor!.hasError || _plan?.building != building.code) _plan = null;
+    if (floor?.valueOrNull case final plan?) _plan = plan;
+    return floor;
+  }
+
+  /// Карточка нынешней стадии и её ключ: по нему видно, что карточка сменилась.
+  (Object, Widget)? _cardOf(AsyncValue<FloorPlan>? floor, {required bool canSwipe}) {
+    final space = _nav.space, building = _nav.building;
+    if (_nav.isRouting) {
+      final graph = _graph?.read(), hasFailed = graph is AsyncError && !graph!.isLoading;
+      return ('route', RoutePanel(nav: _nav, onPick: _pick, onClose: _nav.closeRoute, isLoading: graph?.isLoading ?? false, onRetry: hasFailed ? () => ref.invalidate(routeGraphProvider) : null));
+    }
+    if (space != null) {
+      return (
+        space.id,
+        IndoorSpaceCard(
+          catalog: _nav.catalog,
+          space: space,
+          canSwipe: canSwipe,
+          onFrom: () => _nav.setStop(RouteField.from, space),
+          onTo: () => _nav.setStop(RouteField.to, space),
+          onShow: () => _view.currentState?.refocus(),
+          onClose: () => _nav.selectSpace(null),
+        ),
+      );
+    }
+    if (building != null) {
+      final hasFailed = floor != null && floor.hasError && !floor.isLoading;
+      return (
+        building.code,
+        IndoorBar(
+          building: building,
+          level: _nav.level,
+          onLeave: _nav.leaveBuilding,
+          onRetry: hasFailed ? () => ref.invalidate(floorPlanProvider((building: building, level: _nav.level))) : null,
+        ),
+      );
+    }
+    final object = _nav.objectId == null ? null : widget.map.objectById(_nav.objectId!);
+    if (object == null) return null;
+    final parent = object.parentId;
+    final inside = _nav.catalog.buildingOfObject(object.id) ?? (parent == null ? null : _nav.catalog.buildingOfObject(parent));
+    return (
+      object.id,
+      CampusObjectCard(
+        map: widget.map,
+        object: object,
+        onSelect: _select,
+        onClose: () => _select(null),
+        onEnter: inside == null ? null : () => _nav.enter(inside),
+        canSwipe: canSwipe,
+      ),
+    );
   }
 
   @override
@@ -166,14 +310,24 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     final top = safe.top + _margin, bottom = safe.bottom + _margin;
     // При крупном шрифте поле поиска выше обычного
     final header = top + math.max(52, _measured.isEmpty ? 0 : _measured.first.height);
-    final selected = _selectedId == null ? null : widget.map.objectById(_selectedId!);
-    final cardLimit = isWide ? size.height - header - bottom - 24 : (size.height * .42);
+    final building = _nav.building, route = _nav.route;
+    final floor = _watchFloor();
+    final card = _cardOf(floor, canSwipe: !isWide);
+    if (card?.$1 != _cardId) {
+      _cardId = card?.$1;
+      _card = GlobalKey();
+    }
+    final cardLimit = isWide ? size.height - header - bottom - 24 : size.height * (_nav.isRouting || media.textScaler.scale(1) > 1.3 ? .5 : .42);
     final showLabels = ref.watch(campusLabelsProvider);
-    final isCompact = selected != null && !isWide;
+    final isCompact = card != null && !isWide;
     // На телефоне с открытой карточкой остаётся только возврат к общему виду — над карточкой, под большим пальцем
     final controlsBottom = isCompact ? bottom + _cardHeight + 8 : bottom;
     final controls = Size(_MapControls.width, _MapControls.heightOf(isCompact: isCompact));
     final controlsArea = Rect.fromLTWH(size.width - _margin - controls.width, size.height - controlsBottom - controls.height, controls.width, controls.height);
+    // Переключатель этажей над кнопками; если этажей больше, чем места, он прокручивается
+    final floorsBottom = controlsBottom + controls.height + 8;
+    final floorsHeight = building == null ? 0.0 : math.min(FloorSwitcher.heightOf(building), math.max(50.0, size.height - header - 8 - floorsBottom));
+    final floorsSide = building == null ? 0.0 : FloorSwitcher.width;
     final cardArea = isWide
         ? Rect.fromLTWH(_margin, header + 12, _panelWidth, _cardHeight)
         : Rect.fromLTWH(_margin, size.height - bottom - _cardHeight, size.width - 2 * _margin, _cardHeight);
@@ -181,7 +335,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     final duration = isCalm ? Duration.zero : const Duration(milliseconds: 320);
 
     return PopScope(
-      canPop: !_isSearching && _selectedId == null,
+      canPop: _canLeave,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
@@ -193,13 +347,24 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
             child: CampusMapView(
               key: _view,
               map: widget.map,
-              selectedId: _selectedId,
+              selectedId: _nav.objectId,
               onSelect: _select,
+              indoor: building == null ? null : (building: building, plan: _plan, selectedKey: _nav.space?.key),
+              route: route == null ? null : (
+                      route: route,
+                      step: _nav.stepIndex,
+                      covered: {
+                        if (_nav.stepIndex == 0) _nav.from!.key,
+                        if (_nav.stepIndex == route.steps.length - 1) _nav.to!.key,
+                      },
+                      goal: _nav.to!.number,
+                    ),
+              onSelectSpace: _onTapSpace,
               homePadding: EdgeInsets.fromLTRB(12, header + 28, 12, bottom + 34),
               focusPadding: isWide
-                  ? EdgeInsets.only(left: _panelWidth + _margin, top: header * .5)
-                  : EdgeInsets.only(top: header, bottom: bottom + _cardHeight),
-              obstacles: [..._measured, controlsArea, if (selected != null && _cardHeight > 0) cardArea],
+                  ? EdgeInsets.only(left: _panelWidth + _margin, top: header * .5, right: floorsSide)
+                  : EdgeInsets.only(top: header, bottom: bottom + _cardHeight, right: floorsSide),
+              obstacles: [..._measured, controlsArea, if (card != null && _cardHeight > 0) cardArea],
               // На телефоне список результатов ложится поверх карты и разрезал бы подписи
               showLabels: showLabels && (isWide || !_isSearching),
             ),
@@ -219,7 +384,25 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
           ),
         ),
 
-        if (selected == null || isWide)
+        if (building != null)
+          Positioned(
+            right: _margin,
+            bottom: floorsBottom,
+            height: floorsHeight,
+            child: FloorSwitcher(
+              building: building,
+              level: _nav.level,
+              onSelect: _nav.setLevel,
+              isLoading: floor?.isLoading ?? false,
+              marked: {
+                if (route != null)
+                  for (final s in route.steps)
+                    if (s.floor case final f? when f.building == building.code) f.level,
+              },
+            ),
+          ),
+
+        if (building == null && (card == null || isWide))
           Positioned(
             left: _margin,
             bottom: bottom,
@@ -252,15 +435,15 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
               opacity: animation,
               child: SlideTransition(position: Tween(begin: Offset(isWide ? -.08 : 0, isWide ? 0 : .25), end: Offset.zero).animate(animation), child: child),
             ),
-            child: selected == null
+            child: card == null
                 ? const SizedBox(width: double.infinity)
                 : ConstrainedBox(
-                    key: ValueKey(selected.id),
+                    key: ValueKey(card.$1),
                     constraints: BoxConstraints(maxHeight: math.max(160, cardLimit)),
                     child: SizedBox(
                       key: _card,
                       width: double.infinity,
-                      child: CampusObjectCard(map: widget.map, object: selected, onSelect: _select, onClose: _close, canSwipe: !isWide),
+                      child: card.$2,
                     ),
                   ),
           ),
@@ -277,6 +460,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
                 controller: _query,
                 focusNode: _searchFocus,
                 isOpen: _isSearching,
+                hint: _nav.picking == null ? null : loc.translate('campusRoutePickTitle'),
                 onBack: _back,
                 onSubmit: _submitSearch,
                 onClear: () => _query.text.isEmpty ? _closeSearch() : _query.clear(),
@@ -298,7 +482,15 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
             top: header + 8,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: math.max(120, size.height - header - 20 - math.max(media.viewInsets.bottom, bottom))),
-              child: CampusSearchResults(map: widget.map, query: _query.text, onSelect: _select),
+              child: CampusSearchResults(
+                map: widget.map,
+                catalog: _nav.catalog,
+                query: _query.text,
+                onSelect: _select,
+                onSelectSpace: _selectSpace,
+                onlySpaces: _nav.picking != null,
+                onRetry: ref.watch(indoorCatalogProvider) is AsyncError ? () => ref.invalidate(indoorCatalogProvider) : null,
+              ),
             ),
           ),
       ]),

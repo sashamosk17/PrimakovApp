@@ -11,14 +11,28 @@ import 'package:flutter/semantics.dart';
 import '../../../config/app_localizations.dart';
 import '../camera/campus_camera.dart';
 import '../domain/campus_map.dart';
+import '../domain/geometry.dart';
+import '../domain/indoor.dart';
+import '../domain/routing.dart';
 import '../rendering/campus_labels.dart';
 import '../rendering/campus_painters.dart';
 import '../rendering/campus_palette.dart';
 import '../rendering/campus_projection.dart';
 import '../rendering/campus_scene.dart';
+import '../rendering/floor_labels.dart';
+import '../rendering/floor_scene.dart';
+import '../rendering/indoor_painters.dart';
+import '../rendering/indoor_palette.dart';
 import '../rendering/label_layout.dart';
+import '../rendering/route_artist.dart';
 import '../rendering/scene_cache.dart';
 import 'campus_category_style.dart';
+
+/// Корпус, открытый внутри. Плана нет, пока он загружается.
+typedef IndoorView = ({IndoorBuilding building, FloorPlan? plan, String? selectedKey});
+
+/// Маршрут и открытый этап. `covered` — помещения, чьи подписи закрыты знаками начала и конца, `goal` — номер на метке конца.
+typedef RouteView = ({FoundRoute route, int step, Set<String> covered, String? goal});
 
 /// Интерактивная карта: жесты, полёты камеры и отрисовка. О карточках и поиске не знает.
 class CampusMapView extends StatefulWidget {
@@ -31,6 +45,9 @@ class CampusMapView extends StatefulWidget {
     this.focusPadding = EdgeInsets.zero,
     this.obstacles = const [],
     this.showLabels = true,
+    this.indoor,
+    this.route,
+    this.onSelectSpace,
   });
 
   final CampusMap map;
@@ -47,12 +64,21 @@ class CampusMapView extends StatefulWidget {
   final List<Rect> obstacles;
   final bool showLabels;
 
+  final IndoorView? indoor;
+  final RouteView? route;
+
+  /// Помещение под пальцем или null, если нажали мимо.
+  final ValueChanged<String?>? onSelectSpace;
+
   @override
   State<CampusMapView> createState() => CampusMapViewState();
 }
 
 class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMixin, WidgetsBindingObserver {
-  static const double _focusZoom = 7;
+  static const double _focusZoom = 7, _spaceZoom = 13, _routeZoom = 9;
+
+  /// Внутри здания приближают сильнее: иначе на телефоне не прочесть номера.
+  static const double _indoorZoomLimit = 28;
 
   final CampusCamera camera = CampusCamera();
   bool _isSettled = true;
@@ -73,6 +99,38 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   )..addStatusListener((status) {
       if (status == AnimationStatus.dismissed && mounted) setState(() => _highlightedId = widget.selectedId);
     });
+
+  // Здание открывается; этаж сменяется этажом; выделяется помещение; строится линия маршрута
+  late final AnimationController _inside = AnimationController(vsync: this, duration: const Duration(milliseconds: 520), reverseDuration: const Duration(milliseconds: 320))
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.dismissed && mounted) setState(_dropFloors);
+    });
+  late final AnimationController _floorChange = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), value: 1)
+    ..addStatusListener((status) {
+      if (status != AnimationStatus.completed || _previousFloor == null) return;
+      // Прежний этаж ещё указан в отрисовке этого кадра
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _floorChange.isAnimating) return;
+        final old = _previousFloor;
+        setState(() => _previousFloor = null);
+        old?.dispose();
+      });
+    });
+  late final AnimationController _spaceHighlight = AnimationController(vsync: this, duration: const Duration(milliseconds: 240), value: 1);
+  late final AnimationController _routeDrawing = AnimationController(vsync: this, value: 1);
+  late final CurvedAnimation _roof = CurvedAnimation(parent: _inside, curve: const Interval(0, .7, curve: Curves.easeInOut));
+  late final CurvedAnimation _plan = CurvedAnimation(parent: _inside, curve: const Interval(.3, 1, curve: Curves.easeOut));
+  late final CurvedAnimation _planLabels = CurvedAnimation(parent: _inside, curve: const Interval(.7, 1));
+  late final CurvedAnimation _routeCurve = CurvedAnimation(parent: _routeDrawing, curve: Curves.easeInOut);
+
+  FloorScene? _floor, _previousFloor;
+  FloorLabels? _floorLabels;
+  Object? _floorLabelsKey;
+  RouteArtist? _route;
+
+  /// Где была камера, когда вошли в здание.
+  CameraPose? _beforeInside;
+
   late final CurvedAnimation _highlightCurve = CurvedAnimation(parent: _highlight, curve: Curves.easeOut);
   late final CurvedAnimation _sceneOpacity = CurvedAnimation(parent: _entrance, curve: const Interval(0, .55, curve: Curves.easeOut));
   late final CurvedAnimation _labelsOpacity = CurvedAnimation(parent: _entrance, curve: const Interval(.55, 1, curve: Curves.easeOut));
@@ -146,7 +204,8 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     if (cache == null || camera.viewport.isEmpty) return;
     final pose = _flight.isAnimating ? _to : camera.pose;
     final ratio = pose.zoom / _aimedZoom;
-    if (_isSettled || _flight.isAnimating || ratio > 2 || ratio < .7) _aimedZoom = pose.zoom;
+    // Территория под планом приглушена: чётче, чем обычно, она не нужна
+    if (_isSettled || _flight.isAnimating || ratio > 2 || ratio < .7) _aimedZoom = math.min(pose.zoom, CampusCamera.maxZoomLimit);
     final view = Rect.fromCenter(center: pose.center, width: camera.viewport.width / pose.zoom, height: camera.viewport.height / pose.zoom);
     cache.aim(view, _aimedZoom, MediaQuery.devicePixelRatioOf(context));
     _startLoading();
@@ -198,16 +257,87 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
         _isCalm ? _highlight.value = 1 : _highlight.forward(from: 0);
       }
     }
-    if (id != null && id != oldWidget.selectedId) {
-      focusOn(id);
-    } else if (id != null && _isFollowing && widget.focusPadding != oldWidget.focusPadding) {
-      _flyToObject(id);
+    _updateIndoor(oldWidget);
+    _moveCamera(oldWidget);
+  }
+
+  void _updateIndoor(CampusMapView old) {
+    final indoor = widget.indoor, before = old.indoor;
+    camera.limit = indoor == null ? CampusCamera.maxZoomLimit : _indoorZoomLimit;
+    if (indoor == null && before != null) _isCalm ? _inside.value = 0 : _inside.reverse();
+    if (indoor?.building.code != before?.building.code) _floorChange.value = 1;
+    if (indoor?.selectedKey != null && indoor?.selectedKey != before?.selectedKey) _isCalm ? _spaceHighlight.value = 1 : _spaceHighlight.forward(from: 0);
+    final route = widget.route;
+    if (route != null && (!identical(route.route, old.route?.route) || route.step != old.route?.step)) {
+      final length = polylineLength([for (final p in route.route.steps[route.step].points) Offset(p.x, p.y)]);
+      _routeDrawing.duration = Duration(milliseconds: (350 + length * 7).clamp(350, 1100).round());
+      _isCalm ? _routeDrawing.value = 1 : _routeDrawing.forward(from: 0);
     }
-    if (id == null && oldWidget.selectedId != null) {
+  }
+
+  /// Камера идёт за самым частным из открытого: этап пути, помещение, корпус внутри, объект.
+  void _moveCamera(CampusMapView old) {
+    final id = widget.selectedId, indoor = widget.indoor, before = old.indoor;
+    final step = widget.route?.step, wasStep = old.route?.step;
+    final isSamePlace = id == old.selectedId && indoor?.building.code == before?.building.code;
+    final here = _flight.isAnimating ? _to : camera.pose;
+    if (id != old.selectedId && id != null) _returnPose ??= here;
+    if (indoor != null && before == null) _beforeInside = id == old.selectedId ? here : null;
+
+    if (widget.route != null && (step != wasStep || !identical(widget.route!.route, old.route?.route))) return _follow();
+    if (indoor != null) {
+      final isNewSpace = indoor.selectedKey != null && (indoor.selectedKey != before?.selectedKey || before?.building.code != indoor.building.code);
+      // Место помещения известно только из плана: он мог прийти позже выбора
+      final hasArrived = indoor.plan?.space(indoor.selectedKey) != null && before?.plan?.space(indoor.selectedKey) == null;
+      final isOpened = _isFollowing && indoor.plan != null && before?.plan == null;
+      if (!isSamePlace || isNewSpace || hasArrived || isOpened || before == null) return _follow();
+      // Помещение или маршрут закрыли: остаёмся там, где смотрели, а не отлетаем к общему плану
+      if ((before.selectedKey != null && indoor.selectedKey == null) || (old.route != null && widget.route == null)) _isFollowing = false;
+    } else if (before != null && id != null && id == old.selectedId) {
+      final pose = _beforeInside;
+      _beforeInside = null;
+      _isFollowing = pose == null;
+      return pose == null ? _follow() : _flyTo(pose);
+    } else if (id != null && id != old.selectedId) {
+      return _follow();
+    }
+    if (_isFollowing && widget.focusPadding != old.focusPadding) return _follow();
+    if (id == null && old.selectedId != null && widget.route == null) {
       if (_returnPose case final pose?) _flyTo(pose);
       _returnPose = null;
       _isFollowing = false;
     }
+  }
+
+  void _follow() {
+    _isFollowing = true;
+    if (_scene == null || camera.viewport.isEmpty) return;
+    if (_targetPose() case final pose?) _flyTo(pose);
+  }
+
+  CameraPose? _targetPose() {
+    final scene = _scene!, indoor = widget.indoor, id = widget.selectedId;
+    if (widget.route case final route?) {
+      final area = boundsOf(route.route.steps[route.step].points.map((p) => scene.projection.project(Offset(p.x, p.y))));
+      return _poseOf(area.inflate(6), _routeZoom);
+    }
+    final space = indoor?.plan?.space(indoor.selectedKey);
+    if (space != null) {
+      // Кто уже приблизил сильнее, того не отдаляем без нужды
+      return _poseOf(boundsOf(space.polygon.map(scene.projection.project)).inflate(8), math.max(_spaceZoom, math.min(camera.zoom, _indoorZoomLimit)));
+    }
+    // Помещение выбрано, а план его этажа ещё в пути: лишний облёт не нужен
+    if (indoor?.selectedKey != null && indoor?.plan != null) return null;
+    if (indoor?.plan case final plan?) return _poseOf(_floorArea(plan, scene), _focusZoom);
+    return id == null ? null : _focusPose(id);
+  }
+
+  CameraPose _poseOf(Rect area, double maxZoom) => camera.poseFor(area, padding: widget.focusPadding + const EdgeInsets.all(20), maxZoom: maxZoom);
+
+  void _dropFloors() {
+    _floor?.dispose();
+    _previousFloor?.dispose();
+    _floor = _previousFloor = null;
   }
 
   @override
@@ -216,6 +346,14 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     _loader.dispose();
     _labelTicker.dispose();
     _highlightCurve.dispose();
+    for (final c in [_roof, _plan, _planLabels, _routeCurve]) {
+      c.dispose();
+    }
+    for (final c in [_inside, _floorChange, _spaceHighlight, _routeDrawing]) {
+      c.dispose();
+    }
+    _dropFloors();
+    _floorLabels?.dispose();
     _sceneOpacity.dispose();
     _labelsOpacity.dispose();
     _flight.dispose();
@@ -246,20 +384,29 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
 
   /// Картой управляет человек. Если объект уже выбран, следующий выбор запомнит новое положение.
   void _takeOver() {
-    _returnPose = null;
+    // Внутри здания двигают план, а не территорию: место на ней остаётся прежним
+    if (widget.indoor == null) _returnPose = null;
     _isFollowing = false;
   }
 
   /// Показать объект и запомнить, откуда к нему пришли.
   void focusOn(String id) {
     _returnPose ??= _flight.isAnimating ? _to : camera.pose;
-    _isFollowing = true;
-    _flyToObject(id);
+    _follow();
   }
 
-  void _flyToObject(String id) {
-    if (_scene != null && !camera.viewport.isEmpty) _flyTo(_focusPose(id));
+  /// Весь этаж, даже если выбрано помещение.
+  void showFloor() {
+    final scene = _scene, plan = widget.indoor?.plan;
+    if (scene == null || plan == null) return;
+    _isFollowing = false;
+    _flyTo(_poseOf(_floorArea(plan, scene), _focusZoom));
   }
+
+  static Rect _floorArea(FloorPlan plan, CampusScene scene) => boundsOf([for (final ring in plan.outline) ...ring.map(scene.projection.project)]);
+
+  /// Вернуться к открытому: этапу пути, помещению или корпусу.
+  void refocus() => _follow();
 
   /// Объект целиком в свободной части экрана.
   CameraPose _focusPose(String id) =>
@@ -324,10 +471,23 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   }
 
   void _onTapUp(TapUpDetails details) {
+    if (widget.indoor != null) return _onTapInside(details.localPosition);
     final scene = _scene, labels = _labels;
     if (scene == null || labels == null) return;
     final id = (widget.showLabels ? labels.hitTest(details.localPosition) : null) ?? _objectAt(scene, details.localPosition);
     widget.onSelect(id);
+  }
+
+  void _onTapInside(Offset screen) {
+    final floor = _floor;
+    if (floor == null || !identical(floor.plan, widget.indoor!.plan)) return;
+    final space = floor.plan.spaceAt(floor.projection.unprojectGround(camera.toScene(screen)));
+    if (space == null || !space.type.isSelectable) return widget.onSelectSpace?.call(null);
+    // В такое маленькое место пальцем не попасть: сначала приблизить
+    if (floor.boundsOfSpace(space.key).shortestSide * camera.zoom < 20) {
+      return _flyByHand(camera.zoomedPose(screen, 2.4), const Duration(milliseconds: 320));
+    }
+    widget.onSelectSpace?.call(space.key);
   }
 
   /// Издалека блоки ещё не подписаны, поэтому нажатие выбирает корпус целиком.
@@ -377,7 +537,57 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
       );
     }
 
+    _prepareFloor(scene, palette, key);
     _configure(size, previous, scene);
+  }
+
+  void _prepareFloor(CampusScene scene, CampusPalette palette, Object textKey) {
+    final indoor = widget.indoor, plan = indoor?.plan;
+    if (indoor != null && plan != null) {
+      final old = _floor;
+      final isRestyled = old != null && (old.palette != palette || old.projection != scene.projection);
+      if (old == null || !identical(old.plan, plan) || isRestyled) {
+        _floor = FloorScene(plan, indoor.building, scene.projection, palette);
+        _previousFloor?.dispose();
+        _previousFloor = null;
+        final isNextFloor = old != null && !isRestyled && !_isCalm && old.plan.building == plan.building;
+        if (isNextFloor) {
+          _previousFloor = old;
+          _floorChange.forward(from: 0);
+        } else {
+          old?.dispose();
+          _floorChange.value = 1;
+        }
+      }
+      if (_inside.status == AnimationStatus.dismissed || _inside.status == AnimationStatus.reverse) _isCalm ? _inside.value = 1 : _inside.forward();
+    }
+    final floor = _floor;
+    if (floor != null && _floorLabelsKey != (floor, textKey)) {
+      _floorLabelsKey = (floor, textKey);
+      _floorLabels?.dispose();
+      final loc = AppLocalizations.of(context), labels = _labels!;
+      _floorLabels = FloorLabels(
+        scene: floor,
+        languageCode: labels.languageCode,
+        textStyle: labels.textStyle,
+        textScaler: labels.textScaler,
+        typeName: (type) => loc.translate(type.labelKey),
+      );
+    }
+    final route = widget.route;
+    if (route == null) {
+      _route = null;
+    } else if (_route == null || !identical(_route!.steps, route.route.steps) || _route!.current != route.step || _route!.palette != palette || _route!.projection != scene.projection) {
+      _route = RouteArtist(route.route.steps, route.step, scene.projection, palette, goal: route.goal, textStyle: _labels!.textStyle);
+    }
+  }
+
+  /// Линия видна, только когда под ней нужный этаж.
+  bool get _isRouteShown {
+    final floor = widget.route?.route.steps[widget.route!.step].floor;
+    if (widget.route == null) return false;
+    if (floor == null) return widget.indoor == null;
+    return _floor?.plan.building == floor.building && _floor?.plan.level == floor.level && widget.indoor != null;
   }
 
   /// Новый размер, поворот или отступы: место на карте сохраняется, общий вид остаётся общим.
@@ -396,8 +606,8 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     }
 
     if (_returnPose case final pose?) _returnPose = moved(pose);
-    final id = widget.selectedId;
-    final target = id != null && _isFollowing ? _focusPose(id) : moved(isFlying ? _to : pose);
+    if (_beforeInside case final pose?) _beforeInside = moved(pose);
+    final target = (_isFollowing ? _targetPose() : null) ?? moved(isFlying ? _to : pose);
     if (isSameFrame && isFlying) {
       // Изменились только отступы: полёт продолжается к уточнённой цели
       _to = target;
@@ -442,12 +652,45 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
                       camera: camera,
                       cache: _cache!,
                       highlight: _highlightCurve,
+                      indoor: _roof,
                       highlightedId: _highlightedId,
                     ),
                   ),
                 ),
               ),
-              if (widget.showLabels)
+              // Этаж не загрузился: прежний план под новым номером обманывал бы
+              if (_floor case final floor? when widget.indoor == null || widget.indoor?.plan != null) ...[
+                RepaintBoundary(
+                  child: CustomPaint(
+                    size: size,
+                    painter: FloorPainter(
+                      camera: camera,
+                      entrance: _plan,
+                      change: _floorChange,
+                      floor: floor,
+                      previous: _previousFloor,
+                      selectedKey: widget.indoor?.selectedKey,
+                      selection: _spaceHighlight,
+                    ),
+                  ),
+                ),
+                RepaintBoundary(
+                  child: CustomPaint(
+                    size: size,
+                    painter: FloorLabelsPainter(
+                      camera: camera,
+                      labels: _floorLabels!,
+                      opacity: _planLabels,
+                      selectedKey: widget.indoor?.selectedKey,
+                      marked: widget.route?.covered ?? const {},
+                      onTap: (key) => widget.onSelectSpace?.call(key),
+                    ),
+                  ),
+                ),
+              ],
+              if (_isRouteShown)
+                RepaintBoundary(child: CustomPaint(size: size, painter: RoutePainter(camera: camera, artist: _route!, progress: _routeCurve))),
+              if (widget.showLabels && widget.indoor == null)
                 RepaintBoundary(
                   child: CustomPaint(
                     size: size,
@@ -469,6 +712,12 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
 
   @visibleForTesting
   CampusScene get scene => _scene!;
+
+  @visibleForTesting
+  FloorScene? get floor => _floor;
+
+  @visibleForTesting
+  FloorLabels? get floorLabels => _floorLabels;
 
   @visibleForTesting
   List<String> get labelIds => widget.showLabels ? [for (final p in _labels!.layout.placed) p.id] : const [];

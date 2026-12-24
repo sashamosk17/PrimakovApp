@@ -3,9 +3,12 @@ import 'dart:math' as math;
 import 'campus_map.dart';
 
 class CampusSearchHit {
-  const CampusSearchHit(this.object, {this.reason});
+  const CampusSearchHit(this.object, {this.reason, this.score = 0});
 
   final CampusObject object;
+
+  /// Меньше — ближе к запросу.
+  final double score;
 
   /// Что внутри объекта совпало, если дело не в названии.
   final LocalizedText? reason;
@@ -13,21 +16,21 @@ class CampusSearchHit {
 
 /// Все слова запроса должны найтись. Название весомее синонима, синоним — наполнения; начало слова весомее середины.
 List<CampusSearchHit> searchCampus(CampusMap map, String query) {
-  final words = _words(_plainNumbers(query));
+  final words = searchWords(_plainNumbers(query));
   // «?» — не пустой запрос: показывать в ответ весь список нечестно
   if (words.isEmpty && query.trim().isNotEmpty) return const [];
   if (words.isEmpty) return [for (final o in map.objects) CampusSearchHit(o)];
   final hits = <(double, int, CampusSearchHit)>[];
   for (final (index, object) in map.objects.indexed) {
-    final names = [...object.name.all, ...object.short.all].expand(_words).toSet();
-    final keywords = object.keywords.expand(_words).toSet();
+    final names = [...object.name.all, ...object.short.all].expand(searchWords).toSet();
+    final keywords = object.keywords.expand(searchWords).toSet();
     var total = 0.0;
     LocalizedText? reason;
     for (final word in words) {
-      final byName = _distance(word, names), byKeyword = _distance(word, keywords) + 1;
+      final byName = wordDistance(word, names), byKeyword = wordDistance(word, keywords) + 1;
       var best = math.min(byName, byKeyword), closest = byName;
       for (final feature in object.features) {
-        final d = _distance(word, feature.all.expand(_words)) + 1.5;
+        final d = wordDistance(word, feature.all.expand(searchWords)) + 1.5;
         if (d >= closest) continue;
         closest = d;
         // Синоним может совпасть лучше, но человеку понятнее увидеть, что именно есть внутри
@@ -36,14 +39,14 @@ List<CampusSearchHit> searchCampus(CampusMap map, String query) {
       }
       total += best;
     }
-    if (total.isFinite) hits.add((total + object.priority / 100, index, CampusSearchHit(object, reason: reason)));
+    if (total.isFinite) hits.add((total + object.priority / 100, index, CampusSearchHit(object, reason: reason, score: total)));
   }
   hits.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
   return [for (final (_, _, hit) in hits) hit];
 }
 
 /// 0 — слово целиком, бесконечность — не похоже.
-double _distance(String word, Iterable<String> candidates) {
+double wordDistance(String word, Iterable<String> candidates) {
   var best = double.infinity;
   final isNumber = int.tryParse(word) != null;
   for (final c in candidates) {
@@ -80,5 +83,5 @@ String _plainNumbers(String query) => query.toLowerCase().replaceAllMapped(
       (m) => '${m[1]} ',
     );
 
-List<String> _words(String text) =>
+List<String> searchWords(String text) =>
     [for (final w in text.toLowerCase().replaceAll('ё', 'е').split(RegExp('[^a-zа-я0-9]+'))) if (w.isNotEmpty) w];

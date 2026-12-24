@@ -199,6 +199,9 @@ class Lesson {
   final String endTime;
   final String room;
   final int floor;
+
+  /// Кабинет на плане здания; null — его там нет или план ещё не утверждён.
+  final String? roomId;
   final bool hasHomework;
   final String? homeworkDescription;
 
@@ -211,6 +214,7 @@ class Lesson {
     required this.endTime,
     required this.room,
     required this.floor,
+    this.roomId,
     required this.hasHomework,
     this.homeworkDescription,
   });
@@ -244,6 +248,7 @@ class Lesson {
       endTime: endTime,
       room: room,
       floor: json['floor'] as int? ?? 3,
+      roomId: json['roomId'] as String?,
       hasHomework: json['hasHomework'] as bool? ?? false,
       homeworkDescription: json['homeworkDescription'] as String?,
     );
@@ -258,6 +263,7 @@ class Lesson {
     'endTime': endTime,
     'room': room,
     'floor': floor,
+    'roomId': roomId,
     'hasHomework': hasHomework,
     'homeworkDescription': homeworkDescription,
   };

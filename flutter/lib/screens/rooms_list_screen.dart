@@ -7,6 +7,8 @@ import '../../config/app_colors.dart';
 import '../config/app_localizations.dart';
 import '../config/app_spacing.dart';
 import '../config/app_typography.dart';
+import '../features/campus_map/data/indoor_repository.dart';
+import '../features/campus_map/ui/campus_map_screen.dart';
 import '../widgets/tap_target.dart';
 
 class RoomsListScreen extends ConsumerStatefulWidget {
@@ -233,6 +235,7 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
   }
 
   Widget _buildRoomCard(Room room) {
+    final isOnPlan = ref.watch(indoorCatalogProvider).valueOrNull?.spaceOfRoom(room.id) != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Card(
@@ -339,21 +342,17 @@ class _RoomsListScreenState extends ConsumerState<RoomsListScreen> {
                 ],
               ),
             ),
-            if (room.latitude != null && room.longitude != null)
+            // Кнопка есть, только если кабинет действительно есть на плане
+            if (isOnPlan)
               IconButton(
                 tooltip: AppLocalizations.of(context).translate('showOnMap'),
                 icon: Icon(
                   LucideIcons.mapPin,
                   color: isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed,
                 ),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Карта для аудитории ${room.number}'),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => CampusMapScreen(roomId: room.id)),
+                ),
               ),
           ],
         ),

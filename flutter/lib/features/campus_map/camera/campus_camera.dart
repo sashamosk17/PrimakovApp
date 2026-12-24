@@ -32,7 +32,10 @@ class CampusCamera extends ChangeNotifier {
 
   Size get viewport => _viewport;
   double get zoom => _pose.zoom;
-  double get maxZoom => maxZoomLimit;
+
+  /// Планам этажей нужен больший предел. Когда он опускается, камера не прыгает: сверх него можно только отдаляться.
+  double limit = maxZoomLimit;
+  double get maxZoom => math.max(limit, _pose.zoom);
   double get minZoom => _homeFit.zoom * 0.85;
 
   /// Общий вид с учётом краёв территории.
@@ -74,11 +77,11 @@ class CampusCamera extends ChangeNotifier {
   }
 
   /// Положение, при котором область сцены вписана в экран за вычетом занятых интерфейсом краёв.
-  CameraPose poseFor(Rect area, {EdgeInsets padding = EdgeInsets.zero, double maxZoom = maxZoomLimit, bool unclamped = false}) {
+  CameraPose poseFor(Rect area, {EdgeInsets padding = EdgeInsets.zero, double? maxZoom, bool unclamped = false}) {
     final free = padding.deflateRect(Offset.zero & _viewport);
     if (area.isEmpty || free.width <= 0 || free.height <= 0) return _pose;
-    var zoom = math.min(math.min(free.width / area.width, free.height / area.height), maxZoom);
-    if (!unclamped) zoom = zoom.clamp(minZoom, maxZoomLimit);
+    var zoom = math.min(math.min(free.width / area.width, free.height / area.height), maxZoom ?? limit);
+    if (!unclamped) zoom = zoom.clamp(minZoom, math.max(limit, minZoom));
     return CameraPose(area.center - (free.center - _middle) / zoom, zoom);
   }
 

@@ -5,9 +5,13 @@ import '../../../config/app_colors.dart';
 import '../../../config/app_localizations.dart';
 import '../domain/campus_map.dart';
 import '../domain/campus_search.dart';
+import '../domain/indoor.dart';
+import '../domain/indoor_search.dart';
 import '../rendering/campus_palette.dart';
+import '../rendering/indoor_palette.dart';
 import 'campus_category_style.dart';
-import 'campus_object_card.dart';
+import 'campus_sheet.dart';
+import 'indoor_cards.dart';
 
 class CampusSearchField extends StatelessWidget {
   const CampusSearchField({
@@ -18,6 +22,7 @@ class CampusSearchField extends StatelessWidget {
     required this.onBack,
     required this.onClear,
     required this.onSubmit,
+    this.hint,
   });
 
   final TextEditingController controller;
@@ -28,6 +33,9 @@ class CampusSearchField extends StatelessWidget {
 
   /// «Найти» на клавиатуре.
   final VoidCallback onSubmit;
+
+  /// Что ищут, если это не весь кампус.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +62,7 @@ class CampusSearchField extends StatelessWidget {
               onEditingComplete: onSubmit,
               style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurface),
               decoration: InputDecoration(
-                hintText: loc.translate('campusMapSearch'),
+                hintText: hint ?? loc.translate('campusMapSearch'),
                 hintStyle: TextStyle(fontSize: 15, color: secondary),
                 filled: false,
                 border: InputBorder.none,
@@ -78,65 +86,147 @@ class CampusSearchField extends StatelessWidget {
   }
 }
 
+/// Найденное место: объект территории или помещение.
+sealed class CampusPlace {
+  const CampusPlace();
+}
+
+class ObjectPlace extends CampusPlace {
+  const ObjectPlace(this.hit);
+  final CampusSearchHit hit;
+}
+
+class SpacePlace extends CampusPlace {
+  const SpacePlace(this.space);
+  final IndoorSpace space;
+}
+
+/// Объекты и помещения одним списком: ближе к запросу — выше, при равенстве — объект.
+List<CampusPlace> searchPlaces(CampusMap map, IndoorCatalog catalog, String query, {bool onlySpaces = false}) {
+  final found = <(double, CampusPlace)>[
+    if (!onlySpaces)
+      for (final h in searchCampus(map, query)) (h.score, ObjectPlace(h)),
+    for (final h in searchSpaces(catalog, map, query)) (h.score + .1, SpacePlace(h.space)),
+  ];
+  final order = {for (final (i, f) in found.indexed) f.$2: i};
+  found.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : order[a.$2]!.compareTo(order[b.$2]!));
+  return [for (final (_, place) in found) place];
+}
+
 class CampusSearchResults extends StatelessWidget {
-  const CampusSearchResults({super.key, required this.map, required this.query, required this.onSelect});
+  const CampusSearchResults({
+    super.key,
+    required this.map,
+    required this.catalog,
+    required this.query,
+    required this.onSelect,
+    required this.onSelectSpace,
+    this.onlySpaces = false,
+    this.onRetry,
+  });
 
   final CampusMap map;
+  final IndoorCatalog catalog;
   final String query;
   final ValueChanged<String> onSelect;
+  final ValueChanged<IndoorSpace> onSelectSpace;
+
+  /// Выбирается конец маршрута: он всегда внутри здания.
+  final bool onlySpaces;
+
+  /// Задан, если список помещений не загрузился.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    final language = loc.locale.languageCode;
     final theme = Theme.of(context);
-    final secondary = theme.brightness == Brightness.dark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final palette = CampusPalette.of(theme.brightness);
-    final found = searchCampus(map, query);
+    final secondary = campusSecondary(context);
+    final found = searchPlaces(map, catalog, query, onlySpaces: onlySpaces);
+    final isAsking = onlySpaces && query.trim().isEmpty;
     return Material(
       type: MaterialType.transparency,
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: campusSurface(context, radius: 18),
-        child: found.isEmpty
-            ? Padding(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (found.isEmpty)
+            Flexible(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
                 child: Semantics(
                   liveRegion: true,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text(loc.translate('campusMapNothing'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                    Text(loc.translate(isAsking ? 'campusRoutePickTitle' : 'campusMapNothing'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
                     const SizedBox(height: 4),
-                    Text(loc.translate('campusMapNothingHint'), style: TextStyle(fontSize: 13, height: 1.35, color: secondary)),
+                    Text(loc.translate(onlySpaces ? 'campusRoutePickHint' : 'campusMapNothingHint'), style: TextStyle(fontSize: 13, height: 1.35, color: secondary)),
                   ]),
                 ),
-              )
-            : ListView.builder(
+              ),
+            )
+          else
+            Flexible(
+              child: ListView.builder(
                 shrinkWrap: true,
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 itemCount: found.length,
-                itemBuilder: (context, index) {
-                  final CampusSearchHit(:object, :reason) = found[index];
-                  final parent = object.parentId == null ? null : map.objectById(object.parentId!);
-                  return ListTile(
-                    minVerticalPadding: 8,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    leading: Icon(object.category.icon, size: 20, color: palette.category(object.category)),
-                    title: Text.rich(_marked(object.name.of(language), query), style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurface)),
-                    subtitle: Text.rich(
-                      TextSpan(children: [
-                        if (reason != null) ...[_marked(reason.of(language), query), const TextSpan(text: ' · ')],
-                        TextSpan(text: parent?.short.of(language) ?? loc.translate(object.category.labelKey)),
-                      ]),
-                      style: TextStyle(fontSize: 12.5, color: secondary),
-                    ),
-                    onTap: () => onSelect(object.id),
-                  );
+                itemBuilder: (context, index) => switch (found[index]) {
+                  ObjectPlace(:final hit) => _object(context, hit),
+                  SpacePlace(:final space) => _space(context, space),
                 },
               ),
+            ),
+          if (onRetry != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+              child: Row(children: [
+                Expanded(child: Text(loc.translate('campusRoomsOffline'), style: TextStyle(fontSize: 13, color: secondary))),
+                TextButton(onPressed: onRetry, child: Text(loc.translate('retry'))),
+              ]),
+            ),
+        ]),
       ),
     );
   }
+
+  Widget _object(BuildContext context, CampusSearchHit hit) {
+    final CampusSearchHit(:object, :reason) = hit;
+    final loc = AppLocalizations.of(context), language = loc.locale.languageCode;
+    final parent = object.parentId == null ? null : map.objectById(object.parentId!);
+    return _tile(
+      context,
+      icon: Icon(object.category.icon, size: 20, color: CampusPalette.of(Theme.of(context).brightness).category(object.category)),
+      title: _marked(object.name.of(language), query),
+      subtitle: TextSpan(children: [
+        if (reason != null) ...[_marked(reason.of(language), query), const TextSpan(text: ' · ')],
+        TextSpan(text: parent?.short.of(language) ?? loc.translate(object.category.labelKey)),
+      ]),
+      onTap: () => onSelect(object.id),
+    );
+  }
+
+  Widget _space(BuildContext context, IndoorSpace space) {
+    final loc = AppLocalizations.of(context);
+    final isDemo = catalog.building(space.building)?.isDemo ?? false;
+    return _tile(
+      context,
+      icon: Icon(space.type.icon, size: 20, color: campusSecondary(context)),
+      title: _marked(titleOf(space, loc), query),
+      // Корпус и этаж — всегда: номера в разных корпусах повторяются
+      subtitle: TextSpan(text: [placeOf(catalog, space, loc), if (isDemo) loc.translate('campusDemo')].join(' · ')),
+      onTap: () => onSelectSpace(space),
+    );
+  }
+
+  Widget _tile(BuildContext context, {required Widget icon, required TextSpan title, required TextSpan subtitle, required VoidCallback onTap}) => ListTile(
+        minVerticalPadding: 8,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        leading: icon,
+        title: Text.rich(title, style: TextStyle(fontSize: 15, color: Theme.of(context).colorScheme.onSurface)),
+        subtitle: Text.rich(subtitle, style: TextStyle(fontSize: 12.5, color: campusSecondary(context))),
+        onTap: onTap,
+      );
 
   /// Совпавшая часть — жирным.
   static TextSpan _marked(String name, String query) {

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../models/api_models.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
+import '../../features/campus_map/ui/campus_map_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../teacher_ratings_screen.dart';
 
@@ -29,6 +31,9 @@ class LessonDetailScreen extends ConsumerWidget {
     final textPrimary = isDarkMode
         ? AppColors.darkTextPrimary
         : AppColors.textPrimary;
+    final textSecondary = isDarkMode
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
     final primaryColor = isDarkMode
         ? AppColors.darkPrimaryRed
         : AppColors.primaryRed;
@@ -256,15 +261,19 @@ class LessonDetailScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _ActionButton(
-                    icon: LucideIcons.map,
-                    label: 'Показать на карте школы',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Карта школы скоро появится')),
-                      );
-                    },
-                  ),
+                  if (lesson.roomId case final roomId?)
+                    _ActionButton(
+                      icon: LucideIcons.map,
+                      label: AppLocalizations.of(context).translate('showOnMap'),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => CampusMapScreen(roomId: roomId)),
+                      ),
+                    )
+                  else
+                    Text(
+                      AppLocalizations.of(context).translate('lessonRoomNotOnMap'),
+                      style: TextStyle(fontSize: 14, color: textSecondary),
+                    ),
                   const SizedBox(height: 8),
                   _ActionButton(
                     icon: LucideIcons.bell,
