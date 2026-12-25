@@ -1,5 +1,6 @@
 import { schoolDate } from "../api/snapshot";
 import { Icon } from "./ui/Icon";
+import { logFailure } from "../app/logFailure";
 import React, { useEffect, useState } from "react";
 import type { User, UserProfileDTO, LessonProfileDTO } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -50,7 +51,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         }
       })
       .catch((err) => {
-        console.warn("Could not fetch remote profile, using local fallback:", err);
+        logFailure("user profile", err);
         if (isMounted) {
           // Graceful fallback with mock lessons for demo
           setProfile({

@@ -199,6 +199,9 @@ class Lesson {
   final String endTime;
   final String room;
   final int floor;
+
+  /// Кабинет на плане здания; null — его там нет или план ещё не утверждён.
+  final String? roomId;
   final bool hasHomework;
   final String? homeworkDescription;
 
@@ -211,6 +214,7 @@ class Lesson {
     required this.endTime,
     required this.room,
     required this.floor,
+    this.roomId,
     required this.hasHomework,
     this.homeworkDescription,
   });
@@ -244,6 +248,7 @@ class Lesson {
       endTime: endTime,
       room: room,
       floor: json['floor'] as int? ?? 3,
+      roomId: json['roomId'] as String?,
       hasHomework: json['hasHomework'] as bool? ?? false,
       homeworkDescription: json['homeworkDescription'] as String?,
     );
@@ -258,6 +263,7 @@ class Lesson {
     'endTime': endTime,
     'room': room,
     'floor': floor,
+    'roomId': roomId,
     'hasHomework': hasHomework,
     'homeworkDescription': homeworkDescription,
   };
@@ -614,6 +620,13 @@ class Room {
   final double? longitude;
   final String? description;
   final bool isActive;
+  final String? nameEn;
+
+  /// Назначение: те же слова, что у помещений на плане; null — не указано.
+  final String? type;
+
+  /// Вымышленный кабинет демонстрационного плана.
+  final bool isDemo;
 
   Room({
     required this.id,
@@ -626,6 +639,9 @@ class Room {
     this.longitude,
     this.description,
     required this.isActive,
+    this.nameEn,
+    this.type,
+    this.isDemo = false,
   });
 
   factory Room.fromJson(Map<String, dynamic> json) {
@@ -640,6 +656,9 @@ class Room {
       longitude: json['longitude'] != null ? (json['longitude'] as num).toDouble() : null,
       description: json['description'] as String?,
       isActive: json['isActive'] as bool? ?? true,
+      nameEn: json['nameEn'] as String?,
+      type: json['type'] as String?,
+      isDemo: json['isDemo'] == true,
     );
   }
 

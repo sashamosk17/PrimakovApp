@@ -2,6 +2,7 @@ import { parsePage } from "./features/users/contracts";
 import { useUsers } from "./features/users/useUsers";
 import { useAnnouncements } from "./features/announcements/useAnnouncements";
 import { useSection } from "./app/useSection";
+import { logFailure } from "./app/logFailure";
 import { clearDraft } from "./app/draft";
 import { endSession, parseProfile, parseLogin, type SessionProfile } from "./app/session";
 import { MobileNav } from "./components/MobileNav";
@@ -211,7 +212,7 @@ function Workspace() {
         setDashboardWarning(null);
       }
     } catch (err: any) {
-      console.warn("Failed to load dashboard stats from API", err);
+      logFailure("dashboard stats", err);
       setDashboardWarning("Не удалось загрузить сводку. Остальные разделы работают напрямую с сервером.");
     }
   }, [isDemoMode]);
@@ -228,7 +229,7 @@ function Workspace() {
         setAllRequests(res.data.data);
       }
     } catch (err) {
-      console.warn("Failed to load requests from API", err);
+      logFailure("requests", err);
     }
   }, [isDemoMode, role]);
 
@@ -244,7 +245,7 @@ function Workspace() {
         setRatings(res.data.data);
       }
     } catch (err) {
-      console.warn("Failed to load ratings from API", err);
+      logFailure("ratings", err);
     }
   }, [isDemoMode]);
 
@@ -280,7 +281,7 @@ function Workspace() {
         setAllGymnasiumUsers(parsePage(allUsersRes.value.data.data).users);
       }
     } catch (err) {
-      console.warn("Failed to load schedule data from API", err);
+      logFailure("schedule data", err);
     }
   }, [isDemoMode]);
 
@@ -296,7 +297,7 @@ function Workspace() {
         setStories(res.data.data);
       }
     } catch (err) {
-      console.warn("Failed to load stories from API", err);
+      logFailure("stories", err);
     }
   }, [isDemoMode]);
 
@@ -314,7 +315,7 @@ function Workspace() {
         setHouseTransactions(res.data.data.recentTransactions || []);
       }
     } catch (err) {
-      console.warn("Failed to load houses from API", err);
+      logFailure("houses", err);
     }
   }, [isDemoMode]);
 
@@ -337,7 +338,7 @@ function Workspace() {
         setBoardingLeaves(leavesRes.value.data.data);
       }
     } catch (err) {
-      console.warn("Failed to load boarding data from API", err);
+      logFailure("boarding data", err);
     }
   }, [isDemoMode]);
 
@@ -354,7 +355,7 @@ function Workspace() {
         setAuditLogs(res.data.data.logs);
       }
     } catch (err) {
-      console.warn("Failed to load audit logs from API", err);
+      logFailure("audit logs", err);
     } finally {
       setIsAuditLoading(false);
     }

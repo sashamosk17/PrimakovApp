@@ -1,12 +1,14 @@
 import { Result } from "../../shared/Result";
 import { Room, IRoomRepository } from "../../domain/repositories/IRoomRepository";
 import { storageFailure } from "../../shared/storageFailure";
+import { isRoomVisible, MapViewer } from "../campus/indoorVisibility";
 
 export class GetRoomsByBuildingUseCase {
   constructor(private roomRepository: IRoomRepository) {}
 
-  async execute(building: string): Promise<Result<Room[]>> {
+  async execute(building: string, viewer: MapViewer): Promise<Result<Room[]>> {
     const result = await this.roomRepository.getByBuilding(building);
-    return result.isFailure ? storageFailure("Failed to get rooms by building", result.error) : result;
+    if (result.isFailure) return storageFailure("Failed to get rooms by building", result.error);
+    return Result.ok(result.value.filter((room) => isRoomVisible(room, viewer)));
   }
 }

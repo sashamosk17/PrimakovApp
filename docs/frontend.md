@@ -47,7 +47,7 @@ graph TD
 Точка входа: [flutter/lib/main.dart](../flutter/lib/main.dart)
 - `PrimakovApp` проверяет провайдер `isAuthenticatedProvider`:
   - `false` $\rightarrow$ `AuthNavigator`: стек авторизации (`LoginScreen`).
-  - `true` $\rightarrow$ `MainNavigator`: постоянный нижний бар (`BottomNavigationBar`) с 4 вкладками на базе `IndexedStack` (сохраняет состояние и скролл экранов):
+  - `true` $\rightarrow$ `MainNavigator`: постоянный нижний бар (`BottomNavigationBar`) с 4 вкладками на базе `IndexedStack`: вкладка строится при первом открытии, потом сохраняет состояние и скролл:
     1. **Tab 0 (`Home`)**: [HomeScreen](../flutter/lib/screens/main/home_screen.dart) — Bento Grid дашборд со сторис, балансом столовой, цитатой дня и новостями.
     2. **Tab 1 (`Schedule`)**: [ScheduleScreen](../flutter/lib/screens/main/schedule_screen.dart) — Календарная лента индивидуального расписания с деталями уроков и ДЗ.
     3. **Tab 2 (`Services`)**: [ServicesScreen](../flutter/lib/screens/main/services_screen.dart) — Каталог гимназических сервисов (Меню столовой, Рейтинг учителей, Аудитории кампуса, Заявки, Объявления, Дедлайны).
@@ -91,13 +91,45 @@ graph TD
 | **BoardingScreen** | [boarding_screen.dart](../flutter/lib/screens/main/boarding_screen.dart) | Сервис гимназического пансиона (Boarding Life): динамический QR-код пропуска на КПП, статус вечерней переклички (roll call) с геолокацией, подача и отслеживание статуса заявки на выезд на выходные (Weekend Leave). | `boardingProvider` (с кэшированием в Hive `boarding_cache_box`). |
 | **CanteenMenuScreen** | [canteen_menu_screen.dart](../flutter/lib/screens/canteen_menu_screen.dart) | Меню столовой с табами по приемам пищи (Завтрак, Обед, Полдник), подсчет калорий, КБЖУ, бейджи аллергенов и цен. | `canteenProvider`. Выбор даты через календарь. Фильтрация блюд по категориям (Супы, Горячее, Салаты). |
 | **TeacherRatingsScreen**| [teacher_ratings_screen.dart](../flutter/lib/screens/teacher_ratings_screen.dart)| Список учителей, текущий рейтинг звезд 1-5, модальный диалог выставления анонимного отзыва. | `ratingProvider`, `userProvider` (список учителей). Защита от повторного голоса. Список отзывов запрашивается и показывается только ADMIN/SUPERADMIN (остальным `GET /api/ratings` отвечает 403). |
-| **RoomsListScreen** | [rooms_list_screen.dart](../flutter/lib/screens/rooms_list_screen.dart) | Справочник аудиторий кампуса гимназии, поиск по номеру, фильтры по корпусам (`A`, `B`, `Main`) и этажам (1-4). | `roomProvider`. Карточки аудиторий с указанием вместимости и описания. |
+| **CampusMapScreen** | [campus_map_screen.dart](../flutter/lib/features/campus_map/ui/campus_map_screen.dart) | Объёмная карта территории: масштаб, выбор корпуса или блока, карточка объекта, поиск, RU/EN, обе темы, работает без сети. Внутри корпусов, для которых опубликован план: этажи, помещения, маршруты. Открывается плиткой «Карта» в «Сервисах», а с `roomId` — из урока. Переключатель «Карта \| Аудитории»: справочник с поиском, фильтрами (корпус, этаж, назначение) и группировкой по этажам; на телефоне он заменяет карту, от 840 dp стоит слева от неё. Карточка кабинета одна для карты, справочника и поиска: маршрут, показ на карте, расписание по дням недели. | `campusMapProvider` (`assets/campus/campus_map.json`), `indoorCatalogProvider`, `floorPlanProvider`, `routeGraphProvider`, `roomProvider`, `roomFilterProvider`, `roomWeekProvider`. |
 | **MyRequestsScreen** | [my_requests_screen.dart](../flutter/lib/screens/my_requests_screen.dart) | Список, обновление, статус и раскрытие истории ответов. | `requestProvider`, `requestCommentsProvider`. |
 | **CreateRequestScreen**| [create_request_screen.dart](../flutter/lib/screens/create_request_screen.dart)| Оформление внутренней заявки на IT-помощь, ремонт мебели или клининг помещения. Выбор типа, приоритета, аудитории. | `requestProvider`, `roomProvider` (для дропдауна выбора кабинета). |
 | **AnnouncementsScreen**| [announcements_screen.dart](../flutter/lib/screens/announcements_screen.dart)| Интерактивная лента объявлений. По нажатию открывается модальное окно (Apple-style Bottom Sheet) с полным текстом объявления (`SelectableText`), кнопкой копирования текста в буфер обмена и возможностью поделиться. Фильтры по категориям. | `announcementProvider`. |
 
+### 2.3.1. Модуль карты кампуса (`features/campus_map/`)
+| Слой | Что делает |
+| :--- | :--- |
+| `domain/` | Модель территории в метрах: покрытия, разметка, парковки, деревья, объекты; поиск и его ранжирование, геометрия. Об экране не знает |
+| `data/` | Загрузка JSON; для данных с сервера заменяется только провайдер |
+| `rendering/` | Проекция, сцена (порядок отрисовки, попадание нажатия), палитра, раскладка подписей, кэш плиток. Рисование разделено: `ground_artist`, `building_artist`, `tree_artist`; их собирает `scene_artist` |
+| `camera/` | Положение, пределы, перевод «экран ↔ сцена» |
+| `state/` | `CampusNavigation` — что выбрано: объект, корпус, этаж, помещение, маршрут и его этап. Стадия экрана (`MapStage`) выводится из этих данных, а не хранится; `back()` снимает их по одной |
+| `ui/` | Жесты и полёты камеры, карточки, поиск, переключатель этажей, панель маршрута |
+
+- Сцена рисуется плитками (`scene_cache`): несколько штук за кадр, под недостающими лежит грубый слой всей территории, поэтому после быстрого приближения резкость приходит постепенно. Память плиток ограничена по размеру экрана (обычно 25–50 МБ на телефоне, не больше 72), при нехватке памяти они сбрасываются. Под открытым планом территория готовится в половинной чёткости.
+- Размытое не рисуется по большим контурам в каждой плитке или кадре: пятна луга, фонари и тень этажа — готовые картинки (`soft_patch`), тени зданий обрезаются по плитке. Почему — в [аудите](engineering/performance-audit-2026-12.md).
+- Подписи (`label_layout`, `campus_labels`) выбирают место из нескольких вариантов: не под элементами интерфейса, не на чужом здании и не на выбранном объекте. Когда тесно, отдельные корпуса сворачиваются в значок с номером. Их можно скрыть кнопкой; выбор действует до перезапуска.
+- Закрытие карточки возвращает камеру туда, где она была до первого выбора; если карту сдвинули рукой, она остаётся на месте — и при повороте экрана тоже. Отступы считаются от `viewPadding`, поэтому клавиатура карту не двигает. «Показать весь кампус» — отдельная кнопка.
+- Поиск (`domain/campus_search`) понимает синонимы, номер класса (в том числе «5а», «9-й») и одну опечатку. Синонимы задаются в `KEYWORDS` генератора карты.
+- Деревья на общем и среднем плане — заранее нарисованные спрайты (`drawAtlas`), вблизи — контуры; крупный план записывается только для видимой области.
+- На вертикальном экране север сверху, на широком — слева.
+- Геометрию собирает `flutter/tool/campus_map/build_campus_map.py`; JSON вручную не правится. Источники, парковки и точность — в [campus_map_survey.md](campus_map_survey.md). Высоты приблизительные, число рядов окон — рисунок, а не официальная этажность.
+- **Планы этажей.** Формат, проверки и импорт — в [campus_indoor.md](campus_indoor.md). Каталог помещений загружается с картой, этаж — при открытии, схема проходов — при построении маршрута. Состав помещений решает сервер по роли.
+- Копии планов хранятся в Hive отдельно для каждого пользователя и роли; копии прежних версий и других пользователей удаляются при загрузке каталога. Копия показывается, только если нет связи: отказ сервера ею не подменяется.
+- Этаж (`floor_scene`) — одна запись рисунка в метрах; масштаб её не меняет. Подпись стоит целиком внутри своего помещения: номер с названием, только номер, значок или ничего. Пока кабинеты мелкие, подписаны блоки.
+- **Здание открывается приближением.** Открывается то, что под курсором или между пальцами. Мера — масштаб, при котором здание целиком видно в середине экрана: с 1,12 тает крыша, с 1,45 открывается план, закрывается он с 0,8. Запас между порогами не даёт карте дёргаться туда-обратно. Переключает только человек (жест, колесо, кнопки), полёты камеры — нет; камера при этом остаётся на месте. План нужного этажа запрашивается заранее, остальные не грузятся; пока плана нет, здание выглядит как снаружи. Вернулись в то же здание — открыт прежний этаж и помещение. С отключёнными анимациями промежуточных видов нет.
+- Раскрытие рисует `ShellPainter`: сначала крыша, за ней фасады, в конце остаётся контур 14%. Прежний и новый этаж сменяются с небольшим сдвигом, верхние этажи не рисуются.
+- Смена этажа камеру не двигает. Выход из здания возвращает её туда, где она была до входа.
+- Маршрут (`domain/routing`) — A* по одной схеме проходов для улицы, входов, этажей и переходов; закрытые и служебные места в путь не попадают. Конец пути (`MapPoint`) — помещение, вход или здание целиком: тогда подходит любой его вход. Новый маршрут начинается от главного входа, если он есть в данных. Где находится человек, приложение не знает: этапы он листает сам. Путь через улицу сначала показан целиком, во время маршрута — по этапам, этаж переключается вместе с этапом; «Готово» оставляет карточку места назначения. Для демо-планов расстояние и время не показываются.
+- Кнопка «Показать на карте» есть у урока и кабинета, только если кабинет есть на опубликованном плане.
+- Замеры планов (24.12.2026). Web, плотность 2, самый долгий кадр: вход в здание 100–167 мс, смена этажа 56, сдвиг 33–56, приближение 122–144. Android x86_64 на эмуляторе, Impeller: смена этажа до 82 мс, память 120–165 МБ. При первом полёте камеры после запуска эмулятор один раз останавливался на 1–10 с, при повторных — не дольше 142 мс; со Skia паузы до 0,6 с в любой момент. Вероятная причина — первая сборка шейдеров драйвером; на телефоне не проверено.
+- Корпуса с общим `complex` в данных карты архитектурно составляют одно целое; карточка показывает соседей и говорит, что внутренние переходы не подтверждены.
+- Сравнение версий (25.12.2026, Web, 390×844, плотность 2, один прогон, мс: p50/p95/p99/худший; первый проход). Приближение: третья итерация 11/67/100/100, четвёртая 11/33/67/67, пятая 22/67/156/156 — в пятой при этом открывается здание. Сдвиг у всех 11/22/33/33–44, первое открытие карты: 322, 155 и 145 худший. Шестнадцать открытий карты добавляют к памяти около 6 МБ с затуханием, в четвёртой так же; десять открытий здания приближением — 0,2 МБ. На Android пятая итерация не измерялась.
+- Дата урока передаётся в карту: расписание кабинета открывается на этом дне и сохраняет его при переходе между кабинетами.
+- Снимки: [docs/screenshots/campus_map](screenshots/campus_map), планы этажей — в `indoor/`, пятая итерация — в `unified/`, сравнение второй и третьей итераций — в `compare/`.
+
 ### 2.4. Доступность и ошибки
-- У каждой команды есть имя, цель нажатия от 48 dp, контраст текста от 4,5 в обеих темах. Проверяют `test/screens_accessibility_test.dart` и `test/screens_contrast_test.dart` на 19 экранах; новый экран добавляется в `test/helpers/app_screens.dart`.
+- У каждой команды есть имя, цель нажатия от 48 dp, контраст текста от 4,5 в обеих темах. Проверяют `test/screens_accessibility_test.dart` и `test/screens_contrast_test.dart` на 20 экранах; новый экран добавляется в `test/helpers/app_screens.dart`.
 - Ширина от 320 до 1440 dp — `test/adaptive_layout_test.dart`. Плитки сервисов: от 2 до 4 колонок.
 - Текст исключения на экран не выводится: `lib/config/ui_error.dart` даёт понятное сообщение, `ApiFailure` различает нет сети, 429 со сроком и отказ сервера.
 - Рейтинги видят ученик и администрация, личные оценки — ученик: `UserRole.canOpenRatings`, `canRateTeachers`, `hasPersonalGrades` (FL-33).
@@ -110,12 +142,12 @@ graph TD
 
 | Провайдер | Файл | Тип состояния | Ключевые методы | Взаимодействие с API |
 | :--- | :--- | :--- | :--- | :--- |
-| **`authProvider`** | [auth_provider.dart](../flutter/lib/providers/auth_provider.dart) | `AsyncValue<User?>` | `login(email, password)`, `logout()`, `checkAuthStatus()` | Вызывает `AuthService`, сохраняет токен в `SharedPreferences` и `ApiConfig.setToken()`. |
+| **`authProvider`** | [auth_provider.dart](../flutter/lib/providers/auth_provider.dart) | `AsyncValue<User?>` | `login(email, password)`, `logout()`, `checkAuthStatus()` | Вызывает `AuthService`, сохраняет токен в `SharedPreferences` и `ApiConfig.setToken()`. Выход стирает токен и офлайн-кэш; из резервных копий Android данные приложения исключены. |
 | **`scheduleProvider`**| [schedule_provider.dart](../flutter/lib/providers/schedule_provider.dart)| `AsyncValue<Schedule?>` | `loadSchedule(userId, date)`, `selectDate(DateTime)` | Запрашивает `GET /api/schedule/user/:userId/:date` через `ScheduleService`. |
 | **`deadlineProvider`**| [deadline_provider.dart](../flutter/lib/providers/deadline_provider.dart)| `AsyncValue<List<Deadline>>` | `loadDeadlines()`, `createDeadline(...)`, `completeDeadline(id)` | Вызывает `DeadlineService`. При отметке выполнения делает оптимистичное обновление списка в UI. |
 | **`ratingProvider`** | [rating_provider.dart](../flutter/lib/providers/rating_provider.dart) | `AsyncValue<List<Rating>>` | `loadRatings()`, `rateTeacher(teacherId, rate, comment)` | Отправляет отзыв через `RatingService`, обновляет локальное состояние. |
 | **`canteenProvider`** | [canteen_provider.dart](../flutter/lib/providers/canteen_provider.dart) | `AsyncValue<CanteenMenu?>` | `loadMenu(date, mealType)`, `selectMealType(MealType)` | Вызывает `CanteenService` (`GET /api/canteen/menu/:date/:mealType`). |
-| **`roomProvider`** | [room_provider.dart](../flutter/lib/providers/room_provider.dart) | `AsyncValue<List<Room>>` | `loadRooms()`, `filterByBuilding(building)`, `filterByFloor(floor)` | Вызывает `RoomService` (`GET /api/rooms`). |
+| **`roomProvider`** | [room_provider.dart](../flutter/lib/providers/room_provider.dart) | `RoomState` | `fetchRooms()` | `GET /api/rooms` через `IndoorRepository`, без связи — сохранённая копия. Неудачное обновление не стирает загруженный список, а отмечается в `failure` (нет связи / отказ сервера). |
 | **`requestProvider`** | [request_provider.dart](../flutter/lib/providers/request_provider.dart) | `RequestState` | `fetchUserRequests(more: ...)`, `createRequest(...)` | Вызывает `RequestService` (`POST /api/requests`, `GET /api/requests`). |
 | **`storyProvider`** | [story_provider.dart](../flutter/lib/providers/story_provider.dart) | `AsyncValue<List<Story>>` | `loadStories()`, `markAsViewed(storyId)` | Вызывает `StoryService`. Локально добавляет `userId` в список `viewedBy`. |
 | **`announcementProvider`**| [announcement_provider.dart](../flutter/lib/providers/announcement_provider.dart)| `AsyncValue<List<Announcement>>` | `loadAnnouncements()`, `filterByCategory(cat)` | Вызывает `AnnouncementService` (`GET /api/announcements`). |
@@ -171,11 +203,9 @@ graph TD
    - `getTodaysMenu()` $\rightarrow$ `GET /api/canteen/menu/today`
    - `getMenuByDate(date)` $\rightarrow$ `GET /api/canteen/menu/$date`
    - `getMenuByDateAndMealType(date, mealType)` $\rightarrow$ `GET /api/canteen/menu/$date/$mealType`
-6. **`room_service.dart`**:
-   - `getAllRooms()` $\rightarrow$ `GET /api/rooms`
-   - `getRoomByNumber(number)` $\rightarrow$ `GET /api/rooms/$number`
-   - `getRoomsByBuilding(building)` $\rightarrow$ `GET /api/rooms/building/$building`
-   - `getRoomsByFloor(building, floor)` $\rightarrow$ `GET /api/rooms/building/$building/floor/$floor`
+6. **Кабинеты** — `features/campus_map/data/indoor_repository.dart`:
+   - `rooms()` $\rightarrow$ `GET /api/rooms`
+   - `roomWeek(roomId, monday)` $\rightarrow$ `GET /api/rooms/$id/schedule`
 7. **`request_service.dart`**:
    - `createRequest(request)` $\rightarrow$ `POST /api/requests`
    - `getUserRequests()` $\rightarrow$ `GET /api/requests`

@@ -97,6 +97,7 @@
 | `domain/repositories/IUserNotificationRepository.ts` | Контракт списка уведомлений: пачка без дублей, страница с числом непрочитанных, отметка, очистка (BE-176). | `interface IUserNotificationRepository` |
 | `domain/services/AuthService.ts` | Доменный сервис аутентификации: сверка bcrypt-паролей, генерация JWT токенов. | `class AuthService` |
 | `domain/services/describeDevice.ts` | Подпись устройства и платформа из `User-Agent` (только известные значения). | `describeDevice` |
+| `domain/services/indoor/` | Планы этажей: проверка пакета и графа, геометрия, слияние со справочником кабинетов, разбор CSV/JSON. | — |
 | `domain/services/ScheduleService.ts` | Доменный сервис выборки расписания с fallback логикой. | `class ScheduleService` |
 | `domain/services/DeadlineService.ts` | Доменный сервис управления жизненным циклом дедлайнов. | `class DeadlineService` |
 | `domain/services/RatingService.ts` | Доменный сервис анонимного рейтингования с проверкой версий. | `class RatingService` |
@@ -130,6 +131,10 @@
 | `application/auth/LoginUseCase.ts` | Сценарий входа пользователя: проверка email, пароля, выдача токена. | `class LoginUseCase` |
 | `application/auth/DemoPasswordGuard.ts` | Startup-guard (BE-08): без DEMO_MODE отказ старта, если у неудалённой учётки демо-пароль (любая соль, BE-59); ошибка чтения — тоже отказ. | `checkNoDemoPasswords()` |
 | `application/audit/PurgeExpiredAuditLogsUseCase.ts` | Retention (BE-12): удаляет записи `audit_logs` старше `AUDIT_RETENTION_DAYS` вместе с IP. | `class PurgeExpiredAuditLogsUseCase` |
+| `application/campus/` | Планы этажей: чтение с учётом роли и DEMO_MODE, импорт, публикация, откат. | — |
+| `application/room/GetRoomScheduleUseCase.ts` | Занятия в кабинете за период: ученику — только его класса, видимость кабинета по роли и DEMO_MODE. | — |
+| `application/schedule/ResolveLessonRoomsUseCase.ts` | Связь урока с кабинетом на опубликованном плане по корпусу и номеру. | — |
+| `cli/indoor.ts` | Команда `npm run indoor`: импорт, публикация и откат планов, список кабинетов. | — |
 | `application/audit/DataRetentionWorker.ts` | Фоновый воркер сроков хранения: при старте и раз в сутки выполняет задачи очистки; ошибка одной не останавливает остальные. | `class DataRetentionWorker` |
 | `application/user/contactVisibility.ts` | Правила видимости личных контактов (`phone`, `telegram`, `vkId`, `birthDate`): только себе и `ADMIN`/`SUPERADMIN`. | `canSeePrivateContacts`, `applyContactVisibility` |
 | `application/user/PurgeDeletedUsersUseCase.ts` | Retention (BE-13): окончательно удаляет учётки с `deleted_at` старше `DELETED_USER_RETENTION_DAYS` дней; общие записи обезличиваются (BE-68). | `class PurgeDeletedUsersUseCase` |
@@ -271,7 +276,7 @@
 | :--- | :--- | :--- |
 | `postgres/inTransaction.ts` | Транзакция для репозиториев, возвращающих `Result`: успех — COMMIT, отказ или исключение — ROLLBACK. | `inTransaction()` |
 | `postgres/anonymiseUserRecords.ts` | Обезличивание заявок, комментариев, баллов Домов и аудита стираемых учёток в транзакции `purgeDeletedBefore` (BE-68). | `anonymiseUserRecords()` |
-| `postgres/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
+| `shared/utils/isUuid.ts` | Проверка id перед чтением: не-UUID — «не найдено», а не ошибка Postgres 22P02 (BE-140). | `isUuid()` |
 | `postgres/pgErrors.ts` | Разбор SQLSTATE: нарушение UNIQUE и внешнего ключа — ожидаемый отказ, а не сбой (BE-144). | `isUniqueViolation()`, `isForeignKeyViolation()` |
 | `gradePeriodFilter.ts` | Разбор периода из запроса оценок: номер триместра, итоговые или подстрока; одни правила для SQL и мока (BE-195). | `parseGradePeriod()`, `trimesterPattern()`, `matchesGradePeriod()` |
 | `postgres/PostgresUserRepository.ts` | Реализация `IUserRepository` на SQL-запросах к PostgreSQL. | `class PostgresUserRepository` |
@@ -323,7 +328,6 @@
 | `deadline_service.dart` | HTTP-клиент для создания, чтения и завершения дедлайнов. |
 | `rating_service.dart` | HTTP-клиент для отправки оценки преподавателю и чтения рейтинга. |
 | `canteen_service.dart` | HTTP-клиент для загрузки меню столовой по датам и приемам пищи. |
-| `room_service.dart` | HTTP-клиент для поиска аудиторий кампуса по корпусам и этажам. |
 | `request_service.dart` | HTTP-клиент для создания и смены статуса тикетов техподдержки. |
 | `story_service.dart` | HTTP-клиент для получения сторис и отправки отметки о просмотре. |
 | `announcement_service.dart`| HTTP-клиент для получения объявлений по категориям. |
@@ -342,7 +346,7 @@
 | `deadline_provider.dart` | Реактивный список учебных задач, оптимистичные обновления. | `deadlineProvider`, `pendingDeadlinesProvider` |
 | `rating_provider.dart` | Состояние рейтингов учителей, отправка оценок и отзывов. | `ratingProvider` |
 | `canteen_provider.dart` | Загрузка меню на дату и выбранный прием пищи. | `canteenProvider`, `selectedMealTypeProvider` |
-| `room_provider.dart` | Каталог аудиторий с возможностью фильтрации по корпусу. | `roomProvider` |
+| `room_provider.dart` | Справочник аудиторий; неудачное обновление не стирает загруженный список. | `roomProvider` |
 | `request_provider.dart` | Управление тикетами техподдержки пользователя. | `requestProvider` |
 | `story_provider.dart` | Список историй гимназии и локальный трекинг просмотров. | `storyProvider` |
 | `announcement_provider.dart`| Список официальных объявлений с фильтрами категорий. | `announcementProvider` |
@@ -376,7 +380,9 @@
 | `boarding_pass_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
 | `canteen_menu_screen.dart` | Меню столовой: Завтрак/Обед/Полдник, расчет калорий, КБЖУ, бейджи аллергенов. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
-| `rooms_list_screen.dart` | Навигационный справочник аудиторий кампуса с фильтрами по этажам и корпусам. |
+| `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py`. |
+| `../lib/services/diagnostics/app_log.dart`, `../test/app_log_test.dart` | Единственный выход в системный лог и запрет обхода — [logging.md](engineering/logging.md) |
+| `../tool/perf/bench.dart`, `../../scripts/perf/` | Замеры приложения (`app_run.dart`) и карты (`map_run.dart`) на устройстве (`device.mjs`) и проверка бюджета размера (`check.mjs`, `budget.json`); описание — [performance.md](engineering/performance.md) |
 | `create_request_screen.dart` | Оформление сервисной заявки на IT-помощь, ремонт или клининг. |
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 
@@ -452,9 +458,10 @@
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |
+| `campus_indoor.md` | Планы этажей и маршруты: формат пакета, проверки, БД, API, команды импорта, список данных от гимназии. |
 | `verification_c1_c2.md` | Чеклист проверки C1 и C2 (ACC-01): автотесты, миграция 030, ручной сценарий, карта файлов по фичам. |
 | `llm_context.xml` | Высокоплотный XML-манифест для сессий больших языковых моделей (LLM). |
 | `NEXT_STEPS.md` | Что делать дальше: чек-лист со статусом, промпты для Codex. |
 | `ui_routes.md` | Маршруты пользователей, связки «панель ↔ приложение» и находки проверки в браузере. |
-| `../e2e/` | Сценарии Playwright: `tests/links.spec.mjs` (связки), `tests/screens.spec.mjs` (обход экранов), `app-server.mjs` (раздаёт приложение и пересылает API). |
+| `../e2e/` | Сценарии Playwright: `tests/links.spec.mjs` (связки), `tests/map.spec.mjs` (карта и планы), `tests/screens.spec.mjs` (обход экранов), `app-server.mjs` (раздаёт приложение и пересылает API). |
 | `DEPLOYMENT_GUIDE.md` | Руководство по серверному развертыванию на VPS `152.234.214.123` через Docker Compose. |

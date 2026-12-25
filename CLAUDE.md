@@ -20,6 +20,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Ошибки сборки | `build-error-resolver` (backend), `dart-build-resolver`, `react-build-resolver` |
 | Изменились API, схема, экраны | `doc-updater` или `/update-docs` |
 | Перед деплоем или релизом APK | `release-manager` |
+| Изменились отрисовка, кэши, тяжёлые зависимости или ассеты; перед релизом | `performance-engineer`, скилл `performance-audit` |
 | Периодический аудит | `/security-scan`, скиллы `production-audit`, `click-path-audit` |
 
 **Автономный режим** (GitHub Action, `claude -p`, нет человека в сессии): G1 заменяет текст задачи, но только для `trivial`/`small` без риск-флагов; иначе — опубликуй план и остановись. Работай в своей ветке, итог — PR. Подробно — `docs/ai_development.md`.
@@ -42,6 +43,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | [docs/frontend.md](docs/frontend.md) | Flutter и admin-web: экраны, провайдеры, дизайн-система |
 | [docs/features.md](docs/features.md) | Реестр фич и roadmap |
 | [docs/file_catalog.md](docs/file_catalog.md) | Пофайловый реестр |
+| [docs/engineering/performance.md](docs/engineering/performance.md) | Правила и бюджет производительности, команды замеров; рядом аудит и ADR веб-карты |
 | [docs/ai_development.md](docs/ai_development.md) | Автономный режим (CI, фон), бюджет токенов, метрики качества |
 | [docs/development_plan.md](docs/development_plan.md) | План развития, P0-блокеры, порядок работ (следующие задачи) |
 | [docs/verification_c1_c2.md](docs/verification_c1_c2.md) | Как проверить C1/C2 (ACC-01) и карта файлов по фичам |

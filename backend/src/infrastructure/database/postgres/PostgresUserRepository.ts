@@ -25,7 +25,7 @@ import { Email } from "../../../domain/value-objects/Email";
 import { Password } from "../../../domain/value-objects/Password";
 import { Role } from "../../../shared/types";
 import { normalizedNameSql } from "../normalizedName";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 import { anonymiseUserRecords } from "./anonymiseUserRecords";
 import { endUserSessions, insertSession, mapRowToSession, SESSION_COLUMNS } from "./PostgresSessionRepository";
 import { isUniqueViolation } from "./pgErrors";

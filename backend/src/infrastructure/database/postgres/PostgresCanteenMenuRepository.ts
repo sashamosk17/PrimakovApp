@@ -18,7 +18,7 @@ import {
   MENU_NOT_FOUND,
   MENU_SLOT_TAKEN,
 } from "../../../domain/repositories/ICanteenMenuRepository";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 import { isForeignKeyViolation, isUniqueViolation } from "./pgErrors";
 import { describeError } from "../../../shared/describeError";
 export { MealType, MenuItem, CanteenMenu, ICanteenMenuRepository };

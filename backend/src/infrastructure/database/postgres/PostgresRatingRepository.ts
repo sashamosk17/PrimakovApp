@@ -9,7 +9,7 @@ import { Pool, QueryResultRow } from "pg";
 import { Rating } from "../../../domain/entities/Rating";
 import { IRatingRepository, RATING_CONFLICT, RATING_NOT_FOUND } from "../../../domain/repositories/IRatingRepository";
 import { Result } from "../../../shared/Result";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 import { describeError } from "../../../shared/describeError";
 
 export class PostgresRatingRepository implements IRatingRepository {

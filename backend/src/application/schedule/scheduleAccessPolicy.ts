@@ -17,6 +17,11 @@ export function canViewAnyScheduleOf(requester: ScheduleRequester, targetUserId:
   return requester.userId === targetUserId || UNRESTRICTED_ROLES.includes(requester.role);
 }
 
+/** Расписание всех классов: те же роли, что у групповых маршрутов `/schedule/:groupId`. */
+export function canViewAllGroups(role: Role): boolean {
+  return UNRESTRICTED_ROLES.includes(role);
+}
+
 /** ДЗ урока (текст и отметка): у STAFF доступа к домашним заданиям нет (BE-96). */
 export function canViewHomework(role: Role): boolean {
   return role !== "STAFF";

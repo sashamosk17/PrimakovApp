@@ -14,6 +14,7 @@ import { onResponseEnded } from "./onResponseEnded";
 import { describeError } from "../../shared/describeError";
 
 function resolveEntityFromPath(path: string): string {
+  if (path.includes("/campus")) return "CAMPUS_MAP";
   if (path.includes("/users")) return "USER";
   if (path.includes("/schedule") || path.includes("/lessons")) return "SCHEDULE";
   if (path.includes("/canteen")) return "CANTEEN";

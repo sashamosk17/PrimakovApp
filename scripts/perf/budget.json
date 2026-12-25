@@ -1,0 +1,306 @@
+{
+ "assetsBytes": {
+  "baseline": 1816692,
+  "target": 1820000,
+  "tolerance": 0.02,
+  "unit": "байт на диске",
+  "platform": "все",
+  "method": "check.mjs: сумма flutter/assets"
+ },
+ "fontsBytes": {
+  "baseline": 1320276,
+  "target": 1320276,
+  "tolerance": 0,
+  "unit": "байт на диске",
+  "platform": "все",
+  "method": "check.mjs: ttf/otf"
+ },
+ "campusGeometryGzipBytes": {
+  "baseline": 38789,
+  "target": 100000,
+  "tolerance": 0.1,
+  "unit": "байт, gzip -9",
+  "platform": "все",
+  "method": "check.mjs: campus_map.json"
+ },
+ "duplicateAssets": {
+  "baseline": 0,
+  "target": 0,
+  "tolerance": 0,
+  "unit": "файлов",
+  "platform": "все",
+  "method": "check.mjs: SHA-256"
+ },
+ "unusedAssetsBytes": {
+  "baseline": 1339,
+  "target": 0,
+  "tolerance": 0,
+  "unit": "байт на диске",
+  "platform": "все",
+  "method": "check.mjs: путь не упомянут в lib и pubspec"
+ },
+ "apkBytes": {
+  "baseline": 23881144,
+  "target": 40000000,
+  "tolerance": 0.03,
+  "unit": "байт, верхняя оценка скачивания",
+  "platform": "Android arm64",
+  "method": "check.mjs --apk: release, один ABI"
+ },
+ "webJsGzipBytes": {
+  "baseline": 1517073,
+  "target": null,
+  "tolerance": 0.03,
+  "unit": "байт, gzip -9",
+  "platform": "Web, всё приложение",
+  "method": "check.mjs --web"
+ },
+ "webInitialGzipBytes": {
+  "baseline": 3692445,
+  "target": null,
+  "tolerance": 0.03,
+  "unit": "байт, gzip -9, JS и CanvasKit",
+  "platform": "Web, всё приложение",
+  "method": "check.mjs --web"
+ },
+ "coldStartMs": {
+  "baseline": 593,
+  "target": 2000,
+  "tolerance": 0.5,
+  "unit": "мс, am start -W",
+  "platform": "SM-X810, profile",
+  "method": "check.mjs --device: до первого кадра, худший из прогонов"
+ },
+ "mapMemoryMb": {
+  "baseline": 540,
+  "target": 350,
+  "tolerance": 0.12,
+  "unit": "МиБ PSS",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs memory: шаг open"
+ },
+ "indoorMemoryMb": {
+  "baseline": 625,
+  "target": 450,
+  "tolerance": 0.12,
+  "unit": "МиБ PSS",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs memory: шаг floors"
+ },
+ "mapPeakMemoryMb": {
+  "baseline": 817,
+  "target": 550,
+  "tolerance": 0.15,
+  "unit": "МиБ PSS",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs memory: максимум опроса"
+ },
+ "mapAfter20CyclesMb": {
+  "baseline": 535,
+  "target": 350,
+  "tolerance": 0.15,
+  "unit": "МиБ PSS",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs cycles"
+ },
+ "mapFirstImageMs": {
+  "baseline": 381,
+  "target": 400,
+  "tolerance": 0.25,
+  "unit": "мс от нажатия: карта видна",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames: шаг open"
+ },
+ "mapInteractiveMs": {
+  "baseline": 381,
+  "target": 400,
+  "tolerance": 0.25,
+  "unit": "мс от нажатия: карта видна и принимает касания",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames: шаг open"
+ },
+ "mapSharpMs": {
+  "baseline": 409,
+  "target": 500,
+  "tolerance": 0.25,
+  "unit": "мс от нажатия: всё на экране в полной чёткости",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames: шаг open"
+ },
+ "appUiP50Ms": {
+  "baseline": 5,
+  "target": 8.3,
+  "tolerance": 0.5,
+  "unit": "мс, P50, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app frames"
+ },
+ "appRasterP50Ms": {
+  "baseline": 4.6,
+  "target": 8.3,
+  "tolerance": 0.5,
+  "unit": "мс, P50, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app frames"
+ },
+ "appUiP95Ms": {
+  "baseline": 7.6,
+  "target": 16.7,
+  "tolerance": 0.5,
+  "unit": "мс, P95, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app frames"
+ },
+ "appRasterP95Ms": {
+  "baseline": 15.3,
+  "target": 16.7,
+  "tolerance": 0.5,
+  "unit": "мс, P95, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app frames"
+ },
+ "appUiP99Ms": {
+  "baseline": 35.8,
+  "target": 33.3,
+  "tolerance": 0.3,
+  "unit": "мс, P99, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app frames"
+ },
+ "appRasterP99Ms": {
+  "baseline": 38,
+  "target": 33.3,
+  "tolerance": 0.3,
+  "unit": "мс, P99, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app frames"
+ },
+ "mapUiP50Ms": {
+  "baseline": 3.8,
+  "target": 8.3,
+  "tolerance": 0.5,
+  "unit": "мс, P50, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames"
+ },
+ "mapRasterP50Ms": {
+  "baseline": 6.6,
+  "target": 8.3,
+  "tolerance": 0.5,
+  "unit": "мс, P50, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames"
+ },
+ "mapUiP95Ms": {
+  "baseline": 11.8,
+  "target": 16.7,
+  "tolerance": 0.5,
+  "unit": "мс, P95, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames"
+ },
+ "mapRasterP95Ms": {
+  "baseline": 15.9,
+  "target": 16.7,
+  "tolerance": 0.5,
+  "unit": "мс, P95, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames"
+ },
+ "mapUiP99Ms": {
+  "baseline": 33.2,
+  "target": 33.3,
+  "tolerance": 0.3,
+  "unit": "мс, P99, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames"
+ },
+ "mapRasterP99Ms": {
+  "baseline": 43.2,
+  "target": 33.3,
+  "tolerance": 0.3,
+  "unit": "мс, P99, худший шаг сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames"
+ },
+ "mapRasterMaxMs": {
+  "baseline": 43.2,
+  "target": 16.7,
+  "tolerance": 0.3,
+  "unit": "мс, худший кадр сценария",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs map frames"
+ },
+ "homeOverBlankMb": {
+  "baseline": 45,
+  "target": 50,
+  "tolerance": 0.67,
+  "unit": "МиБ PSS сверх пустой страницы Flutter",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "scheduleOverBlankMb": {
+  "baseline": 69,
+  "target": 70,
+  "tolerance": 0.43,
+  "unit": "МиБ PSS сверх пустой страницы Flutter",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "servicesOverBlankMb": {
+  "baseline": 77,
+  "target": 80,
+  "tolerance": 0.39,
+  "unit": "МиБ PSS сверх пустой страницы Flutter",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "profileOverBlankMb": {
+  "baseline": 79,
+  "target": 80,
+  "tolerance": 0.38,
+  "unit": "МиБ PSS сверх пустой страницы Flutter",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "canteenOverBlankMb": {
+  "baseline": 101,
+  "target": 100,
+  "tolerance": 0.3,
+  "unit": "МиБ PSS сверх пустой страницы Flutter",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "mapOverBlankMb": {
+  "baseline": 321,
+  "target": 250,
+  "tolerance": 0.12,
+  "unit": "МиБ PSS сверх пустой страницы Flutter",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "mapOverHomeMb": {
+  "baseline": 236,
+  "target": 200,
+  "tolerance": 0.13,
+  "unit": "МиБ PSS сверх главной",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "retainedAfterMapMb": {
+  "baseline": 104,
+  "target": 60,
+  "tolerance": 0.29,
+  "unit": "МиБ PSS сверх уровня до карты",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ },
+ "appPeakOverBlankMb": {
+  "baseline": 347,
+  "target": 300,
+  "tolerance": 0.12,
+  "unit": "МиБ PSS сверх пустой страницы Flutter",
+  "platform": "SM-X810, profile",
+  "method": "device.mjs app memory"
+ }
+}

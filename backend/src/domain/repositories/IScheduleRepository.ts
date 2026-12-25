@@ -1,6 +1,7 @@
 import { Lesson } from "../entities/Lesson";
 import { Schedule } from "../entities/Schedule";
 import { Result } from "../../shared/Result";
+import { RoomRef } from "./IRoomRepository";
 
 export const SCHEDULE_NOT_FOUND = "Schedule not found";
 export const LESSON_NOT_FOUND = "Lesson not found in schedule";
@@ -11,12 +12,28 @@ export type LessonCheck = (schedule: Schedule, sameDay: Schedule[]) => Result<vo
 /** Новый вид урока при замене учителя; `lesson` прочитан под блокировкой. */
 export type LessonSubstitution = (lesson: Lesson, schedule: Schedule, sameDay: Schedule[]) => Result<Lesson>;
 
+/** Занятие в кабинете; `date` — календарный день YYYY-MM-DD. */
+export interface RoomLesson {
+  date: string;
+  groupId: string;
+  lesson: Lesson;
+}
+
+export interface RoomLessons {
+  /** Дни, на которые расписание есть, даже если в этом кабинете занятий нет. */
+  scheduledDates: string[];
+  /** По дате, началу и классу. */
+  lessons: RoomLesson[];
+}
+
 export interface IScheduleRepository {
   getScheduleByGroup(groupId: string): Promise<Result<Schedule | null>>;
   getScheduleByDate(groupId: string, date: Date): Promise<Result<Schedule | null>>;
   getScheduleByUserId(userId: string, date: Date): Promise<Result<Schedule | null>>;
   /** Уроки учителя за день во всех классах, по времени начала. */
   getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>>;
+  /** Занятия в кабинете с `from` по `to` включительно; `groupId` — только этого класса. */
+  getRoomLessons(room: RoomRef, from: string, to: string, groupId?: string): Promise<Result<RoomLessons>>;
   /** Сбой хранилища — исключение, а не undefined. */
   findById(id: string): Promise<Schedule | undefined>;
   /** Создаёт расписание, а если у класса на этот день оно уже есть — возвращает существующее. Атомарно (BE-171). */

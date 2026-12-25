@@ -23,3 +23,4 @@ export { PostgresHouseRepository } from "./PostgresHouseRepository";
 export { PostgresBoardingRepository } from "./PostgresBoardingRepository";
 export { PostgresAuditRepository } from "./PostgresAuditRepository";
 export { getPool, closePool, testConnection, query, getClient } from "./connection";
+export { PostgresIndoorMapRepository } from "./PostgresIndoorMapRepository";

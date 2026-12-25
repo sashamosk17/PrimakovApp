@@ -2,6 +2,7 @@
  * Демо-меню, расписание и сторис (BE-07b). Вызывается только из seedDemo().
  * Меню и расписание добавляются лишь туда, где на эту дату ещё ничего нет,
  * поэтому сиды миграций и правки из админки не дублируются и не перезаписываются.
+ * Исключение — занятия «Демо: …» с кабинетами на плане: их получает и существующее расписание.
  */
 import { PoolClient } from "pg";
 import { addDays } from "./demoDates";
@@ -49,6 +50,22 @@ const SUBJECTS: Readonly<Record<string, readonly [string, string, number]>> = {
   "Химия": [SCIENCE_TEACHER, "103", 1],
   "Английский язык": [SCIENCE_TEACHER, "303", 3],
 };
+
+/** Уроки в вымышленных корпусах с планом: [предмет, email учителя, начало, конец, корпус, кабинет, этаж]. */
+const INDOOR_LESSONS: readonly (readonly [string, string, string, string, string, string, number])[] = [
+  ["Демо: робототехника", MATH_TEACHER, "14:45", "15:30", "DEMO-1", "205", 2],
+  ["Демо: студия движения", SCIENCE_TEACHER, "15:45", "16:30", "DEMO-2", "101", 1],
+];
+
+/** Ещё одно занятие в день, с понедельника по субботу: чтобы расписание кабинетов отличалось по дням. */
+const INDOOR_CLUBS: readonly (typeof INDOOR_LESSONS)[number][] = [
+  ["Демо: разговорный клуб", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "101", 1],
+  ["Демо: физический практикум", SCIENCE_TEACHER, "16:45", "17:30", "DEMO-1", "103", 1],
+  ["Демо: программирование роботов", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "205", 2],
+  ["Демо: исторический кружок", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "102", 1],
+  ["Демо: настольные игры", SCIENCE_TEACHER, "16:45", "17:30", "DEMO-2", "103", 1],
+  ["Демо: соревнования роботов", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "205", 2],
+];
 
 /** Уроки по дням, с понедельника по субботу. */
 const WEEK: readonly (readonly string[])[] = [
@@ -116,6 +133,25 @@ async function insertLessons(client: PoolClient, scheduleId: string, subjects: r
   }
 }
 
+/** Добавляет уроки с планом и в уже существующее расписание; повторный запуск дублей не создаёт. */
+async function seedIndoorLessons(client: PoolClient, group: string, date: string, ids: DemoAccountIds): Promise<void> {
+  const club = INDOOR_CLUBS[new Date(`${date}T00:00:00Z`).getUTCDay() - 1];
+  for (const [subject, teacher, start, end, building, room, floor] of [...INDOOR_LESSONS, club]) {
+    const missing = await client.query(
+      `SELECT s.id FROM schedules s
+        WHERE s.group_id = $1 AND s.date = $2
+          AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.schedule_id = s.id AND l.subject = $3)`,
+      [group, date, subject]
+    );
+    if (missing.rows.length === 0) continue;
+    await client.query(
+      `INSERT INTO lessons (id, schedule_id, subject, teacher_id, start_time, end_time, room_number, room_building, floor, has_homework)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, false)`,
+      [missing.rows[0].id, subject, accountId(ids, teacher), start, end, room, building, floor]
+    );
+  }
+}
+
 async function seedSchedules(client: PoolClient, today: string, groups: readonly string[], ids: DemoAccountIds): Promise<number> {
   let created = 0;
   for (let offset = 0; offset < SCHEDULE_DAYS; offset++) {
@@ -130,9 +166,11 @@ async function seedSchedules(client: PoolClient, today: string, groups: readonly
          RETURNING id`,
         [group, date]
       );
-      if (schedule.rows.length === 0) continue;
-      created++;
-      await insertLessons(client, schedule.rows[0].id, WEEK[weekday - 1], ids);
+      if (schedule.rows.length > 0) {
+        created++;
+        await insertLessons(client, schedule.rows[0].id, WEEK[weekday - 1], ids);
+      }
+      await seedIndoorLessons(client, group, date, ids);
     }
   }
   return created;

@@ -10,6 +10,7 @@
     "test": "jest",
     "test:pg": "jest --runInBand tests/integration",
     "seed:demo": "node dist/cli/seedDemo.js",
+    "indoor": "node dist/cli/indoor.js",
     "lint": "eslint ."
   },
   "dependencies": {

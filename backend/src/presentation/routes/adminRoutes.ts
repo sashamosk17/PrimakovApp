@@ -33,9 +33,12 @@ import {
 import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
 import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
 import { adminUpdateRequestSchema, requestIdParamsSchema, requestListQuerySchema } from "../../domain/validation/requestSchemas";
+import { importMapQuerySchema, mapVersionIdParamsSchema, rollbackMapQuerySchema } from "../../domain/validation/campusSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
+import { CampusAdminController } from "../controllers/CampusAdminController";
+import { IIndoorMapRepository } from "../../domain/repositories/IIndoorMapRepository";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IRequestRepository } from "../../domain/repositories/IRequestRepository";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
@@ -49,6 +52,7 @@ import { IGradeRepository } from "../../domain/repositories/IGradeRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import type { ISessionRepository } from "../../domain/repositories/ISessionRepository";
+import { asyncHandler } from "../middleware/asyncHandler";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 import { BoardingHours } from "../../application/boarding/curfewClock";
@@ -71,6 +75,10 @@ export interface AdminRoutesDependencies {
   notifySubstitution?: NotifySubstitutionUseCase;
   /** Без него DAU на дашборде — null. */
   sessionRepository?: ISessionRepository;
+  /** Без него маршрутов планов этажей нет. */
+  indoorMapRepository?: IIndoorMapRepository;
+  /** Разрешает публикацию демонстрационных планов. */
+  demoMode?: boolean;
 }
 
 export function adminRoutes(deps: AdminRoutesDependencies): Router {
@@ -141,6 +149,20 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   // 4. Universal Audit Middleware for all mutating admin actions
   if (audit.length > 0) {
     router.use(audit);
+  }
+
+  // Планы этажей: тело импорта в журнал не пишется, большие пакеты загружает CLI (npm run indoor)
+  if (deps.indoorMapRepository) {
+    const campus = new CampusAdminController(deps.indoorMapRepository, deps.demoMode ?? false);
+    router.get("/campus/versions", asyncHandler(campus.listVersions));
+    router.post("/campus/import", validateQuery(importMapQuerySchema), asyncHandler(campus.importPackage));
+    router.post("/campus/versions/:id/publish", validateParams(mapVersionIdParamsSchema), asyncHandler(campus.publish));
+    router.post(
+      "/campus/versions/:id/rollback",
+      validateParams(mapVersionIdParamsSchema),
+      validateQuery(rollbackMapQuerySchema),
+      asyncHandler(campus.rollback)
+    );
   }
 
   // Dashboard Overview

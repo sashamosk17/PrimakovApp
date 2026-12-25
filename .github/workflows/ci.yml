@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -78,7 +79,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with: { flutter-version: 3.41.1, channel: stable, cache: true }
+      # Бюджет размера без сборки: docs/engineering/performance.md
+      - run: node --test scripts/perf/lib.test.mjs && node scripts/perf/check.mjs
+        working-directory: .
       - run: flutter pub get
       # errors и warnings валят сборку; info (в основном deprecated_member_use) пока только выводятся
       - run: flutter analyze --no-fatal-infos
       - run: flutter test --dart-define=API_BASE_URL=http://127.0.0.1:13000/api
+  # Размер релизных сборок: дольше обычных проверок, поэтому после слияния или вручную.
+  release-size:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: flutter } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with: { flutter-version: 3.41.1, channel: stable, cache: true }
+      - run: flutter build apk --release --target-platform android-arm64 --dart-define=API_BASE_URL=https://example.invalid/api
+      - run: flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://example.invalid/api
+      - run: node ../scripts/perf/check.mjs --apk build/app/outputs/flutter-apk/app-release.apk --web build/web

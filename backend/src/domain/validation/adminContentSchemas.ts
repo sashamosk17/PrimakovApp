@@ -71,8 +71,9 @@ export const addLessonSchema = z.object({
   teacherId: z.guid(),
   startTime: z.string().min(3).max(10),
   endTime: z.string().min(3).max(10),
-  roomNumber: z.string().min(1).max(50),
-  building: z.string().max(100).optional(),
+  // Пробел в номере увёл бы урок из расписания кабинета
+  roomNumber: z.string().trim().min(1).max(50),
+  building: z.string().trim().max(100).optional(),
   floor: integerColumn.optional(),
   hasHomework: z.boolean().optional(),
   homeworkDescription: z.string().max(HOMEWORK_MAX_LENGTH).optional(),

@@ -15,6 +15,7 @@ argument-hint: "[backend|flutter|admin-web|all] — по умолчанию ча
    | backend | `npx tsc --noEmit -p tsconfig.test.json`; `npm run lint`; `npm test -- --coverage` (порог `coverageThreshold` в `jest.config.js`); `npm run build` — только если менялись миграции или конфиг сборки |
    | flutter | `flutter analyze`; `flutter test` |
    | admin-web | `npm run lint`; `npm run build` |
+   | ассеты, зависимости, отрисовка | `node scripts/perf/check.mjs` (бюджет — `docs/engineering/performance.md`) |
 
 3. **Сравни с базовой линией.** Сам по себе warning/info не провал. Провал — это: ошибка `tsc`, упавший тест, ошибка сборки, новый `error`/`warning` анализатора или линтера в изменённых файлах. Чтобы отличить новые замечания от старых, сопоставь их с изменёнными файлами.
 4. **Быстрый security grep по диффу:** секреты (`password\s*=\s*['"]`, `api[_-]?key`, `BEGIN .*PRIVATE KEY`), SQL через шаблонные строки с пользовательским вводом, `console.log` с токенами/паролями.

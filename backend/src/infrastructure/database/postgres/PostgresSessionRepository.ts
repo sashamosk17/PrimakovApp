@@ -9,7 +9,7 @@ import {
 import { Result } from "../../../shared/Result";
 import { describeError } from "../../../shared/describeError";
 import { inTransaction } from "./inTransaction";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 
 /** Столбцы сессии с префиксом: так же их читает PostgresUserRepository вместе с учёткой. */
 export const SESSION_COLUMNS = `s.id AS session_id, s.user_id AS session_user_id, s.device AS session_device,

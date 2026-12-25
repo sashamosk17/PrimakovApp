@@ -5,6 +5,8 @@
 ## Сейчас
 **Следующий шаг — владелец:** PR ветки `fix/backend-backlog` (уже на GitHub), затем разрешить пуш `feat/ui-access`: она начинается от неё, вливать второй.
 
+**Производительность (ветка `feat/campus-map`, локально):** приложение и карта ускорены (FL-39…FL-44), правила и цели — [performance.md](engineering/performance.md), итоги — [аудит](engineering/performance-audit-2026-12.md). Готовность к слиянию, проверки и порядок действий — [merge-readiness-campus-map.md](engineering/merge-readiness-campus-map.md) (ветки `fix/campus-map-hardening`, `fix/public-map-hardening`). Дальше: FL-47, FL-46, замеры на бюджетном Android и iPhone (FL-45). **Веб-карта** (ветка `feat/public-campus-map` поверх неё, локально): прототип на Canvas, папка `web-map/`; до публикации гимназия утверждает перечень объектов.
+
 ## Цель
 Готовый к работе продукт на демо-данных: backend без известных дыр, панель и приложение понятны и работают вместе. Навигацию упрощаем, цвета, шрифты и общий стиль не меняем.
 

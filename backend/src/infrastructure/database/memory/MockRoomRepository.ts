@@ -1,8 +1,9 @@
-import { IRoomRepository, Room } from "../../../domain/repositories/IRoomRepository";
+import { IRoomRepository, Room, RoomRef } from "../../../domain/repositories/IRoomRepository";
 import { Result } from "../../../shared/Result";
 
 export class MockRoomRepository implements IRoomRepository {
   private rooms: Room[] = [];
+  private readonly onPlan = new Set<string>();
 
   constructor() {
     this.initializeTestData();
@@ -20,6 +21,8 @@ export class MockRoomRepository implements IRoomRepository {
         capacity: 30,
         description: "Кабинет математики и информатики",
         isActive: true,
+        access: "all",
+        isDemo: false,
         createdAt: now,
         updatedAt: now,
       },
@@ -32,6 +35,8 @@ export class MockRoomRepository implements IRoomRepository {
         capacity: 28,
         description: "Кабинет русского языка и литературы",
         isActive: true,
+        access: "all",
+        isDemo: false,
         createdAt: now,
         updatedAt: now,
       },
@@ -44,6 +49,8 @@ export class MockRoomRepository implements IRoomRepository {
         capacity: 25,
         description: "Лаборатория физики",
         isActive: true,
+        access: "all",
+        isDemo: false,
         createdAt: now,
         updatedAt: now,
       },
@@ -56,6 +63,8 @@ export class MockRoomRepository implements IRoomRepository {
         capacity: 25,
         description: "Лаборатория химии",
         isActive: true,
+        access: "all",
+        isDemo: false,
         createdAt: now,
         updatedAt: now,
       },
@@ -68,6 +77,8 @@ export class MockRoomRepository implements IRoomRepository {
         capacity: 100,
         description: "Большой спортивный зал",
         isActive: true,
+        access: "all",
+        isDemo: false,
         createdAt: now,
         updatedAt: now,
       },
@@ -83,9 +94,19 @@ export class MockRoomRepository implements IRoomRepository {
     return Result.ok(room || null);
   }
 
-  async getByNumber(number: string): Promise<Result<Room | null>> {
-    const room = this.rooms.find((r) => r.number === number && r.isActive);
-    return Result.ok(room || null);
+  async getByNumber(number: string): Promise<Result<Room[]>> {
+    const rooms = this.rooms.filter((r) => r.number === number && r.isActive);
+    return Result.ok(rooms.sort((a, b) => Number(a.isDemo) - Number(b.isDemo) || (a.building < b.building ? -1 : 1)));
+  }
+
+  async findOnPublishedPlans(refs: RoomRef[]): Promise<Result<Room[]>> {
+    return Result.ok(this.rooms.filter((r) =>
+      r.isActive && this.onPlan.has(r.id) && refs.some((ref) => ref.building === r.building && ref.number === r.number)));
+  }
+
+  /** Для тестов: кабинеты есть на опубликованном плане и проверены. */
+  publishOnPlan(ids: string[]): void {
+    ids.forEach((id) => this.onPlan.add(id));
   }
 
   async getByBuilding(building: string): Promise<Result<Room[]>> {

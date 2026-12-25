@@ -1,18 +1,17 @@
 /// Services Screen - Bento Grid 2.0 & Campus Directory
 /// Elevated with pastel plates, squircle 18px radiuses, glassmorphism search, and haptic animations
 
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import '../../widgets/appear.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_localizations.dart';
 import '../../utils/directory_search_debouncer.dart';
 import '../../config/app_spacing.dart';
 import '../canteen_menu_screen.dart';
-import '../rooms_list_screen.dart';
+import '../../features/campus_map/ui/campus_map_screen.dart';
 import '../my_requests_screen.dart';
 import '../announcements_screen.dart';
 import '../teacher_ratings_screen.dart';
@@ -133,82 +132,79 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
               ),
               const SizedBox(height: 8),
 
-              // Glassmorphic Search Bar
+              // Под полосой поиска ровный фон, поэтому размывать нечего
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                  child: Container(
-                    decoration: BoxDecoration(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xCC161B22)
+                        : const Color(0xE6FFFFFF),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
                       color: isDark
-                          ? const Color(0xCC161B22)
-                          : const Color(0xE6FFFFFF),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isDark
-                            ? AppColors.darkSubtleBorder
-                            : AppColors.subtleBorder,
-                        width: 1,
-                      ),
-                      boxShadow: isDark
-                          ? AppColors.darkCardShadow
-                          : AppColors.cardShadow,
+                          ? AppColors.darkSubtleBorder
+                          : AppColors.subtleBorder,
+                      width: 1,
                     ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: _search.call,
-                      style: TextStyle(
+                    boxShadow: isDark
+                        ? AppColors.darkCardShadow
+                        : AppColors.cardShadow,
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: _search.call,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      color: textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: AppLocalizations.of(context)
+                          .translate('campusHint'),
+                      hintStyle: TextStyle(
                         fontFamily: 'Inter',
-                        fontSize: 14,
-                        color: textPrimary,
+                        color: textSecondary,
+                        fontSize: 13,
                       ),
-                      decoration: InputDecoration(
-                        hintText: AppLocalizations.of(context)
-                            .translate('campusHint'),
-                        hintStyle: TextStyle(
-                          fontFamily: 'Inter',
-                          color: textSecondary,
-                          fontSize: 13,
-                        ),
-                        prefixIcon: Icon(LucideIcons.search,
-                            color: textSecondary, size: 18),
-                        suffixIcon: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_isSearching)
-                              IconButton(
-                                tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
-                                icon: Icon(LucideIcons.x,
-                                    color: textSecondary, size: 16),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  _search('');
-                                },
-                              ),
+                      prefixIcon: Icon(LucideIcons.search,
+                          color: textSecondary, size: 18),
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_isSearching)
                             IconButton(
-                              tooltip: AppLocalizations.of(context)
-                                  .translate('campusFilter'),
-                              icon: Icon(LucideIcons.slidersHorizontal,
-                                  color: primaryColor, size: 18),
+                              tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
+                              icon: Icon(LucideIcons.x,
+                                  color: textSecondary, size: 16),
                               onPressed: () {
-                                HapticFeedback.lightImpact();
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const PeopleDirectoryScreen(),
-                                  ),
-                                );
+                                _searchController.clear();
+                                _search('');
                               },
                             ),
-                          ],
-                        ),
-                        filled: false,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 14),
+                          IconButton(
+                            tooltip: AppLocalizations.of(context)
+                                .translate('campusFilter'),
+                            icon: Icon(LucideIcons.slidersHorizontal,
+                                color: primaryColor, size: 18),
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      const PeopleDirectoryScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 14),
                     ),
                   ),
                 ),
@@ -298,7 +294,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                     mainAxisExtent:
                         104 + MediaQuery.textScalerOf(context).scale(72),
                     children: [
-                      _InteractiveBentoTile(
+                      Appear(delay: const Duration(milliseconds: 30), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                         icon: LucideIcons.lifeBuoy,
                         title: AppLocalizations.of(context)
                             .translate('tileRequests'),
@@ -317,11 +313,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 250.ms, delay: 30.ms)
-                          .slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      )),
+                      Appear(delay: const Duration(milliseconds: 60), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                         icon: LucideIcons.utensils,
                         title:
                             AppLocalizations.of(context).translate('tileFood'),
@@ -338,11 +331,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 250.ms, delay: 60.ms)
-                          .slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      )),
+                      Appear(delay: const Duration(milliseconds: 90), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                         icon: LucideIcons.calendar,
                         title:
                             AppLocalizations.of(context).translate('schedule'),
@@ -359,11 +349,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 250.ms, delay: 90.ms)
-                          .slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      )),
+                      Appear(delay: const Duration(milliseconds: 120), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                         icon: LucideIcons.map,
                         title:
                             AppLocalizations.of(context).translate('tileMap'),
@@ -376,15 +363,12 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (context) => const RoomsListScreen(),
+                              builder: (context) => const CampusMapScreen(),
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 250.ms, delay: 120.ms)
-                          .slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                      )),
+                      Appear(delay: const Duration(milliseconds: 150), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                         icon: LucideIcons.megaphone,
                         title: AppLocalizations.of(context)
                             .translate('tileAnnouncements'),
@@ -401,11 +385,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 250.ms, delay: 150.ms)
-                          .slideY(begin: 0.05, end: 0),
-                      if (canOpenRatings) _InteractiveBentoTile(
+                      )),
+                      if (canOpenRatings) Appear(delay: const Duration(milliseconds: 180), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                         icon: LucideIcons.star,
                         title: AppLocalizations.of(context)
                             .translate('tileRatings'),
@@ -423,12 +404,9 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 250.ms, delay: 180.ms)
-                          .slideY(begin: 0.05, end: 0),
+                      )),
                       if (hasPersonalGrades)
-                        _InteractiveBentoTile(
+                        Appear(delay: const Duration(milliseconds: 210), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                           icon: LucideIcons.graduationCap,
                           title: AppLocalizations.of(context)
                               .translate('tileGrades'),
@@ -445,11 +423,8 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                               ),
                             );
                           },
-                        )
-                            .animate()
-                            .fadeIn(duration: 250.ms, delay: 210.ms)
-                            .slideY(begin: 0.05, end: 0),
-                      _InteractiveBentoTile(
+                        )),
+                      Appear(delay: const Duration(milliseconds: 240), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                         icon: LucideIcons.shield,
                         title:
                             AppLocalizations.of(context).translate('tileHouse'),
@@ -466,12 +441,9 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 250.ms, delay: 240.ms)
-                          .slideY(begin: 0.05, end: 0),
+                      )),
                       if (canUseBoarding)
-                        _InteractiveBentoTile(
+                        Appear(delay: const Duration(milliseconds: 270), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                           icon: LucideIcons.building,
                           title: AppLocalizations.of(context)
                               .translate('tileBoarding'),
@@ -488,10 +460,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                               ),
                             );
                           },
-                        )
-                            .animate()
-                            .fadeIn(duration: 250.ms, delay: 270.ms)
-                            .slideY(begin: 0.05, end: 0),
+                        )),
                     ],
                   ),
                 ),

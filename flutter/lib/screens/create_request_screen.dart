@@ -270,7 +270,7 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
                       style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
                     ),
                   ),
-                  ...roomState.rooms.map((room) {
+                  ...(roomState.rooms ?? const <Room>[]).map((room) {
                     return DropdownMenuItem<String>(
                       value: room.id,
                       child: Text('${room.number} - ${room.name ?? "Аудитория"}'),

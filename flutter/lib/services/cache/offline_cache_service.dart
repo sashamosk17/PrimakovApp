@@ -9,6 +9,7 @@ class OfflineCacheService {
   static const String canteenBoxName = 'canteen_box';
   static const String gradesBoxName = 'grades_cache_box';
   static const String metaBoxName = 'cache_meta_box';
+  static const String indoorBoxName = 'indoor_box';
 
   Box? _scheduleBox;
   Box? _canteenBox;
@@ -143,8 +144,33 @@ class OfflineCacheService {
     return DateTime.tryParse(raw as String);
   }
 
+  /// Планы этажей: [scope] отделяет пользователей, у каждого свой набор доступных помещений.
+  Future<void> saveIndoor(String scope, String key, Map<String, dynamic> data) async {
+    final box = await Hive.openBox<dynamic>(indoorBoxName);
+    await box.put('$scope|$key', jsonEncode(data));
+  }
+
+  Future<Map<String, dynamic>?> getIndoor(String scope, String key) async {
+    final box = await Hive.openBox<dynamic>(indoorBoxName);
+    final raw = box.get('$scope|$key');
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw as String) as Map<String, dynamic>;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// Оставляет только ключи из [keep] этого пользователя: планы прежних версий и чужих сессий не копятся.
+  Future<void> keepIndoor(String scope, Set<String> keep) async {
+    final box = await Hive.openBox<dynamic>(indoorBoxName);
+    final names = {for (final k in keep) '$scope|$k'};
+    await box.deleteAll(box.keys.where((k) => !names.contains(k)).toList());
+  }
+
   Future<void> clearAll() async {
     await _ensureInit();
+    await (await Hive.openBox<dynamic>(indoorBoxName)).clear();
     await _scheduleBox!.clear();
     await _canteenBox!.clear();
     await _gradesBox!.clear();

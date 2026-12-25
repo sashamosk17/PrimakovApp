@@ -10,7 +10,7 @@ import { Pool, QueryResultRow, PoolClient } from "pg";
 import { Story } from "../../../domain/entities/Story";
 import { IStoryRepository, STORY_NOT_FOUND } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
-import { isUuid } from "./isUuid";
+import { isUuid } from "../../../shared/utils/isUuid";
 import { describeError } from "../../../shared/describeError";
 
 export class PostgresStoryRepository implements IStoryRepository {

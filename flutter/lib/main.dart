@@ -1,7 +1,6 @@
 /// Main App Entry Point
 /// Updated with 4-tab navigation: Home, Schedule, Services, Profile
 
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +19,7 @@ import 'providers/ui_provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'services/cache/offline_cache_service.dart';
 import 'config/app_theme.dart';
+import 'config/font_licenses.dart';
 import 'config/app_colors.dart';
 import 'config/app_spacing.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -28,6 +28,7 @@ import 'widgets/error_boundary.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   GlobalErrorHandler.init();
+  registerFontLicenses();
   await Hive.initFlutter();
   await OfflineCacheService().init();
   await initializeDateFormatting('ru', null);
@@ -105,7 +106,17 @@ class MainNavigator extends ConsumerStatefulWidget {
 }
 
 class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProviderStateMixin {
+  static const List<Widget> _tabs = [
+    HomeScreen(),        // Tab 0: Главная
+    ScheduleScreen(),    // Tab 1: Расписание
+    ServicesScreen(),    // Tab 2: Сервисы
+    ProfileScreen(),     // Tab 3: Профиль
+  ];
+
   int _selectedIndex = 0;
+
+  /// Вкладка строится и запрашивает данные при первом открытии, а дальше живёт со своим состоянием.
+  final Set<int> _opened = {0};
   late AnimationController _animationController;
   late Animation<double> _scaleAnimation;
 
@@ -130,11 +141,13 @@ class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProvid
   void _onItemTapped(int index) {
     HapticFeedback.lightImpact();
     if (_selectedIndex != index) {
+      setState(() {
+        _selectedIndex = index;
+        _opened.add(index);
+      });
+      // Панель пружинит одновременно со сменой вкладки: ждать её незачем
       _animationController.forward().then((_) {
-        setState(() {
-          _selectedIndex = index;
-        });
-        _animationController.reverse();
+        if (mounted) _animationController.reverse();
       });
     }
   }
@@ -149,11 +162,9 @@ class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProvid
       extendBody: true,
       body: IndexedStack(
         index: _selectedIndex,
-        children: const [
-          HomeScreen(),        // Tab 0: Главная
-          ScheduleScreen(),    // Tab 1: Расписание
-          ServicesScreen(),    // Tab 2: Сервисы
-          ProfileScreen(),     // Tab 3: Профиль
+        children: [
+          for (final (index, tab) in _tabs.indexed)
+            if (_opened.contains(index)) TickerMode(enabled: index == _selectedIndex, child: tab) else const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -168,54 +179,52 @@ class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProvid
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(28),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                  child: Container(
-                    decoration: BoxDecoration(
+                // Без размытия фона: на него уходило 60 МиБ и лишний проход всего экрана в каждом кадре (FL-41)
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isDarkMode
+                        ? const Color(0xF5161B22)
+                        : const Color(0xF7FFFFFF),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
                       color: isDarkMode
-                          ? const Color(0xCC161B22)
-                          : const Color(0xE6FFFFFF),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: isDarkMode
-                            ? const Color(0x26FFFFFF)
-                            : const Color(0x14000000),
-                        width: 1,
-                      ),
+                          ? const Color(0x26FFFFFF)
+                          : const Color(0x14000000),
+                      width: 1,
                     ),
-                    child: Theme(
-                      data: theme.copyWith(
-                        splashColor: Colors.transparent,
-                        highlightColor: Colors.transparent,
+                  ),
+                  child: Theme(
+                    data: theme.copyWith(
+                      splashColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
+                    ),
+                    child: BottomNavigationBar(
+                      currentIndex: _selectedIndex,
+                      onTap: _onItemTapped,
+                      type: BottomNavigationBarType.fixed,
+                      backgroundColor: Colors.transparent,
+                      elevation: 0,
+                      selectedItemColor: theme.colorScheme.primary,
+                      unselectedItemColor: isDarkMode
+                          ? const Color(0xFF8B949E)
+                          : AppColors.textSecondary,
+                      selectedLabelStyle: const TextStyle(
+                        fontFamily: 'Manrope',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                        letterSpacing: 0.3,
                       ),
-                      child: BottomNavigationBar(
-                        currentIndex: _selectedIndex,
-                        onTap: _onItemTapped,
-                        type: BottomNavigationBarType.fixed,
-                        backgroundColor: Colors.transparent,
-                        elevation: 0,
-                        selectedItemColor: theme.colorScheme.primary,
-                        unselectedItemColor: isDarkMode
-                            ? const Color(0xFF8B949E)
-                            : AppColors.textSecondary,
-                        selectedLabelStyle: const TextStyle(
-                          fontFamily: 'Manrope',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
-                          letterSpacing: 0.3,
-                        ),
-                        unselectedLabelStyle: const TextStyle(
-                          fontFamily: 'Manrope',
-                          fontWeight: FontWeight.w500,
-                          fontSize: 11,
-                        ),
-                        items: [
-                          _buildNavItem(LucideIcons.newspaper, LucideIcons.newspaper, loc.navHome, 0),
-                          _buildNavItem(LucideIcons.calendarDays, LucideIcons.calendar, loc.navSchedule, 1),
-                          _buildNavItem(LucideIcons.layoutGrid, LucideIcons.layoutGrid, loc.navServices, 2),
-                          _buildNavItem(LucideIcons.user, LucideIcons.user, loc.navProfile, 3),
-                        ],
+                      unselectedLabelStyle: const TextStyle(
+                        fontFamily: 'Manrope',
+                        fontWeight: FontWeight.w500,
+                        fontSize: 11,
                       ),
+                      items: [
+                        _buildNavItem(LucideIcons.newspaper, LucideIcons.newspaper, loc.navHome, 0),
+                        _buildNavItem(LucideIcons.calendarDays, LucideIcons.calendar, loc.navSchedule, 1),
+                        _buildNavItem(LucideIcons.layoutGrid, LucideIcons.layoutGrid, loc.navServices, 2),
+                        _buildNavItem(LucideIcons.user, LucideIcons.user, loc.navProfile, 3),
+                      ],
                     ),
                   ),
                 ),

@@ -30,7 +30,12 @@ class ApiStub implements HttpClientAdapter {
     final previous = dio.httpClientAdapter;
     final stub = ApiStub(reply);
     dio.httpClientAdapter = stub;
-    addTearDown(() => dio.httpClientAdapter = previous);
+    // Большие ответы Dio разбирает в отдельном изоляте, а он в тестовом времени не завершается
+    final transformer = dio.transformer;
+    dio.transformer = SyncTransformer();
+    addTearDown(() => dio
+      ..httpClientAdapter = previous
+      ..transformer = transformer);
     return stub;
   }
 

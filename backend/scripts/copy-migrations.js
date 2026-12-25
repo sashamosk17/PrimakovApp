@@ -13,3 +13,9 @@ if (fs.existsSync(srcDir)) {
   console.log(`✓ Copied ${files.length} SQL migration files to ${destDir}`);
 }
 
+
+// Демонстрационные планы этажей: tsc копирует только код
+const demoIndoor = path.join("infrastructure", "database", "demo", "demoIndoor.json");
+fs.mkdirSync(path.dirname(path.join(__dirname, "..", "dist", demoIndoor)), { recursive: true });
+fs.copyFileSync(path.join(__dirname, "..", "src", demoIndoor), path.join(__dirname, "..", "dist", demoIndoor));
+console.log("✓ Copied demoIndoor.json");

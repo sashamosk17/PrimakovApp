@@ -77,8 +77,7 @@ class StoryNotifier extends StateNotifier<StoryState> {
     try {
       await _service.markStoryAsViewed(storyId);
     } catch (e) {
-      // Silently ignore 404 errors for stories (backend might not have this endpoint yet)
-      print('Story view sync failed (non-critical): $e');
+      // Отметка о просмотре не критична; сам отказ уже записал HTTP-клиент
     }
   }
 

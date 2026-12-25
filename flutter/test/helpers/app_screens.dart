@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primakov_app/config/api_config.dart';
 import 'package:primakov_app/config/app_theme.dart';
+import 'package:primakov_app/features/campus_map/ui/campus_map_screen.dart';
 import 'package:primakov_app/main.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/models/grades.dart';
@@ -27,7 +28,6 @@ import 'package:primakov_app/screens/main/profile_screen.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
 import 'package:primakov_app/screens/my_requests_screen.dart';
-import 'package:primakov_app/screens/rooms_list_screen.dart';
 import 'package:primakov_app/screens/teacher_ratings_screen.dart';
 import 'package:primakov_app/services/api/auth_service.dart';
 import 'package:primakov_app/services/api/user_service.dart';
@@ -119,6 +119,7 @@ Object _data(String path) {
   if (path.startsWith('/boarding')) return {'recentCheckIns': <Object>[]};
   if (path.startsWith('/houses') || path.startsWith('/house')) return {'standings': <Object>[], 'recentTransactions': <Object>[]};
   if (path == '/users/me') return _user('STUDENT').toJson();
+  if (path == '/campus/indoor') return {'buildings': <Object>[], 'spaces': <Object>[]};
   return <Object>[];
 }
 
@@ -152,6 +153,12 @@ class _NoCache extends OfflineCacheService {
   @override
   Future<List<SubjectGradeSummary>?> getCachedGrades(String userId, String period) async => null;
   @override
+  Future<void> saveIndoor(String scope, String key, Map<String, dynamic> data) async {}
+  @override
+  Future<Map<String, dynamic>?> getIndoor(String scope, String key) async => null;
+  @override
+  Future<void> keepIndoor(String scope, Set<String> keep) async {}
+  @override
   DateTime? getScheduleLastUpdated(String groupId, String date) => null;
   @override
   DateTime? getCanteenLastUpdated([String? date]) => null;
@@ -176,7 +183,7 @@ final screens = <String, Widget Function()>{
   'заявки': () => const MyRequestsScreen(),
   'новая заявка': () => const CreateRequestScreen(),
   'объявления': () => const AnnouncementsScreen(),
-  'карта': () => const RoomsListScreen(),
+  'карта': () => const CampusMapScreen(),
   'успеваемость': () => const GradesScreen(),
   'кубок': () => const HouseCupScreen(),
   'пансион': () => const BoardingScreen(),
@@ -194,8 +201,8 @@ Future<void> loadFonts() async {
   }
 }
 
-Future<void> pumpApp(WidgetTester tester, Widget screen, {String role = 'STUDENT', String lang = 'ru', double width = 390, bool dark = false, bool signedIn = true}) async {
-  installServer();
+Future<void> pumpApp(WidgetTester tester, Widget screen, {String role = 'STUDENT', String lang = 'ru', double width = 390, bool dark = false, bool signedIn = true, StubReply? reply}) async {
+  reply == null ? installServer() : ApiStub.install(reply);
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
