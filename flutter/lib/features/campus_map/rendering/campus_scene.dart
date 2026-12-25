@@ -326,12 +326,18 @@ class CampusScene {
 
   /// Топологическая сортировка: ограничения только между теми, кто перекрывается на экране.
   static List<SceneSolid> _sorted(List<SceneSolid> solids) {
-    final items = [...solids]..sort((a, b) => centroid(a.footprint).dy.compareTo(centroid(b.footprint).dy));
+    final items = ([for (final solid in solids) (solid: solid, y: centroid(solid.footprint).dy)]..sort((a, b) => a.y.compareTo(b.y))).map((i) => i.solid).toList();
     final behind = List.generate(items.length, (_) => <int>[]);
+    // Деревья между собой не сравниваются: дереву хватает зданий после него
+    final buildings = [for (final (i, solid) in items.indexed) if (solid is! SceneTree) i];
+    var next = 0;
     for (var i = 0; i < items.length; i++) {
-      for (var j = i + 1; j < items.length; j++) {
-        final a = items[i], b = items[j];
-        if (a is SceneTree && b is SceneTree) continue;
+      while (next < buildings.length && buildings[next] <= i) {
+        next++;
+      }
+      final a = items[i], isTree = a is SceneTree;
+      for (var k = isTree ? next : i + 1; k < (isTree ? buildings.length : items.length); k++) {
+        final j = isTree ? buildings[k] : k, b = items[j];
         if (!a.bounds.overlaps(b.bounds)) continue;
         final before = drawnBefore(a.footprint, b.footprint);
         if (before == null) continue;
