@@ -128,7 +128,10 @@ void main() {
     await finger.moveBy(const Offset(0, 40));
     await tester.pump();
     final held = view(tester).camera.pose;
-    await tester.pump(const Duration(milliseconds: 400));
+    // Плитки готовятся по нескольку за кадр: им нужны кадры, а не время
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
     expectPose(tester, held);
     await finger.up();
     await settle(tester);
@@ -287,5 +290,17 @@ void main() {
     expect(find.byType(CampusObjectCard), findsOneWidget);
     await settle(tester);
     expect(find.byType(CampusObjectCard), findsNothing);
+  });
+
+  testWidgets('инерция заканчивается, когда движения уже не видно', (tester) async {
+    await start(tester);
+    await tester.flingFrom(const Offset(200, 300), const Offset(-120, 40), 1500);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1400));
+    // Плитки готовятся по нескольку за кадр: им нужны кадры, а не время
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(tester.hasRunningAnimations, isFalse, reason: 'камера ползёт на доли точки и заставляет рисовать кадры');
   });
 }

@@ -273,26 +273,11 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     _startLoading();
   }
 
-  /// Пока экран выезжает, карта не рисуется: анимация перехода не должна спотыкаться.
+  /// Готовить карту начинаем ещё во время перехода: тайлы за кадр ограничены временем, и переход от этого не спотыкается,
+  /// а первое изображение появляется на 0,3 с раньше.
   void _startLoading() {
-    final opening = ModalRoute.of(context)?.animation;
-    if (opening != null && opening.status == AnimationStatus.forward) {
-      if (_isWaiting) return;
-      _isWaiting = true;
-      void onStatus(AnimationStatus status) {
-        if (status == AnimationStatus.forward) return;
-        opening.removeStatusListener(onStatus);
-        _isWaiting = false;
-        if (mounted) _startLoading();
-      }
-
-      opening.addStatusListener(onStatus);
-      return;
-    }
     if (!_loader.isActive) _loader.start();
   }
-
-  bool _isWaiting = false;
 
   void _onLoad(Duration _) {
     final cache = _cache!;
@@ -305,6 +290,10 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   void didHaveMemoryPressure() => _cache?.trim();
 
   bool get _isCalm => MediaQuery.disableAnimationsOf(context);
+
+  /// Карта проступила хотя бы наполовину: это момент первого полезного изображения.
+  @visibleForTesting
+  bool get isSceneVisible => _cache?.hasBase == true && _sceneOpacity.value >= .5;
 
   @override
   void didUpdateWidget(CampusMapView oldWidget) {
@@ -626,7 +615,8 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
     if (velocity.distance < 80 || _isCalm) return;
     _flingDirection = velocity / velocity.distance;
     _flingTravelled = 0;
-    _fling.animateWith(FrictionSimulation(.02, 0, math.min(velocity.distance, 4000)));
+    // Медленнее 12 точек в секунду движения не видно, а кадры рисовались бы ещё пару секунд
+    _fling.animateWith(FrictionSimulation(.02, 0, math.min(velocity.distance, 4000), tolerance: const Tolerance(velocity: 12)));
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
