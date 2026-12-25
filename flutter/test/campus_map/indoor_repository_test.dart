@@ -79,6 +79,16 @@ void main() {
     expect(stub.requests, hasLength(2));
   });
 
+  test('после обновления каталога этаж спрашивается заново: кабинет могли закрыть', () async {
+    final r = repository();
+    final building = (await r.catalog()).building('DEMO-1')!;
+    await r.floor(building, 1);
+    await r.catalog();
+    stub.requests.clear();
+    await r.floor(building, 1);
+    expect(stub.requests, hasLength(1));
+  });
+
   test('новая загрузка каталога убирает копии прежних версий и чужие', () async {
     cache.items['u1|floor/v0/DEMO-1/1'] = {};
     cache.items['u2|catalog'] = {};

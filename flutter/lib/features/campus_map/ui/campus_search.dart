@@ -22,6 +22,7 @@ class CampusSearchField extends StatelessWidget {
     required this.onBack,
     required this.onClear,
     required this.onSubmit,
+    this.onTap,
     this.hint,
   });
 
@@ -33,6 +34,9 @@ class CampusSearchField extends StatelessWidget {
 
   /// «Найти» на клавиатуре.
   final VoidCallback onSubmit;
+
+  /// Нажатие на поле. Фокус, который вернула система, сюда не попадает.
+  final VoidCallback? onTap;
 
   /// Что ищут, если это не весь кампус.
   final String? hint;
@@ -60,6 +64,7 @@ class CampusSearchField extends StatelessWidget {
               textInputAction: TextInputAction.search,
               // Пустой результат не закрывает клавиатуру: запрос можно сразу поправить
               onEditingComplete: onSubmit,
+              onTap: onTap,
               style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurface),
               decoration: InputDecoration(
                 hintText: hint ?? loc.translate('campusMapSearch'),
