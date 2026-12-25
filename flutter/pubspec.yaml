@@ -45,6 +45,8 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/campus/
+    - assets/fonts/Inter/OFL.txt
+    - assets/fonts/Manrope/OFL.txt
 
   fonts:
     - family: Manrope

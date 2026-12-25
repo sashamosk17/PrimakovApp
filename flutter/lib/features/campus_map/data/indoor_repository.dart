@@ -36,6 +36,8 @@ class IndoorRepository {
       if (e.response?.statusCode == 404) return IndoorCatalog.empty;
       rethrow;
     }
+    // Каталог обновили — этажи тоже спросим заново: кабинет могли закрыть
+    _floors.clear();
     final catalog = IndoorCatalog.fromJson(json);
     await _quietly(() => _cache.keepIndoor(_scope, {
           'catalog',

@@ -7,10 +7,10 @@ import {
 } from "../../../domain/entities/IndoorMap";
 import { markStaffNodes, StaffSpace } from "../../../domain/services/indoor/checkIndoorGraph";
 import { limitIssues } from "../../../domain/services/indoor/checkIndoorPackage";
-import { IncomingRoom, mergeRooms, revertRooms, RoomChange, RoomPlan, RoomRow, RoomValues } from "../../../domain/services/indoor/mergeRooms";
+import { IncomingRoom, mergeRooms, revertRooms, RoomChange, roomKey, RoomPlan, RoomRow, RoomValues } from "../../../domain/services/indoor/mergeRooms";
 import {
   IIndoorMapRepository, MAP_VERSION_NO_SNAPSHOT, MAP_VERSION_NOT_FOUND, MAP_VERSION_NOT_PUBLISHED, MapDraft, MapImportOptions,
-  MapPublishOptions, MapReport, MapVersionStatus, MapVersionSummary, PublishedBuilding, PublishedFloor, PublishedGraph, PublishedMap, PlaceNode,
+  MapPublishOptions, MapReport, MapRollbackOptions, MapVersionStatus, MapVersionSummary, PublishedBuilding, PublishedFloor, PublishedGraph, PublishedMap, PlaceNode,
 } from "../../../domain/repositories/IIndoorMapRepository";
 import { inTransaction } from "./inTransaction";
 
@@ -119,7 +119,7 @@ export class PostgresIndoorMapRepository implements IIndoorMapRepository {
     });
   }
 
-  async rollback(id: string): Promise<Result<MapReport>> {
+  async rollback(id: string, options: MapRollbackOptions = {}): Promise<Result<MapReport>> {
     return this.exclusively("Failed to roll back map version", async (client) => {
       const loaded = await loadVersion(client, id);
       if (!loaded) return Result.fail(MAP_VERSION_NOT_FOUND);
@@ -133,7 +133,9 @@ export class PostgresIndoorMapRepository implements IIndoorMapRepository {
       const { rows } = await client.query<RoomRow>(
         `SELECT ${ROOM_COLUMNS} FROM rooms WHERE id = ANY($1) ORDER BY id FOR UPDATE`, [snapshot.map((change) => change.id)]
       );
-      const plan = revertRooms(id, snapshot, rows);
+      // Откат самого списка его же строками не удерживается
+      const listed = version.kind === "plan" ? await findListed(client, rows) : undefined;
+      const plan = revertRooms(id, snapshot, rows, { listed, allowReopen: options.allowReopen });
       const previous = previousId ? await loadVersion(client, previousId) : undefined;
       if (previous) plan.issues.push(...(await findTaken(client, previous.version)));
       const saved = { versionId: id, status, created: false, dryRun: false };
@@ -342,6 +344,15 @@ async function findLinked(client: PoolClient, packageName: string): Promise<Room
     [packageName]
   );
   return rows;
+}
+
+/** id тех кабинетов, что есть в опубликованном сейчас списке. */
+async function findListed(client: PoolClient, rooms: readonly RoomRow[]): Promise<Set<string>> {
+  const { rows } = await client.query<{ rooms: IncomingRoom[] }>(
+    "SELECT rooms FROM map_versions WHERE package = $1 AND status = 'published'", [ROOMS_PACKAGE]
+  );
+  const keys = new Set(rows.flatMap((list) => list.rooms.map(roomKey)));
+  return new Set(rooms.filter((room) => keys.has(roomKey(room))).map((room) => room.id));
 }
 
 /** Что пакет записал в каждый кабинет в последний раз: отличие от текущей записи — ручная правка. */

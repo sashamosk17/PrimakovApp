@@ -128,8 +128,13 @@ export interface RoomsFileCheck {
   rooms?: IncomingRoom[];
 }
 
+export const NOT_UTF8_MESSAGE = "Файл не в кодировке UTF-8: сохраните его как UTF-8 (в Excel — «CSV UTF-8»)";
+/** Символ замены появляется, когда байты другой кодировки читают как UTF-8. */
+export const isNotUtf8 = (text: string): boolean => text.includes("\uFFFD");
+
 export function parseRoomsFile(content: string): RoomsFileCheck {
   const text = content.replace(/^\uFEFF/, "");
+  if (isNotUtf8(text)) return { issues: [importError("encoding", "", NOT_UTF8_MESSAGE)] };
   const { records, issues } = /^\s*[[{]/.test(text) ? readJson(text) : readCsv(text);
   if (hasErrors(issues)) return { issues: limitIssues(issues) };
   if (records.length === 0) return { issues: [importError("empty", "", "В файле нет кабинетов")] };

@@ -19,6 +19,7 @@ import 'providers/ui_provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'services/cache/offline_cache_service.dart';
 import 'config/app_theme.dart';
+import 'config/font_licenses.dart';
 import 'config/app_colors.dart';
 import 'config/app_spacing.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -27,6 +28,7 @@ import 'widgets/error_boundary.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   GlobalErrorHandler.init();
+  registerFontLicenses();
   await Hive.initFlutter();
   await OfflineCacheService().init();
   await initializeDateFormatting('ru', null);

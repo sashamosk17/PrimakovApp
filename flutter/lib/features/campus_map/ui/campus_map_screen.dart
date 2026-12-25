@@ -271,14 +271,34 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     ..addPostFrameCallback((_) {
         if (!mounted) return;
         final loc = AppLocalizations.of(context);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        final messenger = _messenger = ScaffoldMessenger.of(context);
+        // Повторная неудача заменяет сообщение, а не встаёт за ним в очередь
+        if (_message != null) messenger.removeCurrentSnackBar();
+        final message = _message = messenger.showSnackBar(SnackBar(
           content: Text(loc.translate(key)),
           action: onRetry == null ? null : SnackBarAction(label: loc.translate('retry'), onPressed: onRetry),
         ));
+        message.closed.then((_) {
+          if (_message == message) _message = null;
+        });
       });
+
+  ScaffoldMessengerState? _messenger;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _message;
+
+  /// Сообщение с кнопкой само не исчезает, а «Повторить» без карты повторять нечего.
+  void _dropMessage() {
+    final messenger = _messenger;
+    if (_message == null || messenger == null) return;
+    // Дерево сейчас разбирается, менять его можно только после кадра
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (messenger.mounted) messenger.removeCurrentSnackBar();
+    });
+  }
 
   @override
   void dispose() {
+    _dropMessage();
     _searchPause?.cancel();
     _nav.dispose();
     _query.dispose();
@@ -336,6 +356,10 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
 
   void _pick(RouteField field) {
     _nav.pick(field);
+    _openSearch();
+  }
+
+  void _openSearch() {
     _searchPause?.cancel();
     _searchFocus.requestFocus();
   }
@@ -725,6 +749,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
               hint: _isDirectory ? loc.translate('roomsSearch') : (_nav.picking == null ? null : loc.translate('campusRoutePickTitle')),
               onBack: _back,
               onSubmit: _isDirectory ? _roomFocus.unfocus : _submitSearch,
+              onTap: _isDirectory ? null : _openSearch,
               onClear: () => _isDirectory ? _roomQuery.clear() : (_query.text.isEmpty ? _closeSearch() : _query.clear()),
             ),
             if (hasModes) ...[const SizedBox(height: 8), _ModeSwitch(isDirectory: _isDirectory, onChanged: (v) => _setMode(isDirectory: v))],

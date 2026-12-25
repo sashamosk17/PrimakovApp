@@ -26,6 +26,11 @@ export interface MapImportOptions extends MapPublishOptions {
   dryRun: boolean;
 }
 
+export interface MapRollbackOptions {
+  /** Подтверждение: после отката служебный кабинет станет открытым всем. */
+  allowReopen?: boolean;
+}
+
 export interface MapReport {
   /** false — есть ошибки, в БД ничего не изменилось. */
   ok: boolean;
@@ -119,7 +124,7 @@ export interface IIndoorMapRepository {
   /** Повтор того же содержимого новую версию не создаёт. */
   importVersion(draft: MapDraft, options: MapImportOptions): Promise<Result<MapReport>>;
   publish(id: string, options: MapPublishOptions): Promise<Result<MapReport>>;
-  rollback(id: string): Promise<Result<MapReport>>;
+  rollback(id: string, options?: MapRollbackOptions): Promise<Result<MapReport>>;
   listVersions(): Promise<Result<MapVersionSummary[]>>;
   getPublishedMaps(): Promise<Result<PublishedMap[]>>;
   getPublishedGraphs(): Promise<Result<PublishedGraph[]>>;

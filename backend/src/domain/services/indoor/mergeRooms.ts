@@ -199,8 +199,29 @@ export function mergeRooms(input: MergeRoomsInput): RoomPlan {
   return { changes, issues, counts };
 }
 
+const listedWarning = (name: string): ImportIssue =>
+  importWarning("room_listed", "", `Кабинет ${name} есть в опубликованном списке кабинетов и не отключён`);
+
+/** Без подтверждения — ошибка, и откат не выполняется. */
+export function reopened(allowReopen: boolean, name: string): ImportIssue {
+  const issue = allowReopen ? importWarning : importError;
+  return issue("room_access_reopened", "", `Кабинет ${name}: после отката служебный кабинет станет открытым всем`);
+}
+
+export interface RevertOptions {
+  /** id кабинетов из опубликованного сейчас списка: откат плана их не отключает. */
+  listed?: ReadonlySet<string>;
+  /** Откат подтверждён, хотя служебный кабинет станет открытым. */
+  allowReopen?: boolean;
+}
+
 /** Возврат к состоянию до версии. Поля, которые после публикации изменил кто-то ещё, остаются и попадают в отчёт. */
-export function revertRooms(versionId: string, snapshot: readonly RoomChange[], current: readonly RoomRow[]): RoomPlan {
+export function revertRooms(
+  versionId: string,
+  snapshot: readonly RoomChange[],
+  current: readonly RoomRow[],
+  { listed = new Set<string>(), allowReopen = false }: RevertOptions = {}
+): RoomPlan {
   const issues: ImportIssue[] = [];
   const counts: RoomCounts = { created: 0, updated: 0, deactivated: 0, unlinked: 0 };
   const rows = new Map(current.map((row) => [row.id, row]));
@@ -216,6 +237,12 @@ export function revertRooms(versionId: string, snapshot: readonly RoomChange[], 
         issues.push(importWarning("room_in_use", "", `Кабинет ${name} есть на опубликованном плане и не отключён`));
         continue;
       }
+      if (listed.has(id)) {
+        issues.push(listedWarning(name));
+        counts.unlinked++;
+        changes.push({ id, building, number, before: now, after: { ...now, mapKey: null, mapVersionId: null } });
+        continue;
+      }
       if (isEdited(row, after)) issues.push(importWarning("room_edited", "", `Кабинет ${name} отключён; ручные правки в записи сохранены`));
       counts.deactivated++;
       changes.push({ id, building, number, before: now, after: { ...now, isActive: false, mapKey: null, mapVersionId: null } });
@@ -225,8 +252,15 @@ export function revertRooms(versionId: string, snapshot: readonly RoomChange[], 
     const kept = changed.filter((key) => now[key] !== after[key]);
     if (kept.length > 0) issues.push(importWarning("room_edited", "", `Кабинет ${name}: исправленные вручную поля не изменены (${kept.join(", ")})`));
     const restored = Object.fromEntries(changed.filter((key) => !kept.includes(key)).map((key) => [key, before[key]]));
+    const reverted: RoomValues = { ...now, ...restored };
+    if (listed.has(id) && now.isActive && !reverted.isActive) {
+      issues.push(listedWarning(name));
+      reverted.isActive = true;
+    }
+    // Как и публикация (room_access_differs): служебный кабинет не открывается ученикам молча
+    if (now.access === "staff" && reverted.access === "all" && reverted.isActive) issues.push(reopened(allowReopen, name));
     counts.updated++;
-    changes.push({ id, building, number, before: now, after: { ...now, ...restored } });
+    changes.push({ id, building, number, before: now, after: reverted });
   }
   return { changes, issues, counts };
 }

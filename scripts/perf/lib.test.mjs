@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compare, deviceMetrics, parseMeminfo, webReport } from './lib.mjs';
+import { compare, deviceMetrics, missingMetrics, parseMeminfo, webReport } from './lib.mjs';
 
 test('видеопамять и буферы экрана не путаются', () => {
-  const m = parseMeminfo('  Native Heap   102400   1\n   EGL mtrack   204800  2\n    GL mtrack   512000   3\n      Unknown    10240\n           TOTAL PSS:   1024000   TOTAL RSS: 5');
-  assert.deepEqual(m, { pss: 1000, gl: 500, egl: 200, native: 100, unknown: 10 });
+  const m = parseMeminfo('  Native Heap   102400   1\n   EGL mtrack   204800  2\n    GL mtrack   512000   3\n      Unknown    10240\n           TOTAL PSS:   1024000   TOTAL RSS:   2048000');
+  assert.deepEqual(m, { pss: 1000, rss: 2000, gl: 500, egl: 200, native: 100, unknown: 10 });
 });
 
 test('рост сверх допуска — провал, старое превышение цели — нет', () => {
@@ -32,6 +32,22 @@ test('неполные данные — ошибка, а не «ok»', () => {
   assert.throws(() => webReport(dir), /canvaskit/);
   assert.throws(() => deviceMetrics([{ mode: 'memory', problem: 'crash', steps: [] }]), /crash/);
   assert.throws(() => deviceMetrics([{ mode: 'memory', problem: null, steps: [] }]), /нет шагов/);
+});
+
+test('показатель, которого в прогоне не оказалось, не считается успехом', () => {
+  const budget = JSON.parse(readFileSync(new URL('./budget.json', import.meta.url), 'utf8'));
+  const open = { step: 'open', uiP50: 1, uiP95: 1, uiP99: 1, uiMax: 1, rasterP50: 1, rasterP95: 1, rasterP99: 1, rasterMax: 1, firstImageMs: 1, interactiveMs: 1, sharpMs: 1 };
+  const lost = step => { const runs = [{ mode: 'frames', coldStartMs: 400, steps: [step] }]; return missingMetrics(deviceMetrics(runs), budget, runs); };
+  assert.deepEqual(lost(open), []);
+  assert.deepEqual(lost({ ...open, sharpMs: undefined }), ['mapSharpMs']);
+  assert.ok(lost({ ...open, rasterP99: 0 }).includes('mapRasterP99Ms'), 'ноль — это пропавшие кадры');
+  const memory = [{ mode: 'memory', coldStartMs: 400, steps: [{ step: 'open', memory: { pss: 1 }, peak: { pss: 1 } }] }];
+  assert.deepEqual(missingMetrics(deviceMetrics(memory), budget, memory), ['indoorMemoryMb']);
+});
+
+test('после карты памяти стало меньше — это ноль, а не пропуск', () => {
+  const steps = [['blank', 100], ['canteenClosed', 200], ['mapClosed', 190]].map(([step, pss]) => ({ step, memory: { pss }, peak: { pss } }));
+  assert.equal(deviceMetrics([{ scenario: 'app', mode: 'memory', steps }]).retainedAfterMapMb, 0);
 });
 
 test('память считается и от пустой страницы, и от «Главной»', () => {

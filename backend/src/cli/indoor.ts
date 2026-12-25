@@ -14,6 +14,7 @@ import { ImportRoomsUseCase } from "../application/campus/ImportRoomsUseCase";
 import { ListMapVersionsUseCase } from "../application/campus/ListMapVersionsUseCase";
 import { PublishMapVersionUseCase } from "../application/campus/PublishMapVersionUseCase";
 import { RollbackMapVersionUseCase } from "../application/campus/RollbackMapVersionUseCase";
+import { isNotUtf8, NOT_UTF8_MESSAGE } from "../domain/services/indoor/roomsFile";
 import { IIndoorMapRepository, MapReport, MapVersionStatus } from "../domain/repositories/IIndoorMapRepository";
 import { closeDatabasePool, createDatabasePool } from "../infrastructure/config/database";
 import { isDemoMode } from "../infrastructure/config/validateEnv";
@@ -28,17 +29,18 @@ const USAGE = `Использование:
   npm run indoor -- rooms <файл.csv|json> [--dry-run]
   npm run indoor -- list
   npm run indoor -- publish <id версии>
-  npm run indoor -- rollback <id версии>`;
+  npm run indoor -- rollback <id версии> [--allow-reopen]`;
 
 const DRY_RUN = "--dry-run";
 const PUBLISH = "--publish";
+const ALLOW_REOPEN = "--allow-reopen";
 /** Команда → допустимые ключи и нужен ли аргумент. */
 const COMMANDS: Record<string, { argument?: "file" | "id"; flags: string[] }> = {
   import: { argument: "file", flags: [DRY_RUN, PUBLISH] },
   rooms: { argument: "file", flags: [DRY_RUN] },
   list: { flags: [] },
   publish: { argument: "id", flags: [] },
-  rollback: { argument: "id", flags: [] },
+  rollback: { argument: "id", flags: [ALLOW_REOPEN] },
 };
 const STATUS: Record<MapVersionStatus, string> = { draft: "черновик", published: "опубликована", archived: "в архиве" };
 
@@ -84,7 +86,10 @@ function prepareCommand(name: string, argument: string, flags: string[], io: Ind
   const { demoMode } = io;
   const dryRun = flags.includes(DRY_RUN);
   if (name === "publish") return (repository) => new PublishMapVersionUseCase(repository).execute(argument, { demoMode });
-  if (name === "rollback") return (repository) => new RollbackMapVersionUseCase(repository).execute(argument);
+  if (name === "rollback") {
+    const allowReopen = flags.includes(ALLOW_REOPEN);
+    return (repository) => new RollbackMapVersionUseCase(repository).execute(argument, { allowReopen });
+  }
 
   let text: string;
   try {
@@ -92,6 +97,7 @@ function prepareCommand(name: string, argument: string, flags: string[], io: Ind
   } catch (error) {
     throw new Error(`Не удалось прочитать файл ${argument}: ${describeMessage(error)}`);
   }
+  if (isNotUtf8(text)) throw new Error(NOT_UTF8_MESSAGE);
   if (name === "rooms") return (repository) => new ImportRoomsUseCase(repository).execute(text, path.basename(argument), { dryRun, demoMode });
 
   let raw: unknown;

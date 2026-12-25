@@ -32,10 +32,9 @@ class CoverImage extends ImageProvider<(Object, int, int)> {
   @override
   ImageStreamCompleter loadImage((Object, int, int) key, ImageDecoderCallback decode) {
     final completer = source.loadImage(key.$1, (buffer, {getTargetSize}) => decode(buffer, getTargetSize: targetSize));
-    // Неудачу не запоминаем: после восстановления сети картинка загрузится снова
-    completer.addListener(ImageStreamListener((info, _) => info.dispose(), onError: (_, __) {
-      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
-    }));
+    // Неудачу не запоминаем: после восстановления сети картинка загрузится снова.
+    // Обычный слушатель здесь нельзя: пока он не снят, кадр не освобождается, даже если картинку уже никто не показывает
+    completer.addEphemeralErrorListener((_, __) => scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key)));
     return completer;
   }
 

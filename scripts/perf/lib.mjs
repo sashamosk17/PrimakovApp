@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 export function parseMeminfo(text) {
   const mb = re => Math.round(Number(re.exec(text)?.[1] ?? 0) / 102.4) / 10;
   return {
-    pss: mb(/TOTAL PSS:\s+(\d+)/), gl: mb(/^\s+GL mtrack\s+(\d+)/m), egl: mb(/^\s+EGL mtrack\s+(\d+)/m),
+    pss: mb(/TOTAL PSS:\s+(\d+)/), rss: mb(/TOTAL RSS:\s+(\d+)/), gl: mb(/^\s+GL mtrack\s+(\d+)/m), egl: mb(/^\s+EGL mtrack\s+(\d+)/m),
     native: mb(/^\s+Native Heap\s+(\d+)/m), unknown: mb(/^\s+Unknown\s+(\d+)/m),
   };
 }
@@ -75,15 +75,17 @@ const screens = ['home', 'schedule', 'services', 'profile', 'canteen', 'map'];
 /** Показатели из результатов device.mjs. Берётся худший прогон: хороший бывает случайно. */
 export function deviceMetrics(results) {
   const metrics = {};
-  const worst = (name, value) => { if (value > 0) metrics[name] = Math.max(metrics[name] ?? 0, value); };
+  const worst = (name, value) => { if (Number.isFinite(value)) metrics[name] = Math.max(metrics[name] ?? 0, value); };
+  // Ноль у кадров и моментов открытия значит, что их не записали
+  const worstTime = (name, value) => worst(name, value || undefined);
   for (const { scenario = 'map', mode, coldStartMs, steps, problem } of results) {
     if (problem || !steps.length) throw Error(`Прогон ${mode} недействителен: ${problem ?? 'нет шагов'}`);
     worst('coldStartMs', coldStartMs);
     if (mode === 'frames') {
       for (const s of steps) {
-        for (const p of ['P50', 'P95', 'P99', 'Max']) { worst(`${scenario}Ui${p}Ms`, s[`ui${p}`]); worst(`${scenario}Raster${p}Ms`, s[`raster${p}`]); }
+        for (const p of ['P50', 'P95', 'P99', 'Max']) { worstTime(`${scenario}Ui${p}Ms`, s[`ui${p}`]); worstTime(`${scenario}Raster${p}Ms`, s[`raster${p}`]); }
         // Видно, отвечает и чётко — три разных момента: ни один не заменяет другой
-        if (s.step === 'open') { worst('mapFirstImageMs', s.firstImageMs); worst('mapInteractiveMs', s.interactiveMs); worst('mapSharpMs', s.sharpMs); }
+        if (s.step === 'open') { worstTime('mapFirstImageMs', s.firstImageMs); worstTime('mapInteractiveMs', s.interactiveMs); worstTime('mapSharpMs', s.sharpMs); }
       }
     } else if (scenario === 'app') {
       const pss = name => steps.find(s => s.step === name)?.memory?.pss;
@@ -104,6 +106,15 @@ export function deviceMetrics(results) {
     }
   }
   return metrics;
+}
+
+/** Показатели бюджета, которые эти прогоны обязаны были дать, но не дали: переименованный шаг не должен выглядеть как «ok». */
+export function missingMetrics(metrics, budget, results) {
+  const runs = new Set(results.map(({ scenario = 'map', mode }) => `${scenario} ${mode === 'full' ? 'memory' : mode}`));
+  return Object.entries(budget).filter(([name, { method }]) => {
+    const [, scenario = 'map', mode] = /^device\.mjs (?:(app|map) )?(\w+)/.exec(method) ?? [];
+    return (runs.has(`${scenario} ${mode}`) || method.startsWith('check.mjs --device')) && metrics[name] === undefined;
+  }).map(([name]) => name);
 }
 
 /** Провал — рост относительно baseline сверх допуска. Недостигнутая цель при этом только предупреждение. */

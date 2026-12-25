@@ -33,7 +33,7 @@ import {
 import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
 import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
 import { adminUpdateRequestSchema, requestIdParamsSchema, requestListQuerySchema } from "../../domain/validation/requestSchemas";
-import { importMapQuerySchema, mapVersionIdParamsSchema } from "../../domain/validation/campusSchemas";
+import { importMapQuerySchema, mapVersionIdParamsSchema, rollbackMapQuerySchema } from "../../domain/validation/campusSchemas";
 import { importMeshGradesSchema } from "../../domain/validation/gradeSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { AdminController } from "../controllers/AdminController";
@@ -157,7 +157,12 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     router.get("/campus/versions", asyncHandler(campus.listVersions));
     router.post("/campus/import", validateQuery(importMapQuerySchema), asyncHandler(campus.importPackage));
     router.post("/campus/versions/:id/publish", validateParams(mapVersionIdParamsSchema), asyncHandler(campus.publish));
-    router.post("/campus/versions/:id/rollback", validateParams(mapVersionIdParamsSchema), asyncHandler(campus.rollback));
+    router.post(
+      "/campus/versions/:id/rollback",
+      validateParams(mapVersionIdParamsSchema),
+      validateQuery(rollbackMapQuerySchema),
+      asyncHandler(campus.rollback)
+    );
   }
 
   // Dashboard Overview

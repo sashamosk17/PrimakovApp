@@ -1,9 +1,10 @@
 import { randomUUID } from "crypto";
 import {
   IIndoorMapRepository, MAP_VERSION_NOT_FOUND, MAP_VERSION_NOT_PUBLISHED, MapDraft, MapImportOptions, MapPublishOptions,
-  MapReport, MapVersionSummary, PlaceNode, PublishedFloor, PublishedGraph, PublishedMap,
+  MapReport, MapRollbackOptions, MapVersionSummary, PlaceNode, PublishedFloor, PublishedGraph, PublishedMap,
 } from "../../../domain/repositories/IIndoorMapRepository";
 import { hasErrors, importError, importWarning, ImportIssue, IndoorPackage } from "../../../domain/entities/IndoorMap";
+import { reopened } from "../../../domain/services/indoor/mergeRooms";
 import { Result } from "../../../shared/Result";
 
 interface StoredVersion {
@@ -46,14 +47,16 @@ export class MockIndoorMapRepository implements IIndoorMapRepository {
     return Result.ok(report(version.package, version, issues));
   }
 
-  async rollback(id: string): Promise<Result<MapReport>> {
+  async rollback(id: string, options: MapRollbackOptions = {}): Promise<Result<MapReport>> {
     const version = this.versions.find((v) => v.summary.id === id);
     if (!version) return Result.fail(MAP_VERSION_NOT_FOUND);
     if (version.summary.status !== "published") return Result.fail(MAP_VERSION_NOT_PUBLISHED);
-    version.summary.status = "archived";
     const previous = this.versions.find((v) => v.summary.id === version.previousId);
+    const issues = previous ? reopenedRooms(version.package, previous.package, options.allowReopen ?? false) : [];
+    if (hasErrors(issues)) return Result.ok(report(version.package, version, issues));
+    version.summary.status = "archived";
     if (previous) previous.summary.status = "published";
-    return Result.ok({ ...report(version.package, version, []), restoredVersionId: previous?.summary.id ?? null });
+    return Result.ok({ ...report(version.package, version, issues), restoredVersionId: previous?.summary.id ?? null });
   }
 
   async listVersions(): Promise<Result<MapVersionSummary[]>> {
@@ -98,6 +101,14 @@ export class MockIndoorMapRepository implements IIndoorMapRepository {
     version.summary.status = "published";
     version.summary.publishedAt = new Date();
   }
+}
+
+/** Кабинеты, служебные сейчас и открытые в версии, к которой вернёт откат. */
+function reopenedRooms(current: IndoorPackage, previous: IndoorPackage, allowReopen: boolean): ImportIssue[] {
+  const rooms = (pkg: IndoorPackage) => pkg.buildings.flatMap((b) => b.floors.flatMap((f) => f.spaces
+    .filter((s) => s.number !== undefined).map((s) => ({ name: `${b.code} / ${s.number}`, staff: s.access === "staff" }))));
+  const closed = new Set(rooms(current).filter((room) => room.staff).map((room) => room.name));
+  return rooms(previous).filter((room) => !room.staff && closed.has(room.name)).map((room) => reopened(allowReopen, room.name));
 }
 
 function publicationIssues(pkg: IndoorPackage, publish: boolean, demoMode: boolean): ImportIssue[] {

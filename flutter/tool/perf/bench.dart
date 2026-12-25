@@ -55,7 +55,7 @@ Future<void> main() async {
       await runApplication(dio: dio, network: network, blank: blank);
     } else {
       await step('blank', () async {});
-      await runMap(config['mode'] as String);
+      await runMap(config['mode'] as String, isWarm: config['warm'] == true);
     }
   } catch (e, s) {
     say({'event': 'error', 'message': '$e'.split('\n').first});

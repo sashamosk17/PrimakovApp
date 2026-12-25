@@ -232,6 +232,33 @@ void main() {
     expect(find.byType(CampusSearchResults), findsNothing);
   });
 
+  testWidgets('сразу после закрытия поиска нажатие на поле открывает его снова', (tester) async {
+    await open(tester);
+    await tester.tap(find.byType(TextField));
+    await settle(tester, 3);
+    await tester.tap(find.byTooltip('Закрыть'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(CampusSearchResults), findsNothing);
+    await tester.tap(find.byType(TextField));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(CampusSearchResults), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets('сообщение с «Повторить» уходит вместе с картой', (tester) async {
+    broken = {'/campus/indoor'};
+    await pumpApp(tester, const Scaffold(body: Text('Урок')), reply: reply);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const CampusMapScreen(roomId: 'room-DEMO-1-205')));
+    await settle(tester);
+    expect(find.byType(SnackBar), findsOneWidget);
+    navigator.pop();
+    await settle(tester);
+    expect(find.text('Урок'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('нажатие на вход открывает его карточку', (tester) async {
     await open(tester);
     final state = view(tester);
