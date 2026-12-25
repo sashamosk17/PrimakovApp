@@ -11,14 +11,9 @@ class AnnouncementService {
 
   Future<List<Announcement>> getAnnouncements() async {
     try {
-      print('🔄 Getting announcements');
-
       final response = await _dio.get('/announcements');
 
-      print('✅ Announcements response status: ${response.statusCode}');
-
       if (response.data == null) {
-        print('⚠️ Response data is null');
         return [];
       }
 
@@ -30,7 +25,6 @@ class AnnouncementService {
 
       final dataField = responseData['data'];
       if (dataField == null) {
-        print('⚠️ Data field is null');
         return [];
       }
 
@@ -38,27 +32,19 @@ class AnnouncementService {
         final announcements = dataField
             .map((e) => Announcement.fromJson(e as Map<String, dynamic>))
             .toList();
-        print('✅ Loaded ${announcements.length} announcements');
         return announcements;
       } else {
-        print('⚠️ Data field is not a list: ${dataField.runtimeType}');
         return [];
       }
 
-    } on DioException catch (e) {
-      print('❌ Announcements error: ${e.message}');
+    } on DioException {
       rethrow;
     }
   }
 
   Future<Announcement> getAnnouncementByCategory(String category) async {
     try {
-      print('🔄 Getting announcement by category: $category');
-      
       final response = await _dio.get('/announcements/category/$category');
-
-      print('✅ Category response status: ${response.statusCode}');
-      print('📦 Category response data: ${response.data}');
 
       if (response.data == null) {
         throw Exception('Response data is null');
@@ -77,8 +63,7 @@ class AnnouncementService {
 
       return Announcement.fromJson(dataField as Map<String, dynamic>);
       
-    } on DioException catch (e) {
-      print('❌ Category error: ${e.message}');
+    } on DioException {
       rethrow;
     }
   }

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../models/api_models.dart';
+import '../diagnostics/app_log.dart';
 
 class CanteenService {
   final Dio _dio;
@@ -51,43 +52,27 @@ class CanteenService {
 
   Future<List<CanteenMenu>> getTodaysMenuList() async {
     try {
-      print('🌐 [CanteenService] Requesting /canteen/menu/today');
       final response = await _dio.get('/canteen/menu/today');
-      print('📦 [CanteenService] Raw response: ${response.data}');
 
       final apiResponse = ApiResponse<dynamic>.fromJson(
         response.data,
         (data) => data,
       );
 
-      print('✅ [CanteenService] API Response status: ${apiResponse.status}');
-      print('📊 [CanteenService] API Response data type: ${apiResponse.data.runtimeType}');
-
       if (apiResponse.isSuccess && apiResponse.data != null) {
         // Backend returns array of menus
         if (apiResponse.data is List) {
-          print('📋 [CanteenService] Data is List with ${(apiResponse.data as List).length} items');
           final menus = (apiResponse.data as List)
-              .map((json) {
-                print('🍴 [CanteenService] Parsing menu: $json');
-                return CanteenMenu.fromJson(json as Map<String, dynamic>);
-              })
+              .map((json) => CanteenMenu.fromJson(json as Map<String, dynamic>))
               .toList();
-          print('✅ [CanteenService] Successfully parsed ${menus.length} menus');
           return menus;
-        } else {
-          print('⚠️ [CanteenService] Data is not a List: ${apiResponse.data}');
         }
-      } else {
-        print('❌ [CanteenService] API response not successful or data is null');
       }
       return [];
     } on DioException catch (e) {
-      print('❌ [CanteenService] DioException: ${e.message}');
-      print('❌ [CanteenService] Response: ${e.response?.data}');
       throw Exception(_extractErrorMessage(e, 'Failed to load today menu'));
-    } catch (e) {
-      print('❌ [CanteenService] Unexpected error: $e');
+    } catch (e, stack) {
+      AppLog.failure('canteen', e, stack);
       rethrow;
     }
   }

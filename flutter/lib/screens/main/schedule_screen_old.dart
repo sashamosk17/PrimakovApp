@@ -47,12 +47,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   Future<void> _loadScheduleForDate(DateTime date) async {
     final userId = ref.read(authProvider).userId;
     if (userId == null) {
-      print('❌ User not authenticated');
       return;
     }
 
     final dateString = date.toIso8601String().split('T')[0];
-    print('📅 Loading schedule for userId: $userId, date: $dateString');
 
     await ref.read(scheduleProvider.notifier).fetchSchedule(
       userId,
@@ -919,5 +917,4 @@ class FullScreenDialogRoute<T> extends PageRoute<T> {
   @override
   bool get barrierDismissible => true;
 }
-
 

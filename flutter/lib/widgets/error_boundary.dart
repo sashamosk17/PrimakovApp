@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../config/app_colors.dart';
+import '../services/diagnostics/app_log.dart';
 
 /// Global Error Handler & Error Boundary for PrimakovApp
 /// Intercepts framework-level render/build errors and asynchronous exceptions,
@@ -23,14 +24,10 @@ class GlobalErrorHandler {
     // 2. Intercept synchronous Flutter framework errors
     final originalOnError = FlutterError.onError;
     FlutterError.onError = (FlutterErrorDetails details) {
-      // Log error safely without crashing the isolate
-      debugPrint('🚨 [FlutterError caught]: ${details.exceptionAsString()}');
-      if (kDebugMode && details.stack != null) {
-        debugPrint(details.stack.toString());
-      }
+      AppLog.failure('flutter', details.exception, details.stack);
 
-      // Allow original handler if present, but prevent re-throwing fatal crash
-      if (originalOnError != null) {
+      // Стандартный обработчик печатает текст исключения, а в нём бывает кусок ответа сервера: только в отладке
+      if (kDebugMode && originalOnError != null) {
         try {
           originalOnError(details);
         } catch (_) {}
@@ -39,10 +36,7 @@ class GlobalErrorHandler {
 
     // 3. Intercept uncaught asynchronous errors in the root isolate
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-      debugPrint('🚨 [PlatformDispatcher caught async error]: $error');
-      if (kDebugMode) {
-        debugPrint(stack.toString());
-      }
+      AppLog.failure('async', error, stack);
       return true; // Mark as handled so app process is not terminated
     };
   }

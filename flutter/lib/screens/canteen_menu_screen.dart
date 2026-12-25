@@ -308,16 +308,8 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
     _sectionIndices.clear();
     final List<Widget> items = [];
 
-    print('🎨 [CanteenScreen] Building list items...');
-    print('🎨 [CanteenScreen] Menus: ${menus?.length ?? 0}');
-
     if (menus == null || menus.isEmpty) {
-      print('⚠️ [CanteenScreen] No menus to display');
       return items;
-    }
-
-    for (final menu in menus) {
-      print('🎨 [CanteenScreen] Menu: ${menu.mealType}, items: ${menu.items.length}');
     }
 
     for (final mealType in _mealTypes) {
@@ -326,13 +318,9 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
       for (final menu in menus) {
         // Фильтруем по mealType меню, а не по category блюда
         if (menu.mealType == mealType) {
-          print('✅ [CanteenScreen] Found menu for $mealType with ${menu.items.length} items');
           sectionItems.addAll(menu.items);
         }
       }
-
-      print('📊 [CanteenScreen] Section $mealType has ${sectionItems.length} items');
-
 
       // Если в секции есть блюда, добавляем заголовок и сами блюда в общий список
       if (sectionItems.isNotEmpty) {
@@ -420,7 +408,6 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
   // Остальная часть вашего кода (_buildFullMenuList, _buildSectionHeader и т.д.)
   // остается без изменений, так как она уже написана хорошо.
   // Я просто скопирую ее сюда для полноты.
-  
 
   Widget _buildSectionHeader(String title, IconData icon, int itemCount) {
     final isDark = Theme.of(context).brightness == Brightness.dark;

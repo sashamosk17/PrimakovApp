@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../models/api_models.dart';
+import '../diagnostics/app_log.dart';
 import '../../config/api_config.dart';
 
 class ScheduleService {
@@ -11,12 +12,7 @@ class ScheduleService {
 
  Future<Schedule> getScheduleByDate(String groupId, String date) async {
   try {
-    print('🔄 Getting schedule for group: $groupId, date: $date');
-    
     final response = await _dio.get('/schedule/user/$groupId/$date');
-
-    print('✅ Schedule response status: ${response.statusCode}');
-    print('📦 Schedule response data: ${response.data}');
 
     if (response.data == null) {
       throw Exception('Response data is null');
@@ -31,7 +27,6 @@ class ScheduleService {
     final dataField = responseData['data'];
     if (dataField == null) {
       // Возвращаем пустое расписание вместо ошибки
-      print('⚠️ No schedule found for group $groupId on $date, returning empty schedule');
       return Schedule(
         id: 'empty-${DateTime.now().millisecondsSinceEpoch}',
         groupId: groupId,
@@ -41,32 +36,23 @@ class ScheduleService {
     }
 
     // 🔥 ПРОВЕРКА: Логируем перед парсингом
-    print('📝 Parsing schedule from: $dataField');
 
     final schedule = Schedule.fromJson(dataField as Map<String, dynamic>);
 
     // 🔥 ПРОВЕРКА: Логируем результат парсинга
-    print('✅ Parsed schedule: ${schedule.id}, lessons: ${schedule.lessons.length}');
 
     return schedule;
     
   } on DioException catch (e) {
-    print('❌ Schedule error: ${e.message}');
     throw Exception('Schedule service error: ${e.message}');
   } catch (e, stackTrace) {
-    print('❌ Unexpected error: $e');
-    print('📚 Stack trace: $stackTrace');
+    AppLog.failure('schedule', e, stackTrace);
     throw Exception('Unexpected error: $e');
   }
 }
   Future<Lesson> getLessonDetails(String lessonId) async {
     try {
-      print('🔄 Getting lesson details: $lessonId');
-      
       final response = await _dio.get('/schedule/$lessonId');
-
-      print('✅ Lesson response status: ${response.statusCode}');
-      print('📦 Lesson response data: ${response.data}');
 
       if (response.data == null) {
         throw Exception('Response data is null');
@@ -86,7 +72,6 @@ class ScheduleService {
       return Lesson.fromJson(dataField as Map<String, dynamic>);
       
     } on DioException catch (e) {
-      print('❌ Lesson error: ${e.message}');
       throw Exception('Lesson details error: ${e.message}');
     }
   }

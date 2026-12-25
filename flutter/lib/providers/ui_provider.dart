@@ -5,6 +5,7 @@ import 'auth_provider.dart' show tokenProvider;
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/diagnostics/app_log.dart';
 import '../models/api_models.dart';
 import '../services/api/user_service.dart';
 import 'user_provider.dart';
@@ -125,13 +126,12 @@ class UINotifier extends StateNotifier<UIState> {
       if (_userService != null) {
         try {
           await _userService!.updateNotificationSettings(settings);
-        } catch (err) {
-          print('Remote sync notification settings error: $err');
+        } catch (err, stack) {
+          AppLog.failure('settings.sync', err, stack);
         }
       }
-    } catch (e) {
-      // Handle save error - could show a snackbar or log
-      print('Error saving notification settings: $e');
+    } catch (e, stack) {
+      AppLog.failure('settings.save', e, stack);
     }
   }
 

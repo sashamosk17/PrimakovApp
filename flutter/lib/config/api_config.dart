@@ -3,6 +3,7 @@
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import '../services/diagnostics/app_log.dart';
 
 class ApiConfig {
   static final baseUrl =
@@ -55,22 +56,15 @@ class ApiConfig {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          // Заголовки (Authorization с JWT) и тела в лог не пишем; в релизе логов нет совсем
-          if (kDebugMode)
-            debugPrint('Request: ${options.method} ${options.uri.path}');
+          AppLog.request(options);
           return handler.next(options);
         },
         onResponse: (response, handler) {
-          if (kDebugMode)
-            debugPrint(
-                'Response: ${response.statusCode} ${response.requestOptions.uri.path}');
+          AppLog.request(response.requestOptions, status: response.statusCode);
           return handler.next(response);
         },
         onError: (DioException error, handler) {
-          if (kDebugMode) {
-            debugPrint(
-                'DioError: ${error.type} ${error.response?.statusCode} ${error.requestOptions.uri.path}');
-          }
+          AppLog.failure('http', error);
 
           final sent = error.requestOptions.headers['Authorization'];
           if (sent == null ||

@@ -94,9 +94,7 @@ class DeadlineNotifier extends StateNotifier<DeadlineState> {
       }).toList();
       
       state = state.copyWith(items: updatedItems);
-      print('✅ Deadline toggled locally: $deadlineId');
     } catch (e) {
-      print('❌ Failed to complete deadline: $e');
       state = state.copyWith(error: uiError(e));
       rethrow;
     }

@@ -30,5 +30,6 @@ analyzer:
   errors:
     missing_required_param: error
     missing_return: error
+    avoid_print: error
     todo: ignore
     deprecated_member_use_from_same_package: ignore
