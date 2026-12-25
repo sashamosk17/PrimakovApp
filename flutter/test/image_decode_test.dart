@@ -36,4 +36,51 @@ void main() {
     });
     expect((info!.image.width, info.image.height), (168, 112));
   });
+
+  testWidgets('кадр освобождается, когда картинку никто не показывает', (tester) async {
+    await tester.runAsync(() async {
+      imageCache
+        ..clear()
+        ..clearLiveImages();
+      final done = Completer<void>();
+      final stream = const CoverImage(_photo, width: 56, height: 56).resolve(ImageConfiguration.empty);
+      final listener = ImageStreamListener((info, _) {
+        info.dispose();
+        done.complete();
+      }, onError: done.completeError);
+      stream.addListener(listener);
+      await done.future;
+      stream.removeListener(listener);
+      imageCache.clear();
+      expect(imageCache.liveImageCount, 0);
+    });
+  });
+
+  testWidgets('неудача не запоминается: картинка загружается снова', (tester) async {
+    await tester.runAsync(() async {
+      final source = _BrokenImage();
+      for (var i = 1; i <= 2; i++) {
+        final failed = Completer<void>();
+        CoverImage(source, width: 56, height: 56)
+            .resolve(ImageConfiguration.empty)
+            .addListener(ImageStreamListener((_, __) {}, onError: (_, __) => failed.complete()));
+        await failed.future;
+        await Future<void>.delayed(Duration.zero);
+        expect(source.loads, i);
+      }
+    });
+  });
+}
+
+class _BrokenImage extends ImageProvider<_BrokenImage> {
+  int loads = 0;
+
+  @override
+  Future<_BrokenImage> obtainKey(ImageConfiguration configuration) async => this;
+
+  @override
+  ImageStreamCompleter loadImage(_BrokenImage key, ImageDecoderCallback decode) {
+    loads++;
+    return OneFrameImageStreamCompleter(Future.error(StateError('нет сети')));
+  }
 }
