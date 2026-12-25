@@ -1,4 +1,5 @@
 import { latest, schoolDate } from "../api/snapshot";
+import { logFailure } from "../app/logFailure";
 import { Icon } from "../components/ui/Icon";
 import React, { useId, useState, useCallback } from "react";
 import { apiClient } from "../api/client";
@@ -403,7 +404,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
       setIsDishModalOpen(false);
       await fetchMenu(selectedDate);
     } catch (err: any) {
-      console.error("Save dish error:", err);
+      logFailure("save dish", err);
     } finally {
       setIsSubmitting(false);
     }
@@ -430,7 +431,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
       showToast(`Блюдо «${dishTitle}» удалено`, "info");
       await fetchMenu(selectedDate);
     } catch (err: any) {
-      console.error("Delete dish error:", err);
+      logFailure("delete dish", err);
     }
   };
 
@@ -479,7 +480,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ isDemoMode }) => {
       setIsCopyWeekModalOpen(false);
       await fetchMenu(selectedDate);
     } catch (err: any) {
-      console.error("Copy week error:", err);
+      logFailure("copy week", err);
     } finally {
       setIsCopying(false);
     }

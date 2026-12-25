@@ -84,6 +84,7 @@ import { CreateNotificationsUseCase } from "./application/notification/CreateNot
 import { NotifyLeaveDecisionUseCase } from "./application/notification/NotifyLeaveDecisionUseCase";
 import { NotifySubstitutionUseCase } from "./application/notification/NotifySubstitutionUseCase";
 import { PurgeExpiredNotificationsUseCase } from "./application/notification/PurgeExpiredNotificationsUseCase";
+import { maskPath } from "./shared/maskPath";
 import { describeError } from "./shared/describeError";
 
 async function startServer() {
@@ -208,7 +209,7 @@ async function startServer() {
 
     // Logging middleware
     app.use((req, res, next) => {
-      console.log(`${req.method} ${req.path}`);
+      console.log(`${req.method} ${maskPath(req.path)}`);
       next();
     });
 
