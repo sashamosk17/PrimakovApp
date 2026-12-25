@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -14,7 +13,7 @@ Future<String?> pickAvatar() async {
     requestFullMetadata: false,
   );
   if (file == null) return null;
-  return compute(encodeAvatar, await file.readAsBytes());
+  return encodeAvatar(await file.readAsBytes());
 }
 
 class AvatarSheet extends StatefulWidget {
