@@ -47,7 +47,7 @@ graph TD
 Точка входа: [flutter/lib/main.dart](../flutter/lib/main.dart)
 - `PrimakovApp` проверяет провайдер `isAuthenticatedProvider`:
   - `false` $\rightarrow$ `AuthNavigator`: стек авторизации (`LoginScreen`).
-  - `true` $\rightarrow$ `MainNavigator`: постоянный нижний бар (`BottomNavigationBar`) с 4 вкладками на базе `IndexedStack` (сохраняет состояние и скролл экранов):
+  - `true` $\rightarrow$ `MainNavigator`: постоянный нижний бар (`BottomNavigationBar`) с 4 вкладками на базе `IndexedStack`: вкладка строится при первом открытии, потом сохраняет состояние и скролл:
     1. **Tab 0 (`Home`)**: [HomeScreen](../flutter/lib/screens/main/home_screen.dart) — Bento Grid дашборд со сторис, балансом столовой, цитатой дня и новостями.
     2. **Tab 1 (`Schedule`)**: [ScheduleScreen](../flutter/lib/screens/main/schedule_screen.dart) — Календарная лента индивидуального расписания с деталями уроков и ДЗ.
     3. **Tab 2 (`Services`)**: [ServicesScreen](../flutter/lib/screens/main/services_screen.dart) — Каталог гимназических сервисов (Меню столовой, Рейтинг учителей, Аудитории кампуса, Заявки, Объявления, Дедлайны).
