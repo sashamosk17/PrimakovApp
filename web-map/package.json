@@ -1,0 +1,29 @@
+{
+  "name": "primakov-web-map",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "data": "node scripts/data.mjs",
+    "data:review": "node scripts/data.mjs review",
+    "predev": "npm run data",
+    "dev": "vite",
+    "test": "npm run data && node --test tests/*.test.*",
+    "typecheck": "tsc",
+    "prebuild": "npm test && npm run typecheck",
+    "build": "vite build",
+    "postbuild": "node scripts/data.mjs check-dist && node scripts/sizes.mjs",
+    "release": "node scripts/data.mjs check-release && npm run build",
+    "preview": "node scripts/serve.mjs",
+    "test:browser": "node --test tests/browser/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

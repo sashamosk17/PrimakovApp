@@ -71,6 +71,19 @@ jobs:
           npm run test:browser | tee "$RUNNER_TEMP/browser.tap"
           grep -Eq "^# pass [1-9]" "$RUNNER_TEMP/browser.tap"
         env: { CHROME_PATH: /usr/bin/google-chrome }
+  # Публичная карта: состав данных проверяется до сборки и после неё, размер ограничен бюджетом.
+  web-map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: web-map } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: web-map/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:browser
+        env: { CHROME_PATH: /usr/bin/google-chrome }
   flutter:
     runs-on: ubuntu-latest
     timeout-minutes: 15
