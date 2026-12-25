@@ -189,6 +189,8 @@ test('тайлы не нарисовались: видно сообщение, �
     OffscreenCanvas.prototype.getContext = () => null;
   }) });
   await page.waitForSelector('#status button', { timeout: 8000 });
+  // Сообщение не мешает двигать то, что нарисовалось
+  assert.equal(await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight * 0.8).id), 'map');
   await page.evaluate(() => window.repair());
   await page.click('#status button');
   await sharp(page);

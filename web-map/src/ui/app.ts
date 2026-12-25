@@ -18,6 +18,7 @@ const storedTheme = (): Theme | null => {
 export class App {
   readonly #root: HTMLElement;
   readonly #canvas: HTMLCanvasElement;
+  readonly #status: HTMLElement;
   readonly #campus: Campus;
   readonly #language: Language;
   readonly #view: MapView;
@@ -36,6 +37,7 @@ export class App {
   constructor(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLElement, raw: RawCampus) {
     this.#root = root;
     this.#canvas = canvas;
+    this.#status = status;
     this.#campus = new Campus(raw);
     this.#language = navigator.language.toLowerCase().startsWith('en') ? 'en' : 'ru';
     this.#theme = storedTheme() ?? (this.#system.matches ? 'dark' : 'light');
@@ -131,6 +133,8 @@ export class App {
     this.#keepFocus(this.#controls, () => this.#renderControls());
     const object = this.#campus.object(this.#selectedId);
     if (object) this.#keepFocus(this.#card, () => this.#renderCard(object));
+    // Новая тема рисуется с начала: прежнее сообщение о дырах к ней не относится
+    this.#status.replaceChildren();
     this.#view.set({ theme });
   }
 
