@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/api_models.dart';
 import '../services/api/auth_service.dart';
 import '../services/api/user_service.dart';
+import '../services/cache/offline_cache_service.dart';
+import '../services/diagnostics/app_log.dart';
 import '../config/api_config.dart';
 
 /// Auth State — добавляем currentUser
@@ -63,6 +65,9 @@ class AuthState {
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthService _authService;
   final UserService _userService;
+
+  /// Стирает офлайн-копии: после выхода на устройстве не остаётся оценок, расписания и планов.
+  final Future<void> Function()? _clearCache;
   static const String _tokenKey = 'auth_token';
   static const String _userIdKey = 'user_id';
   static const String _userRoleKey = 'user_role';
@@ -71,7 +76,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Флаг обязательной смены пароля кэшируется, чтобы перезапуск приложения не открывал главный экран.
   static const String _mustChangePasswordKey = 'user_must_change_password';
 
-  AuthNotifier(this._authService, this._userService) : super(const AuthState()) {
+  AuthNotifier(this._authService, this._userService, [this._clearCache]) : super(const AuthState()) {
     // Automatically logout if any backend call returns 401 (e.g. token expired)
     ApiConfig.onUnauthorized = () {
       logout();
@@ -259,6 +264,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
     // Clear from persistent storage
     await _clearAuth();
     state = const AuthState();
+    try {
+      await _clearCache?.call();
+    } catch (e) {
+      // Выйти важнее: копии привязаны к пользователю, и следующий их не увидит
+      AppLog.failure('logout', e);
+    }
   }
 
   void setLoading(bool isLoading) {
@@ -280,7 +291,7 @@ final userServiceProvider = Provider((ref) => UserService());
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final authService = ref.watch(authServiceProvider);
   final userService = ref.watch(userServiceProvider);
-  return AuthNotifier(authService, userService);
+  return AuthNotifier(authService, userService, () => ref.read(offlineCacheServiceProvider).clearAll());
 });
 
 /// Auth selectors
