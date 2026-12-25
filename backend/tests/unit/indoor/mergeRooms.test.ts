@@ -98,4 +98,40 @@ describe("Откат кабинетов", () => {
     expect(result.changes).toEqual([]);
     expect(codes(result)).toEqual(["warning room_in_use"]);
   });
+
+  const listed = new Set(["r1"]);
+
+  it("созданный кабинет из опубликованного списка не отключается, только отвязывается от плана", () => {
+    const result = revertRooms(VERSION, [{ id: "r1", building: "B", number: "101", before: null, after }], [row(after)], { listed });
+    expect(result.changes[0].after).toEqual({ ...after, mapKey: null, mapVersionId: null });
+    expect(result.counts).toEqual({ created: 0, updated: 0, deactivated: 0, unlinked: 1 });
+    expect(codes(result)).toEqual(["warning room_listed"]);
+  });
+
+  it("кабинет из списка, включённый этой версией, не отключается откатом", () => {
+    const off = { ...before, isActive: false };
+    const result = revertRooms(VERSION, [{ id: "r1", building: "B", number: "101", before: off, after }], [row(after)], { listed });
+    expect(result.changes[0].after).toEqual({ ...before, isActive: true });
+    expect(codes(result)).toEqual(["warning room_listed"]);
+  });
+
+  describe("служебный кабинет откат открывает только с подтверждением", () => {
+    const closed = { ...after, access: "staff" as const };
+    const snapshot = [{ id: "r1", building: "B", number: "101", before, after: closed }];
+
+    it("без подтверждения — ошибка", () => {
+      expect(codes(revertRooms(VERSION, snapshot, [row(closed)]))).toEqual(["error room_access_reopened"]);
+    });
+
+    it("с подтверждением — предупреждение, доступ возвращается", () => {
+      const result = revertRooms(VERSION, snapshot, [row(closed)], { allowReopen: true });
+      expect(codes(result)).toEqual(["warning room_access_reopened"]);
+      expect(result.changes[0].after.access).toBe("all");
+    });
+
+    it("отключаемый откатом кабинет никому не открывается", () => {
+      const off = [{ id: "r1", building: "B", number: "101", before: { ...before, isActive: false }, after: closed }];
+      expect(codes(revertRooms(VERSION, off, [row(closed)]))).toEqual([]);
+    });
+  });
 });

@@ -214,8 +214,30 @@ describe("/api/admin/campus", () => {
 
     await new Promise((resolve) => setImmediate(resolve));
     const logs = (await audit.getRecent()).value;
+    expect(logs.map((log) => log.action).sort()).toEqual([
+      "CREATE_CAMPUS_MAP", "CREATE_CAMPUS_MAP", "CREATE_CAMPUS_MAP", "CREATE_CAMPUS_MAP", "FAILED_CREATE_CAMPUS_MAP",
+    ]);
     expect(logs.every((log) => log.entity === "CAMPUS_MAP" && log.entityId === id)).toBe(true);
     expect(JSON.stringify(logs)).not.toMatch(/polygon|Приказ|n-101/);
+  });
+
+  it("откат, открывающий служебный кабинет: 409, с allowReopen=true — 200", async () => {
+    const closing = approvedPackage();
+    spaceOf(closing, "n-101").access = "staff";
+    const { post, get } = await createApp([approvedPackage(), closing]);
+    const { id } = (await get("/api/admin/campus/versions", "ADMIN")).body.data.find((v: { status: string }) => v.status === "published");
+    const rollback = `/api/admin/campus/versions/${id}/rollback`;
+
+    for (const path of [rollback, `${rollback}?allowReopen=false`]) {
+      const refused = await post(path);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error).toMatchObject({ code: "MAP_REJECTED", details: [expect.objectContaining({ code: "room_access_reopened" })] });
+    }
+    expect((await post(`${rollback}?allowReopen=1`)).status).toBe(400);
+
+    const confirmed = await post(`${rollback}?allowReopen=true`);
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data.issues).toEqual([expect.objectContaining({ severity: "warning", code: "room_access_reopened" })]);
   });
 
   it("dry-run отдаёт отчёт и ничего не сохраняет", async () => {

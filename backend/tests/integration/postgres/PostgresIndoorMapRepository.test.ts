@@ -8,8 +8,9 @@ import { GetIndoorGraphUseCase } from "../../../src/application/campus/GetIndoor
 import { GetIndoorIndexUseCase } from "../../../src/application/campus/GetIndoorIndexUseCase";
 import { ImportIndoorPackageUseCase } from "../../../src/application/campus/ImportIndoorPackageUseCase";
 import { ImportRoomsUseCase } from "../../../src/application/campus/ImportRoomsUseCase";
+import { parseRoomsFile } from "../../../src/domain/services/indoor/roomsFile";
 import {
-  MAP_VERSION_NOT_FOUND, MAP_VERSION_NOT_PUBLISHED, MapReport,
+  MAP_VERSION_NO_SNAPSHOT, MAP_VERSION_NOT_FOUND, MAP_VERSION_NOT_PUBLISHED, MapReport,
 } from "../../../src/domain/repositories/IIndoorMapRepository";
 import { PostgresIndoorMapRepository } from "../../../src/infrastructure/database/postgres/PostgresIndoorMapRepository";
 import { STORAGE_FAILURE } from "../../../src/shared/storageFailure";
@@ -380,6 +381,137 @@ describeWithDb("PostgresIndoorMapRepository (Postgres)", () => {
       expect(next.ok).toBe(false);
       expect(codes(next)).toEqual(["error room_access_differs"]);
       expect(await room("101")).toMatchObject({ access: "staff" });
+    });
+  });
+
+  describe("откат плана и опубликованный список кабинетов", () => {
+    const LIST = "building,number,floor\nB,101,1";
+
+    it("кабинет из списка остаётся включённым, повторная загрузка списка ничего не ломает", async () => {
+      const plan = await load(approvedPackage());
+      await loadRooms(LIST);
+
+      const report = (await repo.rollback(plan.versionId!)).value;
+
+      expect(report).toMatchObject({ ok: true, rooms: { deactivated: 3, unlinked: 1 } });
+      expect(codes(report)).toEqual(["warning room_listed"]);
+      expect(await room("101")).toMatchObject({ is_active: true, map_key: null, map_version_id: null });
+      expect(await room("201")).toMatchObject({ is_active: false });
+      expect(await loadRooms(LIST)).toMatchObject({ ok: true, created: false });
+      expect(await room("101")).toMatchObject({ is_active: true });
+    });
+
+    it("отменённый откатом список кабинет не удерживает", async () => {
+      const plan = await load(approvedPackage());
+      const list = await loadRooms(LIST);
+      await repo.rollback(list.versionId!);
+
+      await repo.rollback(plan.versionId!);
+
+      expect(await room("101")).toMatchObject({ is_active: false });
+    });
+  });
+
+  describe("откат, открывающий служебный кабинет", () => {
+    const student = { role: "STUDENT" as const, demoMode: false };
+    const floorFor = async () => JSON.stringify((await new GetFloorPlanUseCase(repo).execute("B", 1, student)).value);
+    const closing = () => changed((p) => { spaceOf(p, "n-101").access = "staff"; });
+    const state = async () => [await dump(), (await db.pool.query("SELECT * FROM map_publications ORDER BY id")).rows];
+
+    it("без подтверждения отклоняется целиком: для ученика этаж остаётся закрытым", async () => {
+      await load(approvedPackage());
+      const next = await load(closing());
+      const before = await state();
+
+      const report = (await repo.rollback(next.versionId!)).value;
+
+      expect(report).toMatchObject({ ok: false, status: "published" });
+      expect(codes(report)).toContain("error room_access_reopened");
+      expect(await state()).toEqual(before);
+      expect(await floorFor()).not.toContain("n-101");
+    });
+
+    it("с подтверждением выполняется с предупреждением", async () => {
+      await load(approvedPackage());
+      const next = await load(closing());
+
+      const report = (await repo.rollback(next.versionId!, { allowReopen: true })).value;
+
+      expect(report).toMatchObject({ ok: true, status: "archived" });
+      expect(codes(report)).toContain("warning room_access_reopened");
+      expect(await room("101")).toMatchObject({ access: "all" });
+      expect(await floorFor()).toContain("n-101");
+    });
+  });
+
+  describe("публикация сохранённой версии по id", () => {
+    const result = async () => {
+      const ids = new Map((await rooms()).map((r) => [r.id, `${r.building}/${r.number}`]));
+      const versionIds = (await versions()).map((v) => v.id);
+      const read = JSON.stringify([
+        (await repo.getPublishedMaps()).value,
+        (await repo.getPublishedGraphs()).value,
+        (await repo.getPublishedFloor("B", 1)).value,
+        (await rooms()).map(({ id: _id, created_at: _c, updated_at: _u, ...r }) => r),
+      ]);
+      return [...ids.keys(), ...versionIds].reduce((text, id) => text.split(id).join(ids.get(id) ?? "version"), read);
+    };
+
+    it("план: тот же результат, что у импорта с публикацией", async () => {
+      await load(approvedPackage());
+      const direct = await result();
+      await db.truncateAll();
+      const draft = await load(approvedPackage(), { publish: false });
+
+      const report = (await repo.publish(draft.versionId!, { demoMode: false })).value;
+
+      expect(report).toMatchObject({ ok: true, status: "published", rooms: { created: 4 } });
+      expect(await result()).toEqual(direct);
+    });
+
+    it("список кабинетов: тот же результат, что у загрузки", async () => {
+      const csv = "building,number,floor,name_ru,capacity,access,verified\nB,101,1,Физика,20,,да\nB,150,1,Архив,,staff,";
+      await loadRooms(csv);
+      const direct = await result();
+      await db.truncateAll();
+      const parsed = parseRoomsFile(csv).rooms!;
+      const draft = (await repo.importVersion(
+        { kind: "rooms", title: "Список кабинетов", source: "rooms.csv", rooms: parsed, checksum: "draft" },
+        { publish: false, dryRun: false, demoMode: false }
+      )).value;
+      expect(draft).toMatchObject({ ok: true, status: "draft" });
+      expect(await rooms()).toEqual([]);
+
+      const report = (await repo.publish(draft.versionId!, { demoMode: false })).value;
+
+      expect(report).toMatchObject({ ok: true, status: "published", rooms: { created: 2 } });
+      expect(await result()).toEqual(direct);
+    });
+  });
+
+  describe("отказ отката", () => {
+    const state = async () => [await dump(), (await db.pool.query("SELECT * FROM map_publications ORDER BY id")).rows];
+
+    it("у опубликованной версии нет снимка публикации", async () => {
+      const first = await load(approvedPackage());
+      await db.pool.query("DELETE FROM map_publications");
+      const before = await state();
+
+      expect((await repo.rollback(first.versionId!)).error).toBe(MAP_VERSION_NO_SNAPSHOT);
+      expect(await state()).toEqual(before);
+    });
+
+    it("сбой БД посреди записи оставляет всё как было", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const first = await load(approvedPackage());
+      const before = await state();
+      await db.pool.query("ALTER TABLE rooms ADD CONSTRAINT test_fail CHECK (number <> '202' OR is_active)");
+      try {
+        expect((await repo.rollback(first.versionId!)).error).toBe(STORAGE_FAILURE);
+        expect(await state()).toEqual(before);
+      } finally {
+        await db.pool.query("ALTER TABLE rooms DROP CONSTRAINT test_fail");
+      }
     });
   });
 

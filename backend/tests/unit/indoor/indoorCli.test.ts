@@ -1,7 +1,7 @@
 import { runIndoorCli } from "../../../src/cli/indoor";
 import { MockIndoorMapRepository } from "../../../src/infrastructure/database/memory/MockIndoorMapRepository";
 import { Result } from "../../../src/shared/Result";
-import { approvedPackage, indoorPackage } from "../../fixtures/indoorPackage";
+import { approvedPackage, indoorPackage, spaceOf } from "../../fixtures/indoorPackage";
 
 function createCli(files: Record<string, string> = {}, demoMode = false) {
   const repository = new MockIndoorMapRepository();
@@ -53,6 +53,27 @@ describe("npm run indoor", () => {
     const again = await run("rollback", id);
     expect(again.code).toBe(1);
     expect(again.output).toContain("Откатить можно только опубликованную версию");
+  });
+
+  it("откат, открывающий служебный кабинет, требует --allow-reopen", async () => {
+    const closing = approvedPackage();
+    spaceOf(closing, "n-101").access = "staff";
+    const { run, repository } = createCli({ ...plan, "closing.json": JSON.stringify(closing) });
+    await run("import", "plan.json", "--publish");
+    await run("import", "closing.json", "--publish");
+    const id = (await repository.listVersions()).value.find((v) => v.status === "published")!.id;
+
+    expect(await run("rollback", id)).toEqual({ code: 1, output: expect.stringContaining("room_access_reopened") });
+    expect(await run("rollback", id, "--allow-reopen")).toEqual({ code: 0, output: expect.stringContaining("room_access_reopened") });
+  });
+
+  it.each([["import", "plan.json"], ["rooms", "rooms.csv"]])("%s: файл не в UTF-8 — код 1, без подключения к БД", async (command, file) => {
+    // «Физика» в Windows-1251, прочитанная как UTF-8 — так это делает команда
+    const text = Buffer.concat([Buffer.from("building,number,floor,name_ru\nB,101,1,"), Buffer.from([0xd4, 0xe8, 0xe7, 0xe8, 0xea, 0xe0])]).toString("utf-8");
+    const { run, connect } = createCli({ [file]: text });
+
+    expect(await run(command, file)).toEqual({ code: 1, output: expect.stringContaining("UTF-8") });
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it("отказ: код 1 и каждая ошибка с кодом и путём", async () => {

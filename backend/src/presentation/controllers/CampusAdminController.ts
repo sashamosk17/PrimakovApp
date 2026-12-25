@@ -32,8 +32,10 @@ export class CampusAdminController {
   publish = async (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
     respondWithReport(res, next, await new PublishMapVersionUseCase(this.repository).execute(req.params.id, { demoMode: this.demoMode }));
 
-  rollback = async (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
-    respondWithReport(res, next, await new RollbackMapVersionUseCase(this.repository).execute(req.params.id));
+  rollback = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const allowReopen = req.query.allowReopen === "true";
+    return respondWithReport(res, next, await new RollbackMapVersionUseCase(this.repository).execute(req.params.id, { allowReopen }));
+  };
 }
 
 function rejectReport(res: Response, status: number, report: MapReport) {
