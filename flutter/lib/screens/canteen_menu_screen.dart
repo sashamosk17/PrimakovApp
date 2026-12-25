@@ -9,6 +9,7 @@ import '../models/api_models.dart';
 import '../providers/canteen_provider.dart';
 import '../widgets/soft_offline_badge.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import '../widgets/sized_image.dart';
 import '../widgets/tap_target.dart';
 
 class CanteenMenuScreen extends ConsumerStatefulWidget {
@@ -489,8 +490,8 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
               child: item.imageUrl != null
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        item.imageUrl!,
+                      child: Image(
+                        image: sizedImage(context, NetworkImage(item.imageUrl!), const Size(80, 80)),
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) => Icon(
                           LucideIcons.utensils,

@@ -1,3 +1,4 @@
+import '../../widgets/sized_image.dart';
 import '../../widgets/story_image.dart';
 /// Story Viewer Screen - Modern Instagram/Telegram style story viewer
 /// Immersive fullscreen canvas, frosted glass details card, interactive links, and gesture navigation.
@@ -550,7 +551,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   Widget _buildStoryVisual(Story story) {
     final image = storyImage(story.imageUrl);
     if (image == null) return _buildDefaultBackground(story.title);
-    return Image(image: image, fit: BoxFit.cover,
+    return Image(image: sizedImage(context, image, MediaQuery.sizeOf(context)), fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => _buildDefaultBackground(story.title));
   }
 
