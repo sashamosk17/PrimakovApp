@@ -49,4 +49,11 @@ describe("Файл списка кабинетов", () => {
   it("одинаковые номера в разных корпусах допустимы, корпус DEMO- — демонстрационный", () => {
     expect(parse("building,number,floor\nB,101,1\nDEMO-1,101,1").rooms!.map((r) => r.isDemo)).toEqual([false, true]);
   });
+
+  it("текст не в UTF-8 (CSV из Excel в CP1251) не принимается", () => {
+    const content = Buffer.concat([Buffer.from("building,number,floor,name_ru\nB,101,1,"), Buffer.from([0xd4, 0xe8, 0xe7])]).toString("utf-8");
+    const { rooms, issues } = parse(content);
+    expect(rooms).toBeUndefined();
+    expect(issues).toEqual([{ severity: "error", code: "encoding", path: "", message: expect.stringContaining("UTF-8") }]);
+  });
 });
