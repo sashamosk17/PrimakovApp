@@ -348,6 +348,21 @@ void main() {
     expect(view(tester).widget.indoor!.plan!.level, 2);
   });
 
+  testWidgets('кабинет открыт из поиска, а план не загрузился: об этом сказано, повтор помогает', (tester) async {
+    await open(tester);
+    broken = {'floors/2'};
+    await tester.enterText(find.byType(TextField), '205');
+    await settle(tester, 3);
+    await tester.tap(find.byType(ListTile).first);
+    await settle(tester);
+    expect(find.text('План этажа не загрузился'), findsOneWidget);
+    broken = {};
+    await tester.tap(find.text('Повторить'));
+    await settle(tester);
+    expect(find.text('План этажа не загрузился'), findsNothing);
+    expect(view(tester).widget.indoor!.plan!.level, 2);
+  });
+
   testWidgets('из урока: кабинет сразу открыт, «назад» возвращает к уроку', (tester) async {
     final lesson = Lesson.fromJson({..._lesson, 'roomId': 'room-DEMO-1-205'});
     await pumpApp(tester, LessonDetailScreen(lesson: lesson, date: DateTime(2027, 3, 2)), reply: reply);

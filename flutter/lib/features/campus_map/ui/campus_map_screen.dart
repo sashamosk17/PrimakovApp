@@ -439,7 +439,14 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   /// План открытого этажа и состояние его загрузки.
   AsyncValue<FloorPlan>? _watchFloor() {
     final building = _nav.building;
-    final floor = building == null ? null : ref.watch(floorPlanProvider((building: building, level: _nav.level)));
+    final provider = building == null ? null : floorPlanProvider((building: building, level: _nav.level));
+    final floor = provider == null ? null : ref.watch(provider);
+    if (provider != null) {
+      // На панели корпуса сбой виден сам, а карточка кабинета и маршрут её закрывают
+      ref.listen(provider, (_, next) {
+        if (next.hasError && !next.isLoading && (_nav.space != null || _nav.isRouting)) _say('campusPlanError', onRetry: () => ref.invalidate(provider));
+      });
+    }
     if (building == null || floor!.hasError || _plan?.building != building.code) _plan = null;
     if (floor?.valueOrNull case final plan?) _plan = plan;
     return floor;
