@@ -1,10 +1,10 @@
 import { Camera, lerpPose, type Padding, type Pose } from '../camera/camera.ts';
 import type { Campus, Language, RawCampus } from '../data/campus.ts';
-import { length, point, rect, scale, sub, type Point, type Rect } from '../geometry/geometry.ts';
+import { heightOf, length, point, rect, scale, sub, widthOf, type Point, type Rect } from '../geometry/geometry.ts';
 import { listenGestures } from '../interaction/gestures.ts';
 import { Projection, yawFor } from '../projection/projection.ts';
 import { Labels } from '../rendering/labels.ts';
-import { ObjectArtist } from '../rendering/scene-artist.ts';
+import { ObjectArtist, type Glow } from '../rendering/scene-artist.ts';
 import { Scene } from '../rendering/scene.ts';
 import { TileCache } from '../rendering/tile-cache.ts';
 import { createTileSource, type TileSource } from '../rendering/tile-source.ts';
@@ -39,12 +39,13 @@ export class MapView {
   readonly #raw: RawCampus;
   #source: TileSource;
   readonly #onSelect: (id: string | null) => void;
+  readonly #onHoles: () => void;
   readonly #calm = matchMedia('(prefers-reduced-motion: reduce)');
   #options: ViewOptions;
   #scene!: Scene;
   #cache: TileCache | undefined;
   #labels!: Labels;
-  #object: { readonly id: string; readonly artist: ObjectArtist } | undefined;
+  #object: { readonly id: string; readonly artist: ObjectArtist; glow?: Glow } | undefined;
   #pixelRatio = 1;
 
   #frame = 0;
@@ -63,8 +64,10 @@ export class MapView {
   /** Камера держит выбранный объект в кадре; false — карту с тех пор двигали рукой. */
   #isFollowing = false;
   #areLabelsMoving = false;
+  /** Камера или настройки изменились: тайлы и подписи пересчитает ближайший кадр. Событий от мыши бывает десять на кадр. */
+  #hasMoved = false;
 
-  constructor(canvas: HTMLCanvasElement, raw: RawCampus, campus: Campus, options: ViewOptions, onSelect: (id: string | null) => void) {
+  constructor(canvas: HTMLCanvasElement, raw: RawCampus, campus: Campus, options: ViewOptions, onSelect: (id: string | null) => void, onHoles: () => void) {
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) throw Error('Canvas 2D недоступен');
     this.#canvas = canvas;
@@ -72,6 +75,7 @@ export class MapView {
     this.#campus = campus;
     this.#options = options;
     this.#onSelect = onSelect;
+    this.#onHoles = onHoles;
     this.#raw = raw;
     this.#source = createTileSource(raw);
     listenGestures(canvas, {
@@ -95,7 +99,7 @@ export class MapView {
 
   get scene(): Scene { return this.#scene; }
   get labels(): Labels { return this.#labels; }
-  get isSharp(): boolean { return this.#cache?.isSharp === true && this.#entrance === 1; }
+  get isSharp(): boolean { return !this.#hasMoved && this.#cache?.isSharp === true && this.#entrance === 1; }
   get bytes(): number { return this.#cache?.bytes ?? 0; }
 
   /** Размер, плотность экрана или поворот изменились. Место на карте сохраняется, общий вид остаётся общим. */
@@ -133,7 +137,13 @@ export class MapView {
     const isNewLook = this.#cache?.look.theme !== theme || this.#cache.look.yaw !== look.yaw || this.#cache.look.pixelRatio !== look.pixelRatio;
     if (isNewLook) {
       this.#cache?.close();
-      this.#cache = new TileCache(this.#scene.bounds, look, this.#source, () => this.#wake());
+      let hasTold = false;
+      const cache = (this.#cache = new TileCache(this.#scene.bounds, look, this.#source, () => {
+        this.#wake();
+        if (!cache.hasHoles || hasTold) return;
+        hasTold = true;
+        this.#onHoles();
+      }));
       this.#object = undefined;
       this.#entrance = 0;
     }
@@ -150,6 +160,9 @@ export class MapView {
     this.#restyle();
     this.#moved();
   }
+
+  /** Нарисовать карту заново после сбоя. */
+  retry(): void { this.#recover(); }
 
   /** Шрифт загрузился: ширины подписей измерены запасным, их нужно пересчитать. */
   refreshText(): void { this.#restyle(); this.#moved(); }
@@ -236,9 +249,8 @@ export class MapView {
   #moved(): void {
     this.#isSettled = false;
     clearTimeout(this.#settleTimer);
-    this.#settleTimer = setTimeout(() => { this.#isSettled = true; this.#aim(); this.#arrange(); this.#wake(); }, settleMs);
-    this.#aim();
-    this.#arrange();
+    this.#settleTimer = setTimeout(() => { this.#isSettled = this.#hasMoved = true; this.#wake(); }, settleMs);
+    this.#hasMoved = true;
     this.#wake();
   }
 
@@ -285,6 +297,11 @@ export class MapView {
       this.#fling = length(next) > slowest && length(sub(this.camera.pose.center, before)) > 0 ? { velocity: next } : undefined;
       this.#moved();
     }
+    if (this.#hasMoved) {
+      this.#hasMoved = false;
+      this.#aim();
+      this.#arrange();
+    }
     if (this.#cache?.hasBase && this.#entrance < 1) this.#entrance = isCalm ? 1 : Math.min(this.#entrance + ms / entranceMs, 1);
     const goal = this.#options.selectedId ? 1 : 0;
     if (this.#highlight !== goal) {
@@ -323,17 +340,21 @@ export class MapView {
   #paintObject(id: string, t: number, zoom: number, dx: number, dy: number): void {
     const context = this.#context, palette = palettes[this.#options.theme], ratio = this.#pixelRatio;
     if (this.#object?.id !== id) this.#object = { id, artist: new ObjectArtist(this.#scene, palette, id) };
-    const { artist } = this.#object!;
+    const object = this.#object!, { artist } = object, line = 4 * ratio;
+    // В полёте свечение готовится сразу под точку назначения, во время щипка — когда пальцы остановились
+    const goal = (this.#flight?.to.zoom ?? this.camera.zoom) * ratio, isStale = !object.glow || Math.abs(Math.log(goal / object.glow.zoom)) > 0.05;
+    if (isStale && (!object.glow || this.#flight || this.#isSettled)) object.glow = artist.glow(this.#scene.boundsOfObject(id), goal, line, 18 * ratio, css(fade(palette.accent, 0.55)));
     context.save();
     context.setTransform(zoom, 0, 0, zoom, dx, dy);
     // Обводка рисуется под объектом: внутренние линии контуров он закрывает сам, снаружи остаётся общий силуэт
     context.lineJoin = 'round';
-    context.lineWidth = (4 * ratio) / zoom;
+    context.lineWidth = line / zoom;
     context.strokeStyle = css(fade(palette.accent, t));
-    context.shadowColor = css(fade(palette.accent, 0.55 * t));
-    context.shadowBlur = 18 * ratio;
+    const { image, area } = object.glow!;
+    context.globalAlpha = t * t;
+    context.drawImage(image, area.left, area.top, widthOf(area), heightOf(area));
+    context.globalAlpha = 1;
     context.stroke(artist.outline);
-    context.shadowColor = 'transparent';
     artist.draw(context);
     context.restore();
   }

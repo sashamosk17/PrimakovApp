@@ -33,7 +33,7 @@ export class App {
   #selectedId: string | null = null;
   #showLabels = true;
 
-  constructor(root: HTMLElement, canvas: HTMLCanvasElement, raw: RawCampus) {
+  constructor(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLElement, raw: RawCampus) {
     this.#root = root;
     this.#canvas = canvas;
     this.#campus = new Campus(raw);
@@ -54,7 +54,9 @@ export class App {
     this.#applyTheme();
     this.#renderControls();
     const padding = this.#paddings();
-    this.#view = new MapView(canvas, raw, this.#campus, { theme: this.#theme, language: this.#language, selectedId: null, showLabels: true, obstacles: this.#obstacles(), ...padding }, id => this.select(id));
+    this.#view = new MapView(canvas, raw, this.#campus, { theme: this.#theme, language: this.#language, selectedId: null, showLabels: true, obstacles: this.#obstacles(), ...padding }, id => this.select(id), () => {
+      status.replaceChildren(t.holes, el('button', { type: 'button', click: () => { status.replaceChildren(); this.#view.retry(); } }, t.retry));
+    });
 
     this.#input.addEventListener('input', () => this.#renderResults());
     this.#input.addEventListener('focus', () => this.#renderResults());

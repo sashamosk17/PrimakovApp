@@ -181,6 +181,50 @@ for (const [name, breakWorker] of [
   assert.equal(await bytes(broken.page), await bytes(usual.page));
 });
 
+test('тайлы не нарисовались: видно сообщение, повтор возвращает карту', async () => {
+  const { page } = await open('', { before: page => page.evaluateOnNewDocument(() => {
+    delete window.Worker;
+    const { getContext } = OffscreenCanvas.prototype;
+    window.repair = () => { OffscreenCanvas.prototype.getContext = getContext; };
+    OffscreenCanvas.prototype.getContext = () => null;
+  }) });
+  await page.waitForSelector('#status button', { timeout: 8000 });
+  await page.evaluate(() => window.repair());
+  await page.click('#status button');
+  await sharp(page);
+  assert.equal(await page.$('#status button'), null);
+  assert.ok(await page.$eval('#map', c => c.view.bytes) > 0);
+});
+
+test('свечение выбранного не размывается заново на каждом кадре', async () => {
+  const { page } = await open('', { before: page => page.evaluateOnNewDocument(() => {
+    window.blurred = 0;
+    const { stroke } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.stroke = function (...a) { if (this.shadowBlur > 0 && this.canvas.id === 'map') window.blurred++; return stroke.apply(this, a); };
+  }) });
+  await sharp(page);
+  await page.evaluate(() => { location.hash = 'stadium'; });
+  await pause(1300);
+  assert.equal(await page.evaluate(() => window.blurred), 0);
+});
+
+test('подписи раскладываются не чаще одного раза за кадр', async () => {
+  const { page } = await open();
+  await sharp(page);
+  const [updates, frames] = await page.$eval('#map', async c => {
+    const { view } = c, labels = Object.getPrototypeOf(view.labels), { update } = labels;
+    let updates = 0, frames = 0, isOver = false;
+    labels.update = function (...a) { updates++; return update.apply(this, a); };
+    const count = () => { frames++; if (!isOver) requestAnimationFrame(count); };
+    requestAnimationFrame(count);
+    for (let i = 0; i < 200; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaY: -2, clientX: 500, clientY: 400, bubbles: true, cancelable: true })); if (i % 20 === 0) await new Promise(r => setTimeout(r, 5)); }
+    isOver = true;
+    labels.update = update;
+    return [updates, frames];
+  });
+  assert.ok(updates <= frames + 2, `${updates} раскладок за ${frames} кадров`);
+});
+
 test('в покое карта не рисует', async () => {
   const { page } = await open('', { before: page => page.evaluateOnNewDocument(() => {
     window.frames_ = 0;

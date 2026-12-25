@@ -45,6 +45,8 @@ export class TileCache {
   get bytes(): number { return this.#tiles.size * (this.grid.side + 2 * gutter) ** 2 * 4; }
   /** Есть хотя бы грубая картинка всей территории. */
   get hasBase(): boolean { return this.#has(this.grid.keys(this.grid.base, this.grid.bounds)); }
+  /** Часть общей картинки не нарисовалась: на карте дыра, и сама она не закроется. */
+  get hasHoles(): boolean { return this.grid.keys(this.grid.base, this.grid.bounds).some(k => this.#failed.has(nameOf(k))); }
   /** Всё на экране готово в нужной чёткости. */
   get isSharp(): boolean { return this.#has(this.grid.keys(this.#level, this.#view)); }
   #has = (keys: TileKey[]): boolean => keys.every(k => this.#tiles.has(nameOf(k)) || this.#failed.has(nameOf(k)));
@@ -102,7 +104,7 @@ export class TileCache {
       const name = nameOf(key);
       if (this.#tiles.has(name) || this.#pending.has(name) || this.#failed.has(name)) continue;
       this.#pending.add(name);
-      this.#source.render({ look: this.look, key }).then(image => this.#add(name, key, image), () => { this.#failed.add(name); }).finally(() => {
+      this.#source.render({ look: this.look, key }).then(image => this.#add(name, key, image), () => { this.#failed.add(name); if (!this.#isClosed) this.#onReady(); }).finally(() => {
         this.#pending.delete(name);
         this.#order();
       });

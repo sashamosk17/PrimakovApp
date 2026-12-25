@@ -1,4 +1,4 @@
-import { add, clippedTo, contains, convexHull, inflate, normalized, overlaps, scale, type Point, type Rect } from '../geometry/geometry.ts';
+import { add, clippedTo, contains, convexHull, heightOf, inflate, normalized, overlaps, scale, widthOf, type Point, type Rect } from '../geometry/geometry.ts';
 import { css, fade, type Palette } from '../styles/palette.ts';
 import { BuildingArtist, type Detail } from './buildings.ts';
 import { fillBlurred, polygon, trace, type Context, type Drawing } from './drawing.ts';
@@ -95,4 +95,28 @@ export class ObjectArtist {
   }
 
   draw(context: Context): void { for (const d of this.#drawings) d.draw(context); }
+
+  /**
+   * Свечение вокруг контура отдельной картинкой. Размывать контур на каждом кадре полёта дорого для видеокарты,
+   * а размытому четверти разрешения достаточно. `zoom` — точек холста на метр.
+   */
+  glow(bounds: Rect, zoom: number, line: number, blur: number, color: string): Glow {
+    const k = zoom / 4, area = inflate(bounds, (line + 2 * blur) / zoom), image = document.createElement('canvas'), away = 1e4;
+    image.width = Math.ceil(widthOf(area) * k);
+    image.height = Math.ceil(heightOf(area) * k);
+    const context = image.getContext('2d');
+    if (context) {
+      // Сам контур уходит за край картинки, на ней остаётся только его тень
+      context.setTransform(k, 0, 0, k, -area.left * k - away, -area.top * k);
+      context.lineJoin = 'round';
+      context.lineWidth = line / zoom;
+      context.shadowColor = color;
+      context.shadowBlur = blur / 4;
+      context.shadowOffsetX = away;
+      context.stroke(this.outline);
+    }
+    return { zoom, area, image };
+  }
 }
+
+export interface Glow { readonly zoom: number; readonly area: Rect; readonly image: HTMLCanvasElement }

@@ -101,6 +101,15 @@ test('в движении запас по краям не готовится, в
   assert.equal(source.asked.length, withMargin);
 });
 
+test('дыра в общей картинке не выдаётся за готовую карту', async () => {
+  let updates = 0;
+  const cache = new TileCache(world, look, fakeSource(() => true), () => { updates++; });
+  cache.aim(world, 1);
+  await settle();
+  assert.equal(cache.hasHoles, true);
+  assert.ok(updates > 0, 'страница узнала о сбое');
+});
+
 test('несостоявшийся тайл не запрашивается бесконечно и не мешает остальным', async () => {
   let first = true;
   const source = fakeSource(() => { const isFirst = first; first = false; return isFirst; }), cache = new TileCache(world, look, source, () => {});

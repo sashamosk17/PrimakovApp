@@ -12,7 +12,7 @@ async function open(): Promise<void> {
   try {
     const response = await fetch(dataUrl);
     if (!response.ok) throw Error(`HTTP ${response.status}`);
-    const app = new App(root, canvas, await response.json() as RawCampus);
+    const app = new App(root, canvas, status, await response.json() as RawCampus);
     status.replaceChildren();
     // Для замеров и сравнения с приложением: положение камеры, без данных сверх показанного
     Object.assign(canvas, { view: app.view });
