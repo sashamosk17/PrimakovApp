@@ -63,6 +63,44 @@ test('память ограничена, вытесненные картинки
   assert.equal(source.alive.size, 0);
 });
 
+/** Холст, который помнит, сколько тайлов на нём нарисовали. */
+const fakeCanvas = () => { const drawn: unknown[] = []; return { drawn, drawImage: (...a: unknown[]) => { drawn.push(a[0]); } }; };
+
+test('рисуются только уровни, без которых видны дыры', async () => {
+  const cache = new TileCache(world, look, fakeSource(), () => {}), near = rect(-60, -40, 60, 40);
+  cache.aim(near, 8);
+  await settle();
+  const canvas = fakeCanvas(), context = canvas as unknown as CanvasRenderingContext2D;
+  cache.paint(context, near, 16, 0, 0);
+  assert.equal(canvas.drawn.length, cache.grid.keys(cache.grid.levelFor(8, near, 7e6), near).length);
+  canvas.drawn.length = 0;
+  // Отъехали: чёткий уровень закрывает только середину, под ним нужен грубый
+  cache.paint(context, world, 2, 0, 0);
+  assert.ok(canvas.drawn.length > cache.grid.keys(cache.grid.base, world).length);
+});
+
+test('в движении тайлы заказываются по одному, в покое — по два', () => {
+  for (const [isSettled, orders] of [[false, 1], [true, 2]] as const) {
+    let asked = 0;
+    new TileCache(world, look, { render: () => { asked++; return new Promise(() => {}); }, close() {} }, () => {}).aim(world, 1, isSettled);
+    assert.equal(asked, orders);
+  }
+});
+
+test('в движении запас по краям не готовится, в покое — один раз', async () => {
+  const source = fakeSource(), cache = new TileCache(world, look, source, () => {}), view = rect(-60, -40, 60, 40);
+  cache.aim(view, 8, false);
+  await settle();
+  const visible = source.asked.length;
+  assert.ok(cache.isSharp);
+  cache.aim(view, 8, true);
+  await settle();
+  const withMargin = source.asked.length;
+  assert.ok(withMargin > visible);
+  for (let i = 0; i < 3; i++) { cache.aim(view, 8, true); await settle(); }
+  assert.equal(source.asked.length, withMargin);
+});
+
 test('несостоявшийся тайл не запрашивается бесконечно и не мешает остальным', async () => {
   let first = true;
   const source = fakeSource(() => { const isFirst = first; first = false; return isFirst; }), cache = new TileCache(world, look, source, () => {});

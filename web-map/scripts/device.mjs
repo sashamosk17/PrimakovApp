@@ -31,17 +31,16 @@ for (let i = 0; i < (patch ? 1 : 5); i++) {
 }
 const box = await run(`({ w: innerWidth, h: innerHeight, d: devicePixelRatio, top: (screen.height - innerHeight) * devicePixelRatio, screenH: screen.height * devicePixelRatio })`);
 if (patch) await run(`${patch};0`);
-// Считаются только кадры самой карты: в покое экран снижает частоту до 30 Гц, и простой выглядел бы как рывки
-await run(`window.__f = []; { const next = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => next(t => { __f.push(t); f(t); }); } 0`);
+// Рывок — это задержка кадра, который карта попросила, рисуя предыдущий. Кадр после паузы (жест, таймер) рывком не считается: до него карта стояла
+await run(`window.__f = []; { const next = window.requestAnimationFrame.bind(window); let isDrawing = false; window.requestAnimationFrame = f => { const isNext = isDrawing; return next(t => { __f.push([t, isNext]); isDrawing = true; try { f(t); } finally { isDrawing = false; } }); }; } 0`);
 const cx = Math.round(box.w * box.d / 2), cy = 900, steps = {};
 const swipe = (dx, dy, ms) => adb('shell', 'input', 'swipe', cx, cy, cx + dx, cy + dy, ms);
 const step = async (name, action) => {
   const from = await run('__f.length');
   await action();
   await pause(1300);
-  const all = (await run(`__f.slice(${from})`)).map((t, i, f) => (i ? t - f[i - 1] : 0)).slice(1);
-  // Дольше 150 мс между кадрами — карта стояла
-  const gaps = all.filter(g => g < 150).sort((a, b) => a - b), at = q => +gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * q))].toFixed(1);
+  const all = await run(`__f.slice(${from})`);
+  const gaps = all.slice(1).flatMap(([t, isNext], i) => (isNext ? [t - all[i][0]] : [])).sort((a, b) => a - b), at = q => +gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * q))].toFixed(1);
   steps[name] = { frames: gaps.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: at(1), over17: gaps.filter(g => g > 17.5).length };
 };
 const view = `document.querySelector('#map').view`;
