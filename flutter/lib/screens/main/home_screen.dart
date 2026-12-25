@@ -6,6 +6,7 @@ import '../../providers/school_day_provider.dart';
 
 import 'dart:ui';
 import 'dart:async';
+import '../../widgets/sized_image.dart';
 import '../../widgets/story_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,7 +32,7 @@ import '../../providers/boarding_provider.dart';
 import '../../widgets/notification_bell_icon.dart';
 import 'notification_center_screen.dart';
 import '../../config/app_localizations.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import '../../widgets/appear.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import '../announcements_screen.dart';
@@ -143,14 +144,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Column(
                     children: [
                       // Row 1: Schedule Hero Card (full width)
-                      _ScheduleCard(lesson, minute)
-                          .animate()
-                          .fadeIn(duration: 300.ms, delay: 40.ms)
-                          .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                      Appear(delay: const Duration(milliseconds: 40), child: _ScheduleCard(lesson, minute)),
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2: Deadlines + Cafeteria (2-column Bento)
-                      Row(
+                      Appear(delay: const Duration(milliseconds: 80), child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (hasStudentFeatures) ...[
@@ -163,42 +161,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             child: const _CafeteriaCard(),
                           ),
                         ],
-                      )
-                          .animate()
-                          .fadeIn(duration: 300.ms, delay: 80.ms)
-                          .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                      )),
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2.5: Academic GPA Simulator Bento Card
                       if (hasPersonalGrades) ...[
-                        const _AcademicGpaCard()
-                            .animate()
-                            .fadeIn(duration: 300.ms, delay: 120.ms)
-                            .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                        Appear(delay: const Duration(milliseconds: 120), child: const _AcademicGpaCard()),
                         const SizedBox(height: AppSpacing.md),
                       ],
 
                       // Optional Row: Boarding Life Widget (for boarding students)
                       if (canUseBoarding && currentUser?.isBoarding == true) ...[
-                        _buildBoardingHomeWidget()
-                            .animate()
-                            .fadeIn(duration: 300.ms, delay: 160.ms)
-                            .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                        Appear(delay: const Duration(milliseconds: 160), child: _buildBoardingHomeWidget()),
                         const SizedBox(height: AppSpacing.md),
                       ],
 
                       // Row 3: News Carousel (full width)
-                      _buildNewsCard()
-                          .animate()
-                          .fadeIn(duration: 300.ms, delay: 200.ms)
-                          .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                      Appear(delay: const Duration(milliseconds: 200), child: _buildNewsCard()),
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 4: Quote Card
-                      _buildQuoteCard()
-                          .animate()
-                          .fadeIn(duration: 300.ms, delay: 240.ms)
-                          .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                      Appear(delay: const Duration(milliseconds: 240), child: _buildQuoteCard()),
 
                       // Spacing for Floating Frosted BottomBar
                       const SizedBox(height: 90),
@@ -634,7 +617,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                     child: image != null
                         ? Image(
-                            image: image,
+                            image: sizedImage(context, image, const Size(56, 56)),
                             width: 56,
                             height: 56,
                             fit: BoxFit.cover,
@@ -953,28 +936,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
+              Flexible(child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(LucideIcons.building, color: Colors.white, size: 13),
                     const SizedBox(width: 4),
-                    Text(
+                    Flexible(child: Text(
                       loc.translate('boardingCampus'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: 'Manrope',
                         color: Colors.white,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
-                    ),
+                    )),
                   ],
                 ),
-              ),
+              )),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: () {
                   HapticFeedback.lightImpact();

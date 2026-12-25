@@ -1,6 +1,7 @@
 import 'package:primakov_app/providers/announcement_provider.dart';
 import 'package:primakov_app/services/api/announcement_service.dart';
 import 'dart:async';
+import 'helpers/app_screens.dart' show loadFonts;
 import 'package:primakov_app/providers/boarding_provider.dart';
 import 'package:primakov_app/screens/main/boarding_screen.dart';
 import 'package:primakov_app/services/api/boarding_service.dart';
@@ -29,6 +30,9 @@ class WaitingBoarding extends BoardingService {
 }
 
 void main() {
+  // Тестовый шрифт вдвое шире настоящего: с ним проверка переполнения ничего не говорит
+  setUpAll(loadFonts);
+
   for (final home in [true, false]) {
     testWidgets('F4 double check-in and failed request on home=$home',
         (tester) async {

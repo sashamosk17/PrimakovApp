@@ -1,7 +1,6 @@
 /// Shows weekly schedule with lesson cards, live lesson status, and homework details
 /// Apple Human Interface • Bento Grid 2.0 • Fluid Motion
 
-import 'dart:ui';
 import '../../config/school_time.dart';
 import '../../providers/school_day_provider.dart';
 import 'package:flutter/material.dart';
@@ -115,15 +114,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               floating: true,
               pinned: false,
               backgroundColor: isDark
-                  ? const Color(0xCC0E1116)
-                  : const Color(0xE6F7F8FA),
+                  ? const Color(0xF50E1116)
+                  : const Color(0xF7F7F8FA),
               elevation: 0,
-              flexibleSpace: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                  child: Container(color: Colors.transparent),
-                ),
-              ),
               title: Text(
                 AppLocalizations.of(context).translate('schedule'),
                 style: TextStyle(
