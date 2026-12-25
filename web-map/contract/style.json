@@ -1,0 +1,222 @@
+{
+ "light": {
+  "isDark": false,
+  "surfaces": {
+   "wild": "#cad5b4ff",
+   "grove": "#afc396ff",
+   "soil": "#d8cab0ff",
+   "dirt": "#dfd3baff",
+   "track": "#d3cdc0ff",
+   "lane": "#c0c2c3ff",
+   "kerb": "#e8e8e4ff",
+   "road": "#8c9194ff",
+   "asphalt": "#a6a9abff",
+   "patch": "#8d9193ff",
+   "concrete": "#cacbcbff",
+   "sidewalk": "#cdccc8ff",
+   "site": "#ddd7cbff",
+   "lawn": "#9fbd80ff",
+   "bed": "#87a56bff",
+   "plaza": "#dbc0a8ff",
+   "run": "#c08370ff",
+   "rubber": "#bcbdbeff",
+   "play": "#e4cb88ff",
+   "sand": "#ecdfbeff",
+   "blue": "#7da2c7ff",
+   "court": "#ba7463ff"
+  },
+  "facades": {
+   "brick": "#b56a52ff",
+   "clinker": "#8f4f41ff",
+   "arched": "#8f4f41ff",
+   "round": "#a05c4aff",
+   "colonnade": "#d9d5cdff",
+   "glass": "#8ea1aaff",
+   "seats": "#c9c6c0ff",
+   "frame": "#c9c6c0ff",
+   "pavilion": "#8b8c8bff",
+   "house": "#cbc3b6ff"
+  },
+  "frames": {
+   "yellow": "#d9ae57ff",
+   "red": "#c05a4cff",
+   "blue": "#7d97b8ff",
+   "green": "#85a072ff"
+  },
+  "crowns": [
+   [
+    "#6f9159ff",
+    "#7d9c5eff",
+    "#65865aff",
+    "#8c9f60ff"
+   ],
+   [
+    "#4d7258ff",
+    "#577b5bff",
+    "#476b55ff"
+   ],
+   [
+    "#86a367ff",
+    "#94ab6cff",
+    "#7a9862ff",
+    "#a0a96eff"
+   ],
+   [
+    "#99ae66ff",
+    "#a5b36bff",
+    "#8fa764ff"
+   ]
+  ],
+  "categories": {
+   "study": "#b3261eff",
+   "common": "#6a4fb3ff",
+   "food": "#ad5a00ff",
+   "sport": "#23753cff",
+   "living": "#1f62aeff",
+   "campus": "#0f6e78ff"
+  },
+  "kerbLine": "#f1f0ecff",
+  "marking": "#fbfbf8ff",
+  "trackLine": "#e6bdb0ff",
+  "field": "#6e9f60ff",
+  "fieldStripe": "#7bab6cff",
+  "fieldLine": "#eef2e8ff",
+  "hardCourt": "#7f868bff",
+  "shadow": "#2c364457",
+  "roof": "#f1efebff",
+  "roofShade": "#dddbd6ff",
+  "roofEdge": "#ffffffff",
+  "roofDetail": "#b4b3aeff",
+  "equipment": "#d3d5d6ff",
+  "stone": "#b5b0a8ff",
+  "glass": "#4c6270ff",
+  "glassLight": "#a9c2ceff",
+  "windowLit": "#86a5b5ff",
+  "wallLight": "#ffebd6ff",
+  "wallShade": "#453a44ff",
+  "crownLight": "#efebb2ff",
+  "crownShade": "#2e4838ff",
+  "accent": "#ba1a1aff",
+  "onAccent": "#ffffffff",
+  "labelSurface": "#ffffffff",
+  "labelText": "#1a1c1dff",
+  "veil": "#e9e8e480",
+  "labelEdge": null,
+  "ui": {
+   "surface": "#ffffffff",
+   "border": "#0000000f",
+   "chip": "#f1f3f6ff",
+   "text": "#1a1c1dff",
+   "secondary": "#5f5e5eff"
+  }
+ },
+ "dark": {
+  "isDark": true,
+  "surfaces": {
+   "wild": "#192022ff",
+   "grove": "#161d1eff",
+   "soil": "#262827ff",
+   "dirt": "#2a2c2bff",
+   "track": "#2e3132ff",
+   "lane": "#282c30ff",
+   "kerb": "#3e444bff",
+   "road": "#2a2f37ff",
+   "asphalt": "#2d323aff",
+   "patch": "#262b32ff",
+   "concrete": "#353a41ff",
+   "sidewalk": "#393e46ff",
+   "site": "#363b43ff",
+   "lawn": "#26322eff",
+   "bed": "#232e2bff",
+   "plaza": "#443f43ff",
+   "run": "#573f40ff",
+   "rubber": "#2b3037ff",
+   "play": "#50493fff",
+   "sand": "#4a4842ff",
+   "blue": "#34445aff",
+   "court": "#553c3cff"
+  },
+  "facades": {
+   "brick": "#6e4a43ff",
+   "clinker": "#5e403cff",
+   "arched": "#5e403cff",
+   "round": "#674641ff",
+   "colonnade": "#6a6d74ff",
+   "glass": "#8c7a5eff",
+   "seats": "#50565fff",
+   "frame": "#50565fff",
+   "pavilion": "#434950ff",
+   "house": "#3b4047ff"
+  },
+  "frames": {
+   "yellow": "#9a8152ff",
+   "red": "#8c4f49ff",
+   "blue": "#5f7492ff",
+   "green": "#60755aff"
+  },
+  "crowns": [
+   [
+    "#33443bff",
+    "#38493dff",
+    "#2f4039ff"
+   ],
+   [
+    "#283a36ff",
+    "#2c3f39ff",
+    "#253632ff"
+   ],
+   [
+    "#394840ff",
+    "#3e4b40ff",
+    "#35443eff"
+   ],
+   [
+    "#424f42ff",
+    "#465243ff",
+    "#3d4b41ff"
+   ]
+  ],
+  "categories": {
+   "study": "#ff8a80ff",
+   "common": "#b9a5f0ff",
+   "food": "#ffb868ff",
+   "sport": "#7fd69aff",
+   "living": "#8cbcffff",
+   "campus": "#7fd3daff"
+  },
+  "kerbLine": "#474d55ff",
+  "marking": "#7a828cff",
+  "trackLine": "#7e5f5dff",
+  "field": "#2c4337ff",
+  "fieldStripe": "#314a3cff",
+  "fieldLine": "#8a9c92ff",
+  "hardCourt": "#30363eff",
+  "shadow": "#06090d7a",
+  "roof": "#5b636fff",
+  "roofShade": "#4a525eff",
+  "roofEdge": "#7c8591ff",
+  "roofDetail": "#383f49ff",
+  "equipment": "#555d69ff",
+  "stone": "#50545bff",
+  "glass": "#27303bff",
+  "glassLight": "#6c7f8eff",
+  "windowLit": "#f2c98cff",
+  "wallLight": "#b09284ff",
+  "wallShade": "#10141bff",
+  "crownLight": "#8fa39aff",
+  "crownShade": "#11191aff",
+  "accent": "#ff6b6bff",
+  "onAccent": "#0e1116ff",
+  "labelSurface": "#1f2430ff",
+  "labelText": "#e6edf3ff",
+  "veil": "#1920229e",
+  "labelEdge": "#6b7587ff",
+  "ui": {
+   "surface": "#1f2430ff",
+   "border": "#ffffff1a",
+   "chip": "#282f3eff",
+   "text": "#e6edf3ff",
+   "secondary": "#8b949eff"
+  }
+ }
+}

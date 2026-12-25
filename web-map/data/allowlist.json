@@ -1,0 +1,27 @@
+{
+ "status": "ДЕМО. Перечень не согласован с гимназией, публиковать сборку нельзя.",
+ "layers": {
+  "surfaces": "6ae62faadcb38d43",
+  "markings": "7dc4017f5977107e",
+  "parking": "eca07c1e00e1d740",
+  "trees": "6755ef1864ab5f52",
+  "context": "e30d1c1232391e68"
+ },
+ "objects": {
+  "school-1-7": { "fields": ["name", "short", "about", "complex"], "approved": "132470bc4e54ff4b" },
+  "preschool": { "fields": ["name", "short", "complex"], "approved": "b90abee394df77b5" },
+  "school-8-11": { "fields": ["name", "short", "about", "keywords", "complex"], "approved": "c56d1b584eae7e00" },
+  "atrium": { "fields": ["name", "short", "about", "parent"], "approved": "aa12a117c7608617" },
+  "arts": { "fields": ["name", "short", "features", "keywords", "parent"], "approved": "6567bdc16297ba90" },
+  "extra": { "fields": ["name", "short", "keywords", "parent"], "approved": "f66a1630685ae9c0" },
+  "canteen": { "fields": ["name", "short", "keywords", "parent"], "approved": "9011eb552f83fd05" },
+  "science": { "fields": ["name", "short", "features", "keywords", "parent"], "approved": "692c968350e66b15" },
+  "humanities": { "fields": ["name", "short", "features", "keywords", "parent"], "approved": "083fcbb98665a5ce" },
+  "stage": { "fields": ["name", "short", "keywords", "parent"], "approved": "92881804a9249e69" },
+  "lobby": { "fields": ["name", "short", "parent"], "approved": "10ae6b1b0fc6fa9f" },
+  "sports": { "fields": ["name", "short", "features", "keywords", "complex"], "approved": "81804fb05c207187" },
+  "stadium": { "fields": ["name", "short", "features", "keywords", "stadium"], "approved": "099e8a9e7870ee89" },
+  "vzlet-1": { "fields": ["name", "short", "keywords", "complex"], "approved": "1f41bfc7dd45aa1f" },
+  "vzlet-2": { "fields": ["name", "short", "keywords", "complex"], "approved": "f37d54fcc0cdfa94" }
+ }
+}
