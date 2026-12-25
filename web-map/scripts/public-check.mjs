@@ -63,9 +63,11 @@ export function checkPublicMap(data, allowlist) {
   const objects = Array.isArray(data.objects) ? data.objects : [], ids = new Set(objects.map(o => o.id));
   for (const o of objects) {
     if (!Object.hasOwn(allowlist.objects, o.id)) problems.push(`объекта «${o.id}» нет в белом списке`);
+    if (objects.filter(x => x.id === o.id).length > 1) problems.push(`объект «${o.id}» повторяется`);
+    if (o.complex && !Object.hasOwn(allowlist.complexes, o.complex)) problems.push(`комплекса «${o.complex}» нет в белом списке`);
     if (o.parent && !ids.has(o.parent)) problems.push(`«${o.id}» ссылается на непубличный объект`);
   }
-  for (const value of textsOf(objects)) for (const [pattern, what] of forbiddenText) if (pattern.test(value)) problems.push(`${what} в тексте: «${value}»`);
+  for (const value of textsOf([data.attribution, objects])) for (const [pattern, what] of forbiddenText) if (pattern.test(value)) problems.push(`${what} в тексте: «${value}»`);
   return problems;
 }
 
@@ -83,7 +85,9 @@ export function checkBuild(files, forbidden) {
   const problems = [];
   for (const { path, content } of files) {
     if (/\.(map|env|pem|key)$|(^|\/)\.env/.test(path)) problems.push(`${path}: такого файла в сборке быть не должно`);
-    if (!/\.(js|css|html|json|svg|txt|webmanifest)$/.test(path)) continue;
+    // Незнакомый файл не проверен, значит, и не публикуется
+    if (!/\.(js|css|html|json|svg|txt|webmanifest|woff2)$/.test(path)) problems.push(`${path}: неизвестный тип файла`);
+    if (/\.woff2$/.test(path)) continue;
     for (const [needle, what] of forbidden) if (content.includes(needle)) problems.push(`${path}: ${what} («${needle}»)`);
     if (/eyJ[\w-]{10,}\.[\w-]{10,}\./.test(content) || /-----BEGIN [A-Z ]*PRIVATE KEY/.test(content) || /\b(AKIA|ghp_|sk-)[A-Za-z0-9]{16,}/.test(content)) problems.push(`${path}: похоже на секрет`);
     for (const [url] of content.matchAll(/https?:\/\/[^\s"'`)<>\\]+/g)) if (!/^https?:\/\/(www\.w3\.org|www\.openstreetmap\.org)\b/.test(url)) problems.push(`${path}: внешний адрес ${url}`);

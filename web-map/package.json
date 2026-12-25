@@ -16,6 +16,7 @@
     "prebuild": "npm test && npm run typecheck",
     "build": "vite build",
     "postbuild": "node scripts/data.mjs check-dist && node scripts/sizes.mjs",
+    "release": "node scripts/data.mjs check-release && npm run build",
     "preview": "node scripts/serve.mjs",
     "test:browser": "node --test tests/browser/*.test.mjs"
   },

@@ -32,8 +32,17 @@ test('изменилось одобренное содержание — сбо�
   const moved = source();
   moved.surfaces[0].points[0][0] += 1;
   assert.throws(() => buildPublicMap(moved, allowlist), /surfaces/);
+  const renamed = source();
+  renamed.attribution = 'Другая подпись';
+  assert.throws(() => buildPublicMap(renamed, allowlist), /frame/);
   assert.equal(digest(1), digest(1));
   assert.equal(review(source(), allowlist).objects.arts, allowlist.objects.arts.approved);
+});
+
+test('второй объект с одобренным именем не проходит', () => {
+  const map = source();
+  map.objects.push({ ...map.objects.find(o => o.id === 'arts'), about: { ru: 'Другое', en: 'Other' } });
+  assert.throws(() => buildPublicMap(map, allowlist), /повторяются: arts/);
 });
 
 test('проверка не доверяет сборщику', () => {
@@ -42,6 +51,9 @@ test('проверка не доверяет сборщику', () => {
   assert.match(spoiled(d => { d.objects[0].id = 'boarding-3'; }), /нет в белом списке/);
   assert.match(spoiled(d => { d.objects[0].category = 'living'; }), /не соответствует схеме/);
   assert.match(spoiled(d => { d.objects[0].rooms = []; }), /не соответствует схеме/);
+  assert.match(spoiled(d => { d.objects.push(d.objects[0]); }), /повторяется/);
+  assert.match(spoiled(d => { d.objects[0].complex = 'boarding'; }), /комплекса/);
+  assert.match(spoiled(d => { d.attribution = 'Звоните +7 900 000-00-00'; }), /контакт/);
   assert.match(spoiled(d => { d.fences = []; }), /неизвестный раздел/);
   assert.match(spoiled(d => { d.objects[0].name.ru = 'Пансион, корпус 5'; }), /место проживания/);
   assert.match(spoiled(d => { d.objects[0].keywords = ['кабинет 205']; }), /помещение/);
@@ -54,5 +66,7 @@ test('в сборке нет секретов, закрытых адресов �
   const problems = content => checkBuild([{ path: 'a.js', content }], forbidden).length;
   assert.equal(problems('const a = "https://www.openstreetmap.org/copyright"'), 0);
   for (const bad of ['fetch("/api/users")', 'Пансион, корпус 3', '"boarding-4"', '//# sourceMappingURL=a.js.map', 'https://example.com/x', `"eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjF9.abc"`]) assert.ok(problems(bad) > 0, bad);
-  assert.equal(checkBuild([{ path: 'a.js.map', content: '' }], forbidden).length, 1);
+  assert.ok(checkBuild([{ path: 'a.js.map', content: '' }], forbidden).length > 0);
+  assert.match(checkBuild([{ path: 'plan.pdf', content: '' }], forbidden).join(), /неизвестный тип/);
+  assert.deepEqual(checkBuild([{ path: 'a.woff2', content: '' }], forbidden), []);
 });

@@ -16,6 +16,9 @@ const layerBuilders = {
   context: map => map.context.map(cleanPart),
 };
 
+/** Общие сведения набора: подпись об авторстве и границы. */
+const frameOf = map => pick(map, ['version', 'attribution', 'bounds', 'campus']);
+
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 
 const buildObject = (object, fields) => ({
@@ -27,6 +30,7 @@ const buildObject = (object, fields) => ({
 /** Отпечатки того, что получилось бы сейчас: их сверяет и записывает в список человек. */
 export function review(map, allowlist) {
   return {
+    frame: digest(frameOf(map)),
     layers: Object.fromEntries(Object.keys(allowlist.layers).map(name => [name, digest(layerBuilders[name](map))])),
     objects: Object.fromEntries(Object.entries(allowlist.objects).map(([id, { fields }]) => {
       const object = map.objects.find(o => o.id === id);
@@ -40,17 +44,17 @@ export function review(map, allowlist) {
  * Изменилось уже разрешённое — тоже ошибка: одобряли другое содержание.
  */
 export function buildPublicMap(map, allowlist) {
-  const now = review(map, allowlist), changed = [];
+  const now = review(map, allowlist), changed = now.frame === allowlist.frame ? [] : ['общие сведения (frame)'];
+  // Отпечаток сверяется по имени: второй объект с тем же именем прошёл бы непросмотренным
+  const ids = map.objects.map(o => o.id), repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
+  if (repeated.length) throw Error(`Имена объектов повторяются: ${repeated.join(', ')}`);
   for (const [name, hash] of Object.entries(allowlist.layers)) if (now.layers[name] !== hash) changed.push(`слой ${name}`);
   for (const [id, { approved }] of Object.entries(allowlist.objects)) if (now.objects[id] !== approved) changed.push(`объект ${id}`);
   if (changed.length) throw Error(`Содержание изменилось после одобрения: ${changed.join(', ')}. Проверьте его и обновите allowlist.json (npm run data:review).`);
   const objects = map.objects.filter(o => Object.hasOwn(allowlist.objects, o.id)).map(o => buildObject(o, allowlist.objects[o.id].fields));
   return {
     data: {
-      version: map.version,
-      attribution: map.attribution,
-      bounds: map.bounds,
-      campus: map.campus,
+      ...frameOf(map),
       ...Object.fromEntries(Object.keys(layerBuilders).map(name => [name, Object.hasOwn(allowlist.layers, name) ? layerBuilders[name](map) : []])),
       objects,
     },

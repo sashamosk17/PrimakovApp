@@ -1,5 +1,8 @@
 {
  "status": "ДЕМО. Перечень не согласован с гимназией, публиковать сборку нельзя.",
+ "approval": null,
+ "frame": "ede81c93611da094",
+ "complexes": { "main": true },
  "layers": {
   "surfaces": "6ae62faadcb38d43",
   "markings": "7dc4017f5977107e",
