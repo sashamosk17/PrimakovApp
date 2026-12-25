@@ -142,7 +142,7 @@ graph TD
 
 | Провайдер | Файл | Тип состояния | Ключевые методы | Взаимодействие с API |
 | :--- | :--- | :--- | :--- | :--- |
-| **`authProvider`** | [auth_provider.dart](../flutter/lib/providers/auth_provider.dart) | `AsyncValue<User?>` | `login(email, password)`, `logout()`, `checkAuthStatus()` | Вызывает `AuthService`, сохраняет токен в `SharedPreferences` и `ApiConfig.setToken()`. |
+| **`authProvider`** | [auth_provider.dart](../flutter/lib/providers/auth_provider.dart) | `AsyncValue<User?>` | `login(email, password)`, `logout()`, `checkAuthStatus()` | Вызывает `AuthService`, сохраняет токен в `SharedPreferences` и `ApiConfig.setToken()`. Выход стирает токен и офлайн-кэш; из резервных копий Android данные приложения исключены. |
 | **`scheduleProvider`**| [schedule_provider.dart](../flutter/lib/providers/schedule_provider.dart)| `AsyncValue<Schedule?>` | `loadSchedule(userId, date)`, `selectDate(DateTime)` | Запрашивает `GET /api/schedule/user/:userId/:date` через `ScheduleService`. |
 | **`deadlineProvider`**| [deadline_provider.dart](../flutter/lib/providers/deadline_provider.dart)| `AsyncValue<List<Deadline>>` | `loadDeadlines()`, `createDeadline(...)`, `completeDeadline(id)` | Вызывает `DeadlineService`. При отметке выполнения делает оптимистичное обновление списка в UI. |
 | **`ratingProvider`** | [rating_provider.dart](../flutter/lib/providers/rating_provider.dart) | `AsyncValue<List<Rating>>` | `loadRatings()`, `rateTeacher(teacherId, rate, comment)` | Отправляет отзыв через `RatingService`, обновляет локальное состояние. |
