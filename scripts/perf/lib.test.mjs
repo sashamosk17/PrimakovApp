@@ -33,3 +33,28 @@ test('неполные данные — ошибка, а не «ok»', () => {
   assert.throws(() => deviceMetrics([{ mode: 'memory', problem: 'crash', steps: [] }]), /crash/);
   assert.throws(() => deviceMetrics([{ mode: 'memory', problem: null, steps: [] }]), /нет шагов/);
 });
+
+test('память считается и от пустой страницы, и от «Главной»', () => {
+  const at = { blank: 260, home: 320, services: 400, homeAgain: 390, canteenClosed: 400, map: 600, mapClosed: 430, blankAgain: 440 };
+  const steps = Object.entries(at).map(([step, pss]) => ({ step, memory: { pss }, peak: { pss: pss + 20 } }));
+  const m = deviceMetrics([{ scenario: 'app', mode: 'memory', steps }]);
+  assert.equal(m.homeOverBlankMb, 60);
+  assert.equal(m.servicesOverBlankMb, 140);
+  assert.equal(m.mapOverBlankMb, 340);
+  assert.equal(m.mapOverHomeMb, 210, 'от «Главной» перед открытием карты, а не от первой');
+  assert.equal(m.retainedAfterMapMb, 30);
+  assert.equal(m.appPeakOverBlankMb, 360);
+  assert.equal(m.mapMemoryMb, undefined, 'сценарии не смешиваются');
+});
+
+test('относительная память без пустой страницы — ошибка', () => {
+  assert.throws(() => deviceMetrics([{ scenario: 'app', mode: 'memory', steps: [{ step: 'home', memory: { pss: 300 } }] }]), /blank/);
+});
+
+test('три момента открытия карты и перцентили не смешиваются', () => {
+  const steps = [{ step: 'open', actionMs: 900, firstImageMs: 380, interactiveMs: 390, sharpMs: 410, uiP50: 1, uiP95: 5, uiP99: 9, rasterP50: 4, rasterP95: 8, rasterP99: 12, rasterMax: 20 }];
+  const m = deviceMetrics([{ scenario: 'map', mode: 'frames', steps }]);
+  assert.deepEqual([m.mapFirstImageMs, m.mapInteractiveMs, m.mapSharpMs], [380, 390, 410]);
+  assert.deepEqual([m.mapRasterP50Ms, m.mapRasterP95Ms, m.mapRasterP99Ms, m.mapUiP99Ms], [4, 8, 12, 9]);
+  assert.equal(m.mapOpenMs, undefined);
+});

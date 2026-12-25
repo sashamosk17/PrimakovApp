@@ -1,5 +1,6 @@
-// Замеры карты на подключённом Android-устройстве. Описание — docs/engineering/performance.md.
-// node scripts/perf/device.mjs memory|frames|cycles|full [--out файл.json] [--label имя] [-- доп. аргументы am start]
+// Замеры на подключённом Android-устройстве. Описание — docs/engineering/performance.md.
+// node scripts/perf/device.mjs [app|map] memory|frames|cycles|full [--out файл.json] [--label имя] [-- доп. аргументы am start]
+// app — весь путь по приложению (memory и frames), map — подробный сценарий карты (по умолчанию).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -8,8 +9,9 @@ import { parseMeminfo } from './lib.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
+const scenario = ['app', 'map'].includes(args[0]) ? args.shift() : 'map';
 const mode = args[0];
-if (!['memory', 'frames', 'cycles', 'full'].includes(mode)) throw Error('Usage: node scripts/perf/device.mjs memory|frames|cycles|full [--out file] [--label name] [-- am start args]');
+if (!(scenario === 'app' ? ['memory', 'frames'] : ['memory', 'frames', 'cycles', 'full']).includes(mode)) throw Error('Usage: node scripts/perf/device.mjs [app|map] memory|frames|cycles|full [--out file] [--label name] [-- am start args]');
 const option = name => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
 const extra = args.includes('--') ? args.slice(args.indexOf('--') + 1) : [];
 const pkg = process.env.BENCH_PACKAGE ?? 'com.example.primakov_app.bench';
@@ -27,7 +29,7 @@ const shell = c => run('shell', c);
 shell(`mkdir -p ${dir}`);
 // Мост в Git Bash портит пути /data/...: из него запускать с MSYS_NO_PATHCONV=1
 run('push', join(root, 'backend/src/infrastructure/database/demo/demoIndoor.json'), `${dir}/indoor.json`);
-shell(`echo '{"mode":"${mode}"}' > ${dir}/config.json; chmod 755 ${dir}; chmod 644 ${dir}/*`);
+shell(`echo '${JSON.stringify({ scenario, mode, off: option('--off')?.split(',') })}' > ${dir}/config.json; chmod 755 ${dir}; chmod 644 ${dir}/*`);
 shell(`am force-stop ${pkg}; logcat -c; input keyevent KEYCODE_WAKEUP`);
 const started = /TotalTime: (\d+)/.exec(shell(`am start -W -n ${pkg}/com.example.primakov_app.MainActivity ${extra.join(' ')}`))?.[1];
 
@@ -73,14 +75,14 @@ for (const s of steps) {
   if (!samples.length) continue;
   s.memory = samples.at(-1);
   s.peak = Object.fromEntries(Object.keys(s.memory).map(k => [k, Math.max(...samples.map(x => x[k]))]));
-  memory.push({ step: s.step, ...s.memory, peakPss: s.peak.pss, peakGl: s.peak.gl, tiles: s.tiles, tileMb: s.tileMb });
+  memory.push({ step: s.step, overBlank: Math.round(s.memory.pss - (memory[0]?.pss ?? s.memory.pss)), ...s.memory, peakPss: s.peak.pss, peakGl: s.peak.gl, images: s.imageCacheMb, tileMb: s.tileMb });
 }
 const device = shell('getprop ro.product.model; getprop ro.build.version.release; wm size').trim().split(/\r?\n/).join(', ');
-const result = { label: option('--label'), mode, date: new Date().toISOString(), device, package: pkg, coldStartMs: Number(started), problem, steps };
-const out = option('--out') ?? join(root, '.local-check/perf', `${option('--label') ?? 'device'}-${mode}.json`);
+const result = { label: option('--label'), scenario, mode, date: new Date().toISOString(), device, package: pkg, coldStartMs: Number(started), problem, steps };
+const out = option('--out') ?? join(root, '.local-check/perf', `${option('--label') ?? 'device'}-${scenario}-${mode}.json`);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(result, null, 1) + '\n');
 if (memory.length) console.table(memory);
-if (mode === 'frames') console.table(steps.map(({ step, actionMs, frames, uiP50, uiP95, uiMax, rasterP50, rasterP95, rasterP99, rasterMax, over16 }) => ({ step, actionMs, frames, uiP50, uiP95, uiMax, rasterP50, rasterP95, rasterP99, rasterMax, over16 })));
+if (mode === 'frames') console.table(steps.map(({ step, actionMs, firstImageMs, interactiveMs, sharpMs, frames, idleFrames, uiP50, uiP95, uiP99, uiMax, rasterP50, rasterP95, rasterP99, rasterMax, over16 }) => ({ step, actionMs, firstImageMs, interactiveMs, sharpMs, frames, idleFrames, uiP50, uiP95, uiP99, uiMax, rasterP50, rasterP95, rasterP99, rasterMax, over16 })));
 console.log(`cold start ${started} ms; ${out}`);
 if (problem) { console.error(problem); process.exitCode = 1; }

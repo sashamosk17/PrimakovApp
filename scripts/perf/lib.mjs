@@ -70,19 +70,37 @@ export function webReport(dir) {
   return { metrics: { webJsGzipBytes: parts.js, webInitialGzipBytes: parts.js + parts.engine }, parts };
 }
 
-/** Показатели карты из результатов device.mjs. Берётся худший прогон: хороший бывает случайно. */
+const screens = ['home', 'schedule', 'services', 'profile', 'canteen', 'map'];
+
+/** Показатели из результатов device.mjs. Берётся худший прогон: хороший бывает случайно. */
 export function deviceMetrics(results) {
   const metrics = {};
   const worst = (name, value) => { if (value > 0) metrics[name] = Math.max(metrics[name] ?? 0, value); };
-  for (const { mode, coldStartMs, steps, problem } of results) {
+  for (const { scenario = 'map', mode, coldStartMs, steps, problem } of results) {
     if (problem || !steps.length) throw Error(`Прогон ${mode} недействителен: ${problem ?? 'нет шагов'}`);
     worst('coldStartMs', coldStartMs);
-    for (const s of steps) {
-      if (s.step === 'open') { worst('mapMemoryMb', s.memory?.pss); worst('mapOpenMs', mode === 'frames' ? s.actionMs : 0); }
-      if (s.step === 'floors') worst('indoorMemoryMb', s.memory?.pss);
-      if (s.step === 'cycle20') worst('mapAfter20CyclesMb', s.memory?.pss);
-      worst('mapPeakMemoryMb', s.peak?.pss);
-      if (mode === 'frames') worst('mapRasterMaxMs', s.rasterMax);
+    if (mode === 'frames') {
+      for (const s of steps) {
+        for (const p of ['P50', 'P95', 'P99', 'Max']) { worst(`${scenario}Ui${p}Ms`, s[`ui${p}`]); worst(`${scenario}Raster${p}Ms`, s[`raster${p}`]); }
+        // Видно, отвечает и чётко — три разных момента: ни один не заменяет другой
+        if (s.step === 'open') { worst('mapFirstImageMs', s.firstImageMs); worst('mapInteractiveMs', s.interactiveMs); worst('mapSharpMs', s.sharpMs); }
+      }
+    } else if (scenario === 'app') {
+      const pss = name => steps.find(s => s.step === name)?.memory?.pss;
+      const blank = pss('blank');
+      if (!blank) throw Error('В прогоне нет памяти пустой страницы (шаг blank): относительные показатели не посчитать');
+      const over = (name, value, base) => { if (value && base) worst(name, Math.round(value - base)); };
+      for (const s of screens) over(`${s}OverBlankMb`, pss(s), blank);
+      over('mapOverHomeMb', pss('map'), pss('homeAgain'));
+      over('retainedAfterMapMb', pss('mapClosed'), pss('canteenClosed'));
+      for (const s of steps) over('appPeakOverBlankMb', s.peak?.pss, blank);
+    } else {
+      for (const s of steps) {
+        if (s.step === 'open') worst('mapMemoryMb', s.memory?.pss);
+        if (s.step === 'floors') worst('indoorMemoryMb', s.memory?.pss);
+        if (s.step === 'cycle20') worst('mapAfter20CyclesMb', s.memory?.pss);
+        worst('mapPeakMemoryMb', s.peak?.pss);
+      }
     }
   }
   return metrics;
