@@ -27,6 +27,7 @@ const focusZoom = 7, entranceMs = 600, highlightInMs = 380, highlightOutMs = 220
 const friction = 0.02, slowest = 12;
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
+const isSame = (a: Padding, b: Padding): boolean => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
 const pad = (p: Padding, by: number): Padding => ({ left: p.left + by, top: p.top + by, right: p.right + by, bottom: p.bottom + by });
 
 /** Интерактивная карта: камера, полёты, кадры. О карточках и поиске не знает. Кадр рисуется, только когда что-то изменилось. */
@@ -115,9 +116,10 @@ export class MapView {
   set(next: Partial<ViewOptions>): void {
     const old = this.#options, now = (this.#options = { ...old, ...next });
     if (now.theme !== old.theme || now.language !== old.language) this.#restyle();
-    if (now.homePadding !== old.homePadding) this.#configure(this.#scene, this.camera.width, this.camera.height);
+    // Сравниваются значения: лишняя перенастройка оборвала бы полёт
+    if (!isSame(now.homePadding, old.homePadding)) this.#configure(this.#scene, this.camera.width, this.camera.height);
     if (now.selectedId !== old.selectedId) this.#onSelected(old.selectedId, now.selectedId);
-    else if (this.#isFollowing && now.focusPadding !== old.focusPadding) this.#follow();
+    else if (this.#isFollowing && !isSame(now.focusPadding, old.focusPadding)) this.#follow();
     this.#moved();
   }
 
@@ -211,6 +213,8 @@ export class MapView {
   }
 
   #onKey(e: KeyboardEvent): void {
+    // Ctrl с плюсом, минусом и нулём меняет масштаб страницы, Alt со стрелками листает историю
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const step = 90, pan: Record<string, Point> = { ArrowLeft: point(step, 0), ArrowRight: point(-step, 0), ArrowUp: point(0, step), ArrowDown: point(0, -step) };
     const by = pan[e.key];
     if (by) this.#zoomTo({ center: sub(this.camera.pose.center, scale(by, 1 / this.camera.zoom)), zoom: this.camera.zoom }, 200);
@@ -242,7 +246,7 @@ export class MapView {
   #aim(): void {
     const pose = this.#flight?.to ?? this.camera.pose, ratio = pose.zoom / this.#aimedZoom;
     if (this.#isSettled || this.#flight || ratio > 2 || ratio < 0.7) this.#aimedZoom = pose.zoom;
-    this.#cache?.aim(this.camera.viewOf(pose), this.#aimedZoom);
+    this.#cache?.aim(this.camera.viewOf(pose), this.#aimedZoom, this.#isSettled);
   }
 
   #arrange(): void {

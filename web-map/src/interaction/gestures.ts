@@ -38,6 +38,7 @@ export function listenGestures(element: HTMLElement, handlers: GestureHandlers):
     pointers.set(e.pointerId, at(e));
     if (!hasMoved && length(sub(at(e), start)) < slop) { pointers.set(e.pointerId, at(e)); return; }
     hasMoved = true;
+    dropTap();
     const now = middle();
     if (wide > 0 && spread() > 0) handlers.onZoom(now, spread() / wide);
     handlers.onPan(sub(now, before));
@@ -55,6 +56,9 @@ export function listenGestures(element: HTMLElement, handlers: GestureHandlers):
   };
   element.addEventListener('pointerup', release, options);
   element.addEventListener('pointercancel', release, options);
+
+  /** Карту повели дальше: выбор объекта посреди движения увёл бы её из-под пальца. */
+  const dropTap = (): void => { clearTimeout(lastTap?.timer); lastTap = undefined; };
 
   /** Одиночное нажатие ждёт, не окажется ли оно двойным: иначе карта улетала бы к объекту посреди двойного. */
   const tap = (p: Point, time: number): void => {
@@ -74,5 +78,5 @@ export function listenGestures(element: HTMLElement, handlers: GestureHandlers):
     handlers.onZoom(at(e), Math.exp((-e.deltaY * lines) / (e.ctrlKey ? 100 : 500)));
   }, { ...options, passive: false });
 
-  return () => { clearTimeout(lastTap?.timer); stop.abort(); };
+  return () => { dropTap(); stop.abort(); };
 }

@@ -12,12 +12,16 @@ const canUseWorker = (): boolean => {
 };
 
 export function createTileSource(raw: RawCampus): TileSource {
-  return canUseWorker() ? new WorkerSource(raw) : new PageSource(raw);
+  if (canUseWorker()) {
+    // Поток может быть запрещён политикой страницы или браузером
+    try { return new WorkerSource(raw); } catch { /* рисует страница */ }
+  }
+  return new PageSource(raw);
 }
 
 class WorkerSource implements TileSource {
   readonly #worker = new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' });
-  readonly #waiting = new Map<number, { resolve: (image: TileImage) => void; reject: (error: Error) => void }>();
+  readonly #waiting = new Map<number, { request: TileRequest; resolve: (image: TileImage) => void; reject: (error: Error) => void }>();
   readonly #raw: RawCampus;
   #fallback: PageSource | undefined;
   #next = 0;
@@ -29,11 +33,12 @@ class WorkerSource implements TileSource {
       this.#waiting.delete(data.id);
       if (data.image) waiting?.resolve(data.image); else waiting?.reject(Error(data.error));
     };
-    // Поток не запустился: карта всё равно должна открыться
+    // Поток не запустился или упал: принятые им заказы выполняет страница, иначе на карте остались бы дыры
     this.#worker.onerror = () => {
-      this.#fallback ??= new PageSource(this.#raw);
-      for (const { reject } of this.#waiting.values()) reject(Error('Рабочий поток недоступен'));
+      const page = (this.#fallback ??= new PageSource(this.#raw)), waiting = [...this.#waiting.values()];
       this.#waiting.clear();
+      this.#worker.terminate();
+      for (const { request, resolve, reject } of waiting) page.render(request).then(resolve, reject);
     };
     this.#post({ raw });
   }
@@ -47,7 +52,7 @@ class WorkerSource implements TileSource {
     if (this.#fallback) return this.#fallback.render(request);
     return new Promise((resolve, reject) => {
       const id = this.#next++;
-      this.#waiting.set(id, { resolve, reject });
+      this.#waiting.set(id, { request, resolve, reject });
       this.#post({ id, request });
     });
   }

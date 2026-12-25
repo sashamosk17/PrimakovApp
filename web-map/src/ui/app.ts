@@ -17,6 +17,7 @@ const storedTheme = (): Theme | null => {
 /** Экран карты: поиск, карточка, кнопки. Состояние — выбранный объект, запрос, тема и подписи. */
 export class App {
   readonly #root: HTMLElement;
+  readonly #canvas: HTMLCanvasElement;
   readonly #campus: Campus;
   readonly #language: Language;
   readonly #view: MapView;
@@ -34,6 +35,7 @@ export class App {
 
   constructor(root: HTMLElement, canvas: HTMLCanvasElement, raw: RawCampus) {
     this.#root = root;
+    this.#canvas = canvas;
     this.#campus = new Campus(raw);
     this.#language = navigator.language.toLowerCase().startsWith('en') ? 'en' : 'ru';
     this.#theme = storedTheme() ?? (this.#system.matches ? 'dark' : 'light');
@@ -70,11 +72,13 @@ export class App {
   get #isWide(): boolean { return this.#root.clientWidth >= wideFrom; }
 
   select(id: string | null): void {
-    const object = this.#campus.object(id);
+    const object = this.#campus.object(id), hadFocus = this.#card.contains(document.activeElement);
     this.#selectedId = object?.id ?? null;
     this.#results.hidden = true;
     if (object) this.#renderCard(object);
     this.#card.hidden = !object;
+    // Кнопка под фокусом исчезла вместе с прежней карточкой: клавиатура осталась бы нигде
+    if (hadFocus) (object ? this.#card.querySelector('button') : this.#canvas)?.focus({ preventScroll: true });
     this.#root.classList.toggle('has-card', !!object);
     history.replaceState(null, '', object ? `#${object.id}` : location.pathname + location.search);
     this.#layout();
@@ -122,10 +126,17 @@ export class App {
   #setTheme(theme: Theme): void {
     this.#theme = theme;
     this.#applyTheme();
-    this.#renderControls();
+    this.#keepFocus(this.#controls, () => this.#renderControls());
     const object = this.#campus.object(this.#selectedId);
-    if (object) this.#renderCard(object);
+    if (object) this.#keepFocus(this.#card, () => this.#renderCard(object));
     this.#view.set({ theme });
+  }
+
+  /** Кнопки создаются заново: фокус переходит на ту, что встала на место прежней. */
+  #keepFocus(box: HTMLElement, render: () => void): void {
+    const at = [...box.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+    render();
+    if (at >= 0) box.querySelectorAll('button')[at]?.focus({ preventScroll: true });
   }
 
   #renderControls(): void {
@@ -137,7 +148,7 @@ export class App {
         try { localStorage.setItem(themeKey, isDark ? 'light' : 'dark'); } catch { /* хранилище запрещено: тема действует до закрытия страницы */ }
         this.#setTheme(isDark ? 'light' : 'dark');
       }),
-      button('labels', t.labels, () => { this.#showLabels = !this.#showLabels; this.#view.set({ showLabels: this.#showLabels }); this.#renderControls(); }, this.#showLabels),
+      button('labels', t.labels, () => { this.#showLabels = !this.#showLabels; this.#view.set({ showLabels: this.#showLabels }); this.#keepFocus(this.#controls, () => this.#renderControls()); }, this.#showLabels),
       button('plus', t.zoomIn, () => this.#view.zoomBy(1.7)),
       button('minus', t.zoomOut, () => this.#view.zoomBy(1 / 1.7)),
       button('overview', t.overview, () => { this.#view.showAll(); this.select(null); }),
