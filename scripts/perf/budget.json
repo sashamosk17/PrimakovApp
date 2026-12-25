@@ -1,6 +1,6 @@
 {
  "assetsBytes": {
-  "baseline": 1816718,
+  "baseline": 1816692,
   "target": 1820000,
   "tolerance": 0.02,
   "unit": "байт на диске",
@@ -32,7 +32,7 @@
   "method": "check.mjs: SHA-256"
  },
  "unusedAssetsBytes": {
-  "baseline": 1344,
+  "baseline": 1339,
   "target": 0,
   "tolerance": 0,
   "unit": "байт на диске",

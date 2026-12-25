@@ -58,7 +58,10 @@ while (!isDone && Date.now() < until) {
   // dumpsys останавливает приложение на десятки мс: при замере кадров память не снимаем
   if (mode === 'frames') { await new Promise(r => setTimeout(r, 200)); continue; }
   const step = current, sample = await meminfo();
-  if (step && step === current && sample.pss) step.samples.push(sample);
+  if (step && step === current && sample.pss) {
+    step.samples.push(sample);
+    if (!sample.egl) problem ??= 'Экран был выключен: буферов экрана нет, прогон недействителен';
+  }
 }
 log.kill();
 if (!isDone) problem ??= 'Сценарий не завершился за 240 с';

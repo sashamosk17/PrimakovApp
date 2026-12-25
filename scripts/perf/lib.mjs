@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
@@ -19,16 +19,25 @@ export function filesIn(dir) {
 const sum = values => values.reduce((a, b) => a + b, 0);
 const slash = path => path.replaceAll('\\', '/');
 
+/** Git на Windows меняет переводы строк в тексте: без этого размер зависел бы от машины. */
+function contentOf(path) {
+  const data = readFileSync(path);
+  return /\.(json|svg)$/.test(path) ? Buffer.from(data.toString('utf8').replaceAll('\r\n', '\n')) : data;
+}
+
 /** Ассеты из репозитория: размеры, одинаковые файлы и те, что нигде в коде не названы. */
 export function assetReport(flutterDir) {
-  const files = filesIn(join(flutterDir, 'assets')).map(path => ({ path: slash(relative(flutterDir, path)), bytes: statSync(path).size, hash: createHash('sha256').update(readFileSync(path)).digest('hex') }));
+  const files = filesIn(join(flutterDir, 'assets')).map(path => {
+    const data = contentOf(path);
+    return { path: slash(relative(flutterDir, path)), bytes: data.length, hash: createHash('sha256').update(data).digest('hex') };
+  });
   const code = [join(flutterDir, 'pubspec.yaml'), ...filesIn(join(flutterDir, 'lib'))].filter(f => /\.(dart|yaml)$/.test(f)).map(f => readFileSync(f, 'utf8')).join('\n');
   const byHash = [...new Set(files.map(f => f.hash))].map(hash => files.filter(f => f.hash === hash)).filter(group => group.length > 1);
   return {
     metrics: {
       assetsBytes: sum(files.map(f => f.bytes)),
       fontsBytes: sum(files.filter(f => /\.(ttf|otf)$/.test(f.path)).map(f => f.bytes)),
-      campusGeometryGzipBytes: gzipSync(readFileSync(join(flutterDir, 'assets/campus/campus_map.json')), { level: 9 }).length,
+      campusGeometryGzipBytes: gzipSync(contentOf(join(flutterDir, 'assets/campus/campus_map.json')), { level: 9 }).length,
       duplicateAssets: sum(byHash.map(group => group.length - 1)),
       unusedAssetsBytes: sum(files.filter(f => !code.includes(f.path)).map(f => f.bytes)),
     },
@@ -55,8 +64,9 @@ export function archiveReport(file) {
 
 /** Сколько скачает браузер на базе Chromium при первом входе: gzip, один вариант движка. */
 export function webReport(dir) {
-  const gzip = name => { try { return gzipSync(readFileSync(join(dir, name)), { level: 9 }).length; } catch { return 0; } };
-  const parts = { js: gzip('main.dart.js') || sum(readdirSync(dir).filter(f => f.endsWith('.js')).map(gzip)), engine: gzip('canvaskit/chromium/canvaskit.wasm') };
+  // Нет файла — исключение: иначе переезд движка выглядел бы как экономия
+  const gzip = name => gzipSync(readFileSync(join(dir, name)), { level: 9 }).length;
+  const parts = { js: gzip('main.dart.js'), engine: gzip('canvaskit/chromium/canvaskit.wasm') };
   return { metrics: { webJsGzipBytes: parts.js, webInitialGzipBytes: parts.js + parts.engine }, parts };
 }
 
@@ -64,7 +74,8 @@ export function webReport(dir) {
 export function deviceMetrics(results) {
   const metrics = {};
   const worst = (name, value) => { if (value > 0) metrics[name] = Math.max(metrics[name] ?? 0, value); };
-  for (const { mode, coldStartMs, steps } of results) {
+  for (const { mode, coldStartMs, steps, problem } of results) {
+    if (problem || !steps.length) throw Error(`Прогон ${mode} недействителен: ${problem ?? 'нет шагов'}`);
     worst('coldStartMs', coldStartMs);
     for (const s of steps) {
       if (s.step === 'open') { worst('mapMemoryMb', s.memory?.pss); worst('mapOpenMs', mode === 'frames' ? s.actionMs : 0); }

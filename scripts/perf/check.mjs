@@ -8,7 +8,7 @@ import { archiveReport, assetReport, compare, deviceMetrics, webReport } from '.
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
-const option = name => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
+const option = name => { const i = args.indexOf(name); if (i < 0) return undefined; if (!args[i + 1] || args[i + 1].startsWith('--')) throw Error(`${name}: нужен путь`); return args[i + 1]; };
 const budget = JSON.parse(readFileSync(new URL('./budget.json', import.meta.url), 'utf8'));
 
 const report = { assets: assetReport(join(root, 'flutter')) };

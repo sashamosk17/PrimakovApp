@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compare, deviceMetrics, parseMeminfo } from './lib.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { compare, deviceMetrics, parseMeminfo, webReport } from './lib.mjs';
 
 test('видеопамять и буферы экрана не путаются', () => {
   const m = parseMeminfo('  Native Heap   102400   1\n   EGL mtrack   204800  2\n    GL mtrack   512000   3\n      Unknown    10240\n           TOTAL PSS:   1024000   TOTAL RSS: 5');
@@ -21,4 +24,12 @@ test('из прогонов берётся худший', () => {
   assert.equal(m.mapRasterMaxMs, 20);
   assert.equal(m.mapMemoryMb, 500);
   assert.equal(m.mapPeakMemoryMb, 505);
+});
+
+test('неполные данные — ошибка, а не «ok»', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-'));
+  writeFileSync(join(dir, 'main.dart.js'), 'x');
+  assert.throws(() => webReport(dir), /canvaskit/);
+  assert.throws(() => deviceMetrics([{ mode: 'memory', problem: 'crash', steps: [] }]), /crash/);
+  assert.throws(() => deviceMetrics([{ mode: 'memory', problem: null, steps: [] }]), /нет шагов/);
 });
