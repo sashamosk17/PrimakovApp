@@ -35,7 +35,8 @@ class SceneCache extends ChangeNotifier {
   /// Перекрытие соседних тайлов, чтобы сглаживание на стыке брало настоящие точки.
   static const int _gutter = 1;
 
-  /// Сколько плиткам можно на этом экране: хватает на общий вид и крупный план вместе, поэтому возврат ничего не перерисовывает.
+  /// Сколько плиткам можно на этом экране. На телефоне хватает на два масштаба, и возврат ничего не перерисовывает;
+  /// большой экран упирается в [maxBytes], и часть плиток готовится заново.
   int get budget => _budget;
   int _budget = maxBytes;
 
@@ -82,7 +83,7 @@ class SceneCache extends ChangeNotifier {
       _pixelRatio = pixelRatio;
     }
     final size = (viewport ?? view.size * zoom) * pixelRatio;
-    _budget = math.min(maxBytes, (10 << 20) + (math.min(size.width * size.height, _maxViewPixels) * 4 * 2.5).round());
+    _budget = math.min(maxBytes, (10 << 20) + (math.min(size.width * size.height, _maxViewPixels) * 4 * 4).round());
     // На экране с тройной плотностью двойной чёткости достаточно, на обычном недобор размыл бы картинку
     final slack = pixelRatio < 1.5 ? 1.05 : math.max(1.15, pixelRatio / 2);
     final limit = math.sqrt(_maxViewPixels / (view.width * view.height));

@@ -60,9 +60,9 @@ void main() {
       return cache;
     }
 
-    test('на телефоне вдвое меньше предела', () {
+    test('на телефоне меньше 50 МБ при общем пределе 72', () {
       final cache = aimed(const Size(360, 780), 3);
-      expect(cache.budget, lessThan(SceneCache.maxBytes ~/ 2));
+      expect(cache.budget, lessThan(50 << 20));
       expect(cache.bytes, lessThanOrEqualTo(cache.budget));
     });
 

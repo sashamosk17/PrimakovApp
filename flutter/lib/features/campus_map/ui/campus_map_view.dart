@@ -147,7 +147,10 @@ class CampusMapViewState extends State<CampusMapView> with TickerProviderStateMi
   // Здание открывается; этаж сменяется этажом; выделяется помещение; строится линия маршрута
   late final AnimationController _inside = AnimationController(vsync: this)
     ..addStatusListener((status) {
-      if (status == AnimationStatus.dismissed && mounted) setState(_dropFloors);
+      if (!mounted) return;
+      if (status == AnimationStatus.dismissed) setState(_dropFloors);
+      // Камера могла остановиться раньше, чем здание раскрылось: чёткость фона выбирается заново
+      if (status == AnimationStatus.completed) _aim();
     });
   late final AnimationController _floorChange = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), value: 1)
     ..addStatusListener((status) {

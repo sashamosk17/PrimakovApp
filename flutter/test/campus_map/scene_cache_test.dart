@@ -46,6 +46,24 @@ void main() {
     expect(finish(), 0);
   });
 
+  test('на телефоне возврат к прежнему масштабу не перерисовывает плитки', () {
+    for (final (from, to) in [(1.3, 5.0), (2.5, 7.0), (7.0, 13.0)]) {
+      final cache = SceneCache(scene, CampusPalette.light);
+      void show(double zoom) {
+        cache.aim(viewAt(scene.home.center, zoom), zoom, 2.75);
+        while (cache.work()) {}
+      }
+
+      show(from);
+      show(to);
+      final before = cache.renderedTiles;
+      show(from);
+      expect(cache.renderedTiles, before, reason: '$from → $to → $from');
+      expect(cache.bytes, lessThan(50 << 20));
+      cache.dispose();
+    }
+  });
+
   test('небольшой сдвиг дорисовывает только край', () {
     final center = scene.home.center;
     cache.aim(viewAt(center, 4), 4, 2);
