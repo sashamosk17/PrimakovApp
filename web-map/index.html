@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Карта территории: корпуса, спорт, парковки">
+<title>Карта кампуса</title>
+<link rel="preload" href="/src/generated/campus.json" as="fetch" crossorigin>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/styles/main.css">
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+<main id="app">
+  <canvas id="map" tabindex="0" role="application"></canvas>
+  <p id="status" role="status"></p>
+</main>
+<noscript>Для карты нужен JavaScript.</noscript>
+</body>
+</html>
