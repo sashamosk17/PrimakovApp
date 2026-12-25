@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { archiveReport, assetReport, compare, deviceMetrics, webReport } from './lib.mjs';
+import { archiveReport, assetReport, compare, deviceMetrics, missingMetrics, webReport } from './lib.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
@@ -14,7 +14,11 @@ const budget = JSON.parse(readFileSync(new URL('./budget.json', import.meta.url)
 const report = { assets: assetReport(join(root, 'flutter')) };
 if (option('--apk')) report.apk = archiveReport(option('--apk'));
 if (option('--web')) report.web = webReport(option('--web'));
-if (option('--device')) report.device = { metrics: deviceMetrics(option('--device').split(',').map(f => JSON.parse(readFileSync(f, 'utf8')))) };
+if (option('--device')) {
+  const runs = option('--device').split(',').map(f => JSON.parse(readFileSync(f, 'utf8'))), metrics = deviceMetrics(runs), missing = missingMetrics(metrics, budget, runs);
+  if (missing.length) throw Error(`В прогонах нет показателей: ${missing.join(', ')}`);
+  report.device = { metrics };
+}
 
 const checks = compare(Object.assign({}, ...Object.values(report).map(r => r.metrics)), budget);
 const out = option('--out') ?? join(root, '.local-check/perf/report.json');

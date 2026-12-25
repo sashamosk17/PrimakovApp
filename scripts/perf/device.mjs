@@ -1,6 +1,6 @@
 // Замеры на подключённом Android-устройстве. Описание — docs/engineering/performance.md.
-// node scripts/perf/device.mjs [app|map] memory|frames|cycles|full [--out файл.json] [--label имя] [-- доп. аргументы am start]
-// app — весь путь по приложению (memory и frames), map — подробный сценарий карты (по умолчанию).
+// node scripts/perf/device.mjs [app|map] memory|frames|cycles|full|stress [--out файл.json] [--label имя] [-- доп. аргументы am start]
+// app — весь путь по приложению (memory и frames), map — подробный сценарий карты (по умолчанию), stress — 20 полных проходов по карте.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
 const scenario = ['app', 'map'].includes(args[0]) ? args.shift() : 'map';
 const mode = args[0];
-if (!(scenario === 'app' ? ['memory', 'frames'] : ['memory', 'frames', 'cycles', 'full']).includes(mode)) throw Error('Usage: node scripts/perf/device.mjs [app|map] memory|frames|cycles|full [--out file] [--label name] [-- am start args]');
+if (!(scenario === 'app' ? ['memory', 'frames'] : ['memory', 'frames', 'cycles', 'full', 'stress']).includes(mode)) throw Error('Usage: node scripts/perf/device.mjs [app|map] memory|frames|cycles|full|stress [--out file] [--label name] [-- am start args]');
 const option = name => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
 const extra = args.includes('--') ? args.slice(args.indexOf('--') + 1) : [];
 const pkg = process.env.BENCH_PACKAGE ?? 'com.example.primakov_app.bench';
@@ -29,7 +29,7 @@ const shell = c => run('shell', c);
 shell(`mkdir -p ${dir}`);
 // Мост в Git Bash портит пути /data/...: из него запускать с MSYS_NO_PATHCONV=1
 run('push', join(root, 'backend/src/infrastructure/database/demo/demoIndoor.json'), `${dir}/indoor.json`);
-shell(`echo '${JSON.stringify({ scenario, mode, off: option('--off')?.split(',') })}' > ${dir}/config.json; chmod 755 ${dir}; chmod 644 ${dir}/*`);
+shell(`echo '${JSON.stringify({ scenario, mode, warm: args.includes('--warm') })}' > ${dir}/config.json; chmod 755 ${dir}; chmod 644 ${dir}/*`);
 shell(`am force-stop ${pkg}; logcat -c; input keyevent KEYCODE_WAKEUP`);
 const started = /TotalTime: (\d+)/.exec(shell(`am start -W -n ${pkg}/com.example.primakov_app.MainActivity ${extra.join(' ')}`))?.[1];
 
@@ -55,7 +55,7 @@ const meminfo = () => new Promise((resolve, reject) => {
   p.stdout.on('data', d => { out += d; });
   p.on('close', () => resolve(parseMeminfo(out))).on('error', reject);
 });
-const until = Date.now() + 240_000;
+const limit = mode === 'stress' ? 900 : 240, until = Date.now() + limit * 1000;
 while (!isDone && Date.now() < until) {
   // dumpsys останавливает приложение на десятки мс: при замере кадров память не снимаем
   if (mode === 'frames') { await new Promise(r => setTimeout(r, 200)); continue; }
@@ -66,7 +66,7 @@ while (!isDone && Date.now() < until) {
   }
 }
 log.kill();
-if (!isDone) problem ??= 'Сценарий не завершился за 240 с';
+if (!isDone) problem ??= 'Сценарий не завершился за ' + limit + ' с';
 
 const memory = [];
 for (const s of steps) {

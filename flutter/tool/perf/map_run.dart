@@ -94,7 +94,41 @@ Future<void> _zoom(double factor, int times) async {
   }
 }
 
-Future<void> runMap(String mode) async {
+/// Один полный проход: здание, этажи, движение, маршрут.
+Future<void> _tour() async {
+  await _open();
+  await _zoom(1.7, 2);
+  await _pan();
+  _view.showAll();
+  await pause(900);
+  await _enter();
+  for (final level in [2, 3, 1]) {
+    await _floor(level);
+  }
+  await _search('301');
+  await tap(find.text('Маршрут'));
+  await pause(400);
+  await _search('101');
+  await until(() => _view.widget.route != null);
+  await _close();
+}
+
+/// [isWarm] — карту один раз открыли и закрыли до замера: отделяет цену первого показа от цены самого перехода.
+Future<void> runMap(String mode, {bool isWarm = false}) async {
+  if (isWarm) {
+    await _open();
+    await _close();
+    await pause(1500);
+  }
+  if (mode == 'stress') {
+    for (var i = 1; i <= 20; i++) {
+      await _tour();
+      if (i == 1 || i % 5 == 0) await _measured('tour$i', () async {}, settle: 1500);
+    }
+    await _measured('after30', () async {}, settle: 28500);
+    await _measured('after60', () async {}, settle: 30000);
+    return;
+  }
   if (mode == 'cycles') {
     for (var i = 1; i <= 20; i++) {
       await _open();
@@ -136,7 +170,7 @@ Future<void> runMap(String mode) async {
     await pause(1200);
   });
   await _measured('closed', _close);
-  // Второе открытие: разбор данных и сборка сцены уже позади
+  // Второе открытие: разбор данных уже позади, сцена собирается заново
   await _measured('reopen', _open);
   _opened = const {};
   await _measured('closedAgain', _close);
