@@ -90,6 +90,8 @@ export function checkBuild(files, forbidden) {
     if (/\.woff2$/.test(path)) continue;
     for (const [needle, what] of forbidden) if (content.includes(needle)) problems.push(`${path}: ${what} («${needle}»)`);
     if (/eyJ[\w-]{10,}\.[\w-]{10,}\./.test(content) || /-----BEGIN [A-Z ]*PRIVATE KEY/.test(content) || /\b(AKIA|ghp_|sk-)[A-Za-z0-9]{16,}/.test(content)) problems.push(`${path}: похоже на секрет`);
+    // В текстах лицензий адреса авторов обязательны
+    if (path === 'licenses.txt') continue;
     for (const [url] of content.matchAll(/https?:\/\/[^\s"'`)<>\\]+/g)) if (!/^https?:\/\/(www\.w3\.org|www\.openstreetmap\.org)\b/.test(url)) problems.push(`${path}: внешний адрес ${url}`);
   }
   return problems;
