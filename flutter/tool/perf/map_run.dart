@@ -100,7 +100,7 @@ Future<void> _tour() async {
   await _zoom(1.7, 2);
   await _pan();
   _view.showAll();
-  await pause(900);
+  await pause(2500);
   await _enter();
   for (final level in [2, 3, 1]) {
     await _floor(level);
