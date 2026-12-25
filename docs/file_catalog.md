@@ -464,5 +464,5 @@
 | `llm_context.xml` | Высокоплотный XML-манифест для сессий больших языковых моделей (LLM). |
 | `NEXT_STEPS.md` | Что делать дальше: чек-лист со статусом, промпты для Codex. |
 | `ui_routes.md` | Маршруты пользователей, связки «панель ↔ приложение» и находки проверки в браузере. |
-| `../e2e/` | Сценарии Playwright: `tests/links.spec.mjs` (связки), `tests/screens.spec.mjs` (обход экранов), `app-server.mjs` (раздаёт приложение и пересылает API). |
+| `../e2e/` | Сценарии Playwright: `tests/links.spec.mjs` (связки), `tests/map.spec.mjs` (карта и планы), `tests/screens.spec.mjs` (обход экранов), `app-server.mjs` (раздаёт приложение и пересылает API). |
 | `DEPLOYMENT_GUIDE.md` | Руководство по серверному развертыванию на VPS `152.234.214.123` через Docker Compose. |

@@ -160,7 +160,7 @@
   "method": "device.mjs app frames"
  },
  "appUiP99Ms": {
-  "baseline": 62.7,
+  "baseline": 35.8,
   "target": 33.3,
   "tolerance": 0.3,
   "unit": "мс, P99, худший шаг сценария",
@@ -208,7 +208,7 @@
   "method": "device.mjs map frames"
  },
  "mapUiP99Ms": {
-  "baseline": 67.3,
+  "baseline": 33.2,
   "target": 33.3,
   "tolerance": 0.3,
   "unit": "мс, P99, худший шаг сценария",
