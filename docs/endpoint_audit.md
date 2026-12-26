@@ -69,6 +69,8 @@
 | --- | --- | --- |
 | `GET /api/stories` | все вошедшие | BE-97, BE-143 |
 | `POST /api/stories/:storyId/view` | все вошедшие | BE-161 |
+| `PUT, DELETE /api/stories/:storyId/like` | все вошедшие | BE-265 |
+| `GET /api/stories/:storyId/likes` | ADMIN, SA | BE-265 |
 | `POST /api/stories` | TEACHER, ADMIN, SA | BE-98, BE-99, BE-159, BE-162 |
 | `PUT /api/stories/:storyId` | TEACHER, ADMIN, SA | BE-135, BE-159…BE-162 |
 | `DELETE /api/stories/:storyId` | TEACHER, ADMIN, SA | BE-135, BE-161, BE-162 |

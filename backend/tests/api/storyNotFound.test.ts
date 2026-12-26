@@ -20,7 +20,7 @@ const bearer = (role: Role) => ({
 async function setup() {
   const repo = new MockStoryRepository();
   const base = { title: "Т", description: "О", author: "user-1", createdAt: new Date("2026-01-01T00:00:00Z") };
-  const add = (id: string, expiresAt: string) => repo.save({ ...base, id, expiresAt: new Date(expiresAt), viewedBy: [] });
+  const add = (id: string, expiresAt: string) => repo.save({ ...base, id, expiresAt: new Date(expiresAt), viewedBy: [], likedBy: [] });
   await add(LIVE, "2100-01-01T00:00:00Z");
   await add(EXPIRED, "2026-01-02T00:00:00Z");
   await add(DELETED, "2100-01-01T00:00:00Z");

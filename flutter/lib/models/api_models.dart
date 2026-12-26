@@ -362,6 +362,9 @@ class Story {
 
   /// Посмотрел ли историю вошедший пользователь.
   final bool viewed;
+
+  /// Поставил ли вошедший пользователь лайк.
+  final bool liked;
   final String? linkUrl;
   final String? linkText;
 
@@ -372,17 +375,19 @@ class Story {
     this.imageUrl,
     this.videoUrl,
     this.viewed = false,
+    this.liked = false,
     this.linkUrl,
     this.linkText,
   });
 
-  Story copyWith({bool? viewed}) => Story(
+  Story copyWith({bool? viewed, bool? liked}) => Story(
     id: id,
     title: title,
     description: description,
     imageUrl: imageUrl,
     videoUrl: videoUrl,
     viewed: viewed ?? this.viewed,
+    liked: liked ?? this.liked,
     linkUrl: linkUrl,
     linkText: linkText,
   );
@@ -396,6 +401,7 @@ class Story {
       videoUrl: json['videoUrl'] as String?,
       // viewedBy — только свой id или пусто (BE-97); нужен, если сервер ещё не отдаёт viewed
       viewed: json['viewed'] as bool? ?? (json['viewedBy'] as List<dynamic>? ?? []).isNotEmpty,
+      liked: json['liked'] as bool? ?? false,
       linkUrl: json['linkUrl'] as String?,
       linkText: json['linkText'] as String?,
     );
@@ -408,6 +414,7 @@ class Story {
     'imageUrl': imageUrl,
     'videoUrl': videoUrl,
     'viewed': viewed,
+    'liked': liked,
     'linkUrl': linkUrl,
     'linkText': linkText,
   };

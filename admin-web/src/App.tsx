@@ -41,6 +41,7 @@ import {
   MOCK_SUBJECTS,
   MOCK_SCHEDULES,
   MOCK_STORIES,
+  MOCK_STORY_LIKES,
   MOCK_HOUSES_STANDINGS,
   MOCK_HOUSE_TRANSACTIONS,
   MOCK_BOARDING_ROSTER,
@@ -60,6 +61,7 @@ import type {
   Schedule,
   TeacherAssignment,
   Story,
+  StoryLike,
   HouseStanding,
   HouseTransaction,
   BoardingRosterItem,
@@ -542,6 +544,7 @@ function Workspace() {
         expiresAt: new Date(Date.now() + (dto.expiresInDays || 7) * 86400000).toISOString(),
         viewed: false,
         viewCount: 0,
+        likeCount: 0,
       };
       setStories((prev) => [newStory, ...prev]);
       return;
@@ -569,6 +572,12 @@ function Workspace() {
     }
     await apiClient.put(`/stories/${id}`, dto);
     await loadStoriesData();
+  };
+
+  const loadStoryLikes = async (id: string): Promise<StoryLike[]> => {
+    if (isDemoMode) return MOCK_STORY_LIKES[id] ?? [];
+    const res = await apiClient.get(`/stories/${id}/likes`);
+    return res.data.data;
   };
 
   const handleDeleteStory = async (id: string) => {
@@ -1003,6 +1012,7 @@ function Workspace() {
                 onCreateStory={handleCreateStory}
                 onUpdateStory={handleUpdateStory}
                 onDeleteStory={handleDeleteStory}
+                onLoadLikes={loadStoryLikes}
               />
             )}
 

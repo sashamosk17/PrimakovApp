@@ -35,6 +35,9 @@ class StoryState {
 class StoryNotifier extends StateNotifier<StoryState> {
   final StoryService _service;
 
+  /// Лайки, которые ещё отправляются: id истории → последнее нажатие.
+  final _pendingLikes = <String, bool>{};
+
   StoryNotifier(this._service) : super(const StoryState());
 
   Future<void> fetchStories() async {
@@ -42,7 +45,9 @@ class StoryNotifier extends StateNotifier<StoryState> {
     try {
       final stories = await _service.getAllStories();
       state = state.copyWith(
-        items: stories,
+        items: [
+          for (final s in stories) s.copyWith(liked: _pendingLikes[s.id]),
+        ],
         isLoading: false,
       );
     } catch (e) {
@@ -67,6 +72,39 @@ class StoryNotifier extends StateNotifier<StoryState> {
     } catch (e) {
       // Отметка о просмотре не критична; сам отказ уже записал HTTP-клиент
     }
+  }
+
+  /// Лайк виден сразу; false — сервер его не принял и прежнее состояние вернулось.
+  /// Запросы идут по одному: нажатие во время отправки уйдёт следом.
+  Future<bool> setLiked(String storyId, bool liked) async {
+    final sending = _pendingLikes.containsKey(storyId);
+    _pendingLikes[storyId] = liked;
+    _showLiked(storyId, liked);
+    if (sending) return true;
+
+    var confirmed = !liked;
+    try {
+      while (_pendingLikes[storyId] != confirmed) {
+        final next = _pendingLikes[storyId]!;
+        await _service.setStoryLike(storyId, liked: next);
+        confirmed = next;
+      }
+      return true;
+    } catch (_) {
+      // Сам отказ уже записал HTTP-клиент
+      if (mounted) _showLiked(storyId, confirmed);
+      return false;
+    } finally {
+      _pendingLikes.remove(storyId);
+    }
+  }
+
+  void _showLiked(String storyId, bool liked) {
+    state = state.copyWith(
+      items: [
+        for (final s in state.items) s.id == storyId ? s.copyWith(liked: liked) : s,
+      ],
+    );
   }
 
   void setStories(List<Story> stories) {

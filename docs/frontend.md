@@ -148,7 +148,7 @@ graph TD
 | **`canteenProvider`** | [canteen_provider.dart](../flutter/lib/providers/canteen_provider.dart) | `AsyncValue<CanteenMenu?>` | `loadMenu(date, mealType)`, `selectMealType(MealType)` | Вызывает `CanteenService` (`GET /api/canteen/menu/:date/:mealType`). |
 | **`roomProvider`** | [room_provider.dart](../flutter/lib/providers/room_provider.dart) | `RoomState` | `fetchRooms()` | `GET /api/rooms` через `IndoorRepository`, без связи — сохранённая копия. Неудачное обновление не стирает загруженный список, а отмечается в `failure` (нет связи / отказ сервера). |
 | **`requestProvider`** | [request_provider.dart](../flutter/lib/providers/request_provider.dart) | `RequestState` | `fetchUserRequests(more: ...)`, `createRequest(...)` | Вызывает `RequestService` (`POST /api/requests`, `GET /api/requests`). |
-| **`storyProvider`** | [story_provider.dart](../flutter/lib/providers/story_provider.dart) | `AsyncValue<List<Story>>` | `loadStories()`, `markAsViewed(storyId)` | Вызывает `StoryService`. Сразу ставит истории `viewed: true`, поэтому кольцо на главной сереет без перезагрузки. |
+| **`storyProvider`** | [story_provider.dart](../flutter/lib/providers/story_provider.dart) | `AsyncValue<List<Story>>` | `loadStories()`, `markAsViewed(storyId)`, `setLiked(storyId, liked)` | Вызывает `StoryService`. Лайк виден сразу; запросы идут по одному, при отказе возвращается прежнее состояние (BE-265). Сразу ставит истории `viewed: true`, поэтому кольцо на главной сереет без перезагрузки. |
 | **`announcementProvider`**| [announcement_provider.dart](../flutter/lib/providers/announcement_provider.dart)| `AsyncValue<List<Announcement>>` | `loadAnnouncements()`, `filterByCategory(cat)` | Вызывает `AnnouncementService` (`GET /api/announcements`). |
 | **`gradesProvider`** | [grades_provider.dart](../flutter/lib/providers/grades_provider.dart) | `AsyncValue<List<SubjectGradeSummary>>` | `loadGrades({period})`, `refresh()` | Вызывает `GradesService` (`GET /api/grades/my`), кэширует в Hive `grades_cache_box`. |
 | **`houseProvider`** | [house_provider.dart](../flutter/lib/providers/house_provider.dart) | `AsyncValue<HouseCupInfo?>` | `loadStandings()`, `refresh()` | Вызывает `HouseService` (`GET /api/houses/standings`), кэширует в Hive `house_cache_box`. |
@@ -212,6 +212,7 @@ graph TD
 8. **`story_service.dart`**:
    - `getStories()` $\rightarrow$ `GET /api/stories`
    - `markStoryAsViewed(storyId)` $\rightarrow$ `POST /api/stories/$storyId/view`
+   - `setStoryLike(storyId, liked:)` $\rightarrow$ `PUT` или `DELETE /api/stories/$storyId/like`
 9. **`announcement_service.dart`**:
    - `getAnnouncements()` $\rightarrow$ `GET /api/announcements`
    - `getByCategory(category)` $\rightarrow$ `GET /api/announcements/category/$category`
@@ -284,7 +285,7 @@ graph TD
 ### 7.1. Структура разделов и экранов
 | Экран / Компонент | Файл | Ответственность и возможности управления |
 | :--- | :--- | :--- |
-| **StoriesView** | [StoriesView.tsx](../admin-web/src/pages/StoriesView.tsx) | Полный жизненный цикл историй гимназии: создание с пресетами изображений (Наука, Спорт, Театр, Кампус), заголовок, подзаголовок, время показа (секунды), внешняя ссылка (`linkUrl`) и кастомный текст кнопки (`linkText`), просмотр карточек историй, модальное редактирование и удаление. |
+| **StoriesView** | [StoriesView.tsx](../admin-web/src/pages/StoriesView.tsx) | Полный жизненный цикл историй гимназии: создание с пресетами изображений (Наука, Спорт, Театр, Кампус), заголовок, подзаголовок, время показа (секунды), внешняя ссылка (`linkUrl`) и кастомный текст кнопки (`linkText`), просмотр карточек историй, модальное редактирование и удаление. На карточке — число лайков, по нажатию — список поставивших с классом или ролью ([StoryLikesDialog.tsx](../admin-web/src/components/StoryLikesDialog.tsx), BE-265). |
 | **AnnouncementsView** | [AnnouncementsView.tsx](../admin-web/src/features/announcements/AnnouncementsView.tsx) | Полный CRUD объявлений гимназии: публикация, модальное окно редактирования (`PUT /api/admin/announcements/:id`) с выбором категории, удаление (`DELETE /api/admin/announcements/:id`), общая публикация с предупреждением «Увидят все». |
 | **HousesView** | [HousesView.tsx](../admin-web/src/pages/HousesView.tsx) | Управление Кубком Лиги Домов Примакова: турнирная таблица 4 домов («Север», «Юг», «Восток», «Запад»), баланс очков, модальное окно начисления/списания баллов (`POST /api/houses/award`) с выбором дома, причины, категории (Спорт, Наука, Творчество, Сообщество), ученика и класса, а также аудит-лог последних операций. |
 | **BoardingView** | [BoardingView.tsx](../admin-web/src/pages/BoardingView.tsx) | Модуль пансиона гимназии: вечерняя перекличка (ростер чек-инов с датой, временем и статусом комнаты), таблица заявок на увольнительные (Weekend Leave; все нерешённые и решённые за 30 дней, до 100 — BE-81) с 1-клик согласованием («Одобрить» / «Отклонить» через `PATCH /api/boarding/leave-requests/:id/status`). |

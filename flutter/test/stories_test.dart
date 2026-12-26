@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -21,12 +22,22 @@ class FakeStories extends StoryService {
   FakeStories([this.stories = const []]);
   final List<Story> stories;
   final viewed = <String>[];
+  final likes = <String>[];
+
+  /// Ответ на лайк: тест может задержать его или вернуть ошибку.
+  Future<void> Function()? onLike;
 
   @override
   Future<List<Story>> getAllStories() async => stories;
 
   @override
   Future<void> markStoryAsViewed(String storyId) async => viewed.add(storyId);
+
+  @override
+  Future<void> setStoryLike(String storyId, {required bool liked}) async {
+    likes.add('$storyId:$liked');
+    await onLike?.call();
+  }
 }
 
 Story story(String id, {bool viewed = false}) =>
@@ -35,9 +46,13 @@ Story story(String id, {bool viewed = false}) =>
 /// Плеер открыт поверх пустого экрана «main», чтобы было видно, что он закрылся.
 Future<FakeStories> openViewer(WidgetTester tester,
     {int initialIndex = 0, bool screenReader = false}) async {
-  final service = FakeStories();
+  final stories = [story('One'), story('Two')];
+  final service = FakeStories(stories);
   await tester.pumpWidget(ProviderScope(
-    overrides: [storyServiceProvider.overrideWithValue(service)],
+    overrides: [
+      storyServiceProvider.overrideWithValue(service),
+      storyProvider.overrideWith((ref) => StoryNotifier(service)..setStories(stories)),
+    ],
     child: MaterialApp(
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
@@ -49,7 +64,7 @@ Future<FakeStories> openViewer(WidgetTester tester,
   ));
   tester.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute(
       builder: (_) => StoryViewerScreen(
-          stories: [story('One'), story('Two')], initialIndex: initialIndex)));
+          stories: stories, initialIndex: initialIndex)));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
   return service;
@@ -88,6 +103,111 @@ void main() {
       expect(items.first.linkUrl, 'https://x.ru');
       expect(items.first.linkText, 'x');
       expect(service.viewed, ['a']);
+    });
+  });
+
+  group('Лайк', () {
+    test('берётся из liked, у старого сервера его нет', () {
+      Story parse(Map<String, dynamic> extra) => Story.fromJson(
+          {'id': '1', 'title': 't', 'description': 'd', ...extra});
+      expect(parse({'liked': true}).liked, isTrue);
+      expect(parse({}).liked, isFalse);
+    });
+
+    test('виден сразу и не сбрасывается отметкой о просмотре', () async {
+      final service = FakeStories();
+      final notifier = StoryNotifier(service)..setStories([story('a'), story('b')]);
+      final sent = notifier.setLiked('a', true);
+      expect(notifier.state.items.map((s) => s.liked), [true, false]);
+      expect(await sent, isTrue);
+      await notifier.markAsViewed('a');
+      expect(notifier.state.items.first.liked, isTrue);
+      expect(service.likes, ['a:true']);
+    });
+
+    test('при отказе возвращается прежнее состояние', () async {
+      final service = FakeStories()..onLike = () async => throw Exception('нет сети');
+      final notifier = StoryNotifier(service)..setStories([story('a')]);
+      expect(await notifier.setLiked('a', true), isFalse);
+      expect(notifier.state.items.single.liked, isFalse);
+      service.onLike = null;
+      expect(await notifier.setLiked('a', true), isTrue, reason: 'после отказа можно повторить');
+    });
+
+    test('быстрые нажатия: запросы идут по одному, побеждает последнее', () async {
+      final gate = Completer<void>();
+      final service = FakeStories()..onLike = () => gate.future;
+      final notifier = StoryNotifier(service)..setStories([story('a')]);
+      final first = notifier.setLiked('a', true);
+      final second = notifier.setLiked('a', false);
+      expect(service.likes, ['a:true']);
+      gate.complete();
+      expect(await Future.wait([first, second]), [true, true]);
+      expect(service.likes, ['a:true', 'a:false']);
+      expect(notifier.state.items.single.liked, isFalse);
+    });
+
+    test('обновление ленты не стирает лайк, который ещё отправляется', () async {
+      final gate = Completer<void>();
+      final service = FakeStories([story('a')])..onLike = () => gate.future;
+      final notifier = StoryNotifier(service)..setStories([story('a')]);
+      final sent = notifier.setLiked('a', true);
+      await notifier.fetchStories();
+      expect(notifier.state.items.single.liked, isTrue);
+      gate.complete();
+      await sent;
+      expect(service.likes, ['a:true']);
+    });
+
+    testWidgets('кнопка ставит и снимает лайк, не листая историю', (tester) async {
+      final service = await openViewer(tester);
+      await tester.tap(find.byTooltip('Нравится'));
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      expect(find.byTooltip('Больше не нравится'), findsOneWidget);
+      await tester.tap(find.byTooltip('Больше не нравится'));
+      await settle(tester);
+      expect(find.byTooltip('Нравится'), findsOneWidget);
+      expect(service.likes, ['One:true', 'One:false']);
+    });
+
+    testWidgets('у каждой истории свой лайк', (tester) async {
+      await openViewer(tester);
+      await tester.tap(find.byTooltip('Нравится'));
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+      expect(find.byTooltip('Нравится'), findsOneWidget);
+    });
+
+    testWidgets('об отказе говорит сообщение, лайк снимается', (tester) async {
+      final service = await openViewer(tester);
+      service.onLike = () async => throw Exception('нет сети');
+      await tester.tap(find.byTooltip('Нравится'));
+      await settle(tester);
+      expect(find.text('Не удалось сохранить отметку. Попробуйте ещё раз.'), findsOneWidget);
+      expect(find.byTooltip('Нравится'), findsOneWidget);
+    });
+
+    testWidgets('об отказе видно и после закрытия плеера', (tester) async {
+      final gate = Completer<void>();
+      final service = await openViewer(tester);
+      service.onLike = () => gate.future;
+      await tester.tap(find.byTooltip('Нравится'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.byType(StoryViewerScreen), findsNothing);
+      gate.completeError(Exception('нет сети'));
+      await settle(tester);
+      expect(find.text('Не удалось сохранить отметку. Попробуйте ещё раз.'), findsOneWidget);
+    });
+
+    testWidgets('кнопка — не меньше 48 dp', (tester) async {
+      await openViewer(tester);
+      final size = tester.getSize(find.byTooltip('Нравится'));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
     });
   });
 

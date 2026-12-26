@@ -2,15 +2,18 @@ import { Story } from "../../domain/entities/Story";
 import { Role } from "../../shared/types";
 import { StoryActor } from "./storyPolicy";
 
-const VIEW_COUNT_ROLES: readonly Role[] = ["TEACHER", "ADMIN", "SUPERADMIN"];
+const COUNT_ROLES: readonly Role[] = ["TEACHER", "ADMIN", "SUPERADMIN"];
 
 /** Сторис в ответе API: без автора и без id других зрителей (BE-97). */
-export interface StoryView extends Omit<Story, "author"> {
+export interface StoryView extends Omit<Story, "author" | "likedBy"> {
   viewed: boolean;
   /** Только свой id или пусто: поле читают установленные версии приложения. */
   viewedBy: string[];
-  /** Число просмотров — только учителям и администрации. */
+  /** Поставил ли лайк сам зритель (BE-265). */
+  liked: boolean;
+  /** Число просмотров и лайков — только учителям и администрации. */
   viewCount?: number;
+  likeCount?: number;
 }
 
 /** Поля перечислены явно: новое поле сущности не попадёт в ответ само. */
@@ -28,6 +31,10 @@ export function toStoryView(story: Story, viewer: StoryActor): StoryView {
     expiresAt: story.expiresAt,
     viewed,
     viewedBy: viewed ? [viewer.userId] : [],
-    ...(VIEW_COUNT_ROLES.includes(viewer.role) && { viewCount: story.viewedBy.length }),
+    liked: story.likedBy.includes(viewer.userId),
+    ...(COUNT_ROLES.includes(viewer.role) && {
+      viewCount: story.viewedBy.length,
+      likeCount: story.likedBy.length,
+    }),
   };
 }

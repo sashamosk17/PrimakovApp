@@ -184,6 +184,23 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     ref.read(storyProvider.notifier).markAsViewed(story.id);
   }
 
+  Future<void> _toggleLike(Story story, bool liked) async {
+    HapticFeedback.lightImpact();
+    // Плеер может закрыться раньше ответа: сообщение об отказе покажет экран под ним
+    final messenger = ScaffoldMessenger.of(context);
+    final error = AppLocalizations.of(context).translate('storyLikeError');
+    if (await ref.read(storyProvider.notifier).setLiked(story.id, !liked)) return;
+    if (!messenger.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(error),
+        backgroundColor: AppColors.primaryRed,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
   Future<void> _launchURL(String url) async {
     _openingLink = true;
     try {
@@ -450,16 +467,24 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Story Title
-                          Text(
-                            story.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
-                              height: 1.25,
-                            ),
+                          // Story Title & like
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  story.title,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _buildLikeButton(story),
+                            ],
                           ),
                           if (story.description.isNotEmpty) ...[
                             const SizedBox(height: 8),
@@ -580,6 +605,24 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildLikeButton(Story story) {
+    // Открытый плеер держит снимок списка, свежий лайк — в провайдере
+    final liked = ref.watch(storyProvider.select((state) => state.items
+        .firstWhere((s) => s.id == story.id, orElse: () => story)
+        .liked));
+    return IconButton(
+      tooltip: AppLocalizations.of(context)
+          .translate(liked ? 'storyUnlike' : 'storyLike'),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: Icon(
+        liked ? Icons.favorite : Icons.favorite_border,
+        color: liked ? const Color(0xFFFF5A5F) : Colors.white,
+        size: 26,
+      ),
+      onPressed: () => _toggleLike(story, liked),
     );
   }
 

@@ -275,6 +275,12 @@ erDiagram
         timestamptz viewed_at "Время первого просмотра"
     }
 
+    story_likes {
+        uuid story_id PK,FK
+        uuid user_id PK,FK
+        timestamptz liked_at "Когда поставлен лайк"
+    }
+
     %% ==========================================
     %% СВЯЗИ И КАРДИНАЛЬНОСТИ (RELATIONSHIPS)
     %% ==========================================
@@ -311,6 +317,8 @@ erDiagram
 
     stories ||--o{ story_views : "accumulates"
     users ||--o{ story_views : "watches"
+    stories ||--o{ story_likes : "collects"
+    users ||--o{ story_likes : "likes"
 ```
 
 ---
@@ -322,7 +330,7 @@ erDiagram
 | **Identity & Security** | `users`, `notification_preferences`, `audit_logs`, `system_settings` | Единая ролевая модель (RBAC: `STUDENT`, `TEACHER`, `ADMIN`, `SUPERADMIN`), сквозной аудит мутирующих операций в `audit_logs`, поддержка 2FA и мягкого удаления `deleted_at`. |
 | **Academic Core** | `schedules`, `lessons`, `subjects`, `teacher_subjects`, `deadlines`, `deadline_notifications`, `grades` | Расписание связывает группу с уроками, контроль коллизий учителей/кабинетов (`ScheduleCollisionGuard`), автосинхронизация ДЗ в `deadlines` с Push-воркером уведомлений за 24 ч и 2 ч. |
 | **Campus Operations & Boarding** | `boarding_checkins`, `weekend_leave_requests`, `requests` (Helpdesk) | Учет пансиона (помета, сделан ли чекин на кампусе, QR-пропуск на выезд), Helpdesk с контролем жестких сроков регламента (`sla_deadline_at`, `sla_breached`). |
-| **Campus Life & Dining** | `canteen_menu`, `menu_items`, `house_point_transactions`, `ratings`, `announcements`, `stories`, `story_views` | Меню столовой с расчетом КБЖУ и аллергенов, турнирная таблица 4 Домов гимназии, анонимный сбор обратной связи о педагогах с защитой от спама через `ip_hash`. |
+| **Campus Life & Dining** | `canteen_menu`, `menu_items`, `house_point_transactions`, `ratings`, `announcements`, `stories`, `story_views`, `story_likes` | Меню столовой с расчетом КБЖУ и аллергенов, турнирная таблица 4 Домов гимназии, анонимный сбор обратной связи о педагогах с защитой от спама через `ip_hash`. |
 
 ---
 

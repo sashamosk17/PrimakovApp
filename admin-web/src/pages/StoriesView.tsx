@@ -1,6 +1,7 @@
 import { Icon } from "../components/ui/Icon";
 import React, { useId, useState, useMemo } from "react";
-import type { Story } from "../types";
+import type { Story, StoryLike } from "../types";
+import { StoryLikesDialog } from "../components/StoryLikesDialog";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
 
@@ -23,6 +24,7 @@ interface StoriesViewProps {
     expiresInDays?: number;
   }) => Promise<void>;
   onDeleteStory: (id: string) => Promise<void>;
+  onLoadLikes: (id: string) => Promise<StoryLike[]>;
 }
 
 const PRESET_IMAGES = [
@@ -38,6 +40,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   onCreateStory,
   onUpdateStory,
   onDeleteStory,
+  onLoadLikes,
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
@@ -45,6 +48,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
+  const [likesOf, setLikesOf] = useState<Story | null>(null);
 
   // Form State
   const [title, setTitle] = useState("");
@@ -270,6 +274,16 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                     </div>
                   )}
 
+                  <button
+                    type="button"
+                    onClick={() => setLikesOf(s)}
+                    className="self-start flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-red-50 text-xs font-semibold text-slate-700 cursor-pointer transition-colors"
+                  >
+                    <Icon className="text-sm text-primary" name="favorite" />
+                    {t("stories.likes")}: {s.likeCount ?? 0}
+                    <span className="sr-only">. {t("stories.showLikes")}: {s.title}</span>
+                  </button>
+
                   {/* Expiration date & actions */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
                     <span className="flex items-center gap-1">
@@ -300,6 +314,8 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
           })}
         </div>
       )}
+
+      {likesOf && <StoryLikesDialog story={likesOf} onLoad={onLoadLikes} onClose={() => setLikesOf(null)} />}
 
       {/* Modal Create / Edit Story */}
       {isModalOpen && (

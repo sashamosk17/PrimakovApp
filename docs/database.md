@@ -146,9 +146,9 @@
 
 ---
 
-### 2.6. Таблицы `stories` и `story_views` (Истории и просмотры)
-Медиа-новости гимназии и трекер просмотров.
-Миграции: `006_CreateStoriesTable.sql`, `011_SeedStories.sql`, `012_CreateStoryViewsTable.sql`, `016_AddLinkFieldsToStories.sql`, `017_SeedNewStoriesFixed.sql`.
+### 2.6. Таблицы `stories`, `story_views` и `story_likes` (Истории, просмотры, лайки)
+Медиа-новости гимназии, трекер просмотров и лайки.
+Миграции: `006_CreateStoriesTable.sql`, `011_SeedStories.sql`, `012_CreateStoryViewsTable.sql`, `016_AddLinkFieldsToStories.sql`, `017_SeedNewStoriesFixed.sql`, `060_CreateStoryLikes.sql`.
 
 #### Таблица `stories`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -178,9 +178,18 @@
 
 Строки добавляет только отметка просмотра (`markAsViewed`); правка сторис просмотры не меняет (BE-160). Просмотр удалённой сторис не пишется, даже если её удалили между чтением и записью (BE-216). Чей это просмотр, API не раскрывает: клиент видит только свой, учителя и администрация — ещё и общее число (BE-97).
 
+#### Таблица `story_likes`
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `story_id` | `UUID` | Нет | `REFERENCES stories(id) ON DELETE CASCADE` | Ссылка на сторис |
+| `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Кто поставил лайк |
+| `liked_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Когда поставлен |
+
+Первичный ключ — `(story_id, user_id)`: один лайк от пользователя. Снятый лайк удаляется из таблицы. Лайки мягко удалённых учёток не считаются и не показываются, при окончательном удалении стираются каскадом. Имена поставивших API отдаёт только администрации (BE-265).
+
 Правка и мягкое удаление сторис выполняются только при `deleted_at IS NULL` (BE-161, BE-179).
 
-*Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`, `idx_stories_author_fk ON stories(author_id)` (`039`).
+*Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`, `idx_stories_author_fk ON stories(author_id)` (`039`), `idx_story_likes_user_id ON story_likes(user_id)` (`060`).
 
 ---
 
@@ -604,4 +613,5 @@
 | `057` | `057_AddBoardingHistoryIndexes.sql` | BE-253: индекс `idx_boarding_checkins_student_date` вместо `idx_boarding_checkins_student` и частичный `idx_weekend_leave_approved_return`. Данные не меняются. |
 | `058` | `058_AddLeavePendingNotice.sql` | BE-257: колонка `weekend_leave_requests.pending_notice` и частичный индекс по ней. Прежние решения (`NULL`) не досылаются. |
 | `059` | `059_AddIndoorMaps.sql` | Планы этажей: таблицы `map_versions`, `map_publications`, `floor_plans`, новые столбцы `rooms`. Номер кабинета уникален в пределах корпуса, а не школы. Прежние записи `rooms` не удаляются. |
+| `060` | `060_CreateStoryLikes.sql` | BE-265: таблица `story_likes` — лайки сторис, один от пользователя. Существующие данные не меняются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

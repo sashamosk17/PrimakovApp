@@ -265,6 +265,7 @@ erDiagram
     users ||--o{ stories : "authors"
     users ||--o{ announcements : "authors"
     users ||--o{ story_views : "views"
+    users ||--o{ story_likes : "likes"
     users ||--o{ requests : "creates"
     users ||--o{ requests : "assigned_to"
     users ||--o{ request_comments : "writes"
@@ -280,6 +281,7 @@ erDiagram
 
     schedules ||--o{ lessons : "contains"
     stories ||--o{ story_views : "viewed_by"
+    stories ||--o{ story_likes : "liked_by"
     canteen_menu ||--o{ menu_items : "includes"
 
     users {
@@ -385,6 +387,12 @@ erDiagram
         uuid story_id FK
         uuid user_id FK
         timestamptz viewed_at
+    }
+
+    story_likes {
+        uuid story_id PK,FK
+        uuid user_id PK,FK
+        timestamptz liked_at
     }
 
     announcements {

@@ -42,6 +42,7 @@ export class CreateStoryUseCase {
       createdAt: now,
       expiresAt,
       viewedBy: [],
+      likedBy: [],
       linkUrl: dto.linkUrl?.trim() || undefined,
       linkText: dto.linkText?.trim() || undefined,
     };

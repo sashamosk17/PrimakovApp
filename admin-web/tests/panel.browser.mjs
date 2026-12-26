@@ -162,6 +162,32 @@ test('AW-31 homework can be changed, cleared and retried when deadlines lag', as
   assert.match(await text(), /Добавить ДЗ/);
 });
 
+test('BE-265 story likes: count on the card, names in a dialog, retry after a failure', async t => {
+  let attempt = 0;
+  const story = { description: 'Описание', viewed: false, viewCount: 5, createdAt: '2026-03-01', expiresAt: '2100-01-01' };
+  const { page, click, calls, visible, text } = await openPanel(t, { section: 'stories', api: (method, path) => {
+    if (path === '/api/stories') return { data: [{ ...story, id: 'st1', title: 'Концерт', likeCount: 2 }, { ...story, id: 'st2', title: 'Турнир', likeCount: 0 }] };
+    if (path === '/api/stories/st2/likes') return { data: [] };
+    if (path !== '/api/stories/st1/likes') return undefined;
+    attempt += 1;
+    return attempt === 1 ? { status: 500 } : { data: [
+      { userId: 's1', firstName: 'Анна', lastName: 'Орлова', role: 'STUDENT', groupName: '10-А', likedAt: '2026-03-02T09:00:00Z' },
+      { userId: 't1', firstName: 'Пётр', lastName: 'Ильин', role: 'TEACHER', likedAt: '2026-03-01T09:00:00Z' },
+    ] };
+  } });
+  await visible('Лайки: 2');
+  assert.equal(calls.filter(c => c.path.endsWith('/likes')).length, 0, 'имена не запрашиваются без нажатия');
+  await click('Лайки: 2');
+  await page.waitForSelector('dialog [role=alert]');
+  await click('Повторить', 'dialog');
+  await visible('Орлова Анна');
+  assert.match(await text(), /10-А[\s\S]*2 мар\.[\s\S]*12:00[\s\S]*Ильин Пётр[\s\S]*Учитель/);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog', { hidden: true });
+  await click('Лайки: 0');
+  await visible('Лайков пока нет');
+});
+
 test('AW-34 after midnight in Moscow the schedule opens the new day', async t => {
   const { page, click } = await openPanel(t, { section: 'schedule' });
   await page.waitForSelector('input[type=date]');
