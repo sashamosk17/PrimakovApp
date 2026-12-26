@@ -374,6 +374,7 @@ erDiagram
         text description
         text image_url
         text video_url
+        text music_url
         varchar link_url "External URL"
         varchar link_text "Button label"
         uuid author_id FK

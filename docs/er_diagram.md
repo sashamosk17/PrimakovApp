@@ -261,6 +261,7 @@ erDiagram
         varchar title "Заголовок сторис"
         text description "Текстовая плашка"
         text image_url "Медиафайл (1080x1920)"
+        text music_url "Трек истории (https)"
         varchar link_url "Интерактивная гиперссылка"
         varchar link_text "Текст на кнопке"
         varchar author "Отдел/Кафедра автор"

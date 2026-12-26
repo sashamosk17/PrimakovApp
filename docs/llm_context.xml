@@ -214,7 +214,7 @@
       <columns>id (UUID PK), teacher_id (UUID FK -&gt; users), user_id (UUID FK -&gt; users, nullable), value (INTEGER 1..5), comment (TEXT), version (INTEGER OCC), ip_hash (VARCHAR), created_at, updated_at</columns>
     </table>
     <table name="stories">
-      <columns>id (UUID PK), title, description, image_url, video_url, link_url, link_text, author_id (UUID FK -&gt; users), created_at, expires_at, deleted_at</columns>
+      <columns>id (UUID PK), title, description, image_url, video_url, music_url, link_url, link_text, author_id (UUID FK -&gt; users), created_at, expires_at, deleted_at</columns>
     </table>
     <table name="story_likes">
       <columns>story_id (UUID PK FK -&gt; stories), user_id (UUID PK FK -&gt; users), liked_at (TIMESTAMPTZ)</columns>

@@ -148,7 +148,7 @@
 
 ### 2.6. Таблицы `stories`, `story_views` и `story_likes` (Истории, просмотры, лайки)
 Медиа-новости гимназии, трекер просмотров и лайки.
-Миграции: `006_CreateStoriesTable.sql`, `011_SeedStories.sql`, `012_CreateStoryViewsTable.sql`, `016_AddLinkFieldsToStories.sql`, `017_SeedNewStoriesFixed.sql`, `060_CreateStoryLikes.sql`.
+Миграции: `006_CreateStoriesTable.sql`, `011_SeedStories.sql`, `012_CreateStoryViewsTable.sql`, `016_AddLinkFieldsToStories.sql`, `017_SeedNewStoriesFixed.sql`, `060_CreateStoryLikes.sql`, `061_AddMusicToStories.sql`.
 
 #### Таблица `stories`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -159,6 +159,7 @@
 | `content` | `TEXT` | Да | `NULL` | Полный контент истории (совместимость) |
 | `image_url` | `TEXT` | Да | — | Ссылка на CDN с изображением |
 | `video_url` | `TEXT` | Да | — | Ссылка на видеофайл |
+| `music_url` | `TEXT` | Да | `NULL` | Трек, который звучит при просмотре: https-ссылка (`061`); `NULL` — без музыки |
 | `link_url` | `VARCHAR(500)`| Да | — | Внешняя гиперссылка кнопки действия |
 | `link_text` | `VARCHAR(100)`| Да | `DEFAULT 'Подробнее'` | Текст на кнопке действия |
 | `author` | `VARCHAR(255)`| Да | — | Текстовая подпись автора/кафедры |
@@ -614,4 +615,5 @@
 | `058` | `058_AddLeavePendingNotice.sql` | BE-257: колонка `weekend_leave_requests.pending_notice` и частичный индекс по ней. Прежние решения (`NULL`) не досылаются. |
 | `059` | `059_AddIndoorMaps.sql` | Планы этажей: таблицы `map_versions`, `map_publications`, `floor_plans`, новые столбцы `rooms`. Номер кабинета уникален в пределах корпуса, а не школы. Прежние записи `rooms` не удаляются. |
 | `060` | `060_CreateStoryLikes.sql` | BE-265: таблица `story_likes` — лайки сторис, один от пользователя. Существующие данные не меняются. |
+| `061` | `061_AddMusicToStories.sql` | BE-266: необязательный столбец `stories.music_url`. Существующие данные не меняются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

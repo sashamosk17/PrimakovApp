@@ -98,12 +98,13 @@ export class StoryController {
 
   public createStory = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { title, description, imageUrl, videoUrl, linkUrl, linkText, expiresInDays } = req.body;
+      const { title, description, imageUrl, videoUrl, musicUrl, linkUrl, linkText, expiresInDays } = req.body;
       const result = await this.createStoryUseCase.execute({
         title,
         description,
         imageUrl,
         videoUrl,
+        musicUrl,
         linkUrl,
         linkText,
         expiresInDays,
@@ -123,7 +124,7 @@ export class StoryController {
   public updateStory = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { storyId } = req.params;
-      const { title, description, imageUrl, videoUrl, linkUrl, linkText, expiresInDays } = req.body;
+      const { title, description, imageUrl, videoUrl, musicUrl, linkUrl, linkText, expiresInDays } = req.body;
       const result = await this.updateStoryUseCase.execute({
         id: storyId,
         actor: actorOf(req),
@@ -131,6 +132,7 @@ export class StoryController {
         description,
         imageUrl,
         videoUrl,
+        musicUrl,
         linkUrl,
         linkText,
         expiresInDays,

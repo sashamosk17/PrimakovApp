@@ -25,6 +25,7 @@ export function toStoryView(story: Story, viewer: StoryActor): StoryView {
     description: story.description,
     imageUrl: story.imageUrl,
     videoUrl: story.videoUrl,
+    musicUrl: story.musicUrl,
     linkUrl: story.linkUrl,
     linkText: story.linkText,
     createdAt: story.createdAt,

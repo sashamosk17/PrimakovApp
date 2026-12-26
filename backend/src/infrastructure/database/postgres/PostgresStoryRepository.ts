@@ -27,7 +27,7 @@ export class PostgresStoryRepository implements IStoryRepository {
     try {
       const query = `
         SELECT s.id, s.title, s.description, s.image_url, s.video_url,
-               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text,
+               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text, s.music_url,
                COALESCE(
                  array_agg(sv.user_id) FILTER (WHERE sv.user_id IS NOT NULL),
                  ARRAY[]::uuid[]
@@ -55,7 +55,7 @@ export class PostgresStoryRepository implements IStoryRepository {
     try {
       const query = `
         SELECT s.id, s.title, s.description, s.image_url, s.video_url,
-               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text,
+               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text, s.music_url,
                COALESCE(
                  array_agg(sv.user_id) FILTER (WHERE sv.user_id IS NOT NULL),
                  ARRAY[]::uuid[]
@@ -102,7 +102,8 @@ export class PostgresStoryRepository implements IStoryRepository {
               author_id = $6,
               expires_at = $7,
               link_url = $8,
-              link_text = $9
+              link_text = $9,
+              music_url = $10
           WHERE id = $1 AND deleted_at IS NULL
         `;
 
@@ -116,6 +117,7 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.expiresAt,
           story.linkUrl || null,
           story.linkText || null,
+          story.musicUrl || null,
         ]);
 
         // Удалена раньше или параллельным запросом: правка не должна её менять (BE-179)
@@ -126,8 +128,8 @@ export class PostgresStoryRepository implements IStoryRepository {
       } else {
         // Insert new story
         const insertQuery = `
-          INSERT INTO stories (id, title, description, image_url, video_url, author_id, created_at, expires_at, link_url, link_text)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          INSERT INTO stories (id, title, description, image_url, video_url, author_id, created_at, expires_at, link_url, link_text, music_url)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         `;
 
         await client.query(insertQuery, [
@@ -141,6 +143,7 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.expiresAt,
           story.linkUrl || null,
           story.linkText || null,
+          story.musicUrl || null,
         ]);
 
         // Только для новой: у существующей viewedBy — снимок, просмотры пишет markAsViewed (BE-160)
@@ -277,6 +280,7 @@ export class PostgresStoryRepository implements IStoryRepository {
       author: row.author_id,
       linkUrl: row.link_url,
       linkText: row.link_text,
+      musicUrl: row.music_url,
     };
   }
 }

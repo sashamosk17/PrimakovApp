@@ -188,6 +188,48 @@ test('BE-265 story likes: count on the card, names in a dialog, retry after a fa
   await visible('Лайков пока нет');
 });
 
+test('BE-266 story music: add, listen, reject http, remove', async t => {
+  const story = { id: 'st1', title: 'Концерт', description: 'Описание', viewed: false, createdAt: '2026-03-01', expiresAt: '2100-01-01' };
+  const track = 'https://music.invalid/track.mp3';
+  const { page, click, calls, visible, text } = await openPanel(t, { section: 'stories', api: (method, path, body) => {
+    if (!path.startsWith('/api/stories')) return undefined;
+    if (method === 'PUT') Object.assign(story, body);
+    return { data: method === 'GET' ? [{ ...story }] : { ...story } };
+  } });
+  const field = 'input[placeholder$="track.mp3"]';
+  const puts = () => calls.filter(c => c.method === 'PUT');
+  const type = async value => {
+    await page.$eval(field, el => { el.focus(); el.select(); });
+    await page.keyboard.press('Backspace');
+    if (value) await page.type(field, value);
+  };
+  await visible('Концерт');
+  assert.doesNotMatch(await text(), /С музыкой/);
+  await page.click('[title="Редактировать"]');
+  await page.waitForSelector(field);
+  assert.equal(await page.$('audio'), null);
+  await type('http://music.invalid/track.mp3');
+  assert.equal(await page.$('audio'), null);
+  await click('Сохранить изменения');
+  assert.equal(await page.$eval(field, el => el.validity.patternMismatch), true);
+  assert.equal(puts().length, 0);
+  await type(track);
+  assert.equal(await page.$eval('audio', el => el.src), track);
+  await page.$eval('audio', el => { el.play().catch(() => {}); });
+  await page.waitForSelector('form [role=alert]');
+  await click('Сохранить изменения');
+  await visible('С музыкой');
+  assert.equal(puts()[0].body.musicUrl, track);
+  await page.click('[title="Редактировать"]');
+  await page.waitForSelector(field);
+  assert.equal(await page.$eval(field, el => el.value), track);
+  await type('');
+  await click('Сохранить изменения');
+  await page.waitForSelector(field, { hidden: true });
+  assert.equal(puts()[1].body.musicUrl, '');
+  await page.waitForFunction(() => !document.body.innerText.includes('С музыкой'));
+});
+
 test('AW-34 after midnight in Moscow the schedule opens the new day', async t => {
   const { page, click } = await openPanel(t, { section: 'schedule' });
   await page.waitForSelector('input[type=date]');

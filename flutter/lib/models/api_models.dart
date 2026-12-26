@@ -360,6 +360,9 @@ class Story {
   final String? imageUrl;
   final String? videoUrl;
 
+  /// Трек, который звучит при просмотре (BE-266).
+  final String? musicUrl;
+
   /// Посмотрел ли историю вошедший пользователь.
   final bool viewed;
 
@@ -374,6 +377,7 @@ class Story {
     required this.description,
     this.imageUrl,
     this.videoUrl,
+    this.musicUrl,
     this.viewed = false,
     this.liked = false,
     this.linkUrl,
@@ -386,6 +390,7 @@ class Story {
     description: description,
     imageUrl: imageUrl,
     videoUrl: videoUrl,
+    musicUrl: musicUrl,
     viewed: viewed ?? this.viewed,
     liked: liked ?? this.liked,
     linkUrl: linkUrl,
@@ -399,6 +404,7 @@ class Story {
       description: json['description'] as String,
       imageUrl: json['imageUrl'] as String?,
       videoUrl: json['videoUrl'] as String?,
+      musicUrl: json['musicUrl'] as String?,
       // viewedBy — только свой id или пусто (BE-97); нужен, если сервер ещё не отдаёт viewed
       viewed: json['viewed'] as bool? ?? (json['viewedBy'] as List<dynamic>? ?? []).isNotEmpty,
       liked: json['liked'] as bool? ?? false,
@@ -413,6 +419,7 @@ class Story {
     'description': description,
     'imageUrl': imageUrl,
     'videoUrl': videoUrl,
+    'musicUrl': musicUrl,
     'viewed': viewed,
     'liked': liked,
     'linkUrl': linkUrl,

@@ -218,6 +218,7 @@ export interface Story {
   description: string;
   imageUrl?: string;
   videoUrl?: string;
+  musicUrl?: string;
   viewed: boolean;
   viewCount?: number;
   likeCount?: number;

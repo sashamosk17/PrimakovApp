@@ -16,6 +16,8 @@ import '../../config/app_colors.dart';
 import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/story_provider.dart';
+import '../../providers/story_sound_provider.dart';
+import '../../services/story_music.dart';
 
 class StoryViewerScreen extends ConsumerStatefulWidget {
   final List<Story> stories;
@@ -46,13 +48,21 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   Timer? _holdTimer;
   bool _held = false;
   bool _openingLink = false;
-  static const _storyDuration = 6; // seconds per story
+  bool _inBackground = false;
+  bool _closing = false;
+  late final StoryMusic _music;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Секунд на историю; с музыкой дольше, иначе трек обрывается на вступлении.
+  static const _silentDuration = 6;
+  static const _musicDuration = 15;
 
   /// История стоит, пока на экране палец или открывается ссылка. С экранным диктором
   /// она не листается сама: текст могут не успеть дослушать.
   bool get _isPaused =>
       _fingers > 0 ||
       _openingLink ||
+      _inBackground ||
       MediaQuery.accessibleNavigationOf(context);
 
   @override
@@ -61,6 +71,11 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     _currentIndex = widget.initialIndex;
     _shownIndex = _currentIndex;
     _pageController = PageController(initialPage: _currentIndex);
+    _music = ref.read(storyMusicProvider)();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _setInBackground(true),
+      onShow: () => _setInBackground(false),
+    );
     _startProgress();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _markCurrentAsViewed();
@@ -68,13 +83,53 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMusic();
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
+    _music.dispose();
     _progressTimer?.cancel();
     _holdTimer?.cancel();
     _progress.dispose();
     _pageController.dispose();
     super.dispose();
   }
+
+  void _setInBackground(bool value) {
+    _inBackground = value;
+    _syncMusic();
+  }
+
+  /// Трек истории; как и сервер, приложение принимает только https.
+  static String? _musicUrl(Story story) {
+    final url = story.musicUrl?.trim();
+    final uri = url == null ? null : Uri.tryParse(url);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? url : null;
+  }
+
+  /// Вызывается при каждом событии, от которого зависит звук. Касание короче удержания
+  /// музыку не прерывает: иначе она заикалась бы на каждой кнопке.
+  void _syncMusic() {
+    if (widget.stories.isEmpty) return;
+    // Пауза на Android не возвращает звук другому приложению, поэтому надолго плеер освобождается
+    final silent = _closing ||
+        _inBackground ||
+        ref.read(storyMutedProvider) ||
+        MediaQuery.accessibleNavigationOf(context);
+    _music.update(
+      silent ? null : _musicUrl(widget.stories[_shownIndex]),
+      playing: !silent && !_openingLink && !(_held && _fingers > 0),
+    );
+  }
+
+  int get _storyDuration =>
+      _musicUrl(widget.stories[_shownIndex]) != null && !ref.read(storyMutedProvider)
+          ? _musicDuration
+          : _silentDuration;
 
   void _startProgress() {
     _progress.value = 0;
@@ -161,6 +216,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   bool _onScrollEnd(ScrollEndNotification _) {
     if (_shownIndex != _currentIndex) {
       setState(() => _shownIndex = _currentIndex);
+      _syncMusic();
       _startProgress();
       _markCurrentAsViewed();
     }
@@ -171,11 +227,16 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     if (_fingers++ > 0) return;
     _held = false;
     _holdTimer?.cancel();
-    _holdTimer = Timer(kLongPressTimeout, () => _held = true);
+    _holdTimer = Timer(kLongPressTimeout, () {
+      _held = true;
+      _syncMusic();
+    });
   }
 
   void _onPointerUp(PointerEvent _) {
-    if (--_fingers == 0) _holdTimer?.cancel();
+    if (--_fingers > 0) return;
+    _holdTimer?.cancel();
+    _syncMusic();
   }
 
   void _markCurrentAsViewed() {
@@ -203,10 +264,12 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
 
   Future<void> _launchURL(String url) async {
     _openingLink = true;
+    _syncMusic();
+    var opened = false;
     try {
       final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -236,6 +299,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
       }
     } finally {
       _openingLink = false;
+      // Браузер открывается чуть позже ответа: музыку вернёт onShow или касание
+      if (mounted && !opened) _syncMusic();
     }
   }
 
@@ -245,9 +310,16 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
       return const Scaffold(backgroundColor: Colors.black);
     }
 
+    ref.listen(storyMutedProvider, (_, __) => _syncMusic());
     final story = widget.stories[_currentIndex];
 
-    return Scaffold(
+    return PopScope(
+      // Закрытие длится 300 мс: музыка не должна играть поверх главной
+      onPopInvokedWithResult: (didPop, _) {
+        _closing = didPop;
+        _syncMusic();
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       body: _withCommands(
         story: story,
@@ -409,20 +481,13 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                             ],
                           ),
                         ),
+                        if (_musicUrl(story) != null &&
+                            !MediaQuery.accessibleNavigationOf(context))
+                          _buildSoundButton(),
                         IconButton(
                           tooltip:
                               AppLocalizations.of(context).translate('close'),
-                          icon: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.4),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: Colors.white.withOpacity(0.2)),
-                            ),
-                            child: const Icon(LucideIcons.x,
-                                color: Colors.white, size: 18),
-                          ),
+                          icon: _headerIcon(LucideIcons.x),
                           onPressed: () {
                             HapticFeedback.lightImpact();
                             _close();
@@ -548,6 +613,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -605,6 +671,30 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _headerIcon(IconData icon) => Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.4),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withOpacity(0.2)),
+        ),
+        child: Icon(icon, color: Colors.white, size: 18),
+      );
+
+  Widget _buildSoundButton() {
+    final muted = ref.watch(storyMutedProvider);
+    return IconButton(
+      tooltip: AppLocalizations.of(context)
+          .translate(muted ? 'storyUnmute' : 'storyMute'),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: _headerIcon(muted ? LucideIcons.volumeX : LucideIcons.volume2),
+      onPressed: () {
+        HapticFeedback.lightImpact();
+        ref.read(storyMutedProvider.notifier).toggle();
+      },
     );
   }
 

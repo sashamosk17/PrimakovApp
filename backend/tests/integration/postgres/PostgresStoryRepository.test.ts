@@ -65,6 +65,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
       makeStory({
         imageUrl: "https://example.org/a.png",
         videoUrl: "https://example.org/a.mp4",
+        musicUrl: "https://example.org/a.mp3",
         linkUrl: "https://example.org",
         linkText: "Подробнее",
         viewedBy: [viewer],
@@ -100,6 +101,15 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect(updated?.title).toBe("Итоги");
     expect([...updated!.viewedBy].sort()).toEqual([first, second].sort());
     expect((await views()).rows).toEqual(before);
+  });
+
+  it("музыка добавляется к существующей сторис и убирается (BE-266)", async () => {
+    const story = await save(makeStory());
+
+    for (const musicUrl of ["https://example.org/a.mp3", undefined]) {
+      await save({ ...story, musicUrl });
+      expect((await repo.getAll()).value[0].musicUrl ?? undefined).toBe(musicUrl);
+    }
   });
 
   it("markAsViewed добавляет просмотр один раз", async () => {

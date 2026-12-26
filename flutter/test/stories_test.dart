@@ -15,6 +15,8 @@ import 'package:primakov_app/screens/main/home_screen.dart';
 import 'package:primakov_app/screens/main/story_viewer_screen.dart';
 import 'package:primakov_app/services/api/story_service.dart';
 import 'package:primakov_app/services/cache/offline_cache_service.dart';
+import 'package:primakov_app/services/story_music.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/app_screens.dart' show loadFonts;
 
@@ -40,17 +42,47 @@ class FakeStories extends StoryService {
   }
 }
 
-Story story(String id, {bool viewed = false}) =>
-    Story(id: id, title: id, description: 'Подробности $id', viewed: viewed);
+class FakeMusic implements StoryMusic {
+  String? url;
+  bool playing = false;
+  bool disposed = false;
+
+  @override
+  void update(String? url, {required bool playing}) {
+    this.url = url;
+    this.playing = playing;
+  }
+
+  @override
+  void dispose() {
+    disposed = true;
+    playing = false;
+  }
+
+  String? get heard => playing ? url : null;
+}
+
+const trackOne = 'https://primakov.school/one.mp3';
+const trackTwo = 'https://primakov.school/two.mp3';
+
+Story story(String id, {bool viewed = false, String? musicUrl}) => Story(
+    id: id, title: id, description: 'Подробности $id', viewed: viewed, musicUrl: musicUrl);
 
 /// Плеер открыт поверх пустого экрана «main», чтобы было видно, что он закрылся.
 Future<FakeStories> openViewer(WidgetTester tester,
-    {int initialIndex = 0, bool screenReader = false}) async {
-  final stories = [story('One'), story('Two')];
+    {int initialIndex = 0,
+    bool screenReader = false,
+    FakeMusic? music,
+    List<String?> tracks = const [null, null]}) async {
+  final stories = [
+    story('One', musicUrl: tracks[0]),
+    story('Two', musicUrl: tracks[1]),
+  ];
   final service = FakeStories(stories);
   await tester.pumpWidget(ProviderScope(
     overrides: [
       storyServiceProvider.overrideWithValue(service),
+      if (music != null) storyMusicProvider.overrideWithValue(() => music),
       storyProvider.overrideWith((ref) => StoryNotifier(service)..setStories(stories)),
     ],
     child: MaterialApp(
@@ -208,6 +240,139 @@ void main() {
       final size = tester.getSize(find.byTooltip('Нравится'));
       expect(size.width, greaterThanOrEqualTo(48));
       expect(size.height, greaterThanOrEqualTo(48));
+    });
+  });
+
+  group('Музыка', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('берётся из musicUrl и не теряется при отметках', () {
+      final parsed = Story.fromJson(
+          {'id': '1', 'title': 't', 'description': 'd', 'musicUrl': trackOne});
+      expect(parsed.copyWith(viewed: true, liked: true).musicUrl, trackOne);
+      expect(Story.fromJson({'id': '1', 'title': 't', 'description': 'd'}).musicUrl, isNull);
+    });
+
+    testWidgets('звучит трек открытой истории, при переходе — следующий', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, trackTwo]);
+      expect(music.heard, trackOne);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(music.heard, trackTwo);
+    });
+
+    testWidgets('у истории без музыки тихо и нет кнопки звука', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, null]);
+      expect(find.byTooltip('Выключить звук'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(music.heard, isNull);
+      expect(find.byTooltip('Выключить звук'), findsNothing);
+    });
+
+    testWidgets('адрес не по https не открывается', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: ['http://primakov.school/a.mp3', null]);
+      expect(music.heard, isNull);
+      expect(find.byTooltip('Выключить звук'), findsNothing);
+    });
+
+    testWidgets('удержание останавливает музыку, отпускание продолжает', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, null]);
+      final finger = await tester.startGesture(const Offset(700, 300));
+      await tester.pump(const Duration(seconds: 1));
+      expect(music.heard, isNull);
+      await finger.up();
+      await tester.pump();
+      expect(music.heard, trackOne);
+    });
+
+    testWidgets('закрытие сразу останавливает музыку и освобождает плеер', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, null]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(music.heard, isNull);
+      await settle(tester);
+      expect(music.disposed, isTrue);
+    });
+
+    testWidgets('системная «назад» тоже останавливает музыку сразу', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, null]);
+      await tester.binding.handlePopRoute();
+      expect(music.heard, isNull);
+      await settle(tester);
+    });
+
+    testWidgets('в фоне музыка молчит и история стоит', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, null]);
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      expect(music.heard, isNull);
+      await tester.pump(const Duration(seconds: 20));
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      expect(music.heard, trackOne);
+    });
+
+    testWidgets('кнопка выключает звук, не листая историю, и выбор запоминается', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, trackTwo]);
+      final button = find.byTooltip('Выключить звук');
+      expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+      await tester.tap(button);
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      expect(music.url, isNull, reason: 'плеер освобождён, иначе чужая музыка не вернётся');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(music.heard, isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await openViewer(tester, music: music, tracks: [trackOne, null]);
+      expect(music.heard, isNull);
+      await tester.tap(find.byTooltip('Включить звук'));
+      await settle(tester);
+      expect(music.heard, trackOne);
+    });
+
+    testWidgets('с музыкой история идёт 15 секунд, без звука — 6', (tester) async {
+      await openViewer(tester, music: FakeMusic(), tracks: [trackOne, trackTwo]);
+      await tester.pump(const Duration(seconds: 12));
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+      await tester.tap(find.byTooltip('Выключить звук'));
+      await tester.pump(const Duration(seconds: 7));
+      await settle(tester);
+      expect(find.byType(StoryViewerScreen), findsNothing);
+    });
+
+    testWidgets('с экранным диктором музыка не звучит', (tester) async {
+      final music = FakeMusic();
+      await openViewer(tester, music: music, tracks: [trackOne, null], screenReader: true);
+      expect(music.heard, isNull);
+      expect(find.byTooltip('Выключить звук'), findsNothing);
+    });
+
+    testWidgets('сбой плеера не мешает истории', (tester) async {
+      // Без подмены: в тестах у плеера нет платформы, и каждый его вызов падает
+      await openViewer(tester, tracks: [trackOne, null]);
+      expect(tester.takeException(), isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

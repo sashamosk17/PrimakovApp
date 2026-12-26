@@ -14,6 +14,8 @@ export interface Story {
   description: string;
   imageUrl?: string;
   videoUrl?: string;
+  /** Трек, который звучит при просмотре: https-ссылка (BE-266). */
+  musicUrl?: string;
   createdAt: Date;
   expiresAt: Date;
   viewedBy: string[];

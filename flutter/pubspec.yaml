@@ -30,6 +30,7 @@ dependencies:
   lucide_icons: ^0.257.0
   image_picker: ^1.2.4
   image: ^4.14.0
+  audioplayers: ^6.7.1
 
 dev_dependencies:
   flutter_test:

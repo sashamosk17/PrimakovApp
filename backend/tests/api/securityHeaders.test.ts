@@ -78,6 +78,12 @@ describe("securityHeaders: Content-Security-Policy", () => {
     expect(csp.get("img-src")).toEqual(expect.arrayContaining(["'self'", "data:", "https:"]));
   });
 
+  it("музыка сторис по внешним https-ссылкам разрешена, по http — нет (BE-266)", async () => {
+    const csp = await getCsp();
+
+    expect(csp.get("media-src")).toEqual(["'self'", "https:"]);
+  });
+
   it("без upgrade-insecure-requests: прод-сервер работает и по http, ассеты не должны переписываться на https", async () => {
     const csp = await getCsp();
 

@@ -38,6 +38,7 @@
 | backend/tests/integration/postgres/ManualScriptsPrivacy.test.ts | BE-244: `check-db` и `force-migrate` не печатают email, хеш и `detail` ошибки pg. | — |
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
+| backend/tests/api/storyMusic.test.ts | BE-266: `musicUrl` — только https, добавление, сохранение при правке и удаление, роли. | — |
 | backend/tests/api/storyLikes.test.ts | BE-265: лайк только за себя, число и имена по ролям, 401/403/404. | — |
 | backend/tests/api/storyPrivacy.test.ts | BE-97: состав полей сторис по ролям, нет id автора и чужих зрителей. | — |
 | backend/tests/integration/postgres/AuditBodyCleanup.test.ts | BE-122: миграция `048` стирает `details.body` старого аудита, кроме меню столовой. | — |
@@ -351,6 +352,7 @@
 | `canteen_provider.dart` | Загрузка меню на дату и выбранный прием пищи. | `canteenProvider`, `selectedMealTypeProvider` |
 | `room_provider.dart` | Справочник аудиторий; неудачное обновление не стирает загруженный список. | `roomProvider` |
 | `request_provider.dart` | Управление тикетами техподдержки пользователя. | `requestProvider` |
+| `story_sound_provider.dart` | Выключен ли звук в историях; выбор хранится на устройстве (BE-266). | `storyMutedProvider` |
 | `story_provider.dart` | Список историй гимназии и локальный трекинг просмотров. | `storyProvider` |
 | `announcement_provider.dart`| Список официальных объявлений с фильтрами категорий. | `announcementProvider` |
 | `grades_provider.dart` | Загрузка ведомости успеваемости с оффлайн-кэшированием в Hive `grades_cache_box`. | `gradesProvider` |
@@ -370,7 +372,7 @@
 | `main/lesson_detail_screen.dart` | Детальный экран урока: полное задание, кабинет, кнопка оценки учителя. |
 | `main/deadline_screen.dart` | Трекер дедлайнов с вкладками статусов и конфетти при завершении задачи. |
 | `main/add_deadline_screen.dart` | Форма создания дедлайна с выбором даты сдачи через пикер. |
-| `main/story_viewer_screen.dart` | Полноэкранный плеер сторис (Instagram/Telegram style) с кликабельной пилюлей-ссылкой, переходом свайпом и нажатием, закрытием свайпом вниз и паузой по удержанию. |
+| `main/story_viewer_screen.dart` | Полноэкранный плеер сторис (Instagram/Telegram style) с кликабельной пилюлей-ссылкой, переходом свайпом и нажатием, закрытием свайпом вниз, паузой по удержанию и музыкой истории. |
 | `main/services_screen.dart` | Плиточный каталог сервисов гимназии (Успеваемость, Дома, Пансион, Меню, Заявки, Рейтинги, Справочник). |
 | `main/profile_screen.dart` | Профиль учащегося: роль, класс, Дом, переход к настройкам, редактированию и выходу. |
 | `main/edit_profile_screen.dart` | Форма изменения имени и фамилии. |
@@ -443,7 +445,7 @@
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
 | `src/components/StoryLikesDialog.tsx` | Окно «Кто поставил лайк»: загрузка, повтор после ошибки, пустой список (BE-265). | `StoryLikesDialog` |
-| `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, редактирование, удаление. | `StoriesView` |
+| `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, музыкой, редактирование, удаление. | `StoriesView` |
 | `src/pages/HousesView.tsx` | Управление Лигой Домов: турнирная таблица 4 Домов, начисление баллов по категориям, лог транзакций. | `HousesView` |
 | `src/pages/BoardingView.tsx` | Пансион гимназии: вечерняя перекличка чек-инов и согласование увольнительных записок на выезд. | `BoardingView` |
 

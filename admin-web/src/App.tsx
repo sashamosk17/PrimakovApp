@@ -528,6 +528,7 @@ function Workspace() {
     title: string;
     description: string;
     imageUrl?: string;
+    musicUrl?: string;
     linkUrl?: string;
     linkText?: string;
     expiresInDays?: number;
@@ -538,6 +539,7 @@ function Workspace() {
         title: dto.title,
         description: dto.description,
         imageUrl: dto.imageUrl,
+        musicUrl: dto.musicUrl,
         linkUrl: dto.linkUrl,
         linkText: dto.linkText,
         createdAt: new Date().toISOString(),
@@ -559,6 +561,7 @@ function Workspace() {
       title: string;
       description: string;
       imageUrl?: string;
+      musicUrl?: string;
       linkUrl?: string;
       linkText?: string;
       expiresInDays?: number;
