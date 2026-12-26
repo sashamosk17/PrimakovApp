@@ -21,7 +21,7 @@ import 'demo_package.dart';
 
 void main() {
   setUpAll(loadFonts);
-  final demo = DemoPackage();
+  final demo = DemoPackage.twoBuildings();
 
   /// Пути, на которые сервер сейчас не отвечает.
   late Set<String> broken;
@@ -83,7 +83,7 @@ void main() {
     final home = view(tester).camera.pose;
     await enter(tester);
     expect(find.byType(IndoorBar), findsOneWidget);
-    expect(find.textContaining('помещения вымышлены'), findsOneWidget);
+    expect(find.textContaining('упрощён и не утверждён'), findsOneWidget);
     expect(view(tester).floor!.plan.level, 1);
 
     await tester.tap(find.bySemanticsLabel('2 этаж').hitTestable().last);
@@ -93,7 +93,7 @@ void main() {
     await tapSpace(tester, '205');
     if (find.byType(RoomCard).evaluate().isEmpty) await tapSpace(tester, '205');
     expect(find.descendant(of: find.byType(RoomCard), matching: find.text('Лаборатория робототехники')), findsOneWidget);
-    expect(find.textContaining('Вымышленное помещение'), findsOneWidget);
+    expect(find.textContaining('Помещение с демонстрационного плана'), findsOneWidget);
 
     await systemBack(tester);
     expect(find.byType(IndoorBar), findsOneWidget);
@@ -147,7 +147,7 @@ void main() {
     await settle(tester);
     expect(find.byType(RoutePanel), findsOneWidget);
     await search(tester, '101', titleRu(demo, 'DEMO-1', '101'));
-    expect(find.textContaining('Вымышленный маршрут'), findsOneWidget);
+    expect(find.textContaining('Демо-маршрут'), findsOneWidget);
     expect(find.textContaining('мин'), findsNothing, reason: 'время по вымышленному плану ничего не значит');
     expect(view(tester).floor!.plan.level, 1);
 
@@ -169,7 +169,7 @@ void main() {
     await settle(tester);
     expect(find.text('Главный вход'), findsOneWidget, reason: 'начало подставлено');
     await search(tester, '205', titleRu(demo, 'DEMO-1', '205'));
-    expect(find.text('Вымышленный маршрут, не идите по нему'), findsOneWidget);
+    expect(find.text('Демо-маршрут: сверяйтесь с указателями'), findsOneWidget);
     expect(view(tester).widget.route!.step, isNull, reason: 'сначала виден весь путь');
     expect(view(tester).widget.indoor, isNull);
     final state = view(tester), end = state.widget.route!.route.steps.last.points.last;
@@ -306,7 +306,7 @@ void main() {
     await tester.tap(find.text('Маршрут'));
     await settle(tester);
     await search(tester, '301', titleRu(demo, 'DEMO-1', '301'));
-    expect(find.text('Вымышленный маршрут, не идите по нему').hitTestable(), findsOneWidget);
+    expect(find.text('Демо-маршрут: сверяйтесь с указателями').hitTestable(), findsOneWidget);
   });
 
   testWidgets('одинаковые номера в поиске различаются корпусом и этажом', (tester) async {

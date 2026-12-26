@@ -386,7 +386,7 @@
 | `boarding_pass_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
 | `canteen_menu_screen.dart` | Меню столовой: вкладки приёмов пищи следуют за прокруткой, на широком экране — состав, БЖУ и аллергены. Тесты — `flutter/test/canteen_menu_test.dart`. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
-| `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py`. |
+| `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py` (корпус B — `demo_building_b.py`, общее — `indoor_builder.py`), их проверяют `test/campus_map/demo_plans_test.dart` и `demo_plans_screen_test.dart`. |
 | `../lib/services/diagnostics/app_log.dart`, `../test/app_log_test.dart` | Единственный выход в системный лог и запрет обхода — [logging.md](engineering/logging.md) |
 | `../../web-map/` | Публичная карта для гостей на TypeScript и Canvas 2D, прототип на демо-данных; запуск и состав — [README](../web-map/README.md) |
 | `../tool/perf/bench.dart`, `../../scripts/perf/` | Замеры приложения (`app_run.dart`) и карты (`map_run.dart`) на устройстве (`device.mjs`) и проверка бюджета размера (`check.mjs`, `budget.json`); описание — [performance.md](engineering/performance.md) |

@@ -25,7 +25,7 @@ const _rooms = [
 void main() {
   setUpAll(loadFonts);
 
-  final demo = DemoPackage();
+  final demo = DemoPackage.twoBuildings();
   late ResponseBody Function(RequestOptions) onRooms;
   late ResponseBody Function(RequestOptions) onSchedule;
   var roomRequests = 0;

@@ -236,7 +236,7 @@
 | `map_key`, `map_version_id` | `VARCHAR(64)`, `UUID` | Да | FK → `map_versions`, `ON DELETE SET NULL` | Помещение на опубликованном плане |
 | `verification` | `VARCHAR(10)` | Нет | `DEFAULT 'unverified'` | Подтверждён ли кабинет утверждёнными данными |
 | `source` | `VARCHAR(10)` | Нет | `DEFAULT 'manual'` | `manual`, `registry`, `plan` — кто ведёт запись |
-| `is_demo` | `BOOLEAN` | Нет | `DEFAULT false` | Вымышленный кабинет, отдаётся только при `DEMO_MODE=true` |
+| `is_demo` | `BOOLEAN` | Нет | `DEFAULT false` | Кабинет с демонстрационного плана, отдаётся только при `DEMO_MODE=true` |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата занесения в реестр |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата обновления |
 

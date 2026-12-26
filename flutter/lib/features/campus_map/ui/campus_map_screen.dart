@@ -320,9 +320,8 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     // Случайное нажатие на территорию не должно обрывать маршрут, а поиск — осознанный выбор
     if (_nav.isRouting) {
       if (_nav.picking case final field? when id != null) {
-        final object = widget.map.objectById(id);
-        final building = _nav.catalog.buildingOfObject(id) ?? _nav.catalog.buildingOfObject(object?.parentId);
-        return building == null ? _say('campusNoWay') : _nav.setStop(field, BuildingPoint(building));
+        final point = pointOfObject(_nav.catalog, widget.map, id);
+        return point == null ? _say('campusNoWay') : _nav.setStop(field, point);
       }
       if (!isFromSearch) return;
       _nav.closeRoute();
@@ -530,6 +529,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     final object = _nav.objectId == null ? null : widget.map.objectById(_nav.objectId!);
     if (object == null) return null;
     final parent = object.parentId;
+    final point = pointOfObject(_nav.catalog, widget.map, object.id);
     final inside = _nav.catalog.buildingOfObject(object.id) ?? (parent == null ? null : _nav.catalog.buildingOfObject(parent));
     return (
       object.id,
@@ -539,7 +539,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
         onSelect: _select,
         onClose: () => _select(null),
         onEnter: inside == null ? null : () => _nav.enter(inside),
-        onRoute: inside == null ? null : () => _planRoute(RouteField.to, BuildingPoint(inside)),
+        onRoute: point == null ? null : () => _planRoute(RouteField.to, point),
         canSwipe: canSwipe,
       ),
     );

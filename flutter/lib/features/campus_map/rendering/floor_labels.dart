@@ -20,7 +20,7 @@ class _Placed {
 }
 
 /// Подписи этажа. Подпись целиком стоит внутри своего помещения, поэтому соседние не пересекаются:
-/// помещения не перекрываются. Не вмещается название — остаётся номер, не вмещается номер — видны только блоки.
+/// помещения не перекрываются, а стоящее внутри другого вырезано из него. Не вмещается название — остаётся номер, не вмещается номер — видны только блоки.
 class FloorLabels {
   FloorLabels({required this.scene, required this.languageCode, required this.textStyle, required this.textScaler, required this.typeName});
 
@@ -70,11 +70,14 @@ class FloorLabels {
       final center = camera.toScreen(scene.centerOf(s));
       if (!screen.contains(center)) continue;
       final polygon = [for (final p in scene.polygons[s.key]!) camera.toScreen(p)];
+      final holes = [for (final h in s.holes) [for (final p in h) camera.toScreen(scene.projection.project(p))]];
       for (final lines in _options(s)) {
         final width = lines.map((l) => l.width).reduce(math.max), height = lines.fold(0.0, (sum, l) => sum + l.height);
         final rect = Rect.fromCenter(center: center, width: width, height: height);
         final outer = rect.inflate(2);
-        if (![outer.topLeft, outer.topRight, outer.bottomLeft, outer.bottomRight].every((p) => containsPoint(polygon, p))) continue;
+        final corners = [outer.topLeft, outer.topRight, outer.bottomLeft, outer.bottomRight];
+        if (!corners.every((p) => containsPoint(polygon, p))) continue;
+        if (holes.any((h) => h.any(outer.contains) || corners.any((p) => containsPoint(h, p)))) continue;
         placed.add(_Placed(s, lines, rect));
         break;
       }

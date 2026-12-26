@@ -16,7 +16,7 @@ import 'demo_package.dart';
 
 void main() {
   setUpAll(loadFonts);
-  final demo = DemoPackage(), school = demo.catalog.building('DEMO-1')!, sports = demo.catalog.building('DEMO-2')!;
+  final demo = DemoPackage.twoBuildings(), school = demo.catalog.building('DEMO-1')!, sports = demo.catalog.building('DEMO-2')!;
   late List<String> floors;
   var isBroken = false;
 

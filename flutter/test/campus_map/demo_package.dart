@@ -9,6 +9,10 @@ import 'package:primakov_app/features/campus_map/domain/routing.dart';
 class DemoPackage {
   DemoPackage([String path = '../backend/src/infrastructure/database/demo/demoIndoor.json']) : _json = jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
 
+  /// Прежний вымышленный пакет: два корпуса, между которыми ходят только по улице, закрытая лестница и кабинет «на ремонте».
+  /// На нём проверяется движок: правка демо-планов эти тесты не ломает.
+  DemoPackage.twoBuildings() : this('test/fixtures/indoor_two_buildings.json');
+
   final Map<String, dynamic> _json;
 
   List<Map<String, dynamic>> get _buildings => (_json['buildings'] as List).cast();

@@ -55,6 +55,26 @@ void main() {
     expect(route.metres, 60);
   });
 
+  test('внутренний переход лучше улицы, пока крюк не слишком велик; время показывается настоящее', () {
+    RouteGraph yard(double detour) => RouteGraph([
+          node('a', 0, 0, space: 'a'),
+          node('in', 50, detour),
+          node('b', 100, 0, building: 'B', space: 'b'),
+          node('in-b', 50, detour, building: 'B'),
+          node('out', 50, 0, level: null),
+        ], const [
+          RouteLink('a', 'in', LinkKind.walk),
+          RouteLink('in', 'in-b', LinkKind.passage),
+          RouteLink('in-b', 'b', LinkKind.walk),
+          RouteLink('a', 'out', LinkKind.outdoor),
+          RouteLink('out', 'b', LinkKind.outdoor),
+        ]);
+    List<StepEnd> ends(double detour) => [for (final s in found(findRoute(yard(detour), [stop('a'), stop('b', 'B')])).steps) s.end];
+    expect(ends(80), [StepEnd.passage, StepEnd.arrive]);
+    expect(ends(400), isNot(contains(StepEnd.passage)));
+    expect(found(findRoute(yard(400), [stop('a'), stop('b', 'B')])).seconds, closeTo(100 / 1.2, 1e-9));
+  });
+
   test('между этажами: лестница, а без лестниц — лифт', () {
     final byStairs = found(findRoute(small(), [stop('r1'), stop('r3')]));
     expect(byStairs.steps.map((s) => s.end), [StepEnd.stairs, StepEnd.arrive]);
@@ -165,7 +185,7 @@ void main() {
   });
 
   group('демо-пакет', () {
-    final demo = DemoPackage();
+    final demo = DemoPackage.twoBuildings();
     final dead = {for (final s in demo.catalog.spaces) if (!s.type.isPassage) s.id};
     final closed = {for (final s in demo.catalog.spaces) if (s.isClosed) s.id};
     final options = RouteOptions(dead: dead, closed: closed);

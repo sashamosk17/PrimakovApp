@@ -17,6 +17,14 @@ const _landmarks = {
 };
 
 void main() {
+  test('место подписи у фигуры с вырезом — вне выреза и там, где просторнее', () {
+    List<Offset> box(double l, double t, double r, double b) => [Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b)];
+    final hole = box(10, 5, 60, 95);
+    final p = roomiestPoint(box(0, 0, 100, 100), [hole]);
+    expect(containsPoint(hole, p), isFalse);
+    expect(p.dx, closeTo(80, 4));
+  });
+
   late CampusMap map;
   setUpAll(() => map = loadCampus());
 

@@ -22,7 +22,7 @@ class _MemoryCache extends OfflineCacheService {
 }
 
 void main() {
-  final demo = DemoPackage();
+  final demo = DemoPackage.twoBuildings();
   late _MemoryCache cache;
   late ApiStub stub;
   IndoorRepository repository([String scope = 'u1']) => IndoorRepository(ApiConfig.createDio(), cache, scope);
