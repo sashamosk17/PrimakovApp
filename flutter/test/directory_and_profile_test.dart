@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/screens/main/people_directory_screen.dart';
 import 'package:primakov_app/screens/main/user_profile_detail_screen.dart';
 
 void main() {
+  setUpAll(initializeDateFormatting);
+
   group('People Directory & User Profile Widget Tests', () {
     testWidgets('PeopleDirectoryScreen renders search bar and filter chips', (tester) async {
       await tester.pumpWidget(

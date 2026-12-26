@@ -1,20 +1,23 @@
-/// Lesson Detail Screen
-/// Shows detailed information about a specific lesson
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import '../../models/api_models.dart';
+
 import '../../config/app_colors.dart';
 import '../../config/app_localizations.dart';
 import '../../features/campus_map/ui/campus_map_screen.dart';
+import '../../features/campus_map/ui/room_schedule_screen.dart';
+import '../../models/api_models.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/centered_sliver.dart';
 import '../teacher_ratings_screen.dart';
+import 'user_profile_detail_screen.dart';
 
+/// Урок: когда, где, кто ведёт и что задано. Кабинет — просто текст, переходы собраны в кнопках под ним.
 class LessonDetailScreen extends ConsumerWidget {
   final Lesson lesson;
 
-  /// День, на который открыт урок: с ним же откроется расписание кабинета.
+  /// День, на который открыт урок: с ним же откроются расписания кабинета и преподавателя.
   final DateTime? date;
 
   const LessonDetailScreen({
@@ -25,469 +28,291 @@ class LessonDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
-    final canRate = ref.watch(currentUserProvider)?.role.canRateTeachers ?? false;
-
-    final scaffoldBg = isDarkMode
-        ? AppColors.darkBackgroundPrimary
-        : theme.scaffoldBackgroundColor;
-    final textPrimary = isDarkMode
-        ? AppColors.darkTextPrimary
-        : AppColors.textPrimary;
-    final textSecondary = isDarkMode
-        ? AppColors.darkTextSecondary
-        : AppColors.textSecondary;
-    final primaryColor = isDarkMode
-        ? AppColors.darkPrimaryRed
-        : AppColors.primaryRed;
+    final loc = AppLocalizations.of(context);
+    final colors = _Colors.of(context);
+    final role = ref.watch(currentUserProvider)?.role;
+    final hasTeacher = lesson.teacherId.isNotEmpty;
+    final roomId = lesson.roomId;
 
     return Scaffold(
-      backgroundColor: scaffoldBg,
       appBar: AppBar(
-        backgroundColor: isDarkMode
-            ? AppColors.darkOnPrimaryFixed
-            : primaryColor,
+        backgroundColor: colors.header,
+        foregroundColor: colors.onHeader,
         elevation: 0,
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: Icon(
-            LucideIcons.arrowLeft,
-            color: isDarkMode ? textPrimary : Colors.white,
-          ),
+          icon: Icon(LucideIcons.arrowLeft, color: colors.onHeader),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          'Детали урока',
-          style: TextStyle(
-            color: isDarkMode ? textPrimary : Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+          loc.translate('lessonDetails'),
+          style: TextStyle(color: colors.onHeader, fontSize: 18, fontWeight: FontWeight.bold),
         ),
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Section
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: isDarkMode
-                    ? AppColors.darkOnPrimaryFixed
-                    : primaryColor,
-                borderRadius: const BorderRadius.only(
-                  bottomLeft: Radius.circular(24),
-                  bottomRight: Radius.circular(24),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    lesson.subject,
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: isDarkMode ? textPrimary : Colors.white,
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          _Header(lesson: lesson, date: date),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Row(
+                      icon: LucideIcons.mapPin,
+                      title: loc.translate('lessonRoom').replaceAll('{x}', lesson.room),
+                      subtitle: loc.translate('campusFloor').replaceAll('{n}', '${lesson.floor}'),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.clock,
-                        color: isDarkMode
-                            ? textPrimary.withOpacity(0.7)
-                            : Colors.white70,
-                        size: 18,
+                    const SizedBox(height: 12),
+                    _Row(
+                      icon: LucideIcons.user,
+                      title: lesson.teacherName ?? loc.translate(hasTeacher ? 'teacher' : 'lessonNoTeacher'),
+                      subtitle: hasTeacher ? loc.translate('lessonTeacherHint') : null,
+                      onTap: hasTeacher ? () => _open(context, UserProfileDetailScreen(initialUser: _teacher, date: date)) : null,
+                    ),
+                    // Сотруднику сервер задания не отдаёт: «не задано» было бы неправдой
+                    if (role != UserRole.STAFF) ...[
+                      const SizedBox(height: 12),
+                      _Homework(lesson: lesson),
+                    ],
+                    const SizedBox(height: 16),
+                    if (roomId != null) ...[
+                      _Action(
+                        icon: LucideIcons.navigation,
+                        label: loc.translate('lessonRoute'),
+                        isMain: true,
+                        onTap: () => _open(context, CampusMapScreen(roomId: roomId, date: date, startsRoute: true)),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(height: 8),
+                      _Action(
+                        icon: LucideIcons.calendar,
+                        label: loc.translate('lessonRoomSchedule'),
+                        onTap: () => _open(context, RoomScheduleScreen(roomId: roomId, number: lesson.room, date: date)),
+                      ),
+                    ] else
                       Text(
-                        '${lesson.startTime} - ${lesson.endTime}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: isDarkMode
-                              ? textPrimary.withOpacity(0.7)
-                              : Colors.white70,
-                        ),
+                        loc.translate('lessonRoomNotOnMap'),
+                        style: TextStyle(fontSize: 14, color: colors.secondary),
+                      ),
+                    if (hasTeacher && (role?.canRateTeachers ?? false)) ...[
+                      const SizedBox(height: 8),
+                      _Action(
+                        icon: LucideIcons.star,
+                        label: loc.translate('rateTeacher'),
+                        onTap: () => _open(context, TeacherRatingsScreen(teacherId: lesson.teacherId)),
                       ),
                     ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
 
-            const SizedBox(height: 24),
+  void _open(BuildContext context, Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
-            // Location Info
-            _InfoSection(
-              icon: LucideIcons.mapPin,
-              title: 'Местоположение',
-              children: [
-                _InfoRow(
-                  label: 'Кабинет',
-                  value: lesson.room,
+  /// До загрузки профиля известно только имя; сервер отдаёт его как «Имя Фамилия».
+  User get _teacher {
+    final names = (lesson.teacherName ?? '').trim().split(' ');
+    return User(
+      id: lesson.teacherId,
+      email: '',
+      firstName: names.first,
+      lastName: names.skip(1).join(' '),
+      role: UserRole.TEACHER,
+      isActive: true,
+    );
+  }
+}
+
+class _Colors {
+  _Colors.of(BuildContext context) : isDark = Theme.of(context).brightness == Brightness.dark;
+
+  final bool isDark;
+
+  Color get header => isDark ? AppColors.darkOnPrimaryFixed : AppColors.primaryRed;
+  Color get onHeader => isDark ? AppColors.darkTextPrimary : Colors.white;
+  Color get card => isDark ? AppColors.darkBackgroundSecondary : Colors.white;
+  Color get border => isDark ? AppColors.darkBorderPrimary : const Color(0xFFE8E8EA);
+  Color get primary => isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+  Color get secondary => isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+  Color get accent => isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed;
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.lesson, required this.date});
+
+  final Lesson lesson;
+  final DateTime? date;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _Colors.of(context);
+    final language = Localizations.localeOf(context).languageCode;
+    final day = switch (date) {
+      final d? => toBeginningOfSentenceCase(DateFormat(language == 'ru' ? 'EEEE, d MMMM' : 'EEEE, MMMM d', language).format(d)),
+      null => null,
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+      decoration: BoxDecoration(
+        color: colors.header,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(lesson.subject, style: TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.bold, color: colors.onHeader)),
+          const SizedBox(height: 8),
+          Text(
+            ['${lesson.startTime}–${lesson.endTime}', day].nonNulls.join(' · '),
+            style: TextStyle(fontSize: 16, color: colors.onHeader),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _Colors.of(context);
+    return Material(
+      color: colors.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: colors.border)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.all(16), child: child)),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.icon, required this.title, this.subtitle, this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _Colors.of(context);
+    return MergeSemantics(
+      child: Semantics(
+        button: onTap != null,
+        child: _Card(
+          onTap: onTap,
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: colors.accent),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.primary)),
+                    if (subtitle case final text?) Text(text, style: TextStyle(fontSize: 13, height: 1.4, color: colors.secondary)),
+                  ],
                 ),
-                _InfoRow(
-                  label: 'Этаж',
-                  value: '${lesson.floor} этаж',
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // Teacher Info
-            _InfoSection(
-              icon: LucideIcons.user,
-              title: 'Преподаватель',
-              children: [
-                _InfoRow(
-                  label: 'Имя',
-                  value: lesson.teacherName ?? 'Не указан',
-                ),
-                if (canRate) Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => const TeacherRatingsScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(LucideIcons.star, size: 18),
-                      label: const Text('Оценить учителя'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDarkMode
-                            ? AppColors.darkSurfaceContainerLow
-                            : primaryColor,
-                        foregroundColor: isDarkMode
-                            ? textPrimary
-                            : Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // Homework Info
-            _InfoSection(
-              icon: LucideIcons.bookOpen,
-              title: 'Домашнее задание',
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: lesson.hasHomework
-                        ? (isDarkMode ? const Color(0xFF3D1F1F) : const Color(0xFFFFEBEE))
-                        : (isDarkMode ? const Color(0xFF1F3D1F) : const Color(0xFFE8F5E9)),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            lesson.hasHomework ? LucideIcons.alertCircle : LucideIcons.checkCircle2,
-                            color: lesson.hasHomework
-                                ? const Color(0xFFD32F2F)
-                                : const Color(0xFF4CAF50),
-                            size: 22,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              lesson.hasHomework
-                                  ? 'Есть домашнее задание'
-                                  : 'Домашнего задания нет',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (lesson.hasHomework && lesson.homeworkDescription != null) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isDarkMode
-                                ? AppColors.darkSurfaceContainerLow
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            lesson.homeworkDescription!,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            // Quick Actions
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Быстрые действия',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (lesson.roomId case final roomId?)
-                    _ActionButton(
-                      icon: LucideIcons.map,
-                      label: AppLocalizations.of(context).translate('showOnMap'),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => CampusMapScreen(roomId: roomId, date: date)),
-                      ),
-                    )
-                  else
-                    Text(
-                      AppLocalizations.of(context).translate('lessonRoomNotOnMap'),
-                      style: TextStyle(fontSize: 14, color: textSecondary),
-                    ),
-                  const SizedBox(height: 8),
-                  _ActionButton(
-                    icon: LucideIcons.bell,
-                    label: 'Напомнить за 10 минут',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Напоминание установлено')),
-                      );
-                    },
-                  ),
-                ],
               ),
-            ),
-
-            const SizedBox(height: 32),
-          ],
+              if (onTap != null) Icon(LucideIcons.chevronRight, size: 18, color: colors.secondary),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _InfoSection extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final List<Widget> children;
+class _Homework extends StatelessWidget {
+  const _Homework({required this.lesson});
 
-  const _InfoSection({
-    required this.icon,
-    required this.title,
-    required this.children,
-  });
+  final Lesson lesson;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
-
-    final surfaceColor = isDarkMode
-        ? AppColors.darkBackgroundSecondary
-        : theme.colorScheme.surface;
-    final textPrimary = isDarkMode
-        ? AppColors.darkTextPrimary
-        : AppColors.textPrimary;
-    final iconBgColor = isDarkMode
-        ? AppColors.darkSurfaceContainerLow
-        : const Color(0xFFFFEBEE);
-    final primaryColor = isDarkMode
-        ? AppColors.darkPrimaryRed
-        : AppColors.primaryRed;
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(16),
-        border: isDarkMode ? Border.all(color: AppColors.darkBorderPrimary) : null,
-        boxShadow: isDarkMode ? null : const [
-          BoxShadow(
-            color: Color(0x08000000),
-            blurRadius: 10,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
+    final loc = AppLocalizations.of(context);
+    final colors = _Colors.of(context);
+    final description = lesson.homeworkDescription?.trim() ?? '';
+    if (!lesson.hasHomework) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Text(loc.translate('noHomework'), style: TextStyle(fontSize: 14, color: colors.secondary)),
+      );
+    }
+    return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: iconBgColor,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  icon,
-                  color: primaryColor,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: textPrimary,
+              Icon(LucideIcons.bookOpen, size: 18, color: colors.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  loc.translate('homework'),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.secondary),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          ...children,
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(description, style: TextStyle(fontSize: 16, height: 1.45, color: colors.primary)),
+          ],
         ],
       ),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
+class _Action extends StatelessWidget {
+  const _Action({required this.icon, required this.label, required this.onTap, this.isMain = false});
 
-  const _InfoRow({
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
-
-    final textSecondary = isDarkMode
-        ? AppColors.darkTextSecondary
-        : AppColors.textSecondary;
-    final textPrimary = isDarkMode
-        ? AppColors.darkTextPrimary
-        : AppColors.textPrimary;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(color: textSecondary),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
+  final bool isMain;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
-
-    final surfaceColor = isDarkMode
-        ? AppColors.darkBackgroundSecondary
-        : AppColors.backgroundSecondary;
-    final borderColor = isDarkMode
-        ? AppColors.darkBorderPrimary
-        : const Color(0xFFE8E8EA);
-    final textPrimary = isDarkMode
-        ? AppColors.darkTextPrimary
-        : AppColors.textPrimary;
-    final primaryColor = isDarkMode
-        ? AppColors.darkPrimaryRed
-        : AppColors.primaryRed;
-
-    return Material(
-      color: surfaceColor,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: borderColor),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: primaryColor, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
-                ),
-              ),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 16,
-                color: textPrimary.withOpacity(0.4),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final colors = _Colors.of(context);
+    final size = const Size(48, 48);
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    return isMain
+        ? FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: size,
+              shape: shape,
+              backgroundColor: AppColors.primaryRed,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: onTap,
+            icon: Icon(icon, size: 18),
+            label: Text(label),
+          )
+        : OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: size,
+              shape: shape,
+              foregroundColor: colors.primary,
+              side: BorderSide(color: colors.border),
+            ),
+            onPressed: onTap,
+            icon: Icon(icon, size: 18, color: colors.accent),
+            label: Text(label),
+          );
   }
 }

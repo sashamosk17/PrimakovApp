@@ -28,7 +28,7 @@ class RoutePanel extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => nav.stage == MapStage.navigation ? _Steps(nav: nav) : _plan(context);
+  Widget build(BuildContext context) => nav.stage == MapStage.navigation ? _Steps(nav: nav, onClose: onClose) : _plan(context);
 
   Widget _plan(BuildContext context) {
     final loc = AppLocalizations.of(context);
@@ -203,9 +203,10 @@ class RoutePanel extends StatelessWidget {
 
 /// Этап за этапом. Где человек, приложение не знает, поэтому дальше он листает сам.
 class _Steps extends StatelessWidget {
-  const _Steps({required this.nav});
+  const _Steps({required this.nav, required this.onClose});
 
   final CampusNavigation nav;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +220,7 @@ class _Steps extends StatelessWidget {
       subtitle: '${loc.translate('campusRouteStep').replaceAll('{i}', '${index + 1}').replaceAll('{n}', '$count')} · ${step.floor == null ? loc.translate('campusOutdoors') : floorName(nav.building, step.floor!.level, loc)}',
       warning: nav.isDemoRoute ? loc.translate('campusDemoRoute') : null,
       closeLabel: loc.translate('campusRouteEnd'),
-      onClose: nav.closeRoute,
+      onClose: onClose,
       actions: Column(mainAxisSize: MainAxisSize.min, children: [
         // Доля пройденных этапов, а не места человека: где он, приложение не знает
         Row(children: [

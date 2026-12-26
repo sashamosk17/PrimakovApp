@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:hive/hive.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/providers/auth_provider.dart';
@@ -32,6 +33,8 @@ class _FakeUserService extends UserService {
 }
 
 void main() {
+  setUpAll(initializeDateFormatting);
+
   late Directory tempDir;
 
   setUpAll(() async {

@@ -35,13 +35,16 @@ final campusLabelsProvider = StateProvider<bool>((_) => true);
 
 /// Карта территории гимназии: карта во весь экран, поиск сверху, карточка объекта снизу.
 class CampusMapScreen extends ConsumerWidget {
-  const CampusMapScreen({super.key, this.roomId, this.date});
+  const CampusMapScreen({super.key, this.roomId, this.date, this.startsRoute = false});
 
   /// Кабинет, который надо сразу показать: из расписания или списка кабинетов.
   final String? roomId;
 
   /// День, на который смотрели урок: расписание кабинета открывается на нём.
   final DateTime? date;
+
+  /// Сразу строить маршрут к [roomId]: остаётся выбрать, откуда идти.
+  final bool startsRoute;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,7 +54,7 @@ class CampusMapScreen extends ConsumerWidget {
       backgroundColor: palette.terrain,
       resizeToAvoidBottomInset: false,
       body: ref.watch(campusMapProvider).when(
-            data: (map) => _CampusMapBody(map: map, roomId: roomId, date: date),
+            data: (map) => _CampusMapBody(map: map, roomId: roomId, date: date, startsRoute: startsRoute),
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (_, __) => SafeArea(
               child: Column(children: [
@@ -73,11 +76,12 @@ class CampusMapScreen extends ConsumerWidget {
 }
 
 class _CampusMapBody extends ConsumerStatefulWidget {
-  const _CampusMapBody({required this.map, this.roomId, this.date});
+  const _CampusMapBody({required this.map, this.roomId, this.date, required this.startsRoute});
 
   final CampusMap map;
   final String? roomId;
   final DateTime? date;
+  final bool startsRoute;
 
   @override
   ConsumerState<_CampusMapBody> createState() => _CampusMapBodyState();
@@ -262,7 +266,9 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     if (next.hasError) return _say('campusRoomsOffline', onRetry: () => ref.invalidate(indoorCatalogProvider));
     _awaitedRoom = null;
     final space = _nav.catalog.spaceOfRoom(room);
-    space == null ? _say('campusRoomMissing') : _nav.selectSpace(space);
+    if (space == null) return _say('campusRoomMissing');
+    _nav.selectSpace(space);
+    if (widget.startsRoute && !space.isClosed) _nav.plan(to: SpacePoint(space));
   }
 
   void _say(String key, {VoidCallback? onRetry}) => WidgetsBinding.instance
@@ -417,7 +423,17 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
   Timer? _searchPause;
 
   /// Открыли ради одного кабинета и ничего больше не трогали: «назад» возвращает туда, откуда пришли.
-  bool get _isAtEntry => widget.roomId != null && _nav.stage == MapStage.room && _nav.space?.roomId == widget.roomId;
+  bool get _isAtEntry {
+    if (widget.roomId == null) return false;
+    if (_nav.stage == MapStage.room) return _nav.space?.roomId == widget.roomId;
+    return widget.startsRoute && _nav.stage == MapStage.routePlanning && _nav.from == null && _leadsToEntry;
+  }
+
+  /// Маршрут ведёт к кабинету, ради которого открыли карту.
+  bool get _leadsToEntry => switch (_nav.to) { SpacePoint(:final space) => space.roomId != null && space.roomId == widget.roomId, _ => false };
+
+  /// Маршрут к кабинету урока закрывают, а не кабинет: остаётся его карточка.
+  void _closeRoute() => widget.startsRoute && _leadsToEntry ? _nav.finish() : _nav.closeRoute();
 
   bool get _canLeave => !_isSearching && !_isDirectory && (_nav.stage == MapStage.overview || _isAtEntry);
 
@@ -433,6 +449,8 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
       _nav.selectSpace(null);
       return _setMode(isDirectory: true);
     }
+    // С маршрута к кабинету урока — к его карточке, с неё — к уроку
+    if (widget.startsRoute && _leadsToEntry && !_canLeave && _nav.picking == null && _nav.stage != MapStage.navigation) return _nav.finish();
     if (_canLeave || !_nav.back()) Navigator.of(context).maybePop();
   }
 
@@ -464,7 +482,7 @@ class _CampusMapBodyState extends ConsumerState<_CampusMapBody> {
     final room = _unplaced ?? (space == null ? null : RoomInfo.ofSpace(space, _nav.catalog));
     if (_nav.isRouting) {
       final graph = _graph?.read(), hasFailed = graph is AsyncError && !graph!.isLoading;
-      return ('route', RoutePanel(nav: _nav, onPick: _pick, onClose: _nav.closeRoute, isLoading: graph?.isLoading ?? false, onRetry: hasFailed ? () => ref.invalidate(routeGraphProvider) : null));
+      return ('route', RoutePanel(nav: _nav, onPick: _pick, onClose: _closeRoute, isLoading: graph?.isLoading ?? false, onRetry: hasFailed ? () => ref.invalidate(routeGraphProvider) : null));
     }
     if (room != null) {
       return (

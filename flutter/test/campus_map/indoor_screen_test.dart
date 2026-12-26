@@ -363,26 +363,53 @@ void main() {
     expect(view(tester).widget.indoor!.plan!.level, 2);
   });
 
-  testWidgets('из урока: кабинет сразу открыт, «назад» возвращает к уроку', (tester) async {
+  Future<void> openFromLesson(WidgetTester tester) async {
     final lesson = Lesson.fromJson({..._lesson, 'roomId': 'room-DEMO-1-205'});
     await pumpApp(tester, LessonDetailScreen(lesson: lesson, date: DateTime(2027, 3, 2)), reply: reply);
-    await tester.scrollUntilVisible(find.text('Показать на карте'), 200, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Показать на карте'));
+    await tester.tap(find.text('Маршрут до кабинета'));
     await settle(tester, 25);
-    expect(find.byType(RoomCard), findsOneWidget);
-    expect(view(tester).floor!.plan.level, 2);
-    await tester.tap(find.text('Расписание'));
-    await settle(tester);
-    expect(find.text('Вторник, 2 марта'), findsOneWidget, reason: 'расписание кабинета — на день урока');
+  }
+
+  testWidgets('из урока: маршрут уже ведёт к кабинету, «назад» возвращает к уроку', (tester) async {
+    await openFromLesson(tester);
+    expect(find.byType(RoutePanel), findsOneWidget);
+    expect(find.descendant(of: find.byType(RoutePanel), matching: find.textContaining('205')), findsOneWidget);
+    expect(view(tester).floor!.plan.level, 2, reason: 'под панелью виден этаж кабинета');
     await systemBack(tester);
     expect(find.byType(LessonDetailScreen), findsOneWidget);
     expect(find.byType(CampusMapScreen), findsNothing);
   });
 
-  testWidgets('у урока без кабинета на плане кнопки нет', (tester) async {
-    await pumpApp(tester, LessonDetailScreen(lesson: Lesson.fromJson(_lesson)));
-    expect(find.text('Показать на карте'), findsNothing);
-    expect(find.text('Кабинета пока нет на карте'), findsOneWidget);
+  testWidgets('из урока: выбрали начало — маршрут построен, крестик оставляет карточку кабинета', (tester) async {
+    await openFromLesson(tester);
+    await search(tester, '101', titleRu(demo, 'DEMO-1', '101'));
+    expect(find.text('Начать маршрут'), findsOneWidget);
+    await tester.tap(find.byTooltip('Закрыть маршрут'));
+    await settle(tester);
+    expect(find.byType(RoomCard), findsOneWidget);
+    await tester.tap(find.text('Расписание'));
+    await settle(tester);
+    expect(find.text('Вторник, 2 марта'), findsOneWidget, reason: 'расписание кабинета — на день урока');
+    await systemBack(tester);
+    expect(find.byType(LessonDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('из урока: крестик во время движения и «назад» с обзора оставляют карточку кабинета', (tester) async {
+    await openFromLesson(tester);
+    await search(tester, '101', titleRu(demo, 'DEMO-1', '101'));
+    await tester.tap(find.text('Начать маршрут'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Завершить маршрут'));
+    await settle(tester);
+    expect(find.byType(RoomCard), findsOneWidget);
+
+    await tester.tap(find.text('Маршрут'));
+    await settle(tester);
+    await search(tester, '101', titleRu(demo, 'DEMO-1', '101'));
+    await systemBack(tester);
+    expect(find.byType(RoomCard), findsOneWidget);
+    await systemBack(tester);
+    expect(find.byType(LessonDetailScreen), findsOneWidget);
   });
 
   testWidgets('кабинета нет на плане — сообщение, карта остаётся рабочей', (tester) async {
