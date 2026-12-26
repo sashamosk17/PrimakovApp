@@ -4,21 +4,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
 import '../../widgets/user_avatar.dart';
 import '../../config/app_localizations.dart';
+import '../../config/school_time.dart';
 import '../../models/api_models.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../widgets/tap_target.dart';
 
 class UserProfileDetailScreen extends ConsumerStatefulWidget {
   final User initialUser;
 
+  /// День, на котором открыть расписание; без него — сегодня.
+  final DateTime? date;
+
   const UserProfileDetailScreen({
     Key? key,
     required this.initialUser,
+    this.date,
   }) : super(key: key);
 
   @override
@@ -26,6 +33,60 @@ class UserProfileDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScreen> {
+  /// null — сегодня.
+  late DateTime? _day = widget.date;
+
+  DateTime get _shownDay => DateUtils.dateOnly(_day ?? schoolNow());
+  String get _dateKey => _shownDay.toIso8601String().split('T').first;
+  bool get _isToday => _dateKey == schoolDate();
+
+  void _shiftDay(int days) {
+    HapticFeedback.selectionClick();
+    setState(() => _day = DateUtils.addDaysToDate(_shownDay, days));
+  }
+
+  Widget _buildDayHeader(bool isDark, {required bool canBrowse}) {
+    final loc = AppLocalizations.of(context);
+    final color = isDark ? AppColors.darkTextPrimary : const Color(0xFF0F172A);
+    final language = Localizations.localeOf(context).languageCode;
+    final date = DateFormat(language == 'ru' ? 'EEEE, d MMMM' : 'EEEE, MMMM d', language).format(_shownDay);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          loc.translate(_isToday ? 'todaySchedule' : 'schedule'),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(toBeginningOfSentenceCase(date), style: TextStyle(fontSize: 13, color: color)),
+              ),
+            ),
+            if (!_isToday)
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () => setState(() => _day = null),
+                child: Text(loc.translate('roomToday')),
+              ),
+            if (canBrowse) IconButton(
+              tooltip: loc.translate('roomDayPrevious'),
+              onPressed: () => _shiftDay(-1),
+              icon: Icon(LucideIcons.chevronLeft, size: 18, color: color),
+            ),
+            if (canBrowse) IconButton(
+              tooltip: loc.translate('roomDayNext'),
+              onPressed: () => _shiftDay(1),
+              icon: Icon(LucideIcons.chevronRight, size: 18, color: color),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Future<void> _launchUrl(String urlString) async {
     final uri = Uri.parse(urlString);
     try {
@@ -121,13 +182,23 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final user = widget.initialUser;
+    final userId = widget.initialUser.id;
 
-    final profileAsync = ref.watch(userProfileProvider(user.id));
+    final profileAsync = ref.watch(userProfileProvider(userId));
+    // Из урока известны только id и имя: остальное приходит с профилем
+    final user = profileAsync.valueOrNull?.user ?? widget.initialUser;
+    final email = _nonEmpty(user.email) ?? widget.initialUser.email;
+    final isToday = _isToday;
+    final viewer = ref.watch(currentUserProvider);
+    // Чужое расписание сервер ученику не отдаёт, а у сотрудника уроков нет: листать нечего
+    final canBrowse = user.role == UserRole.TEACHER || (user.role == UserRole.STUDENT && (viewer?.id == userId || (viewer != null && viewer.role != UserRole.STUDENT)));
+    final AsyncValue<List<Lesson>> lessonsAsync = isToday
+        ? profileAsync.whenData((profile) => profile.todayLessons)
+        : ref.watch(userDayLessonsProvider((userId: userId, date: _dateKey)));
 
-    final rawBirthDate = profileAsync.valueOrNull?.user.birthDate ?? user.birthDate;
-    final rawPhone = profileAsync.valueOrNull?.user.phone ?? user.phone;
-    final rawTelegram = profileAsync.valueOrNull?.user.telegram ?? user.telegram;
+    final rawBirthDate = user.birthDate ?? widget.initialUser.birthDate;
+    final rawPhone = user.phone ?? widget.initialUser.phone;
+    final rawTelegram = user.telegram ?? widget.initialUser.telegram;
 
     // Сервер скрывает личные контакты чужих пользователей (VIS-01) — показываем только то, что пришло.
     final effectiveBirthDate = _nonEmpty(rawBirthDate);
@@ -140,7 +211,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
     return Scaffold(
       backgroundColor: isDark ? AppColors.darkBackgroundPrimary : const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text('Профиль гимназиста'),
+        title: Text(user.role == UserRole.TEACHER ? AppLocalizations.of(context).translate('teacherProfile') : 'Профиль гимназиста'),
         backgroundColor: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
         elevation: 0,
         centerTitle: true,
@@ -320,8 +391,8 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                       icon: LucideIcons.mail,
                       label: 'Почта',
                       color: const Color(0xFF3B82F6),
-                      onTap: user.email.isNotEmpty
-                          ? () => _launchUrl('mailto:${user.email}')
+                      onTap: email.isNotEmpty
+                          ? () => _launchUrl('mailto:$email')
                           : null,
                     ),
                   ),
@@ -382,9 +453,9 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                     _buildInfoRow(
                       icon: LucideIcons.atSign,
                       title: 'Корпоративная почта',
-                      value: user.email,
+                      value: email.isEmpty ? 'Не указана' : email,
                       isDark: isDark,
-                      onTap: () => _copyToClipboard(user.email, 'Email'),
+                      onTap: email.isEmpty ? null : () => _copyToClipboard(email, 'Email'),
                     ),
                     const Divider(height: 20),
 
@@ -410,6 +481,11 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                           ? () => _copyToClipboard(effectiveTelegram, 'Telegram')
                           : null,
                     ),
+                    // Для сегодняшнего дня повтор есть у расписания: запрос один и тот же
+                    if (!isToday && profileAsync.hasError) ...[
+                      const SizedBox(height: 12),
+                      _buildLessonsError(isDark, () => ref.invalidate(userProfileProvider(userId))),
+                    ],
                   ],
                 ),
               ),
@@ -433,49 +509,22 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Расписание на сегодня',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? AppColors.darkTextPrimary : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Сегодня',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white70 : const Color(0xFF64748B),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    _buildDayHeader(isDark, canBrowse: canBrowse),
                     const SizedBox(height: 14),
 
-                    profileAsync.when(
+                    lessonsAsync.when(
+                      skipLoadingOnRefresh: false,
                       loading: () => const Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(child: CircularProgressIndicator()),
                       ),
-                      error: (_, __) => _buildLessonsError(isDark, () => ref.invalidate(userProfileProvider(user.id))),
-                      data: (profileData) {
-                        final schedLessons = profileData.todayLessons;
-                        if (schedLessons.isEmpty) {
-                          return _buildEmptyLessons(isDark);
-                        }
-                        return _buildLessonList(schedLessons, isDark);
-                      },
+                      error: (_, __) => _buildLessonsError(
+                        isDark,
+                        () => isToday
+                            ? ref.invalidate(userProfileProvider(userId))
+                            : ref.invalidate(userDayLessonsProvider((userId: userId, date: _dateKey))),
+                      ),
+                      data: (lessons) => lessons.isEmpty ? _buildEmptyLessons(isDark, isToday: isToday) : _buildLessonList(lessons, isDark),
                     ),
                   ],
                 ),
@@ -601,7 +650,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
     );
   }
 
-  Widget _buildEmptyLessons(bool isDark) {
+  Widget _buildEmptyLessons(bool isDark, {required bool isToday}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 18),
       child: Center(
@@ -610,7 +659,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
             Icon(LucideIcons.calendarX, size: 36, color: isDark ? Colors.white30 : const Color(0xFFCBD5E1)),
             const SizedBox(height: 8),
             Text(
-              'На сегодня уроков нет',
+              isToday ? 'На сегодня уроков нет' : AppLocalizations.of(context).translate('lessonsNoneOnDay'),
               style: TextStyle(
                 fontSize: 13,
                 color: isDark ? Colors.white60 : const Color(0xFF64748B),

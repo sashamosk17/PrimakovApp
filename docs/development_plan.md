@@ -28,7 +28,7 @@
 | 7 | JWT во Flutter в `SharedPreferences`, `allowBackup` включён; офлайн-кэш Hive не шифруется и не очищается при выходе | `providers/auth_provider.dart`, `AndroidManifest.xml`, `offline_cache_service.dart` | HIGH | `flutter_secure_storage`, `allowBackup=false`, `clearAll()` при выходе (SEC-05) | S |
 | 8 | Бэкапы с ПДн не шифруются и лежат на том же хосте; восстановление не проверялось | `scripts/server/backup-db.sh` | HIGH | Шифрование, offsite-копия, ротация, репетиция restore | S |
 | 9 | `init.sql` монтируется в прод и расходится с миграциями (`schedules`) | `docker-compose.prod.yml:12` | HIGH | Сделано (BE-46): схему задают только миграции, `init.sql` остался фикстурой теста обновления | M |
-| 10 | Ложный успех и выдуманные данные: «Напомнить за 10 минут» ничего не делает; `_defaultTeachers` при ошибке API; mock-профиль в админке при ошибке | `lesson_detail_screen.dart:271`, `user_service.dart`, `UserProfileModal.tsx:53` | HIGH/MEDIUM | Убрать или реализовать; показывать ошибку | S |
+| 10 | Ложный успех и выдуманные данные: ~~«Напомнить за 10 минут» ничего не делает~~ (убрано, FL-53); `_defaultTeachers` при ошибке API; mock-профиль в админке при ошибке | `lesson_detail_screen.dart:271`, `user_service.dart`, `UserProfileModal.tsx:53` | HIGH/MEDIUM | Убрать или реализовать; показывать ошибку | S |
 
 ## 3. Безопасность и качество (P1)
 

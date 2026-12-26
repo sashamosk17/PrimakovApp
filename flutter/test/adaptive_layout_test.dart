@@ -5,7 +5,7 @@ import 'package:primakov_app/config/app_localizations.dart';
 import 'package:primakov_app/main.dart';
 import 'package:primakov_app/screens/auth/login_screen.dart';
 import 'package:primakov_app/screens/canteen_menu_screen.dart';
-import 'package:primakov_app/screens/create_request_screen.dart';
+import 'package:primakov_app/screens/requests/requests_screen.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
 import 'package:primakov_app/screens/teacher_ratings_screen.dart';
@@ -83,7 +83,7 @@ void main() {
     });
 
     testWidgets('заявка: кнопка отправки видна сразу и над клавиатурой', (tester) async {
-      await pumpApp(tester, const CreateRequestScreen(), width: 360);
+      await pumpApp(tester, const RequestsScreen(), width: 360);
       expect(tester.getRect(find.byType(ElevatedButton)).bottom, lessThanOrEqualTo(844));
 
       await tester.tap(find.byType(TextFormField).at(1));

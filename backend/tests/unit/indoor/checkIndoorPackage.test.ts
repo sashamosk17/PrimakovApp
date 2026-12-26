@@ -25,7 +25,8 @@ describe("Проверка пакета планов", () => {
 
     const { issues } = checkIndoorPackage(JSON.parse(fs.readFileSync(file, "utf-8")));
 
-    expect(issues.filter((i) => i.severity === "error")).toEqual([]);
+    // И предупреждений нет: к каждому кабинету есть путь от входа
+    expect(issues).toEqual([]);
   });
 
   describe("схема", () => {

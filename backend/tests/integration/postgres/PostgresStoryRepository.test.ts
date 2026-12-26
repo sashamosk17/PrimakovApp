@@ -36,6 +36,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
       createdAt: new Date("2026-10-01T09:00:00.000Z"),
       expiresAt: FUTURE,
       viewedBy: [],
+      likedBy: [],
       author: authorId,
       ...fields,
     };
@@ -64,6 +65,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
       makeStory({
         imageUrl: "https://example.org/a.png",
         videoUrl: "https://example.org/a.mp4",
+        musicUrl: "https://example.org/a.mp3",
         linkUrl: "https://example.org",
         linkText: "Подробнее",
         viewedBy: [viewer],
@@ -101,6 +103,15 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await views()).rows).toEqual(before);
   });
 
+  it("музыка добавляется к существующей сторис и убирается (BE-266)", async () => {
+    const story = await save(makeStory());
+
+    for (const musicUrl of ["https://example.org/a.mp3", undefined]) {
+      await save({ ...story, musicUrl });
+      expect((await repo.getAll()).value[0].musicUrl ?? undefined).toBe(musicUrl);
+    }
+  });
+
   it("markAsViewed добавляет просмотр один раз", async () => {
     const story = await save(makeStory());
 
@@ -118,6 +129,55 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await repo.markAsViewed(randomUUID(), authorId)).error).toBe(STORY_NOT_FOUND);
 
     expect((await rawState(story.id)).views).toEqual([]);
+  });
+
+  it("лайк ставится один раз и снимается, просмотры не множит (BE-265)", async () => {
+    const [first, second] = [await insertUser(db.pool), await insertUser(db.pool)];
+    const story = await save(makeStory({ viewedBy: [first, second] }));
+
+    for (const userId of [first, first, second]) {
+      expect((await repo.setLike(story.id, userId, true)).isSuccess).toBe(true);
+    }
+    const liked = (await repo.getAll()).value[0];
+    expect([...liked.likedBy].sort()).toEqual([first, second].sort());
+    expect([...liked.viewedBy].sort()).toEqual([first, second].sort());
+
+    for (let i = 0; i < 2; i++) expect((await repo.setLike(story.id, first, false)).isSuccess).toBe(true);
+    await save({ ...story, title: "Правка" });
+    expect((await repo.getById(story.id)).value).toMatchObject({ title: "Правка", likedBy: [second] });
+  });
+
+  it("getLikes: имя, роль и класс, новые первыми; удалённая учётка не видна и не считается (BE-265)", async () => {
+    const [first, second, gone] = [await insertUser(db.pool), await insertUser(db.pool), await insertUser(db.pool)];
+    await db.pool.query("UPDATE users SET group_name = '10-А' WHERE id = $1", [first]);
+    const story = await save(makeStory());
+    const other = await save(makeStory());
+    for (const userId of [first, second, gone]) await repo.setLike(story.id, userId, true);
+    await repo.setLike(other.id, gone, true);
+    await db.pool.query("UPDATE story_likes SET liked_at = '2026-10-01T09:00:00Z' WHERE user_id = $1", [first]);
+    await db.pool.query("UPDATE story_likes SET liked_at = '2026-10-02T09:00:00Z' WHERE user_id = $1", [second]);
+    await db.pool.query("UPDATE users SET deleted_at = NOW() WHERE id = $1", [gone]);
+
+    const person = { firstName: "Иван", lastName: "Петров", role: "STUDENT" };
+    expect((await repo.getLikes(story.id)).value).toEqual([
+      { ...person, userId: second, likedAt: new Date("2026-10-02T09:00:00Z") },
+      { ...person, userId: first, groupName: "10-А", likedAt: new Date("2026-10-01T09:00:00Z") },
+    ]);
+    expect((await repo.getById(story.id)).value?.likedBy).toHaveLength(2);
+
+    await db.pool.query("DELETE FROM users WHERE id = $1", [gone]);
+    const { rows } = await db.pool.query("SELECT count(*)::int AS n FROM story_likes");
+    expect(rows[0].n).toBe(2);
+  });
+
+  it("setLike удалённой и неизвестной → STORY_NOT_FOUND, лайк не пишется (BE-265)", async () => {
+    const story = await save(makeStory());
+    await repo.delete(story.id);
+
+    expect((await repo.setLike(story.id, authorId, true)).error).toBe(STORY_NOT_FOUND);
+    expect((await repo.setLike(randomUUID(), authorId, true)).error).toBe(STORY_NOT_FOUND);
+
+    expect((await db.pool.query("SELECT 1 FROM story_likes")).rows).toEqual([]);
   });
 
   it("delete скрывает сторис, не стирая строку", async () => {
@@ -166,6 +226,7 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     ["save", async (story: Story) => (await repo.save({ ...story, title: "Правка" })).error, STORY_NOT_FOUND],
     ["delete", async (story: Story) => (await repo.delete(story.id)).value, false],
     ["markAsViewed", async (story: Story) => (await repo.markAsViewed(story.id, authorId)).error, STORY_NOT_FOUND],
+    ["setLike", async (story: Story) => (await repo.setLike(story.id, authorId, true)).error, STORY_NOT_FOUND],
   ] as const)("%s ждёт параллельное удаление и не меняет удалённую сторис (BE-179, BE-216)", async (_name, act, expected) => {
     const story = await save(makeStory());
     const rival = await db.pool.connect();
@@ -215,6 +276,9 @@ describeWithDb("PostgresStoryRepository (Postgres)", () => {
     expect((await repo.getById("abc")).value).toBeNull(); // не-UUID — «не найдено», а не сбой (BE-143)
     expect((await repo.delete("abc")).isFailure).toBe(true);
     expect((await repo.markAsViewed("abc", authorId)).isFailure).toBe(true);
+    expect((await repo.setLike("abc", authorId, true)).isFailure).toBe(true);
+    expect((await repo.setLike("abc", authorId, false)).isFailure).toBe(true);
+    expect((await repo.getLikes("abc")).isFailure).toBe(true);
 
     jest.spyOn(db.pool, "query").mockImplementation(() => {
       throw new Error("db down");

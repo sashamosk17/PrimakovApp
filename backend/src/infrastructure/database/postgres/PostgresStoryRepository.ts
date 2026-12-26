@@ -2,16 +2,23 @@
  * PostgreSQL implementation of IStoryRepository
  *
  * Handles story persistence with PostgreSQL database.
- * Manages story views through junction table (story_views).
+ * Manages story views and likes through junction tables (story_views, story_likes).
  * Implements soft delete functionality.
  */
 
 import { Pool, QueryResultRow, PoolClient } from "pg";
-import { Story } from "../../../domain/entities/Story";
+import { Story, StoryLike } from "../../../domain/entities/Story";
 import { IStoryRepository, STORY_NOT_FOUND } from "../../../domain/repositories/IStoryRepository";
 import { Result } from "../../../shared/Result";
 import { isUuid } from "../../../shared/utils/isUuid";
 import { describeError } from "../../../shared/describeError";
+
+/** Подзапрос, а не JOIN: второй JOIN размножил бы просмотры. Удалённые учётки не считаются, как и в getLikes. */
+const LIKED_BY = `ARRAY(
+                 SELECT sl.user_id FROM story_likes sl
+                 JOIN users u ON u.id = sl.user_id AND u.deleted_at IS NULL
+                 WHERE sl.story_id = s.id
+               ) as liked_by`;
 
 export class PostgresStoryRepository implements IStoryRepository {
   constructor(private readonly pool: Pool) {}
@@ -20,11 +27,12 @@ export class PostgresStoryRepository implements IStoryRepository {
     try {
       const query = `
         SELECT s.id, s.title, s.description, s.image_url, s.video_url,
-               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text,
+               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text, s.music_url,
                COALESCE(
                  array_agg(sv.user_id) FILTER (WHERE sv.user_id IS NOT NULL),
                  ARRAY[]::uuid[]
-               ) as viewed_by
+               ) as viewed_by,
+               ${LIKED_BY}
         FROM stories s
         LEFT JOIN story_views sv ON s.id = sv.story_id
         WHERE s.deleted_at IS NULL AND s.expires_at > NOW()
@@ -47,11 +55,12 @@ export class PostgresStoryRepository implements IStoryRepository {
     try {
       const query = `
         SELECT s.id, s.title, s.description, s.image_url, s.video_url,
-               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text,
+               s.author_id, s.created_at, s.expires_at, s.link_url, s.link_text, s.music_url,
                COALESCE(
                  array_agg(sv.user_id) FILTER (WHERE sv.user_id IS NOT NULL),
                  ARRAY[]::uuid[]
-               ) as viewed_by
+               ) as viewed_by,
+               ${LIKED_BY}
         FROM stories s
         LEFT JOIN story_views sv ON s.id = sv.story_id
         WHERE s.id = $1 AND s.deleted_at IS NULL
@@ -93,7 +102,8 @@ export class PostgresStoryRepository implements IStoryRepository {
               author_id = $6,
               expires_at = $7,
               link_url = $8,
-              link_text = $9
+              link_text = $9,
+              music_url = $10
           WHERE id = $1 AND deleted_at IS NULL
         `;
 
@@ -107,6 +117,7 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.expiresAt,
           story.linkUrl || null,
           story.linkText || null,
+          story.musicUrl || null,
         ]);
 
         // Удалена раньше или параллельным запросом: правка не должна её менять (BE-179)
@@ -117,8 +128,8 @@ export class PostgresStoryRepository implements IStoryRepository {
       } else {
         // Insert new story
         const insertQuery = `
-          INSERT INTO stories (id, title, description, image_url, video_url, author_id, created_at, expires_at, link_url, link_text)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          INSERT INTO stories (id, title, description, image_url, video_url, author_id, created_at, expires_at, link_url, link_text, music_url)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         `;
 
         await client.query(insertQuery, [
@@ -132,6 +143,7 @@ export class PostgresStoryRepository implements IStoryRepository {
           story.expiresAt,
           story.linkUrl || null,
           story.linkText || null,
+          story.musicUrl || null,
         ]);
 
         // Только для новой: у существующей viewedBy — снимок, просмотры пишет markAsViewed (BE-160)
@@ -170,6 +182,57 @@ export class PostgresStoryRepository implements IStoryRepository {
     } catch (error) {
       console.error("Error marking story as viewed:", describeError(error));
       return Result.fail("Failed to mark story as viewed");
+    }
+  }
+
+  async setLike(storyId: string, userId: string, liked: boolean): Promise<Result<void>> {
+    try {
+      if (!liked) {
+        await this.pool.query("DELETE FROM story_likes WHERE story_id = $1 AND user_id = $2", [storyId, userId]);
+        return Result.ok();
+      }
+      // FOR SHARE — как в markAsViewed: лайк удалённой сторис не пишется
+      const query = `
+        WITH story AS (
+          SELECT id FROM stories WHERE id = $1 AND deleted_at IS NULL FOR SHARE
+        ), liked AS (
+          INSERT INTO story_likes (story_id, user_id)
+          SELECT id, $2::uuid FROM story
+          ON CONFLICT (story_id, user_id) DO NOTHING
+        )
+        SELECT id FROM story
+      `;
+      const result = await this.pool.query(query, [storyId, userId]);
+      return result.rows.length > 0 ? Result.ok() : Result.fail(STORY_NOT_FOUND);
+    } catch (error) {
+      console.error("Error changing story like:", describeError(error));
+      return Result.fail("Failed to change story like");
+    }
+  }
+
+  async getLikes(storyId: string): Promise<Result<StoryLike[]>> {
+    try {
+      const query = `
+        SELECT u.id, u.first_name, u.last_name, u.role, u.group_name, sl.liked_at
+        FROM story_likes sl
+        JOIN users u ON u.id = sl.user_id AND u.deleted_at IS NULL
+        WHERE sl.story_id = $1
+        ORDER BY sl.liked_at DESC, u.id
+      `;
+      const { rows } = await this.pool.query(query, [storyId]);
+      return Result.ok(
+        rows.map((row) => ({
+          userId: row.id,
+          firstName: row.first_name,
+          lastName: row.last_name,
+          role: row.role,
+          groupName: row.group_name ?? undefined,
+          likedAt: row.liked_at,
+        })),
+      );
+    } catch (error) {
+      console.error("Error getting story likes:", describeError(error));
+      return Result.fail("Failed to get story likes");
     }
   }
 
@@ -213,9 +276,11 @@ export class PostgresStoryRepository implements IStoryRepository {
       createdAt: new Date(row.created_at),
       expiresAt: new Date(row.expires_at),
       viewedBy: row.viewed_by || [],
+      likedBy: row.liked_by,
       author: row.author_id,
       linkUrl: row.link_url,
       linkText: row.link_text,
+      musicUrl: row.music_url,
     };
   }
 }

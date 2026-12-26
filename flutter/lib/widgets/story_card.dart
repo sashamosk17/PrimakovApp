@@ -17,7 +17,7 @@ class StoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isViewed = story.viewedBy.isNotEmpty;
+    final isViewed = story.viewed;
     final hasImage = story.imageUrl != null && story.imageUrl!.isNotEmpty;
     final hasVideo = story.videoUrl != null && story.videoUrl!.isNotEmpty;
     final theme = Theme.of(context);

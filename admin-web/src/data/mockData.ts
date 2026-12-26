@@ -8,6 +8,7 @@ import type {
   Subject,
   Schedule,
   Story,
+  StoryLike,
   HouseStanding,
   HouseTransaction,
   BoardingRosterItem,
@@ -299,6 +300,7 @@ export const MOCK_STORIES: Story[] = [
     expiresAt: "2026-11-08T10:00:00Z",
     viewed: true,
     viewCount: 3,
+    likeCount: 2,
   },
   {
     id: "story-2",
@@ -311,6 +313,7 @@ export const MOCK_STORIES: Story[] = [
     expiresAt: "2026-11-09T12:00:00Z",
     viewed: true,
     viewCount: 1,
+    likeCount: 0,
   },
   {
     id: "story-3",
@@ -323,8 +326,16 @@ export const MOCK_STORIES: Story[] = [
     expiresAt: "2026-11-10T09:00:00Z",
     viewed: false,
     viewCount: 0,
+    likeCount: 0,
   },
 ];
+
+export const MOCK_STORY_LIKES: Record<string, StoryLike[]> = {
+  "story-1": [
+    { userId: "demo-like-1", firstName: "Анна", lastName: "Демина", role: "STUDENT", groupName: "10-А", likedAt: "2026-11-02T09:30:00Z" },
+    { userId: "demo-like-2", firstName: "Пётр", lastName: "Образцов", role: "TEACHER", likedAt: "2026-11-01T12:10:00Z" },
+  ],
+};
 
 export const MOCK_HOUSES_STANDINGS: HouseStanding[] = [
   { house: "NORTH", totalPoints: 1450, rank: 1 },

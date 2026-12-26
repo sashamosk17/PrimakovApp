@@ -92,7 +92,7 @@ describeWithDb("Схема сервера после 056 (BE-260)", () => {
   it("сохраняет сторис без картинки и обезличивает автора", async () => {
     const id = randomUUID();
     const saved = await new PostgresStoryRepository(db.pool).save({
-      id, title: "Без картинки", description: "d", author: userId, viewedBy: [],
+      id, title: "Без картинки", description: "d", author: userId, viewedBy: [], likedBy: [],
       createdAt: new Date("2026-10-01T09:00:00Z"), expiresAt: new Date("2100-01-01T00:00:00Z"),
     });
 

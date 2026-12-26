@@ -6,6 +6,8 @@ import { RequestHandler, Router } from "express";
 import { StoryController } from "../controllers/StoryController";
 import { GetStoriesUseCase } from "../../application/story/GetStoriesUseCase";
 import { MarkStoryAsViewedUseCase } from "../../application/story/MarkStoryAsViewedUseCase";
+import { SetStoryLikeUseCase } from "../../application/story/SetStoryLikeUseCase";
+import { GetStoryLikesUseCase } from "../../application/story/GetStoryLikesUseCase";
 import { CreateStoryUseCase } from "../../application/story/CreateStoryUseCase";
 import { UpdateStoryUseCase } from "../../application/story/UpdateStoryUseCase";
 import { DeleteStoryUseCase } from "../../application/story/DeleteStoryUseCase";
@@ -30,18 +32,24 @@ export const storyRoutes = (storyRepository: IStoryRepository, auditRepository?:
     markStoryAsViewedUseCase,
     createStoryUseCase,
     updateStoryUseCase,
-    deleteStoryUseCase
+    deleteStoryUseCase,
+    new SetStoryLikeUseCase(storyRepository),
+    new GetStoryLikesUseCase(storyRepository)
   );
 
   const storyId = validateParams(storyIdParamsSchema);
   const audit: RequestHandler[] = auditRepository ? [createAuditMiddleware(auditRepository, "/stories")] : [];
-  // Просмотры в аудит не пишутся: только управление сторис (BE-162)
+  // Просмотры и лайки в аудит не пишутся: только управление сторис (BE-162)
   const storyManagers = [requireRoles("ADMIN", "SUPERADMIN", "TEACHER"), ...audit];
 
   // Сторис не публичны (BE-34): все маршруты — только с токеном
   router.use(authMiddleware);
   router.get("/", controller.getStories);
   router.post("/:storyId/view", storyId, controller.markAsViewed);
+  router.put("/:storyId/like", storyId, controller.like);
+  router.delete("/:storyId/like", storyId, controller.unlike);
+  // Имена поставивших лайк — только администрации (BE-265)
+  router.get("/:storyId/likes", requireRoles("ADMIN", "SUPERADMIN"), storyId, controller.getLikes);
 
   // Управление — администрация и учителя
   router.post("/", storyManagers, validate(createStorySchema), controller.createStory);

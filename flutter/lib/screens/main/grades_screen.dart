@@ -9,6 +9,7 @@ import '../../models/grades.dart';
 import '../../providers/grades_provider.dart';
 import '../../widgets/soft_offline_badge.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'grades/grade_calculator_sheet.dart';
 
 class GradesScreen extends ConsumerStatefulWidget {
   const GradesScreen({Key? key}) : super(key: key);
@@ -38,7 +39,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _GpaSimulatorSheet(
+      builder: (context) => GradeCalculatorSheet(
         initialSubject: initialSubject,
         allSummaries: summaries,
       ),
@@ -98,9 +99,10 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: IconButton(
+              key: const ValueKey('open-grade-calculator'),
               onPressed: gradesAsync.asData?.value.isNotEmpty == true
                   ? () => _openGpaSimulator() : null,
-              tooltip: 'GPA Simulator',
+              tooltip: AppLocalizations.of(context).translate('gradeCalculator'),
               icon: Container(
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
@@ -646,412 +648,32 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
             child: InkWell(
               onTap: () => _openGpaSimulator(summary),
               borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(LucideIcons.slidersHorizontal, size: 13, color: isDark ? const Color(0xFFFFA396) : AppColors.primary),
                     const SizedBox(width: 4),
-                    Text(
-                      'Смоделировать балл',
-                      style: TextStyle(
-                        fontFamily: 'Manrope',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? const Color(0xFFFFA396) : AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ==========================================
-// GPA Simulator Interactive Bottom Sheet
-// ==========================================
-
-class _GpaSimulatorSheet extends StatefulWidget {
-  final SubjectGradeSummary? initialSubject;
-  final List<SubjectGradeSummary> allSummaries;
-
-  const _GpaSimulatorSheet({
-    Key? key,
-    this.initialSubject,
-    required this.allSummaries,
-  }) : super(key: key);
-
-  @override
-  State<_GpaSimulatorSheet> createState() => _GpaSimulatorSheetState();
-}
-
-class _GpaSimulatorSheetState extends State<_GpaSimulatorSheet> {
-  late SubjectGradeSummary _selectedSubject;
-  late GpaSimulator _simulator;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedSubject = widget.initialSubject ?? widget.allSummaries.first;
-    _simulator = GpaSimulator(summary: _selectedSubject);
-  }
-
-  void _onSelectSubject(SubjectGradeSummary sub) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      _selectedSubject = sub;
-      _simulator = GpaSimulator(summary: sub);
-    });
-  }
-
-  void _addGrade(int value, double weight, String label) {
-    HapticFeedback.lightImpact();
-    setState(() {
-      _simulator.addHypotheticalGrade(value: value, weight: weight, label: label);
-    });
-  }
-
-  void _removeGrade(int index) {
-    HapticFeedback.lightImpact();
-    setState(() {
-      _simulator.removeHypotheticalGrade(index);
-    });
-  }
-
-  void _reset() {
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _simulator.reset();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.onSurface;
-    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.secondary;
-    final sheetBg = isDark ? const Color(0xFF1E2024) : Colors.white;
-
-    final currentScore = _simulator.currentScore;
-    final projectedScore = _simulator.simulatedScore;
-    final reachesFive = projectedScore >= 4.50;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: sheetBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Drag Handle
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white24 : Colors.black12,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(LucideIcons.calculator, color: AppColors.primary, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'GPA Simulator',
-                        style: TextStyle(
-                          fontFamily: 'Manrope',
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: textPrimary,
-                        ),
-                      ),
-                      Text(
-                        'Калькулятор прогноза балла',
-                        style: TextStyle(fontSize: 12, color: textSecondary),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              if (_simulator.hypotheticalGrades.isNotEmpty)
-                TextButton(
-                  onPressed: _reset,
-                  child: const Text('Сброс', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
-                ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Subject Selector Dropdown / Chips
-          if (widget.allSummaries.length > 1) ...[
-            Text(
-              'Выберите предмет:',
-              style: TextStyle(
-                fontFamily: 'Manrope',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: widget.allSummaries.map((sub) {
-                  final isSelected = sub.subjectName == _selectedSubject.subjectName;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(
-                        sub.subjectName,
-                        style: TextStyle(
-                          fontFamily: 'Manrope',
-                          fontSize: 11,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          color: isSelected ? Colors.white : textPrimary,
-                        ),
-                      ),
-                      selected: isSelected,
-                      selectedColor: AppColors.primary,
-                      backgroundColor: isDark ? const Color(0xFF2C2E33) : const Color(0xFFF1F3F6),
-                      onSelected: (val) {
-                        if (val) _onSelectSubject(sub);
-                      },
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-
-          // Simulation Score Display Bento
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF282A30) : const Color(0xFFF7F8FA),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: reachesFive
-                    ? const Color(0xFF2E7D32).withOpacity(0.4)
-                    : AppColors.primary.withOpacity(0.2),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                Column(
-                  children: [
-                    Text(
-                      'Текущий балл',
-                      style: TextStyle(fontFamily: 'Manrope', fontSize: 11, color: textSecondary),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      currentScore.toStringAsFixed(2),
-                      style: TextStyle(
-                        fontFamily: 'Manrope',
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-                Icon(LucideIcons.arrowRight, color: textSecondary, size: 18),
-                Column(
-                  children: [
-                    Text(
-                      'Прогноз балла',
-                      style: TextStyle(fontFamily: 'Manrope', fontSize: 11, color: textSecondary),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      projectedScore.toStringAsFixed(2),
-                      style: TextStyle(
-                        fontFamily: 'Manrope',
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        color: reachesFive ? const Color(0xFF2E7D32) : AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-                Column(
-                  children: [
-                    Text(
-                      'Выходит 5?',
-                      style: TextStyle(fontFamily: 'Manrope', fontSize: 11, color: textSecondary),
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: reachesFive ? const Color(0xFF2E7D32) : const Color(0xFFBA1A1A),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
+                    Flexible(
                       child: Text(
-                        reachesFive ? 'ДА (5)' : 'НЕТ (4)',
-                        style: const TextStyle(
+                        AppLocalizations.of(context).translate('gradeCalculator'),
+                        style: TextStyle(
                           fontFamily: 'Manrope',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? const Color(0xFFFFA396) : AppColors.primary,
                         ),
                       ),
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
-
-          const SizedBox(height: 18),
-
-          Text(
-            'Добавить гипотетическую оценку:',
-            style: TextStyle(
-              fontFamily: 'Manrope',
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: textSecondary,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Quick Action Buttons for adding hypothetical grades
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildAddGradeButton(
-                label: '+5 (вес 1)',
-                value: 5,
-                weight: 1.0,
-                color: const Color(0xFF2E7D32),
-              ),
-              _buildAddGradeButton(
-                label: '+5 (вес 2, К/Р)',
-                value: 5,
-                weight: 2.0,
-                color: const Color(0xFF2E7D32),
-              ),
-              _buildAddGradeButton(
-                label: '+4 (вес 1)',
-                value: 4,
-                weight: 1.0,
-                color: const Color(0xFF1E88E5),
-              ),
-              _buildAddGradeButton(
-                label: '+4 (вес 2, К/Р)',
-                value: 4,
-                weight: 2.0,
-                color: const Color(0xFF1E88E5),
-              ),
-              _buildAddGradeButton(
-                label: '+3 (вес 1)',
-                value: 3,
-                weight: 1.0,
-                color: const Color(0xFFF57C00),
-              ),
-            ],
-          ),
-
-          // List of added hypothetical grades
-          if (_simulator.hypotheticalGrades.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Добавленные симуляции:',
-              style: TextStyle(
-                fontFamily: 'Manrope',
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _simulator.hypotheticalGrades.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final h = entry.value;
-                return Chip(
-                  label: Text(
-                    h.label,
-                    style: const TextStyle(fontFamily: 'Manrope', fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                  deleteIcon: const Icon(LucideIcons.x, size: 14),
-                  onDeleted: () => _removeGrade(idx),
-                  backgroundColor: isDark ? const Color(0xFF32353B) : const Color(0xFFE9ECF0),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  side: BorderSide.none,
-                );
-              }).toList(),
-            ),
-          ],
         ],
       ),
     );
   }
-
-  Widget _buildAddGradeButton({
-    required String label,
-    required int value,
-    required double weight,
-    required Color color,
-  }) {
-    return ElevatedButton(
-      onPressed: () => _addGrade(value, weight, label),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color.withOpacity(0.12),
-        foregroundColor: color,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: color.withOpacity(0.3)),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: 'Manrope',
-          fontWeight: FontWeight.w800,
-          fontSize: 12,
-          color: color,
-        ),
-      ),
-    );
-  }
 }
-

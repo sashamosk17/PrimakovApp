@@ -5,7 +5,9 @@ import '../../widgets/story_image.dart';
 
 import 'dart:async';
 import 'dart:ui';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,6 +16,8 @@ import '../../config/app_colors.dart';
 import '../../config/app_localizations.dart';
 import '../../models/api_models.dart';
 import '../../providers/story_provider.dart';
+import '../../providers/story_sound_provider.dart';
+import '../../services/story_music.dart';
 
 class StoryViewerScreen extends ConsumerStatefulWidget {
   final List<Story> stories;
@@ -34,15 +38,44 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   late int _currentIndex;
   Timer? _progressTimer;
   final _progress = ValueNotifier<double>(0);
-  bool _holdStartedPlaying = false;
-  bool _isPaused = false;
-  static const _storyDuration = 6; // seconds per story
+  Drag? _drag;
+  int _dragStartIndex = 0;
+  double _dragDistance = 0;
+  int _fingers = 0;
+
+  /// История, на которой остановилась прокрутка; [_currentIndex] меняется уже на середине свайпа.
+  late int _shownIndex;
+  Timer? _holdTimer;
+  bool _held = false;
+  bool _openingLink = false;
+  bool _inBackground = false;
+  bool _closing = false;
+  late final StoryMusic _music;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Секунд на историю; с музыкой дольше, иначе трек обрывается на вступлении.
+  static const _silentDuration = 6;
+  static const _musicDuration = 15;
+
+  /// История стоит, пока на экране палец или открывается ссылка. С экранным диктором
+  /// она не листается сама: текст могут не успеть дослушать.
+  bool get _isPaused =>
+      _fingers > 0 ||
+      _openingLink ||
+      _inBackground ||
+      MediaQuery.accessibleNavigationOf(context);
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _shownIndex = _currentIndex;
     _pageController = PageController(initialPage: _currentIndex);
+    _music = ref.read(storyMusicProvider)();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _setInBackground(true),
+      onShow: () => _setInBackground(false),
+    );
     _startProgress();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _markCurrentAsViewed();
@@ -50,12 +83,53 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMusic();
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
+    _music.dispose();
     _progressTimer?.cancel();
+    _holdTimer?.cancel();
     _progress.dispose();
     _pageController.dispose();
     super.dispose();
   }
+
+  void _setInBackground(bool value) {
+    _inBackground = value;
+    _syncMusic();
+  }
+
+  /// Трек истории; как и сервер, приложение принимает только https.
+  static String? _musicUrl(Story story) {
+    final url = story.musicUrl?.trim();
+    final uri = url == null ? null : Uri.tryParse(url);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? url : null;
+  }
+
+  /// Вызывается при каждом событии, от которого зависит звук. Касание короче удержания
+  /// музыку не прерывает: иначе она заикалась бы на каждой кнопке.
+  void _syncMusic() {
+    if (widget.stories.isEmpty) return;
+    // Пауза на Android не возвращает звук другому приложению, поэтому надолго плеер освобождается
+    final silent = _closing ||
+        _inBackground ||
+        ref.read(storyMutedProvider) ||
+        MediaQuery.accessibleNavigationOf(context);
+    _music.update(
+      silent ? null : _musicUrl(widget.stories[_shownIndex]),
+      playing: !silent && !_openingLink && !(_held && _fingers > 0),
+    );
+  }
+
+  int get _storyDuration =>
+      _musicUrl(widget.stories[_shownIndex]) != null && !ref.read(storyMutedProvider)
+          ? _musicDuration
+          : _silentDuration;
 
   void _startProgress() {
     _progress.value = 0;
@@ -67,7 +141,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
         return;
       }
 
-      if (!_isPaused) {
+      final scrolling = _pageController.hasClients &&
+          _pageController.position.isScrollingNotifier.value;
+      if (!_isPaused && !scrolling) {
         _progress.value += 0.05 / _storyDuration;
         if (_progress.value >= 1.0) {
           timer.cancel();
@@ -81,6 +157,13 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     });
   }
 
+  /// Повторный вызов во время закрытия не должен закрыть экран под плеером.
+  void _close() {
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _progressTimer?.cancel();
+    Navigator.of(context).pop();
+  }
+
   void _nextStory() {
     if (!mounted) return;
 
@@ -91,7 +174,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
       );
     } else {
       _progressTimer?.cancel();
-      Navigator.of(context).pop();
+      _close();
     }
   }
 
@@ -101,15 +184,59 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+    } else {
+      _startProgress();
     }
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    _dragStartIndex = _currentIndex;
+    _dragDistance = 0;
+    _drag = _pageController.position.drag(details, () => _drag = null);
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    _dragDistance += details.delta.dx;
+    _drag?.update(details);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    _drag?.end(details);
+    final velocity = details.primaryVelocity ?? 0;
+    final forward = velocity < -300 || (_dragDistance < -80 && velocity <= 300);
+    if (forward && _dragStartIndex == widget.stories.length - 1) _nextStory();
   }
 
   void _onPageChanged(int index) {
     setState(() {
       _currentIndex = index;
     });
-    _startProgress();
-    _markCurrentAsViewed();
+  }
+
+  bool _onScrollEnd(ScrollEndNotification _) {
+    if (_shownIndex != _currentIndex) {
+      setState(() => _shownIndex = _currentIndex);
+      _syncMusic();
+      _startProgress();
+      _markCurrentAsViewed();
+    }
+    return false;
+  }
+
+  void _onPointerDown(PointerDownEvent _) {
+    if (_fingers++ > 0) return;
+    _held = false;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(kLongPressTimeout, () {
+      _held = true;
+      _syncMusic();
+    });
+  }
+
+  void _onPointerUp(PointerEvent _) {
+    if (--_fingers > 0) return;
+    _holdTimer?.cancel();
+    _syncMusic();
   }
 
   void _markCurrentAsViewed() {
@@ -118,29 +245,31 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     ref.read(storyProvider.notifier).markAsViewed(story.id);
   }
 
-  void _pause() {
-    if (!_isPaused) {
-      setState(() {
-        _isPaused = true;
-      });
-    }
-  }
-
-  void _resume() {
-    if (_isPaused) {
-      setState(() {
-        _isPaused = false;
-      });
-    }
+  Future<void> _toggleLike(Story story, bool liked) async {
+    HapticFeedback.lightImpact();
+    // Плеер может закрыться раньше ответа: сообщение об отказе покажет экран под ним
+    final messenger = ScaffoldMessenger.of(context);
+    final error = AppLocalizations.of(context).translate('storyLikeError');
+    if (await ref.read(storyProvider.notifier).setLiked(story.id, !liked)) return;
+    if (!messenger.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(error),
+        backgroundColor: AppColors.primaryRed,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   Future<void> _launchURL(String url) async {
-    final wasPlaying = !_isPaused;
-    _pause();
+    _openingLink = true;
+    _syncMusic();
+    var opened = false;
     try {
       final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -169,7 +298,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
         );
       }
     } finally {
-      if (mounted && wasPlaying) _resume();
+      _openingLink = false;
+      // Браузер открывается чуть позже ответа: музыку вернёт onShow или касание
+      if (mounted && !opened) _syncMusic();
     }
   }
 
@@ -179,56 +310,36 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
       return const Scaffold(backgroundColor: Colors.black);
     }
 
+    ref.listen(storyMutedProvider, (_, __) => _syncMusic());
     final story = widget.stories[_currentIndex];
 
-    return Scaffold(
+    return PopScope(
+      // Закрытие длится 300 мс: музыка не должна играть поверх главной
+      onPopInvokedWithResult: (didPop, _) {
+        _closing = didPop;
+        _syncMusic();
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
-      body: GestureDetector(
-        excludeFromSemantics: true,
-        onLongPressStart: (_) {
-          _holdStartedPlaying = !_isPaused;
-          _pause();
-        },
-        onLongPressEnd: (_) {
-          if (_holdStartedPlaying) _resume();
-        },
-        onVerticalDragEnd: (details) {
-          // Swipe down to dismiss
-          if (details.primaryVelocity != null &&
-              details.primaryVelocity! > 300) {
-            HapticFeedback.lightImpact();
-            Navigator.of(context).pop();
-          }
-        },
-        onTapUp: (details) {
-          final screenWidth = MediaQuery.of(context).size.width;
-          final dx = details.globalPosition.dx;
-          if (dx < screenWidth * 0.3) {
-            _previousStory();
-          } else if (dx > screenWidth * 0.7) {
-            _nextStory();
-          } else {
-            // Tap middle toggles pause
-            if (_isPaused) {
-              _resume();
-            } else {
-              _pause();
-            }
-          }
-        },
+      body: _withCommands(
+        story: story,
         child: Stack(
           fit: StackFit.expand,
           children: [
             // PageView Background Images / Content
-            PageView.builder(
-              controller: _pageController,
-              onPageChanged: _onPageChanged,
-              physics:
-                  const NeverScrollableScrollPhysics(), // Managed via tap & controller
-              itemCount: widget.stories.length,
-              itemBuilder: (context, index) {
-                return _buildStoryVisual(widget.stories[index]);
-              },
+            NotificationListener<ScrollEndNotification>(
+              onNotification: _onScrollEnd,
+              child: PageView.builder(
+                controller: _pageController,
+                onPageChanged: _onPageChanged,
+                // Свайп ведёт _onDragUpdate: слои поверх PageView не пропускают к нему жесты
+                physics: const NeverScrollableScrollPhysics(
+                    parent: ClampingScrollPhysics()),
+                itemCount: widget.stories.length,
+                itemBuilder: (context, index) {
+                  return _buildStoryVisual(widget.stories[index]);
+                },
+              ),
             ),
 
             // Subtle dark gradients top & bottom for readability
@@ -295,9 +406,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                                     ),
                                     child: FractionallySizedBox(
                                       alignment: Alignment.centerLeft,
-                                      widthFactor: index == _currentIndex
+                                      widthFactor: index == _shownIndex
                                           ? progress.clamp(0.0, 1.0)
-                                          : (index < _currentIndex ? 1.0 : 0.0),
+                                          : (index < _shownIndex ? 1.0 : 0.0),
                                       child: Container(
                                         decoration: BoxDecoration(
                                           color: Colors.white,
@@ -370,53 +481,20 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                             ],
                           ),
                         ),
+                        if (_musicUrl(story) != null &&
+                            !MediaQuery.accessibleNavigationOf(context))
+                          _buildSoundButton(),
                         IconButton(
                           tooltip:
                               AppLocalizations.of(context).translate('close'),
-                          icon: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.4),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: Colors.white.withOpacity(0.2)),
-                            ),
-                            child: const Icon(LucideIcons.x,
-                                color: Colors.white, size: 18),
-                          ),
+                          icon: _headerIcon(LucideIcons.x),
                           onPressed: () {
                             HapticFeedback.lightImpact();
-                            Navigator.of(context).pop();
+                            _close();
                           },
                         ),
                       ],
                     ),
-                  ),
-                  Material(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(24),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton(
-                          tooltip: AppLocalizations.of(context)
-                              .translate('storyPrevious'),
-                          color: Colors.white,
-                          disabledColor: Colors.white54,
-                          onPressed: _currentIndex > 0 ? _previousStory : null,
-                          icon: const Icon(Icons.skip_previous)),
-                      IconButton(
-                          tooltip: AppLocalizations.of(context).translate(
-                              _isPaused ? 'storyResume' : 'storyPause'),
-                          color: Colors.white,
-                          onPressed: _isPaused ? _resume : _pause,
-                          icon:
-                              Icon(_isPaused ? Icons.play_arrow : Icons.pause)),
-                      IconButton(
-                          tooltip: AppLocalizations.of(context)
-                              .translate('storyNext'),
-                          color: Colors.white,
-                          onPressed: _nextStory,
-                          icon: const Icon(Icons.skip_next)),
-                    ]),
                   ),
                 ],
               ),
@@ -454,16 +532,24 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Story Title
-                          Text(
-                            story.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
-                              height: 1.25,
-                            ),
+                          // Story Title & like
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  story.title,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _buildLikeButton(story),
+                            ],
                           ),
                           if (story.description.isNotEmpty) ...[
                             const SizedBox(height: 8),
@@ -524,27 +610,109 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                 ),
               ),
             ),
-
-            // Pause Indicator overlay
-            if (_isPaused)
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.6),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withOpacity(0.25)),
-                  ),
-                  child: const Icon(
-                    LucideIcons.pause,
-                    color: Colors.white,
-                    size: 36,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
+      ),
+    );
+  }
+
+  /// Жесты плеера и их замена для клавиатуры и экранного диктора.
+  Widget _withCommands({required Story story, required Widget child}) {
+    final loc = AppLocalizations.of(context);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowRight): _nextStory,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): _previousStory,
+        const SingleActivator(LogicalKeyboardKey.escape): _close,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label:
+              '${story.title}, ${_currentIndex + 1}/${widget.stories.length}',
+          customSemanticsActions: {
+            CustomSemanticsAction(label: loc.translate('storyNext')):
+                _nextStory,
+            if (_currentIndex > 0)
+              CustomSemanticsAction(label: loc.translate('storyPrevious')):
+                  _previousStory,
+          },
+          child: Listener(
+            onPointerDown: _onPointerDown,
+            onPointerUp: _onPointerUp,
+            onPointerCancel: _onPointerUp,
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              onHorizontalDragStart: _onDragStart,
+              onHorizontalDragUpdate: _onDragUpdate,
+              onHorizontalDragEnd: _onDragEnd,
+              onHorizontalDragCancel: () => _drag?.cancel(),
+              onVerticalDragEnd: (details) {
+                // Swipe down to dismiss
+                if ((details.primaryVelocity ?? 0) > 300) {
+                  HapticFeedback.lightImpact();
+                  _close();
+                }
+              },
+              onTapUp: (details) {
+                if (_held) return; // отпустили после удержания
+                final width = MediaQuery.sizeOf(context).width;
+                if (details.globalPosition.dx < width * 0.3) {
+                  _previousStory();
+                } else {
+                  _nextStory();
+                }
+              },
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _headerIcon(IconData icon) => Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.4),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withOpacity(0.2)),
+        ),
+        child: Icon(icon, color: Colors.white, size: 18),
+      );
+
+  Widget _buildSoundButton() {
+    final muted = ref.watch(storyMutedProvider);
+    return IconButton(
+      tooltip: AppLocalizations.of(context)
+          .translate(muted ? 'storyUnmute' : 'storyMute'),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: _headerIcon(muted ? LucideIcons.volumeX : LucideIcons.volume2),
+      onPressed: () {
+        HapticFeedback.lightImpact();
+        ref.read(storyMutedProvider.notifier).toggle();
+      },
+    );
+  }
+
+  Widget _buildLikeButton(Story story) {
+    // Открытый плеер держит снимок списка, свежий лайк — в провайдере
+    final liked = ref.watch(storyProvider.select((state) => state.items
+        .firstWhere((s) => s.id == story.id, orElse: () => story)
+        .liked));
+    return IconButton(
+      tooltip: AppLocalizations.of(context)
+          .translate(liked ? 'storyUnlike' : 'storyLike'),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: Icon(
+        liked ? Icons.favorite : Icons.favorite_border,
+        color: liked ? const Color(0xFFFF5A5F) : Colors.white,
+        size: 26,
+      ),
+      onPressed: () => _toggleLike(story, liked),
     );
   }
 

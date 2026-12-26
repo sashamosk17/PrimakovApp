@@ -360,17 +360,19 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/stories` | Да | Получение активных историй гимназии (любая вошедшая роль; без токена — `401`, BE-34) |
 | `POST` | `/api/stories/:storyId/view` | Да | Отметка истории как просмотренной владельцем токена (`userId` из тела игнорируется). Нет, удалена или истекла — `404`, просмотр не засчитывается (BE-161, BE-216) |
+| `PUT`, `DELETE` | `/api/stories/:storyId/like` | Да | Поставить или снять свой лайк (BE-265); пользователь — из токена, тело не читается. Повтор — `200` без изменений. Ответ `{ "liked": true \| false }`. Нет, удалена или истекла — `404` |
+| `GET` | `/api/stories/:storyId/likes` | Да (Admin/SuperAdmin) | Кто поставил лайк, новые первыми: `[{ userId, firstName, lastName, role, groupName?, likedAt }]`; без удалённых учёток. Остальным ролям — `403`, нет такой истории — `404` |
 | `POST` | `/api/stories` | Да (Teacher/Admin/SuperAdmin) | Создание новой истории (тело — см. ниже, BE-159) |
 | `PUT` | `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Редактирование истории. TEACHER — только своей (автор = владелец токена), иначе `403`; Admin/SuperAdmin — любой; неизвестная, удалённая (в том числе параллельным запросом во время правки, BE-179) или истёкшая — `404` (BE-135, BE-161) |
 | `DELETE`| `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Удаление истории (мягкое удаление `deleted_at`). Права и коды — как у `PUT` (`403` для чужой у TEACHER, `404` для неизвестной, удалённой и истёкшей; повторный `DELETE` — тоже `404`) |
 
 `:storyId` не UUID — `400 VALIDATION_ERROR` (`storyIdParamsSchema`, BE-161).
 
-`POST`, `PUT` и `DELETE` пишутся в журнал аудита (`CREATE_STORY`, `UPDATE_STORY`, `DELETE_STORY`; при отказе — с префиксом `FAILED_`): кто, id сторис и код ответа, без текста и ссылок. Просмотры не пишутся (BE-162).
+`POST`, `PUT` и `DELETE` пишутся в журнал аудита (`CREATE_STORY`, `UPDATE_STORY`, `DELETE_STORY`; при отказе — с префиксом `FAILED_`): кто, id сторис и код ответа, без текста и ссылок. Просмотры и лайки не пишутся (BE-162).
 
-Тело `POST` и `PUT` (`createStorySchema`, `updateStorySchema`, `.strict()`, BE-99, BE-159): `title` — 1–255 символов, `description` — 1–5000 (обязательны при создании, пробелы по краям обрезаются); `imageUrl`, `videoUrl`, `linkUrl` — только `https://` до 2048 символов; `linkText` — до 255; `expiresInDays` — целое 1–30 (по умолчанию 7). Пустая строка или `null` в ссылках и `linkText` — убрать значение; в `PUT` отсутствующее поле не меняется. Лишние поля (`author`, `viewedBy` и т.п.) и неверные значения → `400 VALIDATION_ERROR`. Тест — `backend/tests/api/storyValidation.test.ts`.
+Тело `POST` и `PUT` (`createStorySchema`, `updateStorySchema`, `.strict()`, BE-99, BE-159): `title` — 1–255 символов, `description` — 1–5000 (обязательны при создании, пробелы по краям обрезаются); `imageUrl`, `videoUrl`, `musicUrl` (трек истории, BE-266), `linkUrl` — только `https://` до 2048 символов; `linkText` — до 255; `expiresInDays` — целое 1–30 (по умолчанию 7). Пустая строка или `null` в ссылках и `linkText` — убрать значение; в `PUT` отсутствующее поле не меняется. Лишние поля (`author`, `viewedBy` и т.п.) и неверные значения → `400 VALIDATION_ERROR`. Тест — `backend/tests/api/storyValidation.test.ts`.
 
-Состав ответа `GET`, `POST` и `PUT` (`StoryView`, BE-97): поля сторис без автора; `viewed` — смотрел ли её владелец токена; `viewedBy` — `[свой id]` или `[]` (для установленных версий приложения), id других зрителей не отдаются; `viewCount` — число просмотров, только для TEACHER, ADMIN и SUPERADMIN. Тест — `backend/tests/api/storyPrivacy.test.ts`.
+Состав ответа `GET`, `POST` и `PUT` (`StoryView`, BE-97): поля сторис без автора; `viewed` — смотрел ли её владелец токена; `viewedBy` — `[свой id]` или `[]` (для установленных версий приложения), id других зрителей не отдаются; `liked` — поставил ли лайк владелец токена; `viewCount` и `likeCount` — число просмотров и лайков, только для TEACHER, ADMIN и SUPERADMIN. Тесты — `storyPrivacy.test.ts`, `storyLikes.test.ts` в `backend/tests/api/`.
 
 #### Пример элемента Stories для учителя или администрации (HTTP 200)
 ```json
@@ -380,13 +382,16 @@ Middleware смонтирован на `/api` до всех роутов (кро
   "description": "Поздравляем команду гимназии с триумфом на олимпиаде по экономике",
   "imageUrl": "https://cdn.primakov.school/stories/olymp2026.jpg",
   "videoUrl": null,
+  "musicUrl": "https://cdn.primakov.school/stories/olymp2026.mp3",
   "linkUrl": "https://primakov.school/news/olymp-results",
   "linkText": "Читать подробнее",
   "createdAt": "2026-10-01T09:00:00.000Z",
   "expiresAt": "2026-10-08T09:00:00.000Z",
   "viewed": true,
   "viewedBy": ["c4b18c64-42b7-4c07-b352-7f7229a4e99a"],
-  "viewCount": 42
+  "viewCount": 42,
+  "liked": false,
+  "likeCount": 12
 }
 ```
 
@@ -848,7 +853,7 @@ export interface IRatingRepository {
 - `Schedule`: Поля `id`, `groupId`, `date`, `List<Lesson> lessons`.
 - `Deadline`: Поля `id`, `title`, `description`, `dueDate`, `userId`, `status` (`DeadlineStatus`), `subject`, `createdAt`, `completedAt`.
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.
-- `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `viewed`, `viewedBy` (только свой id), `viewCount` (TEACHER, ADMIN, SUPERADMIN), `linkUrl`, `linkText`.
+- `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `musicUrl`, `viewed`, `viewedBy` (только свой id), `viewCount` (TEACHER, ADMIN, SUPERADMIN), `linkUrl`, `linkText`.
 - `CanteenMenu`: Поля `id`, `date`, `mealType` (`MealType`), `List<CanteenMenuItem> items`.
 - `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `assigneeId`, `roomId`. `creatorId: ""` — учётка создателя стёрта (BE-68): поле остаётся строкой ради установленных APK; `title` такой заявки — «Текст удалён», `description` пустое.
 

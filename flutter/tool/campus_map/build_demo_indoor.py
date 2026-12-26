@@ -1,200 +1,22 @@
-"""Демонстрационные планы этажей: вымышленные помещения внутри двух контуров на карте.
+"""Демонстрационный пакет планов: корпуса A и B и спортивный блок, соединённые переходами.
 
-Настоящая планировка гимназии здесь НЕ используется и не угадывается: коридоры и кабинеты расставлены по сетке,
-названия и номера придуманы. Формат описан в docs/campus_indoor.md. Запуск из папки flutter/:
+Корпус B — demo_building_b.py. В корпусе A настоящие только контур, входы и переход: номеров на его схеме не разобрать,
+поэтому кабинеты расставлены по сетке, а номера и названия придуманы. Планы не обмерены и не утверждены гимназией,
+поэтому пакет помечен демонстрационным. Формат описан в docs/campus_indoor.md. Запуск из папки flutter/:
     py -X utf8 tool/campus_map/build_demo_indoor.py
 """
 import json
-import math
 from pathlib import Path
+
+from demo_building_b import BLOCKS, CODE as BUILDING_B, SPORTS_GATE, add_building_b
+from indoor_builder import C, L, LIFT, O, S, STAFF, STAIRS, W, WC, Floor, Graph, export, floor_json, export_spaces, with_letter, world
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'backend/src/infrastructure/database/demo/demoIndoor.json'
-ANGLE = math.radians(30.6)  # общая ось обоих контуров
-
-
-def world(u, v):
-    c, s = math.cos(ANGLE), math.sin(ANGLE)
-    return [round(u * c - v * s, 2), round(u * s + v * c, 2)]
-
-
-NAMES = {
-    'classroom': [('Кабинет языков', 'Language room'), ('Кабинет истории', 'History room'), ('Кабинет математики', 'Maths room'),
-                  ('Кабинет литературы', 'Literature room'), ('Кабинет географии', 'Geography room')],
-    'lab': [('Лаборатория физики', 'Physics lab'), ('Лаборатория химии', 'Chemistry lab'), ('Мастерская', 'Workshop')],
-    'common': [('Зона отдыха', 'Lounge')],
-    'office': [('Учительская', 'Staff room')],
-    'medical': [('Медпункт', 'First aid')],
-    'wc': [('Туалет', 'Toilet')],
-}
-UNNUMBERED = {'wc', 'common', 'stairs', 'lift', 'corridor', 'entrance', 'service'}
-
-
-class Floor:
-    def __init__(self, building, level, outline, holes=()):
-        self.building, self.level = building, level
-        self.outline, self.holes = outline, list(holes)
-        self.spaces, self.lines, self.ports = [], [], []
-        self.count, self.used = 0, {}
-
-    def add(self, key, kind, rect, *, name=None, doors=(), block=None, holes=(), number=None, **extra):
-        u0, v0, u1, v1 = rect
-        if number is None and kind not in UNNUMBERED:
-            self.count += 1
-            number = str(self.level * 100 + self.count)
-        if name is None and kind in NAMES:
-            options = NAMES[kind]
-            i = self.used.get(kind, self.level - 1)
-            name, self.used[kind] = options[i % len(options)], i + 1
-        # Номер в корпусе один, а «лестница» есть на каждом этаже
-        self.spaces.append(dict(key=str(number) if number else f'{self.level}-{key}', type=kind, rect=rect, number=number, name=name, block=block,
-                                doors=list(doors), holes=list(holes), extra=extra))
-        return self.spaces[-1]
-
-    def line(self, a, b):
-        """Ось прохода: к ней выходят двери."""
-        self.lines.append((a, b))
-
-    def row(self, axis, start, end, wall, back, specs, block):
-        """Ряд помещений вдоль коридора; [wall] — стена с дверями, [back] — противоположная."""
-        total = sum(s[1] for s in specs)
-        at = start
-        for spec in specs:
-            kind, weight, *rest = spec
-            to = at + (end - at if spec is specs[-1] else (end - start) * weight / total)
-            to = round(to, 2)
-            lo, hi = sorted((wall, back))
-            rect = (at, lo, to, hi) if axis == 'u' else (lo, at, hi, to)
-            mid, half = (at + to) / 2, .9 if kind in ('stairs', 'lift') else .65
-            if to - at > 9:
-                mid = at + 2.2  # длинному залу дверь ближе к углу
-            door = (mid - half, wall, mid + half, wall) if axis == 'u' else (wall, mid - half, wall, mid + half)
-            options = dict(rest[0]) if rest else {}
-            key = options.pop('key', None)
-            self.add(key, kind, rect, doors=[door], block=block, **options)
-            at = to
-
-
-def rect_points(r):
-    u0, v0, u1, v1 = r
-    return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
-
-
-def on_line(line, p):
-    """Проекция двери на ось, если дверь смотрит прямо на неё."""
-    (au, av), (bu, bv) = line
-    if au == bu:
-        return (au, p[1]) if min(av, bv) - 1e-6 <= p[1] <= max(av, bv) + 1e-6 else None
-    return (p[0], av) if min(au, bu) - 1e-6 <= p[0] <= max(au, bu) + 1e-6 else None
-
-
-class Graph:
-    def __init__(self):
-        self.nodes, self.edges = [], []
-
-    def place(self, id, kind, ru, en):
-        next(n for n in self.nodes if n['id'] == id)['place'] = {'kind': kind, 'name': {'ru': ru, 'en': en}}
-
-    def node(self, id, at, floor=None, space=None):
-        n = {'id': id, 'at': at}
-        if floor is not None:
-            n |= {'building': floor.building, 'level': floor.level}
-        if space:
-            n['space'] = space
-        self.nodes.append(n)
-        return id
-
-    def edge(self, a, b, kind='walk', closed=False):
-        e = {'a': a, 'b': b, 'kind': kind}
-        if closed:
-            e['closed'] = True
-        self.edges.append(e)
-
-    def floor(self, f):
-        prefix = f'{f.building.lower()}-{f.level}'
-        on_axis = [set() for _ in f.lines]
-        for i, line in enumerate(f.lines):
-            on_axis[i] |= {line[0], line[1]}
-            for j, other in enumerate(f.lines):
-                if i == j:
-                    continue
-                for a, b in ((line, other), (other, line)):
-                    if a[0][0] == a[1][0] and b[0][1] == b[1][1]:  # вертикаль × горизонталь
-                        p = (a[0][0], b[0][1])
-                        if on_line(a, p) and on_line(b, p):
-                            on_axis[i].add(p)
-        ids = {}
-
-        def axis_node(p):
-            p = (round(p[0], 2), round(p[1], 2))
-            if p not in ids:
-                ids[p] = self.node(f'{prefix}-c{len(ids) + 1}', world(*p), f)
-            return ids[p]
-
-        for s in f.spaces:
-            if s['type'] == 'corridor' or s['extra'].get('open'):
-                continue
-            u0, v0, u1, v1 = s['rect']
-            center = self.node(f"{prefix}-{s['key']}", world((u0 + u1) / 2, (v0 + v1) / 2), f, s['key'])
-            for k, d in enumerate(s['doors']):
-                mid = (round((d[0] + d[2]) / 2, 2), round((d[1] + d[3]) / 2, 2))
-                best = min(((math.dist(mid, q), i, q) for i, l in enumerate(f.lines) if (q := on_line(l, mid))), default=None)
-                assert best and best[0] < 14, (f.building, f.level, s['key'], best)
-                _, i, q = best
-                q = (round(q[0], 2), round(q[1], 2))
-                on_axis[i].add(q)
-                door = self.node(f"{prefix}-{s['key']}-door{k or ''}", world(*mid), f)
-                self.edge(center, door)
-                self.edge(door, axis_node(q))
-        for name, p in f.ports:
-            i, q = min(((i, on_line(l, p)) for i, l in enumerate(f.lines) if on_line(l, p)), key=lambda x: math.dist(p, x[1]))
-            on_axis[i].add(q)
-            self.node(name, world(*p), f)
-            if q != p:
-                self.edge(axis_node(q), name)
-            else:
-                ids[(round(p[0], 2), round(p[1], 2))] = name
-        # Открытый холл — тоже точка маршрута: ею служит ближайший к середине узел прохода
-        for s in f.spaces:
-            if s['extra'].get('open') and s['name']:
-                u0, v0, u1, v1 = s['rect']
-                inside = [p for p in set().union(*on_axis) if u0 < p[0] < u1 and v0 < p[1] < v1]
-                nearest = min(inside, key=lambda p: (math.dist(p, ((u0 + u1) / 2, (v0 + v1) / 2)), p))
-                axis_node(nearest)
-                next(n for n in self.nodes if n['id'] == ids[(round(nearest[0], 2), round(nearest[1], 2))])['space'] = s['key']
-        for points in on_axis:
-            chain = sorted({(round(u, 2), round(v, 2)) for u, v in points})
-            for a, b in zip(chain, chain[1:]):
-                self.edge(axis_node(a), axis_node(b))
-
-
-def export(f):
-    spaces = []
-    for s in f.spaces:
-        extra = {k: v for k, v in s['extra'].items() if k != 'open'}
-        out = {'key': s['key'], 'type': s['type'], 'polygon': [world(*p) for p in rect_points(s['rect'])]}
-        if s['holes']:
-            out['holes'] = [[world(*p) for p in rect_points(h)] for h in s['holes']]
-        if s['number']:
-            out['number'] = s['number']
-        if s['name']:
-            out['name'] = {'ru': s['name'][0], 'en': s['name'][1]}
-        if s['block']:
-            out['block'] = s['block']
-        out['doors'] = [world(*d[:2]) + world(*d[2:]) for d in s['doors']]
-        spaces.append(out | extra)
-    return {'level': f.level, 'name': {'ru': str(f.level), 'en': str(f.level)}, 'outline': [[world(*p) for p in f.outline]],
-            'holes': [[world(*p) for p in rect_points(h)] for h in f.holes], 'spaces': spaces}
-
-
-W, L, C, S, O = 'wc', 'lab', 'classroom', 'stairs', 'office'
-STAIRS = ('Лестница', 'Stairs')
-LIFT = ('Лифт', 'Lift')
-STAFF = {'access': 'staff'}
 
 
 def school(level):
-    """Корпус 1: блоки А (жёлтый), Б (красный), В (синий), Г (зелёный)."""
+    """Корпус A (1–7 классы): четыре крыла."""
     outline = [(-109, -128), (-50.5, -128), (-50.5, -153), (-15, -153), (-15, -47), (-50.5, -47), (-50.5, -28), (-63, -28),
                (-63, -88), (-93, -88), (-93, -29), (-113, -29), (-113, -104), (-50.5, -104), (-50.5, -110), (-109, -110)]
     if level == 3:
@@ -207,9 +29,9 @@ def school(level):
     f.add('a-hall', 'corridor', (-113, -97.5, -50.5, -94.5), block='A',
           doors=[(-104.5, -94.5, -101.5, -94.5), (-53.5, -94.5, -50.5, -94.5)])
     f.add('a-wing', 'corridor', (-104.5, -94.5, -101.5, bottom), block='A',
-          doors=[(-104.5, -94.5, -101.5, -94.5)] + ([(-104, -29, -102, -29)] if level == 1 else []))
-    f.line((-112, -96), (-52, -96))
-    f.line((-103, -96), (-103, -29 if level == 1 else bottom - 1.5))
+          doors=[(-104.5, -94.5, -101.5, -94.5)] + ([(-113, -97.4, -113, -94.6)] if level == 1 else []))
+    f.line((-113 if level == 1 else -112, -96), (-52, -96))
+    f.line((-103, -96), (-103, bottom - 1.5))
     robots = {'name': ('Лаборатория робототехники', 'Robotics lab'), 'keywords': ['роботы', 'информатика', 'программирование'], 'capacity': 16}
     f.row('u', -113, -54, -97.5, -104, [(C, 9), (C, 9), (L, 10), (C, 9), (L if level == 2 else C, 10, robots if level == 2 else {'capacity': 24}), (C, 9)], 'A')
     f.add('lift', 'lift', (-54, -104, -50.5, -97.5), name=LIFT, block='A', doors=[(-53.2, -97.5, -51.3, -97.5)])
@@ -222,9 +44,9 @@ def school(level):
           else [(C, 9), ('common', 8, {'key': 'lounge-a'}), (C, 9)], 'A')
 
     # Блок Б: среднее крыло
-    f.add('b-wing', 'corridor', (-53.5, -94.5, -50.5, -28), block='B', doors=[(-53.5, -94.5, -50.5, -94.5)])
-    f.line((-52, -96), (-52, -29.5))
-    f.row('v', -88, -28, -53.5, -63, [(C, 9), (C, 9), (W, 5, {'key': 'wc-b', 'keywords': ['туалет', 'wc']}), (L, 11), (C, 9), (C, 9, {'closed': True} if level == 2 else {})], 'B')
+    f.add('b-wing', 'corridor', (-53.5, -94.5, -50.5, -28), block='B', doors=[(-53.5, -94.5, -50.5, -94.5)] + ([(-53, -28, -51, -28)] if level == 1 else []))
+    f.line((-52, -96), (-52, -28 if level == 1 else -29.5))
+    f.row('v', -88, -28, -53.5, -63, [(C, 9), (C, 9), (W, 5, {'key': 'wc-b', 'keywords': ['туалет', 'wc']}), (L, 11), (C, 9), (C, 9)], 'B')
     if level == 3:
         return f
 
@@ -243,13 +65,15 @@ def school(level):
     f.line((-30, -108.5), (-30, -81))
     f.line((-30, -96.5), (-26, -96.5))
     f.add('b-east', 'corridor', (-27.5, -111, -24.5, -47), block='B',
-          doors=[(-27.5, -98, -27.5, -95)] + ([(-27, -47, -25, -47)] if level == 1 else []))
-    f.line((-26, -110), (-26, -47 if level == 1 else -48.5))
-    f.row('v', -111, -47, -24.5, -15, [(C, 9), (C, 9), (L, 11), (C, 9), ('medical', 8) if level == 1 else (C, 8), (C, 9), (C, 9)], 'B')
+          doors=[(-27.5, -98, -27.5, -95)])
+    f.line((-26, -110), (-26, -48.5))
     if level == 1:
-        f.row('v', -78, -47, -27.5, -50.5, [('canteen', 18, {'name': ('Кафе', 'Cafe'), 'keywords': ['столовая', 'еда', 'буфет'], 'capacity': 80}),
-                                            ('hall', 13, {'name': ('Малый зал', 'Small hall'), 'capacity': 60})], 'B')
+        # Зал и бассейн на схеме занимают весь торец крыла
+        f.row('v', -111, -78, -24.5, -15, [(C, 9), (L, 11), ('medical', 8)], 'B')
+        f.add('pool', 'sport', (-24.5, -78, -15, -47), name=('Бассейн', 'Swimming pool'), block='B', keywords=['плавание'], doors=[(-24.5, -76.5, -24.5, -75)])
+        f.add('gym', 'sport', (-50.5, -78, -27.5, -47), name=('Спортивный зал', 'Sports hall'), block='B', keywords=['спортзал', 'физкультура'], doors=[(-27.5, -73, -27.5, -71)])
     else:
+        f.row('v', -111, -47, -24.5, -15, [(C, 9), (C, 9), (L, 11), (C, 9), (C, 8), (C, 9), (C, 9)], 'B')
         f.row('v', -78, -47, -27.5, -50.5, [('library', 19, {'name': ('Библиотека', 'Library'), 'keywords': ['книги', 'читальный зал'], 'capacity': 40}),
                                             (L, 12, {'name': ('Медиастудия', 'Media studio')})], 'B')
 
@@ -272,91 +96,123 @@ def school(level):
     # Блок Г: северное крыло
     f.add('d-hall', 'corridor', (-109, -121, -42, -118), block='D', doors=[(-42, -121, -42, -118)])
     f.row('u', -109, -50.5, -121, -128, [(C, 9), (C, 9), (L, 11), (C, 9), (C, 9), (C, 9)], 'D')
-    f.row('u', -109, -50.5, -118, -110, [(L, 11), (C, 9), (W, 5, {'key': 'wc-d', 'keywords': ['туалет', 'wc']}), (C, 9), (C, 9), ('common', 9, {'key': 'corner', 'name': ('Тихая зона', 'Quiet area')})], 'D')
+    f.row('u', -109, -50.5, -118, -110, [(L, 11), (C, 9), (W, 5, {'key': 'wc-d', 'keywords': ['туалет', 'wc']}), *([('canteen', 18, {'name': ('Столовая', 'Canteen'), 'keywords': ['еда', 'обед', 'буфет'], 'capacity': 80})] if level == 1 else [(C, 9), (C, 9)]),
+                                         ('common', 9, {'key': 'corner', 'name': ('Тихая зона', 'Quiet area')})], 'D')
     if level == 1:
-        f.ports += [('demo-1-west', (-103, -29)), ('demo-1-south', (-26, -47))]
+        f.ports += [('demo-1-main', (-113, -96)), ('demo-1-passage', (-52, -28))]
     return f
 
 
-def studio(level):
-    """Корпус 2: залы вдоль одного коридора; второй этаж меньше первого."""
+GATE = [list(p) for p in SPORTS_GATE]
+# Остеклённый тамбур между корпусом B и залами
+VESTIBULE = [GATE[0], [8, 51.3], world(32, 46), world(32, 50), [-12.4, 51.6], GATE[1]]
+
+
+def sports(level):
+    """Спортивный блок: раздевалки и трибуны вдоль коридора, зал, бассейн и малые залы в торце."""
+    outline = {1: [(32, 46), (68, 46), (68, 133), (32, 133)],
+               2: [(32, 46), (40, 46), (40, 118), (68, 118), (68, 133), (32, 133)],
+               3: [(32, 46), (40, 46), (40, 118), (32, 118)]}[level]
+    end = 118 if level == 3 else 133
+    f = Floor('DEMO-2', level, outline, part='s')
+    f.add('hall', 'corridor', (32, 46, 35, end), doors=[(32, 46.4, 32, 49.4)] if level < 3 else [], block='sport')
+    f.line((33.5, 47.9), (33.5, end - 1.5))
+    if level < 3:
+        f.line((32, 47.9), (33.5, 47.9))
+        f.ports.append((f's{level}-in', (32, 47.9)))
+    f.row('v', 50, 58, 35, 40, [(S, 5, {'key': 'stairs-1', 'name': STAIRS}), ('lift', 3, {'key': 'lift', 'name': LIFT})], None)
+    f.add('stairs-2', S, (35, 113, 40, 118), name=STAIRS, doors=[(35, 114.6, 35, 116.4)])
     if level == 1:
-        f = Floor('DEMO-2', 1, [(32, 46), (68, 46), (68, 133), (32, 133)])
-        f.add('entrance', 'entrance', (32, 46, 68, 56), name=('Вестибюль', 'Entrance hall'), open=True, doors=[(49, 46, 51, 46), (32.3, 56, 35, 56)])
-        f.add('hall', 'corridor', (32, 56, 35, 133), doors=[(32.3, 56, 35, 56)])
-        f.line((33.5, 51), (66, 51))
-        f.line((50, 46), (50, 51))
-        f.line((33.5, 51), (33.5, 131.5))
-        f.row('v', 56, 100, 35, 68, [('sport', 14, {'name': ('Студия движения', 'Movement studio'), 'keywords': ['танцы', 'хореография'], 'capacity': 30}),
-                                     ('sport', 30, {'name': ('Большой зал', 'Main hall'), 'keywords': ['спортзал'], 'capacity': 120})], None)
-        f.add('stairs', S, (35, 100, 44, 105), name=STAIRS, doors=[(35, 101.6, 35, 103.4)])
-        f.add('store', 'service', (44, 100, 68, 105), doors=[(56, 100, 57.3, 100)], access='staff', open=True)
-        f.row('v', 105, 133, 35, 68, [(W, 5, {'key': 'wc', 'keywords': ['туалет', 'wc']}), ('sport', 13, {'name': ('Зал настольных игр', 'Games hall'), 'capacity': 24}),
-                                      (O, 10, {'name': ('Тренерская', 'Coaches'), **STAFF})], None)
-        f.ports.append(('demo-2-main', (50, 46)))
+        f.add('gym', 'sport', (40, 46, 68, 88), name=('Большой спортивный зал', 'Large sports hall'), keywords=['спортзал', 'физкультура', 'баскетбол', 'волейбол'], doors=[(40, 73.7, 40, 75.3)])
+        f.add('pool', 'sport', (40, 88, 68, 118), name=('Бассейн', 'Swimming pool'), keywords=['плавание'], doors=[(40, 95.7, 40, 97.3)])
+        for at in (73, 95):
+            f.add(f'way-{at}', 'corridor', (35, at, 40, at + 3), doors=[(35, at + .1, 35, at + 2.9)])
+            f.line((33.5, at + 1.5), (39, at + 1.5))
+        changing = [('Раздевалка', 'Locker room'), {'keywords': ['переодеться']}]
+        for a, b in ((58, 73), (76, 95), (98, 113)):
+            f.row('v', a, b, 35, 40, [('common', 6, {'key': f'locker-{a}', 'name': changing[0], **changing[1]}), (W, 3, {'key': f'wc-{a}', **WC}),
+                                      ('common', 6, {'key': f'locker-{a}-2', 'name': changing[0], **changing[1]})], None)
+        f.row('v', 118, 133, 35, 68, [('service', 1, {'key': 'store', **STAFF})], None)
         return f
-    f = Floor('DEMO-2', 2, [(32, 46), (68, 46), (68, 70), (35, 70), (35, 100), (44, 100), (44, 105), (32, 105)])
-    f.add('hall', 'corridor', (32, 46, 35, 105))
-    f.line((33.5, 47.5), (33.5, 103.5))
-    f.add('gallery', 'corridor', (35, 57, 68, 60), doors=[(35, 57, 35, 60)])
-    f.spaces[0]['doors'].append((35, 57, 35, 60))
-    f.line((33.5, 58.5), (66.5, 58.5))
-    f.row('u', 35, 68, 57, 46, [(C, 9), (C, 9), (L, 12, {'name': ('Студия звука', 'Sound studio'), 'keywords': ['музыка']})], None)
-    f.row('u', 35, 68, 60, 70, [(C, 9), (C, 9), ('common', 12, {'key': 'lounge', 'name': ('Зона отдыха', 'Lounge')})], None)
-    f.add('stairs', S, (35, 100, 44, 105), name=STAIRS, doors=[(35, 101.6, 35, 103.4)])
+    if level == 2:
+        f.add('gallery', 'corridor', (35, 58, 40, 113), doors=[(35, 84, 35, 87)], block='sport')
+        f.add('end', 'corridor', (35, 118, 68, 121), doors=[(35, 118.1, 35, 120.9)], block='sport')
+        f.line((33.5, 119.5), (66.5, 119.5))
+        f.row('u', 35, 68, 121, 133, [('sport', 1, {'key': 'fitness', 'name': ('Тренажёрный зал', 'Gym'), 'keywords': ['фитнес']}),
+                                      ('sport', 1, {'key': 'wrestling', 'name': ('Зал для борьбы', 'Wrestling room')}), ('sport', 1, {'key': 'boxing', 'name': ('Зал для бокса', 'Boxing gym')})], None)
+        return f
+    f.add('stands', 'common', (35, 58, 40, 113), name=('Трибуны', 'Stands'), keywords=['зрители', 'соревнования'], doors=[(35, 84.6, 35, 86.4)])
     return f
+
+
+def sports_json(f):
+    """К блоку пристроен тамбур: на первом этаже это и вход с улицы."""
+    if f.level == 3:
+        return export(f)
+    doors = [[*GATE[0], *GATE[1]], world(32, 46.4) + world(32, 49.4)]
+    space = {'key': f'{f.level}-vestibule', 'type': 'corridor', 'polygon': VESTIBULE, 'doors': doors}
+    if f.level == 1:
+        space |= {'type': 'entrance', 'name': {'ru': 'Вестибюль спортивного блока', 'en': 'Sports wing lobby'}, 'doors': doors + [[-6.2, 54.94, -4.1, 56.06]]}
+    return floor_json(f.level, [VESTIBULE, [world(*p) for p in f.outline]], [], [space, *export_spaces(f)])
 
 
 def main():
-    floors = {'DEMO-1': [school(n) for n in (1, 2, 3)], 'DEMO-2': [studio(n) for n in (1, 2)]}
+    schools, halls = [school(n) for n in (1, 2, 3)], [sports(n) for n in (1, 2, 3)]
     graph = Graph()
-    for group in floors.values():
-        for f in group:
-            graph.floor(f)
+    for f in [*schools, *halls]:
+        graph.floor(f)
+    building_b = add_building_b(graph)
     for key, last in (('stairs-1', 3), ('stairs-2', 3), ('stairs-3', 2), ('lift', 3)):
         for n in range(1, last):
-            # Третья лестница «на ремонте»: видно, что маршрут её обходит
-            graph.edge(f'demo-1-{n}-{n}-{key}', f'demo-1-{n + 1}-{n + 1}-{key}', 'lift' if key == 'lift' else 'stairs', closed=key == 'stairs-3')
-    graph.edge('demo-2-1-1-stairs', 'demo-2-2-2-stairs', 'stairs')
+            graph.edge(f'demo-1-{n}-{n}-{key}', f'demo-1-{n + 1}-{n + 1}-{key}', 'lift' if key == 'lift' else 'stairs')
+    for key in ('stairs-1', 'stairs-2', 'lift'):
+        for n in (1, 2):
+            graph.edge(f'demo-2-{n}-s-{n}-s-{key}', f'demo-2-{n + 1}-s-{n + 1}-s-{key}', 'lift' if key == 'lift' else 'stairs')
 
-    street = [('yard-1', (3, -47)), ('yard-2', (17, -34)), ('yard-3', (23, -14)), ('yard-4', (27, 12)), ('yard-5', (33, 34)), ('yard-6', (31, 52)), ('yard-7', (22, 61.5))]
+    # Переходы: корпус A — тамбур корпуса B, корпус B — спортивный блок на двух этажах
+    graph.edge('demo-1-passage', 'b1-to-a', 'passage')
+    for n, f in enumerate(halls[:2], 1):
+        graph.node(f's{n}-vestibule', [-3.5, 50.3], f, '1-vestibule' if n == 1 else None)
+        graph.node(f's{n}-gate', [-8.2, 46.2], f)
+        graph.edge(f'b{n}-sports', f's{n}-gate', 'passage')
+        graph.edge(f's{n}-gate', f's{n}-vestibule')
+        graph.edge(f's{n}-vestibule', f's{n}-in')
+    graph.node('sports-entrance', [-5.15, 55.5], halls[0])
+    graph.edge('s1-vestibule', 'sports-entrance')
+
+    # Улица: вдоль фасадов, входы — по схеме территории
+    street = [('main', (-88, -34)), ('west-1', (-92, -52)), ('west-2', (-88.5, -84)), ('west-3', (-52, -142.5)),
+              ('east-1', (-93.5, -26)), ('east-2', (-79.5, 4)), ('east-3', (-71, 34)), ('east-4', (-59, 48)), ('east-5', (-22.5, 70)), ('east-6', (-13.5, 65))]
     for id, at in street:
         graph.node(id, list(at))
-    chain = ['demo-1-south', *(id for id, _ in street), 'demo-2-main']
-    for a, b in zip(chain, chain[1:]):
-        graph.edge(a, b, 'outdoor')
-
-    # Вход со стороны парковки: где он, сказал заказчик; проходы от него придуманы для демонстрации
-    west = [('main', (-88, -34)), ('front-1', (-79, -46)), ('front-2', (-74, -68)), ('front-3', (-60, -50)), ('front-4', (-37, -50.7)),
-            ('front-5', (-27, -46.5)), ('front-6', (-20, -48.5)), ('front-7', (-4, -42))]
-    for id, at in west:
-        graph.node(id, list(at))
-    for a, b in (('main', 'front-1'), ('front-1', 'front-2'), ('front-2', 'demo-1-west'), ('front-1', 'front-3'), ('front-3', 'front-4'),
-                 ('front-4', 'front-5'), ('front-5', 'front-6'), ('front-6', 'front-7'), ('front-7', 'yard-1')):
-        graph.edge(a, b, 'outdoor')
+    for way in (('b1-main', 'main', 'west-1', 'west-2', 'west-3', 'demo-1-main'), ('main', 'east-1', 'east-2', 'east-3', 'east-4', 'east-5', 'east-6', 'sports-entrance')):
+        for a, b in zip(way, way[1:]):
+            graph.edge(a, b, 'outdoor')
     graph.place('main', 'main_entrance', 'Главный вход', 'Main entrance')
-    graph.place('demo-1-west', 'entrance', 'Западный вход', 'West entrance')
-    graph.place('demo-1-south', 'entrance', 'Южный вход', 'South entrance')
-    graph.place('demo-2-main', 'entrance', 'Вход в зал', 'Hall entrance')
+    graph.place('demo-1-main', 'entrance', 'Вход в корпус A', 'Building A entrance')
+    graph.place('sports-entrance', 'entrance', 'Вход в спортивный блок', 'Sports wing entrance')
 
-    def building(code, object_id, ru, en, blocks):
+    def building(code, object_id, ru, en, blocks, floors):
         return {'code': code, 'objectId': object_id, 'name': {'ru': ru, 'en': en},
-                'blocks': [{'code': c, 'name': {'ru': r, 'en': e}, 'color': color} for c, r, e, color in blocks],
-                'floors': [export(f) for f in floors[code]]}
+                'blocks': [{'code': c, 'name': {'ru': r, 'en': e}, 'color': color} for c, r, e, color in blocks], 'floors': floors}
 
+    floors_a = [export(f) for f in schools]
+    for f in floors_a:
+        with_letter(f['spaces'], 'A', 'А')
     package = {
-        'format': 'primakov-indoor/1', 'package': 'demo', 'title': 'Демонстрационные планы: помещения вымышлены', 'isDemo': True,
+        'format': 'primakov-indoor/1', 'package': 'demo', 'title': 'Демонстрационные планы: не обмерены и не утверждены', 'isDemo': True,
         'source': 'flutter/tool/campus_map/build_demo_indoor.py', 'approval': None,
         'buildings': [
-            building('DEMO-1', 'school-1-7', 'Демо-корпус 1', 'Demo building 1',
-                     [('A', 'Блок А', 'Block A', 'yellow'), ('B', 'Блок Б', 'Block B', 'red'), ('C', 'Блок В', 'Block C', 'blue'), ('D', 'Блок Г', 'Block D', 'green')]),
-            building('DEMO-2', 'sports', 'Демо-корпус 2', 'Demo building 2', []),
+            building('DEMO-1', 'school-1-7', 'Корпус A', 'Building A',
+                     [('A', 'Крыло 1', 'Wing 1', 'yellow'), ('B', 'Крыло 2', 'Wing 2', 'red'), ('C', 'Крыло 3', 'Wing 3', 'blue'), ('D', 'Крыло 4', 'Wing 4', 'green')], floors_a),
+            building('DEMO-2', 'sports', 'Спортивный блок', 'Sports wing', [('sport', 'Спортивный блок', 'Sports wing', 'teal')], [sports_json(f) for f in halls]),
+            building(BUILDING_B, 'school-8-11', 'Корпус B', 'Building B', BLOCKS, building_b),
         ],
         'graph': {'nodes': graph.nodes, 'edges': graph.edges},
     }
     OUT.write_text(json.dumps(package, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
-    rooms = [s for g in floors.values() for f in g for s in f.spaces]
-    print(f'{OUT.name}: помещений {len(rooms)}, с номерами {sum(1 for s in rooms if s["number"])}, узлов {len(graph.nodes)}, рёбер {len(graph.edges)}, {OUT.stat().st_size // 1024} КБ')
+    rooms = [s for b in package['buildings'] for f in b['floors'] for s in f['spaces']]
+    print(f'{OUT.name}: помещений {len(rooms)}, с номерами {sum(1 for s in rooms if "number" in s)}, узлов {len(graph.nodes)}, рёбер {len(graph.edges)}, {OUT.stat().st_size // 1024} КБ')
 
 
 if __name__ == '__main__':

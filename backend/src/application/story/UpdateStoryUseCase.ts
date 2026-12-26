@@ -11,6 +11,7 @@ export interface UpdateStoryDTO {
   description?: string;
   imageUrl?: string;
   videoUrl?: string;
+  musicUrl?: string;
   linkUrl?: string;
   linkText?: string;
   expiresInDays?: number;
@@ -58,6 +59,10 @@ export class UpdateStoryUseCase {
 
     if (dto.videoUrl !== undefined) {
       story.videoUrl = dto.videoUrl.trim() || undefined;
+    }
+
+    if (dto.musicUrl !== undefined) {
+      story.musicUrl = dto.musicUrl.trim() || undefined;
     }
 
     if (dto.linkUrl !== undefined) {

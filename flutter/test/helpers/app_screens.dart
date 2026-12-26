@@ -15,7 +15,6 @@ import 'package:primakov_app/providers/session_client_provider.dart';
 import 'package:primakov_app/screens/announcements_screen.dart';
 import 'package:primakov_app/screens/auth/login_screen.dart';
 import 'package:primakov_app/screens/canteen_menu_screen.dart';
-import 'package:primakov_app/screens/create_request_screen.dart';
 import 'package:primakov_app/screens/main/boarding_screen.dart';
 import 'package:primakov_app/screens/main/change_password_screen.dart';
 import 'package:primakov_app/screens/main/deadline_screen.dart';
@@ -27,7 +26,7 @@ import 'package:primakov_app/screens/main/people_directory_screen.dart';
 import 'package:primakov_app/screens/main/profile_screen.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
-import 'package:primakov_app/screens/my_requests_screen.dart';
+import 'package:primakov_app/screens/requests/requests_screen.dart';
 import 'package:primakov_app/screens/teacher_ratings_screen.dart';
 import 'package:primakov_app/services/api/auth_service.dart';
 import 'package:primakov_app/services/api/user_service.dart';
@@ -87,7 +86,10 @@ Object _data(String path) {
   }
   if (path == '/requests') {
     return [
-      {'id': 'r1', 'title': 'Не работает проектор', 'description': 'Кабинет 210', 'type': 'IT', 'priority': 'HIGH', 'status': 'PENDING', 'creatorId': 'u1', 'createdAt': '2026-12-20T10:00:00.000Z', 'updatedAt': '2026-12-20T10:00:00.000Z'}
+      {'id': 'r1', 'title': 'Не работает проектор', 'description': 'Кабинет 210', 'type': 'IT', 'priority': 'HIGH', 'status': 'PENDING', 'creatorId': 'u1', 'roomId': 'c1', 'createdAt': '2026-12-20T10:00:00.000Z', 'updatedAt': '2026-12-20T10:00:00.000Z'},
+      {'id': 'r2', 'title': 'Сломан стул', 'description': '', 'type': 'MAINTENANCE', 'priority': 'LOW', 'status': 'IN_PROGRESS', 'creatorId': 'u1', 'notes': 'Мастер придёт завтра', 'createdAt': '2026-12-19T10:00:00.000Z', 'updatedAt': '2026-12-20T10:00:00.000Z'},
+      {'id': 'r3', 'title': 'Убрать класс', 'description': '', 'type': 'CLEANING', 'priority': 'LOW', 'status': 'COMPLETED', 'creatorId': 'u1', 'createdAt': '2026-12-19T10:00:00.000Z', 'updatedAt': '2026-12-20T10:00:00.000Z'},
+      {'id': 'r4', 'title': 'Лишняя заявка', 'description': '', 'type': 'IT', 'priority': 'LOW', 'status': 'CANCELLED', 'creatorId': 'u1', 'createdAt': '2026-12-19T10:00:00.000Z', 'updatedAt': '2026-12-20T10:00:00.000Z'},
     ];
   }
   if (path == '/rooms') {
@@ -180,8 +182,8 @@ final screens = <String, Widget Function()>{
   'столовая': () => const CanteenMenuScreen(),
   'рейтинги': () => const TeacherRatingsScreen(),
   'справочник': () => const PeopleDirectoryScreen(),
-  'заявки': () => const MyRequestsScreen(),
-  'новая заявка': () => const CreateRequestScreen(),
+  'новая заявка': () => const RequestsScreen(),
+  'мои заявки': () => const RequestsScreen(openList: true),
   'объявления': () => const AnnouncementsScreen(),
   'карта': () => const CampusMapScreen(),
   'успеваемость': () => const GradesScreen(),

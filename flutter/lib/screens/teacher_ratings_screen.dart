@@ -14,7 +14,10 @@ import '../config/app_colors.dart';
 import '../config/app_localizations.dart';
 
 class TeacherRatingsScreen extends ConsumerStatefulWidget {
-  const TeacherRatingsScreen({Key? key}) : super(key: key);
+  const TeacherRatingsScreen({Key? key, this.teacherId}) : super(key: key);
+
+  /// Учитель, выбранный заранее: экран открыли из его урока.
+  final String? teacherId;
 
   @override
   ConsumerState<TeacherRatingsScreen> createState() =>
@@ -22,7 +25,7 @@ class TeacherRatingsScreen extends ConsumerStatefulWidget {
 }
 
 class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
-  String? _selectedTeacherId;
+  late String? _selectedTeacherId = widget.teacherId;
   final TextEditingController _commentController = TextEditingController();
   double _currentRating = 5.0;
   bool _isSubmitting = false;
@@ -219,6 +222,8 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
     Color borderColor,
     String? userRole,
   ) {
+    // Учителя из урока в списке может уже не быть
+    if (!teachers.any((t) => t.id == _selectedTeacherId)) _selectedTeacherId = null;
     final ratingState = ref.watch(ratingProvider);
     final ratings = ratingState.items;
     final isLoading = ratingState.isLoading;

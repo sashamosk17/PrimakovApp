@@ -146,9 +146,9 @@
 
 ---
 
-### 2.6. Таблицы `stories` и `story_views` (Истории и просмотры)
-Медиа-новости гимназии и трекер просмотров.
-Миграции: `006_CreateStoriesTable.sql`, `011_SeedStories.sql`, `012_CreateStoryViewsTable.sql`, `016_AddLinkFieldsToStories.sql`, `017_SeedNewStoriesFixed.sql`.
+### 2.6. Таблицы `stories`, `story_views` и `story_likes` (Истории, просмотры, лайки)
+Медиа-новости гимназии, трекер просмотров и лайки.
+Миграции: `006_CreateStoriesTable.sql`, `011_SeedStories.sql`, `012_CreateStoryViewsTable.sql`, `016_AddLinkFieldsToStories.sql`, `017_SeedNewStoriesFixed.sql`, `060_CreateStoryLikes.sql`, `061_AddMusicToStories.sql`.
 
 #### Таблица `stories`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -159,6 +159,7 @@
 | `content` | `TEXT` | Да | `NULL` | Полный контент истории (совместимость) |
 | `image_url` | `TEXT` | Да | — | Ссылка на CDN с изображением |
 | `video_url` | `TEXT` | Да | — | Ссылка на видеофайл |
+| `music_url` | `TEXT` | Да | `NULL` | Трек, который звучит при просмотре: https-ссылка (`061`); `NULL` — без музыки |
 | `link_url` | `VARCHAR(500)`| Да | — | Внешняя гиперссылка кнопки действия |
 | `link_text` | `VARCHAR(100)`| Да | `DEFAULT 'Подробнее'` | Текст на кнопке действия |
 | `author` | `VARCHAR(255)`| Да | — | Текстовая подпись автора/кафедры |
@@ -178,9 +179,18 @@
 
 Строки добавляет только отметка просмотра (`markAsViewed`); правка сторис просмотры не меняет (BE-160). Просмотр удалённой сторис не пишется, даже если её удалили между чтением и записью (BE-216). Чей это просмотр, API не раскрывает: клиент видит только свой, учителя и администрация — ещё и общее число (BE-97).
 
+#### Таблица `story_likes`
+| Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
+| :--- | :--- | :---: | :--- | :--- |
+| `story_id` | `UUID` | Нет | `REFERENCES stories(id) ON DELETE CASCADE` | Ссылка на сторис |
+| `user_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Кто поставил лайк |
+| `liked_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Когда поставлен |
+
+Первичный ключ — `(story_id, user_id)`: один лайк от пользователя. Снятый лайк удаляется из таблицы. Лайки мягко удалённых учёток не считаются и не показываются, при окончательном удалении стираются каскадом. Имена поставивших API отдаёт только администрации (BE-265).
+
 Правка и мягкое удаление сторис выполняются только при `deleted_at IS NULL` (BE-161, BE-179).
 
-*Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`, `idx_stories_author_fk ON stories(author_id)` (`039`).
+*Индексы*: `CREATE UNIQUE INDEX idx_story_user_view ON story_views(story_id, user_id);`, `idx_stories_author_fk ON stories(author_id)` (`039`), `idx_story_likes_user_id ON story_likes(user_id)` (`060`).
 
 ---
 
@@ -226,7 +236,7 @@
 | `map_key`, `map_version_id` | `VARCHAR(64)`, `UUID` | Да | FK → `map_versions`, `ON DELETE SET NULL` | Помещение на опубликованном плане |
 | `verification` | `VARCHAR(10)` | Нет | `DEFAULT 'unverified'` | Подтверждён ли кабинет утверждёнными данными |
 | `source` | `VARCHAR(10)` | Нет | `DEFAULT 'manual'` | `manual`, `registry`, `plan` — кто ведёт запись |
-| `is_demo` | `BOOLEAN` | Нет | `DEFAULT false` | Вымышленный кабинет, отдаётся только при `DEMO_MODE=true` |
+| `is_demo` | `BOOLEAN` | Нет | `DEFAULT false` | Кабинет с демонстрационного плана, отдаётся только при `DEMO_MODE=true` |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата занесения в реестр |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата обновления |
 
@@ -604,4 +614,6 @@
 | `057` | `057_AddBoardingHistoryIndexes.sql` | BE-253: индекс `idx_boarding_checkins_student_date` вместо `idx_boarding_checkins_student` и частичный `idx_weekend_leave_approved_return`. Данные не меняются. |
 | `058` | `058_AddLeavePendingNotice.sql` | BE-257: колонка `weekend_leave_requests.pending_notice` и частичный индекс по ней. Прежние решения (`NULL`) не досылаются. |
 | `059` | `059_AddIndoorMaps.sql` | Планы этажей: таблицы `map_versions`, `map_publications`, `floor_plans`, новые столбцы `rooms`. Номер кабинета уникален в пределах корпуса, а не школы. Прежние записи `rooms` не удаляются. |
+| `060` | `060_CreateStoryLikes.sql` | BE-265: таблица `story_likes` — лайки сторис, один от пользователя. Существующие данные не меняются. |
+| `061` | `061_AddMusicToStories.sql` | BE-266: необязательный столбец `stories.music_url`. Существующие данные не меняются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

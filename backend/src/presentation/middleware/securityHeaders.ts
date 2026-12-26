@@ -6,7 +6,7 @@ import type { RequestHandler } from "express";
  *
  * CSP: скрипты только со своего origin (админка хранит токен в localStorage),
  * XHR только на свой origin. Стили допускают 'unsafe-inline' — React-атрибуты style;
- * шрифты Google Fonts подключает admin-web/index.html; картинки сторис — внешние https-ссылки.
+ * шрифты Google Fonts подключает admin-web/index.html; картинки и музыка сторис — внешние https-ссылки.
  * upgrade-insecure-requests выключен: прод-сервер доступен и по http (IP:3000).
  */
 export function securityHeaders(): RequestHandler {
@@ -20,6 +20,7 @@ export function securityHeaders(): RequestHandler {
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
         imgSrc: ["'self'", "data:", "blob:", "https:"],
+        mediaSrc: ["'self'", "https:"],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],

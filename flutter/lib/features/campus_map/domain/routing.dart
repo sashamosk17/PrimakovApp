@@ -167,6 +167,11 @@ double _cost(RouteLink link, RouteNode a, RouteNode b) {
   };
 }
 
+/// Во сколько раз улица «длиннее» при выборе пути. На показанное время не влияет: между уроками проще пройти
+/// внутренним переходом, чем одеваться и выходить, даже если по улице ближе. Действует только между помещениями:
+/// кто начинает или заканчивает на улице, у входа, тому обычная длина.
+const double _outdoorReluctance = 3;
+
 /// Путь через [stops] по порядку: начало, остановки, конец.
 RouteAnswer findRoute(RouteGraph graph, List<RouteStop> stops, [RouteOptions options = const RouteOptions()]) {
   assert(stops.length >= 2);
@@ -209,6 +214,7 @@ List<(RouteNode, RouteLink?)>? _shortest(RouteGraph graph, List<RouteNode> from,
   final goalIds = {for (final g in goals) g.id};
   double remaining(RouteNode n) => goals.map((g) => g.at.distanceTo(n.at)).reduce(math.min) / _walkingSpeed;
 
+  final isIndoors = from.every((n) => n.space != null) && goals.every((n) => n.space != null);
   final starts = {for (final n in from) n.stop};
   final cost = <String, double>{}, came = <String, (String, RouteLink)>{}, done = <String>{};
   final queue = _Queue();
@@ -231,7 +237,7 @@ List<(RouteNode, RouteLink?)>? _shortest(RouteGraph graph, List<RouteNode> from,
       if (done.contains(nextId) || (link.isClosed && !ignoreClosed) || (options.avoidStairs && link.kind == LinkKind.stairs)) continue;
       final next = graph._nodes[nextId]!, stop = next.stop;
       if (stop != null && !goalIds.contains(nextId) && (options.closed.contains(stop) || (options.dead.contains(stop) && !starts.contains(stop)))) continue;
-      final total = cost[id]! + _cost(link, node, next);
+      final total = cost[id]! + _cost(link, node, next) * (isIndoors && link.kind == LinkKind.outdoor ? _outdoorReluctance : 1);
       if (total >= (cost[nextId] ?? double.infinity)) continue;
       cost[nextId] = total;
       came[nextId] = (id, link);

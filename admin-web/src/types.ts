@@ -203,14 +203,25 @@ export interface CanteenMenu {
   updatedAt?: string;
 }
 
+export interface StoryLike {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  groupName?: string;
+  likedAt: string;
+}
+
 export interface Story {
   id: string;
   title: string;
   description: string;
   imageUrl?: string;
   videoUrl?: string;
+  musicUrl?: string;
   viewed: boolean;
   viewCount?: number;
+  likeCount?: number;
   createdAt: string;
   expiresAt: string;
   viewedBy?: string[];

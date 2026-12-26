@@ -230,7 +230,7 @@ describeWithDb("seedDemo на чистой БД", () => {
       );
       expect(rows.slice(0, 2)).toEqual([
         { subject: "Демо: робототехника", start: expect.stringMatching(/^14:45/), building: "DEMO-1", number: "205", floor: 2, n: 24 },
-        { subject: "Демо: студия движения", start: expect.stringMatching(/^15:45/), building: "DEMO-2", number: "101", floor: 1, n: 24 },
+        { subject: "Демо: хореография", start: expect.stringMatching(/^15:45/), building: "DEMO-3", number: "150", floor: 1, n: 24 },
       ]);
       // Шесть кружков: у каждого свой день недели, две недели, два класса
       expect(rows.slice(2).map((r) => r.n)).toEqual([4, 4, 4, 4, 4, 4]);
@@ -241,6 +241,19 @@ describeWithDb("seedDemo на чистой БД", () => {
         const { rows: found } = await pool.query("SELECT floor, is_demo FROM rooms WHERE id = $1", [id]);
         expect(found).toEqual([{ floor, is_demo: true }]);
       }
+    });
+
+    it("на стенде со старыми занятиями с планом они обновляются на месте, а не дублируются", async () => {
+      const slots = `SELECT s.group_id, s.date::text AS date, l.start_time::text AS start, l.subject, l.teacher_id, l.room_building, l.room_number, l.floor
+                       FROM schedules s JOIN lessons l ON l.schedule_id = s.id
+                      WHERE s.group_id = ANY($1) AND s.date BETWEEN $2::date AND $2::date + 13 AND l.subject LIKE 'Демо: %' ORDER BY 1, 2, 3`;
+      const expected = (await pool.query(slots, [groups, today])).rows;
+      await pool.query(`UPDATE lessons SET subject = 'Демо: студия движения', room_building = 'DEMO-2', room_number = '101' WHERE subject = 'Демо: хореография'`);
+      await pool.query(`UPDATE lessons SET room_building = 'DEMO-1', room_number = '103' WHERE subject = 'Демо: физический практикум'`);
+
+      await seedDemo(pool, true, today);
+
+      expect((await pool.query(slots, [groups, today])).rows).toEqual(expected);
     });
 
     it("демо-планы опубликованы одной версией, повторный запуск новую не создаёт", async () => {
@@ -263,6 +276,14 @@ describeWithDb("seedDemo на чистой БД", () => {
       expect(await count(`${inWindow} GROUP BY date, meal_type HAVING count(*) > 1`, [today])).toBe(0);
       expect(await count(
         "SELECT m.id FROM canteen_menu m LEFT JOIN menu_items i ON i.menu_id = m.id WHERE m.date >= $1 AND i.id IS NULL",
+        [today]
+      )).toBe(0);
+    });
+
+    it("у каждого демо-блюда указан состав", async () => {
+      expect(await count(
+        `SELECT i.id FROM menu_items i JOIN canteen_menu m ON m.id = i.menu_id
+          WHERE m.date BETWEEN $1::date + 1 AND $1::date + 6 AND coalesce(i.description, '') = ''`,
         [today]
       )).toBe(0);
     });

@@ -35,7 +35,7 @@ async function createContext() {
   const rooms = new MockRoomRepository();
   const stories = new MockStoryRepository();
   await stories.save({
-    id: "5a000000-0000-4000-8000-00000000000f", title: "Т", description: "О", author: "user-1", viewedBy: [],
+    id: "5a000000-0000-4000-8000-00000000000f", title: "Т", description: "О", author: "user-1", viewedBy: [], likedBy: [],
     createdAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000),
   });
   const app = express();
@@ -69,6 +69,9 @@ describe("Сбой хранилища: контент кампуса (BE-143)", 
     ["get", "/stories", "getAll", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "getAll")],
     ["post", "/stories/5a000000-0000-4000-8000-00000000000f/view", "getById", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "getById")],
     ["post", "/stories/5a000000-0000-4000-8000-00000000000f/view", "markAsViewed", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "markAsViewed")],
+    ["put", "/stories/5a000000-0000-4000-8000-00000000000f/like", "setLike", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "setLike")],
+    ["delete", "/stories/5a000000-0000-4000-8000-00000000000f/like", "getById", "STUDENT", undefined, (c) => jest.spyOn(c.stories, "getById")],
+    ["get", "/stories/5a000000-0000-4000-8000-00000000000f/likes", "getLikes", "ADMIN", undefined, (c) => jest.spyOn(c.stories, "getLikes")],
     ["post", "/stories", "save", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "save")],
     ["put", "/stories/5a000000-0000-4000-8000-00000000000f", "getById", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "getById")],
     ["put", "/stories/5a000000-0000-4000-8000-00000000000f", "save", "ADMIN", STORY, (c) => jest.spyOn(c.stories, "save")],

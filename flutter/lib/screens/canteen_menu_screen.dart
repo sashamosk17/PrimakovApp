@@ -1,16 +1,22 @@
 import '../config/ui_error.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_spacing.dart';
+import '../config/app_localizations.dart';
+import '../config/school_time.dart';
 import '../models/api_models.dart';
 import '../providers/canteen_provider.dart';
 import '../widgets/soft_offline_badge.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../widgets/sized_image.dart';
 import '../widgets/tap_target.dart';
+
+/// С этой ширины (dp) в карточке блюда виден полный состав.
+const _wideWidth = 600.0;
 
 class CanteenMenuScreen extends ConsumerStatefulWidget {
   const CanteenMenuScreen({super.key});
@@ -26,11 +32,14 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
 
   MealType _selectedMealType = MealType.LUNCH; // Начальное значение по умолчанию
 
-  // Флаг, чтобы не переключать вкладку во время программной прокрутки
-  bool _isScrollingProgrammatically = false;
+  // Вкладка выбрана нажатием или по времени суток: держим её, пока пользователь
+  // сам не начнёт листать. Иначе нижние секции, которые не доходят до верха
+  // экрана, сразу теряли бы выделение.
+  bool _isTabPinned = true;
 
   // Карта для хранения индексов начала каждой секции в общем списке
-  Map<MealType, int> _sectionIndices = {};
+  final Map<MealType, int> _sectionIndices = {};
+  int _itemCount = 0;
 
   final List<MealType> _mealTypes = [MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER, MealType.SNACK];
   final Map<MealType, String> _mealTypeLabels = {
@@ -56,26 +65,26 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
   void _initializeScreen() {
     _selectedMealType = _getInitialMealType();
 
-    // Загружаем меню
     Future.microtask(() {
       if (mounted) {
         ref.read(canteenProvider.notifier).fetchTodayMenu();
       }
-    }).then((_) {
-      // После загрузки и отрисовки первого кадра, прокручиваем к нужной секции
-      if (mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          // Убеждаемся, что контроллер готов, прежде чем скроллить
-          if (mounted && _itemScrollController.isAttached) {
-            _scrollToSection(_selectedMealType, isInitial: true);
-          }
-        });
-      }
     });
   }
 
+  /// Сам приём пищи, если в нём есть блюда, иначе ближайший следующий,
+  /// иначе последний из имеющихся.
+  MealType _nearestFilledMeal(MealType wanted) {
+    if (_sectionIndices.isEmpty) return wanted;
+    final from = _mealTypes.indexOf(wanted);
+    return _sectionIndices.keys.firstWhere(
+      (meal) => _mealTypes.indexOf(meal) >= from,
+      orElse: () => _sectionIndices.keys.last,
+    );
+  }
+
   MealType _getInitialMealType() {
-    final hour = DateTime.now().hour;
+    final hour = schoolNow().hour;
     if (hour < 11) return MealType.BREAKFAST;
     if (hour < 16) return MealType.LUNCH;
     if (hour < 20) return MealType.DINNER;
@@ -91,72 +100,66 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
 
   // Слушатель прокрутки: определяет, какая секция сейчас наверху
   void _onScroll() {
-    if (_isScrollingProgrammatically) return;
+    if (_isTabPinned) return;
 
-    // Получаем информацию о видимых элементах. Нас интересует самый верхний.
-    final visibleIndexes = _itemPositionsListener.itemPositions.value
-        .where((item) => item.itemLeadingEdge >= 0)
-        .map((item) => item.index);
+    final positions = _itemPositionsListener.itemPositions.value;
+    if (positions.isEmpty) return;
 
-    if (visibleIndexes.isEmpty) return;
-
-    final firstVisibleIndex = visibleIndexes.reduce((a, b) => a < b ? a : b);
-
-    MealType? currentSection;
-    // Находим, какой секции принадлежит этот индекс
-    for (final mealType in _mealTypes.reversed) {
-      final sectionIndex = _sectionIndices[mealType];
-      if (sectionIndex != null && firstVisibleIndex >= sectionIndex) {
-        currentSection = mealType;
-        break;
-      }
-    }
-
-    if (currentSection != null && _selectedMealType != currentSection) {
-      setState(() {
-        _selectedMealType = currentSection!;
-      });
+    final current = _sectionAtEnd(positions) ?? _sectionAtTop(positions);
+    if (current != null && _selectedMealType != current) {
+      setState(() => _selectedMealType = current);
     }
   }
 
-  // Прокрутка к секции по нажатию на таб
-  void _scrollToSection(MealType mealType, {bool isInitial = false}) {
-    if (!isInitial) {
-      HapticFeedback.selectionClick();
+  /// Последняя секция, если список прокручен до конца: её заголовок может
+  /// никогда не дойти до верха экрана.
+  MealType? _sectionAtEnd(Iterable<ItemPosition> positions) {
+    final isAtStart =
+        positions.any((p) => p.index == 0 && p.itemLeadingEdge >= -0.001);
+    final isAtEnd = positions.any(
+        (p) => p.index == _itemCount - 1 && p.itemTrailingEdge <= 1.001);
+    if (!isAtEnd || isAtStart || _sectionIndices.isEmpty) return null;
+    return _sectionIndices.keys.last;
+  }
+
+  MealType? _sectionAtTop(Iterable<ItemPosition> positions) {
+    final visible =
+        positions.where((p) => p.itemLeadingEdge >= 0).map((p) => p.index);
+    if (visible.isEmpty) return null;
+
+    final first = visible.reduce((a, b) => a < b ? a : b);
+    for (final mealType in _mealTypes.reversed) {
+      final start = _sectionIndices[mealType];
+      if (start != null && first >= start) return mealType;
     }
+    return null;
+  }
+
+  bool _onUserScroll(UserScrollNotification notification) {
+    if (notification.direction != ScrollDirection.idle) _isTabPinned = false;
+    return false;
+  }
+
+  // Прокрутка к секции по нажатию на таб
+  void _scrollToSection(MealType mealType) {
+    HapticFeedback.selectionClick();
     final index = _sectionIndices[mealType];
 
     // Если индекса нет (например, секция пуста и не была добавлена), ничего не делаем
     if (index == null) return;
 
+    _isTabPinned = true;
     // Обновляем таб сразу для лучшего UX
     if (_selectedMealType != mealType) {
-      setState(() {
-        _selectedMealType = mealType;
-      });
+      setState(() => _selectedMealType = mealType);
     }
 
-    _isScrollingProgrammatically = true;
-
-    // Выравнивание 0.0 означает, что верх элемента будет у верха viewport
-    if (isInitial) {
-      _itemScrollController.jumpTo(index: index);
-      _isScrollingProgrammatically = false;
-    } else {
-      _itemScrollController.scrollTo(
-        index: index,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOutCubic,
-        alignment: 0,
-      ).whenComplete(() {
-        // Даем небольшую задержку перед снятием флага, чтобы скролл-слушатель не сработал преждевременно
-        Future.delayed(const Duration(milliseconds: 100), () {
-          if (mounted) {
-            _isScrollingProgrammatically = false;
-          }
-        });
-      });
-    }
+    _itemScrollController.scrollTo(
+      index: index,
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeInOutCubic,
+      alignment: 0,
+    );
   }
 
   @override
@@ -167,6 +170,8 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
     // Формируем единый список виджетов (заголовки + блюда)
     // и заполняем карту индексов _sectionIndices
     final List<Widget> listItems = _buildAndMapListItems(canteenState.todayMenu);
+    _itemCount = listItems.length;
+    _selectedMealType = _nearestFilledMeal(_selectedMealType);
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.darkBackgroundPrimary : AppColors.backgroundPrimary,
@@ -290,13 +295,17 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                               ],
                             ),
                           )
-                        : ScrollablePositionedList.builder(
-                            itemCount: listItems.length,
-                            itemScrollController: _itemScrollController,
-                            itemPositionsListener: _itemPositionsListener,
-                            itemBuilder: (context, index) {
-                              return listItems[index];
-                            },
+                        : NotificationListener<UserScrollNotification>(
+                            onNotification: _onUserScroll,
+                            child: ScrollablePositionedList.builder(
+                              itemCount: listItems.length,
+                              initialScrollIndex: _sectionIndices[_selectedMealType] ?? 0,
+                              itemScrollController: _itemScrollController,
+                              itemPositionsListener: _itemPositionsListener,
+                              itemBuilder: (context, index) {
+                                return listItems[index];
+                              },
+                            ),
                           ),
           ),
         ],
@@ -406,10 +415,6 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
     );
   }
   
-  // Остальная часть вашего кода (_buildFullMenuList, _buildSectionHeader и т.д.)
-  // остается без изменений, так как она уже написана хорошо.
-  // Я просто скопирую ее сюда для полноты.
-
   Widget _buildSectionHeader(String title, IconData icon, int itemCount) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
@@ -460,6 +465,43 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
       ),
     );
   }
+
+  /// На широком экране (планшет, ПК) место есть — состав показываем целиком.
+  List<Widget> _buildComposition(CanteenMenuItem item) {
+    final loc = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final style = TextStyle(
+      fontSize: 13,
+      color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+    );
+    // Панель сохраняет незаполненный состав пустой строкой
+    final composition = item.description?.trim() ?? '';
+
+    if (MediaQuery.sizeOf(context).width < _wideWidth) {
+      return [
+        if (composition.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(composition, style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+      ];
+    }
+
+    final nutrients = [
+      for (final (key, grams) in [('protein', item.protein), ('fat', item.fat), ('carbs', item.carbs)])
+        if (grams != null) '${loc.translate(key)} ${_formatGrams(grams)} ${loc.translate('portionWeight')}',
+    ];
+    final lines = [
+      if (composition.isNotEmpty) '${loc.translate('ingredients')}: $composition',
+      if (nutrients.isNotEmpty) nutrients.join(' · '),
+      if (item.allergens.isNotEmpty) '${loc.translate('allergens')}: ${item.allergens.join(', ')}',
+    ];
+    return [
+      for (final line in lines) ...[const SizedBox(height: 4), Text(line, style: style)],
+    ];
+  }
+
+  String _formatGrams(double value) =>
+      value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
 
   Widget _buildMenuItem(CanteenMenuItem item) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -535,18 +577,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                         ),
                     ],
                   ),
-                  if (item.description != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      item.description!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                  ..._buildComposition(item),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,

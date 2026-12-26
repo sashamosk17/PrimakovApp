@@ -15,7 +15,7 @@ const SEEN = "5b000000-0000-4000-8000-000000000001";
 const UNSEEN = "5b000000-0000-4000-8000-000000000002";
 
 const BASE_FIELDS = [
-  "id", "title", "description", "imageUrl", "videoUrl", "linkUrl", "linkText", "createdAt", "expiresAt", "viewed", "viewedBy",
+  "id", "title", "description", "imageUrl", "videoUrl", "linkUrl", "linkText", "createdAt", "expiresAt", "viewed", "viewedBy", "liked",
 ];
 const ALL_ROLES: Role[] = ["STUDENT", "STAFF", "TEACHER", "ADMIN", "SUPERADMIN"];
 const COUNTER_ROLES: Role[] = ["TEACHER", "ADMIN", "SUPERADMIN"];
@@ -37,8 +37,8 @@ async function createApp(author = AUTHOR) {
     createdAt: new Date("2026-10-01T09:00:00.000Z"),
     expiresAt: new Date("2100-01-01T00:00:00.000Z"),
   };
-  await repo.save({ ...base, id: SEEN, viewedBy: [CLASSMATE, ME, OTHER] });
-  await repo.save({ ...base, id: UNSEEN, viewedBy: [CLASSMATE, OTHER] });
+  await repo.save({ ...base, id: SEEN, viewedBy: [CLASSMATE, ME, OTHER], likedBy: [] });
+  await repo.save({ ...base, id: UNSEEN, viewedBy: [CLASSMATE, OTHER], likedBy: [] });
 
   const app = express();
   app.use(express.json());
@@ -73,7 +73,7 @@ describe("GET /api/stories: состав полей (BE-97)", () => {
     const res = await request(app).get("/api/stories").set("Authorization", authFor(role));
 
     for (const story of res.body.data) {
-      expect(Object.keys(story).sort()).toEqual([...BASE_FIELDS, ...(withCount ? ["viewCount"] : [])].sort());
+      expect(Object.keys(story).sort()).toEqual([...BASE_FIELDS, ...(withCount ? ["viewCount", "likeCount"] : [])].sort());
     }
     expect(res.body.data.map((s: { viewCount?: number }) => s.viewCount)).toEqual(
       withCount ? [3, 2] : [undefined, undefined]
@@ -119,6 +119,6 @@ describe("Создание и правка сторис: тот же соста�
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ title: "Правка", viewed: true, viewedBy: [ME], viewCount: 3 });
     expectNoForeignIds(res.body);
-    expect((await repo.getById(SEEN)).value).toMatchObject({ author, viewedBy: [CLASSMATE, ME, OTHER] });
+    expect((await repo.getById(SEEN)).value).toMatchObject({ author, viewedBy: [CLASSMATE, ME, OTHER], likedBy: [] });
   });
 });

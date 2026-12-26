@@ -48,6 +48,34 @@ Offset polygonCenter(List<Offset> polygon) {
   return best;
 }
 
+/// Самое просторное место фигуры с вырезами: точка на сетке, дальше всех от стен. Для подписи точнее не нужно.
+Offset roomiestPoint(List<Offset> polygon, List<List<Offset>> holes) {
+  const cells = 24;
+  final rings = [polygon, ...holes], box = boundsOf(polygon);
+  double clearance(Offset p) {
+    var least = double.infinity;
+    for (final ring in rings) {
+      for (var i = 0; i < ring.length; i++) {
+        final a = ring[i], d = ring[(i + 1) % ring.length] - a;
+        final t = d.distanceSquared == 0 ? 0.0 : (((p - a).dx * d.dx + (p - a).dy * d.dy) / d.distanceSquared).clamp(0.0, 1.0);
+        least = math.min(least, (p - a - d * t).distance);
+      }
+    }
+    return least;
+  }
+
+  var best = polygonCenter(polygon), room = -1.0;
+  for (var i = 1; i < cells; i++) {
+    for (var j = 1; j < cells; j++) {
+      final p = Offset(box.left + box.width * i / cells, box.top + box.height * j / cells);
+      if (!containsPoint(polygon, p) || holes.any((h) => containsPoint(h, p))) continue;
+      final space = clearance(p);
+      if (space > room) (best, room) = (p, space);
+    }
+  }
+  return best;
+}
+
 bool containsPoint(List<Offset> polygon, Offset p) {
   var inside = false;
   for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {

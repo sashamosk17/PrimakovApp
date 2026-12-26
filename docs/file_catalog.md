@@ -38,6 +38,8 @@
 | backend/tests/integration/postgres/ManualScriptsPrivacy.test.ts | BE-244: `check-db` и `force-migrate` не печатают email, хеш и `detail` ошибки pg. | — |
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
+| backend/tests/api/storyMusic.test.ts | BE-266: `musicUrl` — только https, добавление, сохранение при правке и удаление, роли. | — |
+| backend/tests/api/storyLikes.test.ts | BE-265: лайк только за себя, число и имена по ролям, 401/403/404. | — |
 | backend/tests/api/storyPrivacy.test.ts | BE-97: состав полей сторис по ролям, нет id автора и чужих зрителей. | — |
 | backend/tests/integration/postgres/AuditBodyCleanup.test.ts | BE-122: миграция `048` стирает `details.body` старого аудита, кроме меню столовой. | — |
 | backend/tests/integration/postgres/AuditSystemRecordCleanup.test.ts | BE-68: миграция `052` убирает имя, класс, комнату и заголовок заявки из старых записей фоновых проверок. | — |
@@ -165,6 +167,8 @@
 | `application/rating/PurgeExpiredRatingsUseCase.ts` | Retention (BE-14): удаляет отзывы `ratings`, созданные раньше `REVIEW_RETENTION_DAYS` дней. | `class PurgeExpiredRatingsUseCase` |
 | `application/story/GetStoriesUseCase.ts` | Сценарий выборки актуальных историй гимназии. | `class GetStoriesUseCase` |
 | `application/story/storyView.ts` | Состав сторис в ответах API: свой просмотр, счётчик для учителей и администрации, без автора и чужих id (BE-97). | `toStoryView()`, `StoryView` |
+| `application/story/SetStoryLikeUseCase.ts` | Поставить или снять свой лайк (BE-265). | `class SetStoryLikeUseCase` |
+| `application/story/GetStoryLikesUseCase.ts` | Кто поставил лайк — для администрации (BE-265). | `class GetStoryLikesUseCase` |
 | `application/story/MarkStoryAsViewedUseCase.ts` | Сценарий фиксации факта просмотра истории пользователем. | `class MarkStoryAsViewedUseCase` |
 | `application/story/CreateStoryUseCase.ts` | Сценарий создания новой истории гимназии с ссылкой и таймером. | `class CreateStoryUseCase` |
 | `application/story/UpdateStoryUseCase.ts` | Сценарий обновления параметров истории гимназии. | `class UpdateStoryUseCase` |
@@ -348,6 +352,7 @@
 | `canteen_provider.dart` | Загрузка меню на дату и выбранный прием пищи. | `canteenProvider`, `selectedMealTypeProvider` |
 | `room_provider.dart` | Справочник аудиторий; неудачное обновление не стирает загруженный список. | `roomProvider` |
 | `request_provider.dart` | Управление тикетами техподдержки пользователя. | `requestProvider` |
+| `story_sound_provider.dart` | Выключен ли звук в историях; выбор хранится на устройстве (BE-266). | `storyMutedProvider` |
 | `story_provider.dart` | Список историй гимназии и локальный трекинг просмотров. | `storyProvider` |
 | `announcement_provider.dart`| Список официальных объявлений с фильтрами категорий. | `announcementProvider` |
 | `grades_provider.dart` | Загрузка ведомости успеваемости с оффлайн-кэшированием в Hive `grades_cache_box`. | `gradesProvider` |
@@ -364,10 +369,10 @@
 | `auth/login_screen.dart` | Экран входа с валидацией, переключателем видимости пароля, кнопкой входа и подсказкой, что аккаунт выдаёт гимназия. |
 | `main/home_screen.dart` | Главный дашборд Bento Grid: лента Stories, карточка успеваемости, Лига Домов, расписание, баланс, дедлайны. |
 | `main/schedule_screen.dart` | Календарное расписание уроков с временными слотами, аудиториями и ДЗ. |
-| `main/lesson_detail_screen.dart` | Детальный экран урока: полное задание, кабинет, кнопка оценки учителя. |
+| `main/lesson_detail_screen.dart` | Экран урока: время, кабинет, преподаватель, задание; маршрут до кабинета, его расписание, отзыв об учителе. |
 | `main/deadline_screen.dart` | Трекер дедлайнов с вкладками статусов и конфетти при завершении задачи. |
 | `main/add_deadline_screen.dart` | Форма создания дедлайна с выбором даты сдачи через пикер. |
-| `main/story_viewer_screen.dart` | Полноэкранный плеер сторис (Instagram/Telegram style) с кликабельной пилюлей-ссылкой, свайпом вниз и паузой по удержанию. |
+| `main/story_viewer_screen.dart` | Полноэкранный плеер сторис (Instagram/Telegram style) с кликабельной пилюлей-ссылкой, переходом свайпом и нажатием, закрытием свайпом вниз, паузой по удержанию и музыкой истории. |
 | `main/services_screen.dart` | Плиточный каталог сервисов гимназии (Успеваемость, Дома, Пансион, Меню, Заявки, Рейтинги, Справочник). |
 | `main/profile_screen.dart` | Профиль учащегося: роль, класс, Дом, переход к настройкам, редактированию и выходу. |
 | `main/edit_profile_screen.dart` | Форма изменения имени и фамилии. |
@@ -375,16 +380,17 @@
 | `utils/password_policy.dart`| Политика паролей (как на сервере), ключи ошибок для локализации. |
 | `main/settings_screen.dart` | Экран управления темой (светлая/темная) и триггерами уведомлений. |
 | `main/notification_center_screen.dart` | Экран In-App Центра уведомлений с фильтрацией (срочные, дедлайны 24ч, расписание) и статусами прочтения. |
-| `grades_screen.dart` | Экран оценок и GPA Simulator: средний балл, веса работ (1/1.5/2), интерактивный симулятор прогноза оценок. |
+| `main/grades_screen.dart` | Экран оценок: средний балл, предметы, веса работ (1/1.5/2). |
+| `main/grades/grade_calculator_sheet.dart` | Лист «Расчёт оценки»: оценки 2–5 с коэффициентом 1–3, новый балл и итог. Тесты — `flutter/test/grade_calculator_test.dart`. |
 | `house_standings_screen.dart` | Экран Лиги Домов: турнирная таблица (Север, Юг, Восток, Запад), баланс очков, карточки и аудит начислений. |
 | `boarding_pass_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
-| `canteen_menu_screen.dart` | Меню столовой: Завтрак/Обед/Полдник, расчет калорий, КБЖУ, бейджи аллергенов. |
+| `canteen_menu_screen.dart` | Меню столовой: вкладки приёмов пищи следуют за прокруткой, на широком экране — состав, БЖУ и аллергены. Тесты — `flutter/test/canteen_menu_test.dart`. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
-| `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py`. |
+| `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py` (корпус B — `demo_building_b.py`, общее — `indoor_builder.py`), их проверяют `test/campus_map/demo_plans_test.dart` и `demo_plans_screen_test.dart`. |
 | `../lib/services/diagnostics/app_log.dart`, `../test/app_log_test.dart` | Единственный выход в системный лог и запрет обхода — [logging.md](engineering/logging.md) |
 | `../../web-map/` | Публичная карта для гостей на TypeScript и Canvas 2D, прототип на демо-данных; запуск и состав — [README](../web-map/README.md) |
 | `../tool/perf/bench.dart`, `../../scripts/perf/` | Замеры приложения (`app_run.dart`) и карты (`map_run.dart`) на устройстве (`device.mjs`) и проверка бюджета размера (`check.mjs`, `budget.json`); описание — [performance.md](engineering/performance.md) |
-| `create_request_screen.dart` | Оформление сервисной заявки на IT-помощь, ремонт или клининг. |
+| `requests/` | Сервисные заявки: `requests_screen.dart` (вкладки), `request_form.dart` (подача), `request_list.dart` (свои заявки и ответы), `request_style.dart` (цвета типов и статусов). |
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 
 ### 2.6. Переиспользуемые виджеты (Widgets)
@@ -439,7 +445,8 @@
 | `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
-| `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, редактирование, удаление. | `StoriesView` |
+| `src/components/StoryLikesDialog.tsx` | Окно «Кто поставил лайк»: загрузка, повтор после ошибки, пустой список (BE-265). | `StoryLikesDialog` |
+| `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, музыкой, редактирование, удаление. | `StoriesView` |
 | `src/pages/HousesView.tsx` | Управление Лигой Домов: турнирная таблица 4 Домов, начисление баллов по категориям, лог транзакций. | `HousesView` |
 | `src/pages/BoardingView.tsx` | Пансион гимназии: вечерняя перекличка чек-инов и согласование увольнительных записок на выезд. | `BoardingView` |
 
@@ -455,7 +462,7 @@
 | `features.md` | Матрица функциональности: текущее состояние (100% Ready), backlog, матрицы MoSCoW и RICE, релизный Roadmap. |
 | `architecture.md` | Системный дизайн, C4-диаграммы, диаграммы последовательностей, правила зависимостей Clean Architecture, 13 Bounded Contexts. |
 | `frontend.md` | Полное описание архитектуры Flutter и Web Admin: экраны, Riverpod-провайдеры, React-представления, дизайн-код. |
-| `database.md` | Спецификация PostgreSQL: 27 таблиц, типы, индексы, мягкое удаление, OCC, реестр 60 миграций. |
+| `database.md` | Спецификация PostgreSQL: 32 таблицы, типы, индексы, мягкое удаление, OCC, реестр 64 миграций. |
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |

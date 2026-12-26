@@ -241,8 +241,8 @@ class FloorSpace {
   final List<(Offset, Offset)> doors;
   final bool isClosed;
 
-  /// Место подписи; у помещения с двором внутри середина приходится на двор.
-  late final Offset center = polygonCenter(polygon);
+  /// Место подписи; у помещения с двором или другим помещением внутри — самое просторное место вокруг него.
+  late final Offset center = holes.isEmpty ? polygonCenter(polygon) : roomiestPoint(polygon, holes);
   late final Rect bounds = boundsOf(polygon);
 
   bool contains(Offset p) => bounds.contains(p) && containsPoint(polygon, p) && !holes.any((h) => containsPoint(h, p));

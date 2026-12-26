@@ -49,4 +49,14 @@ class StoryService {
       throw Exception('Mark story viewed error: ${e.message}');
     }
   }
+
+  /// Повтор безопасен: сервер хранит не больше одного лайка от пользователя.
+  Future<void> setStoryLike(String storyId, {required bool liked}) async {
+    final path = '/stories/$storyId/like';
+    try {
+      await (liked ? _dio.put(path) : _dio.delete(path));
+    } on DioException catch (e) {
+      throw Exception('Story like error: ${e.message}');
+    }
+  }
 }

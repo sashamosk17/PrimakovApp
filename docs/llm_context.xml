@@ -185,7 +185,7 @@
       <backend_controller>backend/src/presentation/controllers/RequestController.ts</backend_controller>
       <frontend_service>flutter/lib/services/api/request_service.dart</frontend_service>
       <frontend_provider>flutter/lib/providers/request_provider.dart</frontend_provider>
-      <frontend_screens>create_request_screen.dart</frontend_screens>
+      <frontend_screens>requests/requests_screen.dart</frontend_screens>
       <frontend_widgets>PriorityToggle, CustomDropdown</frontend_widgets>
       <role>Создание и отслеживание тикетов на IT-поддержку, ремонт и клининг.</role>
     </module>
@@ -214,7 +214,10 @@
       <columns>id (UUID PK), teacher_id (UUID FK -&gt; users), user_id (UUID FK -&gt; users, nullable), value (INTEGER 1..5), comment (TEXT), version (INTEGER OCC), ip_hash (VARCHAR), created_at, updated_at</columns>
     </table>
     <table name="stories">
-      <columns>id (UUID PK), title, description, image_url, video_url, link_url, link_text, author_id (UUID FK -&gt; users), created_at, expires_at, deleted_at</columns>
+      <columns>id (UUID PK), title, description, image_url, video_url, music_url, link_url, link_text, author_id (UUID FK -&gt; users), created_at, expires_at, deleted_at</columns>
+    </table>
+    <table name="story_likes">
+      <columns>story_id (UUID PK FK -&gt; stories), user_id (UUID PK FK -&gt; users), liked_at (TIMESTAMPTZ)</columns>
     </table>
     <table name="story_views">
       <columns>id (UUID PK), story_id (UUID FK -&gt; stories), user_id (UUID FK -&gt; users), viewed_at (TIMESTAMPTZ)</columns>
@@ -276,6 +279,8 @@
     <endpoint method="POST" path="/api/ratings" auth="true" role="STUDENT">Оценить учителя</endpoint>
     <endpoint method="GET" path="/api/stories" auth="false" role="all">Список активных историй</endpoint>
     <endpoint method="POST" path="/api/stories/:storyId/view" auth="false" role="all">Отметить просмотр истории</endpoint>
+    <endpoint method="PUT, DELETE" path="/api/stories/:storyId/like" auth="true" role="all">Поставить или снять свой лайк</endpoint>
+    <endpoint method="GET" path="/api/stories/:storyId/likes" auth="true" role="ADMIN,SUPERADMIN">Кто поставил лайк</endpoint>
     <endpoint method="POST" path="/api/stories" auth="true" role="ADMIN,SUPERADMIN">Создать историю</endpoint>
     <endpoint method="PUT" path="/api/stories/:id" auth="true" role="ADMIN,SUPERADMIN">Редактировать историю</endpoint>
     <endpoint method="DELETE" path="/api/stories/:id" auth="true" role="ADMIN,SUPERADMIN">Мягко удалить историю</endpoint>

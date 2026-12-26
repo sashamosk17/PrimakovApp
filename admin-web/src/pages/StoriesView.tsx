@@ -1,6 +1,7 @@
 import { Icon } from "../components/ui/Icon";
 import React, { useId, useState, useMemo } from "react";
-import type { Story } from "../types";
+import type { Story, StoryLike } from "../types";
+import { StoryLikesDialog } from "../components/StoryLikesDialog";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
 
@@ -10,6 +11,7 @@ interface StoriesViewProps {
     title: string;
     description: string;
     imageUrl?: string;
+    musicUrl?: string;
     linkUrl?: string;
     linkText?: string;
     expiresInDays?: number;
@@ -18,11 +20,13 @@ interface StoriesViewProps {
     title: string;
     description: string;
     imageUrl?: string;
+    musicUrl?: string;
     linkUrl?: string;
     linkText?: string;
     expiresInDays?: number;
   }) => Promise<void>;
   onDeleteStory: (id: string) => Promise<void>;
+  onLoadLikes: (id: string) => Promise<StoryLike[]>;
 }
 
 const PRESET_IMAGES = [
@@ -38,6 +42,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   onCreateStory,
   onUpdateStory,
   onDeleteStory,
+  onLoadLikes,
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
@@ -45,21 +50,30 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
+  const [likesOf, setLikesOf] = useState<Story | null>(null);
 
   // Form State
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [musicUrl, setMusicUrl] = useState("");
+  const [musicFailed, setMusicFailed] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkText, setLinkText] = useState(language === "en" ? "Learn More" : "Подробнее");
   const [expiresInDays, setExpiresInDays] = useState(7);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const changeMusicUrl = (url: string) => {
+    setMusicUrl(url);
+    setMusicFailed(false);
+  };
 
   const openCreateModal = () => {
     setEditingStory(null);
     setTitle("");
     setDescription("");
     setImageUrl("");
+    changeMusicUrl("");
     setLinkUrl("");
     setLinkText(language === "en" ? "Learn More" : "Подробнее");
     setExpiresInDays(7);
@@ -71,6 +85,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
     setTitle(story.title);
     setDescription(story.description);
     setImageUrl(story.imageUrl || "");
+    changeMusicUrl(story.musicUrl || "");
     setLinkUrl(story.linkUrl || "");
     setLinkText(story.linkText || (language === "en" ? "Learn More" : "Подробнее"));
     setExpiresInDays(7);
@@ -96,6 +111,8 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
           title: title.trim(),
           description: description.trim(),
           imageUrl: imageUrl.trim() || undefined,
+          // Пустая строка убирает трек, отсутствие поля его оставило бы
+          musicUrl: musicUrl.trim(),
           linkUrl: linkUrl.trim() || undefined,
           linkText: linkText.trim() || undefined,
           expiresInDays,
@@ -106,6 +123,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
           title: title.trim(),
           description: description.trim(),
           imageUrl: imageUrl.trim() || undefined,
+          musicUrl: musicUrl.trim() || undefined,
           linkUrl: linkUrl.trim() || undefined,
           linkText: linkText.trim() || undefined,
           expiresInDays,
@@ -249,6 +267,13 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                     </p>
                   </div>
 
+                  {s.musicUrl && (
+                    <span className="self-start flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                      <Icon className="text-sm text-primary" name="music_note" />
+                      {t("stories.hasMusic")}
+                    </span>
+                  )}
+
                   {/* Link Preview if exists */}
                   {s.linkUrl && (
                     <div className="p-2.5 bg-red-50/70 border border-red-100 rounded-xl flex items-center justify-between text-xs text-red-950">
@@ -269,6 +294,16 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                       </a>
                     </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => setLikesOf(s)}
+                    className="self-start flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-red-50 text-xs font-semibold text-slate-700 cursor-pointer transition-colors"
+                  >
+                    <Icon className="text-sm text-primary" name="favorite" />
+                    {t("stories.likes")}: {s.likeCount ?? 0}
+                    <span className="sr-only">. {t("stories.showLikes")}: {s.title}</span>
+                  </button>
 
                   {/* Expiration date & actions */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
@@ -300,6 +335,8 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
           })}
         </div>
       )}
+
+      {likesOf && <StoryLikesDialog story={likesOf} onLoad={onLoadLikes} onClose={() => setLikesOf(null)} />}
 
       {/* Modal Create / Edit Story */}
       {isModalOpen && (
@@ -386,6 +423,36 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Music */}
+              <div>
+                <label htmlFor={`${fieldId}-7`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                  {t("stories.musicUrl")}
+                </label>
+                <input
+                  id={`${fieldId}-7`}
+                  type="url"
+                  pattern="https://.+"
+                  title={t("stories.musicHint")}
+                  aria-describedby={`${fieldId}-7-hint`}
+                  value={musicUrl}
+                  onChange={(e) => changeMusicUrl(e.target.value)}
+                  placeholder="https://.../track.mp3"
+                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
+                />
+                <p id={`${fieldId}-7-hint`} className="text-[11px] text-slate-500 mt-1">{t("stories.musicHint")}</p>
+                {/^https:\/\/.+/.test(musicUrl.trim()) && (
+                  <audio
+                    controls
+                    preload="none"
+                    src={musicUrl.trim()}
+                    aria-label={t("stories.musicPreview")}
+                    onError={() => setMusicFailed(true)}
+                    className="w-full h-10 mt-2"
+                  />
+                )}
+                {musicFailed && <p role="alert" className="text-xs text-red-700 mt-1">{t("stories.musicError")}</p>}
               </div>
 
               {/* Link Details */}

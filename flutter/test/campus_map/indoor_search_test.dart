@@ -5,7 +5,7 @@ import 'package:primakov_app/features/campus_map/domain/indoor_search.dart';
 import 'demo_package.dart';
 
 void main() {
-  final demo = DemoPackage();
+  final demo = DemoPackage.twoBuildings();
   final map = DemoPackage.campus();
   List<IndoorSpace> find(String query) => [for (final h in searchSpaces(demo.catalog, map, query)) h.space];
 

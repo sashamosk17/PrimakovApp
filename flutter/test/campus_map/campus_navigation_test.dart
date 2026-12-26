@@ -7,7 +7,7 @@ import 'package:primakov_app/features/campus_map/state/campus_navigation.dart';
 import 'demo_package.dart';
 
 void main() {
-  final demo = DemoPackage();
+  final demo = DemoPackage.twoBuildings();
   late CampusNavigation nav;
   IndoorSpace room(String number, [String building = 'DEMO-1']) => demo.catalog.spaces.firstWhere((s) => s.building == building && s.number == number);
 

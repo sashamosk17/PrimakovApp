@@ -9,6 +9,7 @@ export interface CreateStoryDTO {
   description: string;
   imageUrl?: string;
   videoUrl?: string;
+  musicUrl?: string;
   /** userId владельца токена. */
   author: string;
   expiresInDays?: number;
@@ -38,10 +39,12 @@ export class CreateStoryUseCase {
       description: dto.description.trim(),
       imageUrl: dto.imageUrl?.trim() || undefined,
       videoUrl: dto.videoUrl?.trim() || undefined,
+      musicUrl: dto.musicUrl?.trim() || undefined,
       author: dto.author,
       createdAt: now,
       expiresAt,
       viewedBy: [],
+      likedBy: [],
       linkUrl: dto.linkUrl?.trim() || undefined,
       linkText: dto.linkText?.trim() || undefined,
     };

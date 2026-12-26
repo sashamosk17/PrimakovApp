@@ -288,7 +288,16 @@ final userAvatarProvider = FutureProvider.autoDispose.family<Uint8List?, String>
   return bytes;
 });
 
-final userProfileProvider = FutureProvider.family<UserProfileData, String>((ref, userId) async {
+/// Уроки человека на другой день; сегодняшние приходят вместе с профилем.
+final userDayLessonsProvider = FutureProvider.autoDispose.family<List<Lesson>, ({String userId, String date})>((ref, key) async {
+  ref.watch(tokenProvider);
+  final profile = await ref.watch(userServiceProvider).getUserProfile(key.userId, date: key.date);
+  return profile.todayLessons;
+});
+
+/// Живёт, пока открыт профиль: уроки в нём сегодняшние, а контакты зависят от того, кто смотрит.
+final userProfileProvider = FutureProvider.autoDispose.family<UserProfileData, String>((ref, userId) async {
+  ref.watch(tokenProvider);
   final userService = ref.watch(userServiceProvider);
   return userService.getUserProfile(userId);
 });

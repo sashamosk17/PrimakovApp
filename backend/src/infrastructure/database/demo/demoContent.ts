@@ -11,25 +11,25 @@ const MENU_DAYS = 7;
 const SCHEDULE_DAYS = 14;
 
 /** [название, калории, вес в граммах, цена, аллергены] */
-type Dish = readonly [string, number, number, number, readonly string[]];
+type Dish = readonly [name: string, calories: number, weight: number, price: number, allergens: readonly string[], composition: string];
 
 const MENU: Readonly<Record<string, readonly Dish[]>> = {
   BREAKFAST: [
-    ["Овсяная каша", 250, 300, 120, ["молоко", "глютен"]],
-    ["Омлет с сыром", 320, 200, 150, ["яйца", "молоко"]],
+    ["Овсяная каша", 250, 300, 120, ["молоко", "глютен"], "Овсяные хлопья, молоко, сливочное масло, сахар, соль"],
+    ["Омлет с сыром", 320, 200, 150, ["яйца", "молоко"], "Яйца, молоко, сыр, сливочное масло, соль"],
   ],
   LUNCH: [
-    ["Борщ украинский", 180, 350, 160, ["молоко"]],
-    ["Куриная грудка гриль", 320, 300, 280, []],
-    ["Компот из сухофруктов", 80, 250, 50, []],
+    ["Борщ украинский", 180, 350, 160, ["молоко"], "Свёкла, капуста, картофель, морковь, лук, томатная паста, говядина, сметана"],
+    ["Куриная грудка гриль", 320, 300, 280, [], "Куриное филе, растительное масло, чеснок, паприка, соль"],
+    ["Компот из сухофруктов", 80, 250, 50, [], "Вода, яблоки, груши, чернослив, изюм, сахар"],
   ],
   DINNER: [
-    ["Рыба запеченная", 240, 250, 260, ["рыба"]],
-    ["Овощное рагу", 150, 300, 140, []],
+    ["Рыба запеченная", 240, 250, 260, ["рыба"], "Филе трески, лимон, растительное масло, укроп, соль"],
+    ["Овощное рагу", 150, 300, 140, [], "Кабачок, картофель, морковь, болгарский перец, помидоры, лук"],
   ],
   SNACK: [
-    ["Фруктовый салат", 120, 200, 130, []],
-    ["Сэндвич с индейкой", 280, 180, 170, ["глютен"]],
+    ["Фруктовый салат", 120, 200, 130, [], "Яблоко, банан, апельсин, виноград"],
+    ["Сэндвич с индейкой", 280, 180, 170, ["глютен"], "Пшеничный хлеб, индейка, огурец, помидор, листья салата"],
   ],
 };
 
@@ -51,19 +51,19 @@ const SUBJECTS: Readonly<Record<string, readonly [string, string, number]>> = {
   "Английский язык": [SCIENCE_TEACHER, "303", 3],
 };
 
-/** Уроки в вымышленных корпусах с планом: [предмет, email учителя, начало, конец, корпус, кабинет, этаж]. */
+/** Занятия в кабинетах с планом: [предмет, email учителя, начало, конец, корпус, кабинет, этаж]. */
 const INDOOR_LESSONS: readonly (readonly [string, string, string, string, string, string, number])[] = [
   ["Демо: робототехника", MATH_TEACHER, "14:45", "15:30", "DEMO-1", "205", 2],
-  ["Демо: студия движения", SCIENCE_TEACHER, "15:45", "16:30", "DEMO-2", "101", 1],
+  ["Демо: хореография", SCIENCE_TEACHER, "15:45", "16:30", "DEMO-3", "150", 1],
 ];
 
 /** Ещё одно занятие в день, с понедельника по субботу: чтобы расписание кабинетов отличалось по дням. */
 const INDOOR_CLUBS: readonly (typeof INDOOR_LESSONS)[number][] = [
   ["Демо: разговорный клуб", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "101", 1],
-  ["Демо: физический практикум", SCIENCE_TEACHER, "16:45", "17:30", "DEMO-1", "103", 1],
+  ["Демо: физический практикум", SCIENCE_TEACHER, "16:45", "17:30", "DEMO-3", "120", 1],
   ["Демо: программирование роботов", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "205", 2],
-  ["Демо: исторический кружок", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "102", 1],
-  ["Демо: настольные игры", SCIENCE_TEACHER, "16:45", "17:30", "DEMO-2", "103", 1],
+  ["Демо: лекторий", MATH_TEACHER, "16:45", "17:30", "DEMO-3", "240", 2],
+  ["Демо: арт-мастерская", SCIENCE_TEACHER, "16:45", "17:30", "DEMO-3", "350", 3],
   ["Демо: соревнования роботов", MATH_TEACHER, "16:45", "17:30", "DEMO-1", "205", 2],
 ];
 
@@ -109,11 +109,11 @@ async function seedMenus(client: PoolClient, today: string): Promise<number> {
       );
       if (menu.rows.length === 0) continue;
       created++;
-      for (const [order, [name, calories, weight, price, allergens]] of dishes.entries()) {
+      for (const [order, [name, calories, weight, price, allergens, composition]] of dishes.entries()) {
         await client.query(
-          `INSERT INTO menu_items (id, menu_id, name, category, calories, weight, price, allergens, display_order)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)`,
-          [menu.rows[0].id, name, mealType, calories, weight, price, allergens, order + 1]
+          `INSERT INTO menu_items (id, menu_id, name, category, calories, weight, price, allergens, display_order, description)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [menu.rows[0].id, name, mealType, calories, weight, price, allergens, order + 1, composition]
         );
       }
     }
@@ -133,21 +133,26 @@ async function insertLessons(client: PoolClient, scheduleId: string, subjects: r
   }
 }
 
-/** Добавляет уроки с планом и в уже существующее расписание; повторный запуск дублей не создаёт. */
+/**
+ * Добавляет занятия с планом и в уже существующее расписание. Прежнее демо-занятие в то же время обновляется:
+ * после смены планов его кабинета может уже не быть. Остальные уроки не трогает.
+ */
 async function seedIndoorLessons(client: PoolClient, group: string, date: string, ids: DemoAccountIds): Promise<void> {
   const club = INDOOR_CLUBS[new Date(`${date}T00:00:00Z`).getUTCDay() - 1];
   for (const [subject, teacher, start, end, building, room, floor] of [...INDOOR_LESSONS, club]) {
-    const missing = await client.query(
-      `SELECT s.id FROM schedules s
-        WHERE s.group_id = $1 AND s.date = $2
-          AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.schedule_id = s.id AND l.subject = $3)`,
-      [group, date, subject]
+    const lesson = [group, date, start, subject, accountId(ids, teacher), end, room, building, floor];
+    const updated = await client.query(
+      `UPDATE lessons l SET subject = $4, teacher_id = $5, end_time = $6, room_number = $7, room_building = $8, floor = $9
+         FROM schedules s
+        WHERE s.id = l.schedule_id AND s.group_id = $1 AND s.date = $2 AND l.start_time = $3
+          AND l.subject LIKE 'Демо: %' AND l.room_building LIKE 'DEMO-%'`,
+      lesson
     );
-    if (missing.rows.length === 0) continue;
+    if (updated.rowCount) continue;
     await client.query(
       `INSERT INTO lessons (id, schedule_id, subject, teacher_id, start_time, end_time, room_number, room_building, floor, has_homework)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, false)`,
-      [missing.rows[0].id, subject, accountId(ids, teacher), start, end, room, building, floor]
+       SELECT gen_random_uuid(), s.id, $4, $5, $3, $6, $7, $8, $9, false FROM schedules s WHERE s.group_id = $1 AND s.date = $2`,
+      lesson
     );
   }
 }
