@@ -185,7 +185,7 @@
       <backend_controller>backend/src/presentation/controllers/RequestController.ts</backend_controller>
       <frontend_service>flutter/lib/services/api/request_service.dart</frontend_service>
       <frontend_provider>flutter/lib/providers/request_provider.dart</frontend_provider>
-      <frontend_screens>create_request_screen.dart</frontend_screens>
+      <frontend_screens>requests/requests_screen.dart</frontend_screens>
       <frontend_widgets>PriorityToggle, CustomDropdown</frontend_widgets>
       <role>Создание и отслеживание тикетов на IT-поддержку, ремонт и клининг.</role>
     </module>

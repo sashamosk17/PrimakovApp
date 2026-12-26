@@ -1,0 +1,306 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
+import '../../config/app_localizations.dart';
+import '../../config/app_spacing.dart';
+import '../../config/ui_error.dart';
+import '../../models/api_models.dart';
+import '../../providers/request_provider.dart';
+import '../../providers/room_provider.dart';
+import 'request_style.dart';
+
+/// Свои заявки: сначала активные, затем завершённые.
+class RequestList extends ConsumerWidget {
+  const RequestList({super.key, required this.onRefresh, required this.onCreate});
+
+  final Future<void> Function() onRefresh;
+  final VoidCallback onCreate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loc = AppLocalizations.of(context);
+    final state = ref.watch(requestProvider);
+    final rooms = {for (final room in ref.watch(roomProvider).rooms ?? const <Room>[]) room.id: room.number};
+    final active = state.requests.where((r) => r.isActive).toList();
+    final closed = state.requests.where((r) => !r.isActive).toList();
+    final rows = <Object>[
+      if (active.isNotEmpty) ...[loc.translate('reqActive'), ...active],
+      if (closed.isNotEmpty) ...[loc.translate('reqClosed'), ...closed],
+    ];
+    final side = requestSidePadding(context);
+
+    return SafeArea(
+      top: false,
+      child: Column(
+        children: [
+          if (state.isLoading) const LinearProgressIndicator(),
+          if (state.error != null) _Retry(message: state.error, retry: onRefresh),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: onRefresh,
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(side, AppSpacing.sm, side, AppSpacing.lg),
+                itemCount: rows.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == rows.length) return _footer(context, ref, state);
+                  final row = rows[index];
+                  return row is SupportRequest
+                      ? _RequestCard(row, room: rooms[row.roomId], key: ValueKey(row.id))
+                      : _SectionTitle(row as String);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _footer(BuildContext context, WidgetRef ref, RequestState state) {
+    if (state.requests.isEmpty) {
+      return state.isLoading || state.error != null ? const SizedBox.shrink() : _Empty(onCreate: onCreate);
+    }
+    if (!state.hasMore) return const SizedBox.shrink();
+    return TextButton(
+      onPressed: state.isLoading ? null : () => ref.read(requestProvider.notifier).fetchUserRequests(more: true),
+      child: Text(AppLocalizations.of(context).translate('reqMore')),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontFamily: 'Manrope',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: requestSecondary(context),
+          ),
+        ),
+      );
+}
+
+class _RequestCard extends StatelessWidget {
+  const _RequestCard(this.request, {super.key, this.room});
+
+  final SupportRequest request;
+
+  /// Номер кабинета, если он известен.
+  final String? room;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final tone = typeTone(context, request.type);
+    final created = DateTime.tryParse(request.createdAt)?.toLocal();
+    final language = Localizations.localeOf(context).languageCode;
+    final meta = [
+      if (created != null) DateFormat(language == 'en' ? 'MMM d' : 'd MMM', language).format(created),
+      if (room != null) loc.translate('reqRoomShort').replaceAll('{n}', room!),
+    ].join(' · ');
+    final reply = request.notes?.trim() ?? '';
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusTile)),
+      child: ExpansionTile(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.fromLTRB(14, 6, 12, 6),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(color: tone.background, borderRadius: BorderRadius.circular(12)),
+          child: Icon(tone.icon, size: 20, color: tone.color),
+        ),
+        title: Text(
+          request.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: 'Manrope',
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _StatusPill(request.status),
+                  if (meta.isNotEmpty)
+                    Text(meta, style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: requestSecondary(context))),
+                ],
+              ),
+              if (reply.isNotEmpty) _Reply(reply),
+            ],
+          ),
+        ),
+        children: [
+          if (request.description.trim().isNotEmpty) ...[
+            Text(loc.translate('reqDetails'), style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Text(request.description),
+            const SizedBox(height: 12),
+          ],
+          Text(loc.translate('reqHistory'), style: Theme.of(context).textTheme.labelLarge),
+          _History(request.id),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill(this.status);
+
+  final RequestStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = statusTone(context, status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: tone.background, borderRadius: AppSpacing.borderRadiusPill),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(tone.icon, size: 13, color: tone.color),
+          const SizedBox(width: 5),
+          Text(
+            AppLocalizations.of(context).translate('reqStatus${status.name}'),
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Последний ответ виден без раскрытия: ради него список и открывают.
+class _Reply extends StatelessWidget {
+  const _Reply(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(left: 10),
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              AppLocalizations.of(context).translate('reqReply'),
+              style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: requestSecondary(context)),
+            ),
+            Text(
+              text,
+              style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: Theme.of(context).colorScheme.onSurface),
+            ),
+          ],
+        ),
+      );
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.onCreate});
+
+  final VoidCallback onCreate;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 72),
+      child: Column(
+        children: [
+          Icon(LucideIcons.inbox, size: 44, color: requestSecondary(context)),
+          const SizedBox(height: 12),
+          Text(loc.translate('reqEmpty'), style: Theme.of(context).textTheme.displaySmall),
+          const SizedBox(height: 4),
+          Text(
+            loc.translate('reqEmptyInfo'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: requestSecondary(context)),
+          ),
+          const SizedBox(height: 16),
+          TextButton(onPressed: onCreate, child: Text(loc.translate('reqCreate'))),
+        ],
+      ),
+    );
+  }
+}
+
+class _History extends ConsumerWidget {
+  const _History(this.id);
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = requestCommentsProvider(id);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: ref.watch(provider).when(
+            loading: () => const LinearProgressIndicator(),
+            error: (error, _) => _Retry(message: uiError(error), retry: () => ref.invalidate(provider)),
+            data: (comments) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (comments.isEmpty) Text(AppLocalizations.of(context).translate('reqNoReplies')),
+                for (final text in comments) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(text)),
+              ],
+            ),
+          ),
+    );
+  }
+}
+
+class _Retry extends StatelessWidget {
+  const _Retry({required this.message, required this.retry});
+
+  final String? message;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          children: [
+            Text(errorText(context, message), textAlign: TextAlign.center),
+            TextButton(onPressed: retry, child: Text(AppLocalizations.of(context).translate('retry'))),
+          ],
+        ),
+      );
+}

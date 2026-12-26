@@ -40,13 +40,16 @@ class RequestNotifier extends StateNotifier<RequestState> {
   Future<void> fetchUserRequests({bool more = false}) async {
     if (state.isLoading) return;
     state = state.copyWith(isLoading: true, error: null);
+    final known = {for (final item in state.requests) item.id};
     try {
       const limit = 50;
       final previous = more ? state.requests : const <SupportRequest>[];
       final page = await _requestService.getUserRequests(
           offset: previous.length, limit: limit);
+      // Заявка, отправленная за время загрузки, в ответ могла не попасть
+      final sent = state.requests.where((item) => !known.contains(item.id));
       final requests = {
-        for (final item in [...previous, ...page]) item.id: item
+        for (final item in [...sent, ...previous, ...page]) item.id: item
       }.values.toList();
       if (mounted)
         state = state.copyWith(
@@ -58,6 +61,7 @@ class RequestNotifier extends StateNotifier<RequestState> {
     }
   }
 
+  /// Загрузку списка не трогает: форма показывает отправку и её ошибку сама.
   Future<void> createRequest({
     required String title,
     required String description,
@@ -65,27 +69,20 @@ class RequestNotifier extends StateNotifier<RequestState> {
     RequestPriority priority = RequestPriority.LOW,
     String? roomId,
   }) async {
-    state = state.copyWith(isLoading: true, error: null);
-    try {
-      final request = await _requestService.createRequest(
-        title: title,
-        description: description,
-        type: type,
-        priority: priority,
-        roomId: roomId,
-      );
-      if (mounted)
-        state = state.copyWith(
-          requests: [
-            request,
-            ...state.requests.where((r) => r.id != request.id)
-          ],
-          isLoading: false,
-        );
-    } catch (e) {
-      if (mounted) state = state.copyWith(error: uiError(e), isLoading: false);
-      rethrow;
-    }
+    final request = await _requestService.createRequest(
+      title: title,
+      description: description,
+      type: type,
+      priority: priority,
+      roomId: roomId,
+    );
+    if (!mounted) return;
+    state = RequestState(
+      requests: [request, ...state.requests.where((r) => r.id != request.id)],
+      isLoading: state.isLoading,
+      error: state.error,
+      hasMore: state.hasMore,
+    );
   }
 }
 

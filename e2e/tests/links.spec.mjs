@@ -185,14 +185,13 @@ test('Заявка: из приложения в панель и обратно'
   const text = `${MARK} заявка`;
   await enter();
   await service('Заявки');
-  await app.tap('Новая заявка');
   await app.type(0, text);
   await app.type(1, 'Проверка связи приложения и панели');
   await app.scrollTo(/Отправить заявку/, { bottom: 840 });
   const created = app.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/requests'));
   await app.tap(/Отправить/);
   expect((await created).status()).toBe(201);
-  route('STUDENT', 'Подать заявку', 'Сервисы → Заявки → Новая заявка → Отправить', app.taps);
+  route('STUDENT', 'Подать заявку', 'Сервисы → Заявки → Отправить', app.taps);
   await panel.reload();
   await panel.section('Заявки');
   await expect(panel.card(text)).toBeVisible();

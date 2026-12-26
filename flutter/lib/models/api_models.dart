@@ -711,6 +711,9 @@ class SupportRequest {
     this.completedAt,
   });
 
+  /// Ещё не закрыта: ждёт или в работе.
+  bool get isActive => status == RequestStatus.PENDING || status == RequestStatus.IN_PROGRESS;
+
   factory SupportRequest.fromJson(Map<String, dynamic> json) {
     return SupportRequest(
       id: json['id'] as String,
