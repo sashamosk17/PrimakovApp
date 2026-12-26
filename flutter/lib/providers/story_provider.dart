@@ -56,21 +56,9 @@ class StoryNotifier extends StateNotifier<StoryState> {
   Future<void> markAsViewed(String storyId) async {
     // Optimistically update UI first
     state = state.copyWith(
-      items: state.items.map((s) {
-        if (s.id == storyId) {
-          return Story(
-            id: s.id,
-            title: s.title,
-            description: s.description,
-            imageUrl: s.imageUrl,
-            videoUrl: s.videoUrl,
-            viewedBy: [...s.viewedBy, 'current_user'],
-            linkUrl: s.linkUrl,
-            linkText: s.linkText,
-          );
-        }
-        return s;
-      }).toList(),
+      items: [
+        for (final s in state.items) s.id == storyId ? s.copyWith(viewed: true) : s,
+      ],
     );
 
     // Try to sync with backend, but don't fail if it's not available

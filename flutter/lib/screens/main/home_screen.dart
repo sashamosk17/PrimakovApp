@@ -534,7 +534,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildStoriesSection() {
     final stories = ref.watch(allStoriesProvider);
-    final userId = ref.watch(authProvider).userId ?? '';
 
     if (stories.isEmpty) return const SizedBox.shrink();
     final displayStories = stories;
@@ -548,8 +547,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         itemCount: displayStories.length,
         itemBuilder: (context, index) {
           final story = displayStories[index];
-          final isViewed = story.viewedBy.contains(userId) || story.viewedBy.contains('viewed');
-          return _buildStoryItem(story, isViewed);
+          return _buildStoryItem(story, story.viewed);
         },
       ),
     );
@@ -559,6 +557,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final image = storyImage(story.imageUrl);
     return TapTarget(
+      label: '${story.title}, ${AppLocalizations.of(context).translate(isViewed ? 'storyViewed' : 'storyNotViewed')}',
       onTap: () {
         HapticFeedback.lightImpact();
         final stories = ref.read(allStoriesProvider);
@@ -582,6 +581,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: Column(
           children: [
             Container(
+              key: ValueKey('story-ring-${story.id}'),
               width: 66,
               height: 66,
               padding: const EdgeInsets.all(2.5),
@@ -589,7 +589,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 shape: BoxShape.circle,
                 gradient: isViewed ? null : AppColors.storyGradientRing,
                 color: isViewed
-                    ? (isDark ? AppColors.darkBorderPrimary : const Color(0xFFE2E4E8))
+                    ? (isDark ? AppColors.darkStoryViewed : AppColors.storyViewed)
                     : null,
                 boxShadow: isViewed
                     ? null

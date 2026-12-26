@@ -1,0 +1,311 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:primakov_app/config/app_colors.dart';
+import 'package:primakov_app/models/api_models.dart';
+import 'package:primakov_app/providers/auth_provider.dart';
+import 'package:primakov_app/providers/story_provider.dart';
+import 'package:primakov_app/screens/main/home_screen.dart';
+import 'package:primakov_app/screens/main/story_viewer_screen.dart';
+import 'package:primakov_app/services/api/story_service.dart';
+import 'package:primakov_app/services/cache/offline_cache_service.dart';
+
+import 'helpers/app_screens.dart' show loadFonts;
+
+class FakeStories extends StoryService {
+  FakeStories([this.stories = const []]);
+  final List<Story> stories;
+  final viewed = <String>[];
+
+  @override
+  Future<List<Story>> getAllStories() async => stories;
+
+  @override
+  Future<void> markStoryAsViewed(String storyId) async => viewed.add(storyId);
+}
+
+Story story(String id, {bool viewed = false}) =>
+    Story(id: id, title: id, description: 'Подробности $id', viewed: viewed);
+
+/// Плеер открыт поверх пустого экрана «main», чтобы было видно, что он закрылся.
+Future<FakeStories> openViewer(WidgetTester tester,
+    {int initialIndex = 0, bool screenReader = false}) async {
+  final service = FakeStories();
+  await tester.pumpWidget(ProviderScope(
+    overrides: [storyServiceProvider.overrideWithValue(service)],
+    child: MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(accessibleNavigation: screenReader),
+        child: child!,
+      ),
+      home: const Scaffold(body: Text('main')),
+    ),
+  ));
+  tester.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute(
+      builder: (_) => StoryViewerScreen(
+          stories: [story('One'), story('Two')], initialIndex: initialIndex)));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  return service;
+}
+
+/// Переход занимает 300 мс; pumpAndSettle не годится: он не ждёт таймер истории.
+Future<void> settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
+}
+
+void main() {
+  setUpAll(loadFonts);
+
+  group('Просмотрено', () {
+    test('берётся из viewed, а у старого сервера — из viewedBy', () {
+      Story parse(Map<String, dynamic> extra) => Story.fromJson(
+          {'id': '1', 'title': 't', 'description': 'd', ...extra});
+      expect(parse({'viewed': true, 'viewedBy': []}).viewed, isTrue);
+      expect(parse({'viewed': false, 'viewedBy': ['x']}).viewed, isFalse);
+      expect(parse({'viewedBy': ['me']}).viewed, isTrue);
+      expect(parse({}).viewed, isFalse);
+    });
+
+    test('отметка меняет только свою историю и сохраняет её поля', () async {
+      final service = FakeStories();
+      final notifier = StoryNotifier(service)
+        ..setStories([
+          Story(id: 'a', title: 'A', description: 'd', linkUrl: 'https://x.ru', linkText: 'x'),
+          story('b'),
+        ]);
+      await notifier.markAsViewed('a');
+      final items = notifier.state.items;
+      expect(items.map((s) => s.viewed), [true, false]);
+      expect(items.first.linkUrl, 'https://x.ru');
+      expect(items.first.linkText, 'x');
+      expect(service.viewed, ['a']);
+    });
+  });
+
+  group('Плеер', () {
+    testWidgets('меню «назад, стоп, вперёд» нет', (tester) async {
+      await openViewer(tester);
+      expect(find.byIcon(Icons.skip_previous), findsNothing);
+      expect(find.byIcon(Icons.pause), findsNothing);
+      expect(find.byIcon(Icons.skip_next), findsNothing);
+    });
+
+    testWidgets('свайп листает в обе стороны', (tester) async {
+      await openViewer(tester);
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+      await tester.fling(find.byType(PageView), const Offset(300, 0), 1000);
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+    });
+
+    testWidgets('свайп работает и поверх карточки с текстом', (tester) async {
+      await openViewer(tester);
+      await tester.fling(find.text('Подробности One'), const Offset(-300, 0), 1000);
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+    });
+
+    testWidgets('короткий сдвиг возвращает историю на место', (tester) async {
+      await openViewer(tester);
+      await tester.timedDrag(find.byType(PageView), const Offset(-80, 0),
+          const Duration(milliseconds: 800));
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+    });
+
+    testWidgets('свайп вперёд на последней истории закрывает плеер', (tester) async {
+      await openViewer(tester, initialIndex: 1);
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+      await settle(tester);
+      expect(find.byType(StoryViewerScreen), findsNothing);
+      expect(find.text('main'), findsOneWidget);
+    });
+
+    testWidgets('свайп назад на первой истории ничего не закрывает', (tester) async {
+      await openViewer(tester);
+      await tester.fling(find.byType(PageView), const Offset(300, 0), 1000);
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+    });
+
+    testWidgets('нажатие слева — назад, в остальном месте — вперёд', (tester) async {
+      await openViewer(tester);
+      await tester.tapAt(const Offset(400, 300));
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+      await tester.tapAt(const Offset(40, 300));
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+    });
+
+    testWidgets('удержание останавливает историю, отпускание продолжает', (tester) async {
+      await openViewer(tester);
+      final finger = await tester.startGesture(const Offset(700, 300));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.text('One'), findsOneWidget);
+      await finger.up();
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget, reason: 'отпускание — не нажатие');
+      await tester.pump(const Duration(seconds: 7));
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+    });
+
+    testWidgets('второй палец не снимает паузу', (tester) async {
+      await openViewer(tester);
+      final first = await tester.startGesture(const Offset(700, 300), pointer: 11);
+      await tester.pump(const Duration(seconds: 1));
+      final second = await tester.startGesture(const Offset(600, 300), pointer: 12);
+      await second.up();
+      await tester.pump(const Duration(seconds: 10));
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      await first.up();
+      await settle(tester);
+    });
+
+    testWidgets('после удержания можно листать тем же пальцем', (tester) async {
+      await openViewer(tester);
+      final finger = await tester.startGesture(const Offset(700, 300));
+      await tester.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(const Offset(-60, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await finger.up();
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+    });
+
+    testWidgets('история, которую вытянули и вернули, не просмотрена', (tester) async {
+      final service = await openViewer(tester);
+      final finger = await tester.startGesture(const Offset(700, 300));
+      for (final step in [-60.0, 60.0]) {
+        for (var i = 0; i < 9; i++) {
+          await finger.moveBy(Offset(step, 0));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+      await tester.pump(const Duration(seconds: 1));
+      await finger.up();
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      expect(service.viewed, ['One']);
+    });
+
+    testWidgets('резкий возврат на последней истории не закрывает плеер', (tester) async {
+      await openViewer(tester, initialIndex: 1);
+      final finger = await tester.startGesture(const Offset(700, 300));
+      var time = Duration.zero;
+      for (final step in [-60.0, -60.0, -60.0, -60.0, -60.0, -60.0, 40.0, 40.0, 40.0]) {
+        time += const Duration(milliseconds: 16);
+        await finger.moveBy(Offset(step, 0), timeStamp: time);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await finger.up(timeStamp: time);
+      await settle(tester);
+      expect(find.byType(StoryViewerScreen), findsOneWidget);
+    });
+
+    testWidgets('история не листается, пока плеер закрывается', (tester) async {
+      final service = await openViewer(tester);
+      await tester.pump(const Duration(milliseconds: 5400));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('main'), findsOneWidget);
+      expect(service.viewed, ['One']);
+    });
+
+    testWidgets('стрелки листают, Esc закрывает', (tester) async {
+      await openViewer(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.byType(StoryViewerScreen), findsNothing);
+    });
+
+    testWidgets('с экранным диктором история ждёт и листается действиями', (tester) async {
+      final handle = tester.ensureSemantics();
+      await openViewer(tester, screenReader: true);
+      await tester.pump(const Duration(seconds: 20));
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+
+      FinderBase<SemanticsNode> node(String title) => find.semantics.byPredicate(
+          (n) => n.label.contains(title) && (n.getSemanticsData().customSemanticsActionIds ?? []).isNotEmpty);
+      void act(String title, String label) => tester.semantics.customAction(
+          node(title), CustomSemanticsAction(label: label));
+      act('One', 'Следующая история');
+      await settle(tester);
+      expect(find.text('Two'), findsOneWidget);
+      act('Two', 'Предыдущая история');
+      await settle(tester);
+      expect(find.text('One'), findsOneWidget);
+      handle.dispose();
+    });
+  });
+
+  group('Главная', () {
+    late Directory dir;
+    setUpAll(() async {
+      dir = await Directory.systemTemp.createTemp('hive_stories_test_');
+      Hive.init(dir.path);
+      await OfflineCacheService().init();
+    });
+    tearDownAll(() async {
+      await Hive.close();
+      if (dir.existsSync()) await dir.delete(recursive: true);
+    });
+
+    testWidgets('новая история в красном кольце, после просмотра — в сером', (tester) async {
+      final service = FakeStories([story('Старая', viewed: true), story('Новая')]);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          storyServiceProvider.overrideWithValue(service),
+          currentUserProvider.overrideWithValue(User(
+              id: 'u', email: 'u@example.org', firstName: 'И', lastName: 'И',
+              role: UserRole.STUDENT, isActive: true)),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      BoxDecoration ring(String id) => tester
+          .widget<Container>(find.byKey(ValueKey('story-ring-$id')))
+          .decoration! as BoxDecoration;
+      expect(ring('Новая').gradient, AppColors.storyGradientRing);
+      expect(ring('Старая').gradient, isNull);
+      expect(ring('Старая').color, AppColors.storyViewed);
+      expect(find.bySemanticsLabel('Новая, не просмотрено'), findsOneWidget);
+
+      await tester.tap(find.text('Новая'));
+      await settle(tester);
+      expect(service.viewed, ['Новая']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(ring('Новая').color, AppColors.storyViewed);
+      expect(find.bySemanticsLabel('Новая, просмотрено'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+}

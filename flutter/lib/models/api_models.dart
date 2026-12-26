@@ -359,7 +359,9 @@ class Story {
   final String description;
   final String? imageUrl;
   final String? videoUrl;
-  final List<String> viewedBy;
+
+  /// Посмотрел ли историю вошедший пользователь.
+  final bool viewed;
   final String? linkUrl;
   final String? linkText;
 
@@ -369,10 +371,21 @@ class Story {
     required this.description,
     this.imageUrl,
     this.videoUrl,
-    required this.viewedBy,
+    this.viewed = false,
     this.linkUrl,
     this.linkText,
   });
+
+  Story copyWith({bool? viewed}) => Story(
+    id: id,
+    title: title,
+    description: description,
+    imageUrl: imageUrl,
+    videoUrl: videoUrl,
+    viewed: viewed ?? this.viewed,
+    linkUrl: linkUrl,
+    linkText: linkText,
+  );
 
   factory Story.fromJson(Map<String, dynamic> json) {
     return Story(
@@ -381,7 +394,8 @@ class Story {
       description: json['description'] as String,
       imageUrl: json['imageUrl'] as String?,
       videoUrl: json['videoUrl'] as String?,
-      viewedBy: List<String>.from(json['viewedBy'] as List<dynamic>? ?? []),
+      // viewedBy — только свой id или пусто (BE-97); нужен, если сервер ещё не отдаёт viewed
+      viewed: json['viewed'] as bool? ?? (json['viewedBy'] as List<dynamic>? ?? []).isNotEmpty,
       linkUrl: json['linkUrl'] as String?,
       linkText: json['linkText'] as String?,
     );
@@ -393,7 +407,7 @@ class Story {
     'description': description,
     'imageUrl': imageUrl,
     'videoUrl': videoUrl,
-    'viewedBy': viewedBy,
+    'viewed': viewed,
     'linkUrl': linkUrl,
     'linkText': linkText,
   };

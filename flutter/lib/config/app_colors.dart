@@ -191,10 +191,10 @@ class AppColors {
 
   // Story Colors
   static const Color storyBackground = Color(0xFFFFECEB);
-  static const Color storyViewed = Color(0xFFDEC0BB);
+  static const Color storyViewed = Color(0xFF878D96);
 
   static const Color darkStoryBackground = darkSurfaceContainerHigh;
-  static const Color darkStoryViewed = darkSurfaceContainerHighest;
+  static const Color darkStoryViewed = Color(0xFF6E7681);
 
   // Pastel Colors for Services Grid
   static const Color pastelRed = Color(0xFFFFECEB);

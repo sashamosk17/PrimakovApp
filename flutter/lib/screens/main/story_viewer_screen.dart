@@ -5,7 +5,9 @@ import '../../widgets/story_image.dart';
 
 import 'dart:async';
 import 'dart:ui';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -34,14 +36,30 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   late int _currentIndex;
   Timer? _progressTimer;
   final _progress = ValueNotifier<double>(0);
-  bool _holdStartedPlaying = false;
-  bool _isPaused = false;
+  Drag? _drag;
+  int _dragStartIndex = 0;
+  double _dragDistance = 0;
+  int _fingers = 0;
+
+  /// История, на которой остановилась прокрутка; [_currentIndex] меняется уже на середине свайпа.
+  late int _shownIndex;
+  Timer? _holdTimer;
+  bool _held = false;
+  bool _openingLink = false;
   static const _storyDuration = 6; // seconds per story
+
+  /// История стоит, пока на экране палец или открывается ссылка. С экранным диктором
+  /// она не листается сама: текст могут не успеть дослушать.
+  bool get _isPaused =>
+      _fingers > 0 ||
+      _openingLink ||
+      MediaQuery.accessibleNavigationOf(context);
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _shownIndex = _currentIndex;
     _pageController = PageController(initialPage: _currentIndex);
     _startProgress();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -52,6 +70,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
   @override
   void dispose() {
     _progressTimer?.cancel();
+    _holdTimer?.cancel();
     _progress.dispose();
     _pageController.dispose();
     super.dispose();
@@ -67,7 +86,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
         return;
       }
 
-      if (!_isPaused) {
+      final scrolling = _pageController.hasClients &&
+          _pageController.position.isScrollingNotifier.value;
+      if (!_isPaused && !scrolling) {
         _progress.value += 0.05 / _storyDuration;
         if (_progress.value >= 1.0) {
           timer.cancel();
@@ -81,6 +102,13 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     });
   }
 
+  /// Повторный вызов во время закрытия не должен закрыть экран под плеером.
+  void _close() {
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _progressTimer?.cancel();
+    Navigator.of(context).pop();
+  }
+
   void _nextStory() {
     if (!mounted) return;
 
@@ -91,7 +119,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
       );
     } else {
       _progressTimer?.cancel();
-      Navigator.of(context).pop();
+      _close();
     }
   }
 
@@ -101,15 +129,53 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+    } else {
+      _startProgress();
     }
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    _dragStartIndex = _currentIndex;
+    _dragDistance = 0;
+    _drag = _pageController.position.drag(details, () => _drag = null);
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    _dragDistance += details.delta.dx;
+    _drag?.update(details);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    _drag?.end(details);
+    final velocity = details.primaryVelocity ?? 0;
+    final forward = velocity < -300 || (_dragDistance < -80 && velocity <= 300);
+    if (forward && _dragStartIndex == widget.stories.length - 1) _nextStory();
   }
 
   void _onPageChanged(int index) {
     setState(() {
       _currentIndex = index;
     });
-    _startProgress();
-    _markCurrentAsViewed();
+  }
+
+  bool _onScrollEnd(ScrollEndNotification _) {
+    if (_shownIndex != _currentIndex) {
+      setState(() => _shownIndex = _currentIndex);
+      _startProgress();
+      _markCurrentAsViewed();
+    }
+    return false;
+  }
+
+  void _onPointerDown(PointerDownEvent _) {
+    if (_fingers++ > 0) return;
+    _held = false;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(kLongPressTimeout, () => _held = true);
+  }
+
+  void _onPointerUp(PointerEvent _) {
+    if (--_fingers == 0) _holdTimer?.cancel();
   }
 
   void _markCurrentAsViewed() {
@@ -118,25 +184,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
     ref.read(storyProvider.notifier).markAsViewed(story.id);
   }
 
-  void _pause() {
-    if (!_isPaused) {
-      setState(() {
-        _isPaused = true;
-      });
-    }
-  }
-
-  void _resume() {
-    if (_isPaused) {
-      setState(() {
-        _isPaused = false;
-      });
-    }
-  }
-
   Future<void> _launchURL(String url) async {
-    final wasPlaying = !_isPaused;
-    _pause();
+    _openingLink = true;
     try {
       final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
@@ -169,7 +218,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
         );
       }
     } finally {
-      if (mounted && wasPlaying) _resume();
+      _openingLink = false;
     }
   }
 
@@ -183,52 +232,25 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: GestureDetector(
-        excludeFromSemantics: true,
-        onLongPressStart: (_) {
-          _holdStartedPlaying = !_isPaused;
-          _pause();
-        },
-        onLongPressEnd: (_) {
-          if (_holdStartedPlaying) _resume();
-        },
-        onVerticalDragEnd: (details) {
-          // Swipe down to dismiss
-          if (details.primaryVelocity != null &&
-              details.primaryVelocity! > 300) {
-            HapticFeedback.lightImpact();
-            Navigator.of(context).pop();
-          }
-        },
-        onTapUp: (details) {
-          final screenWidth = MediaQuery.of(context).size.width;
-          final dx = details.globalPosition.dx;
-          if (dx < screenWidth * 0.3) {
-            _previousStory();
-          } else if (dx > screenWidth * 0.7) {
-            _nextStory();
-          } else {
-            // Tap middle toggles pause
-            if (_isPaused) {
-              _resume();
-            } else {
-              _pause();
-            }
-          }
-        },
+      body: _withCommands(
+        story: story,
         child: Stack(
           fit: StackFit.expand,
           children: [
             // PageView Background Images / Content
-            PageView.builder(
-              controller: _pageController,
-              onPageChanged: _onPageChanged,
-              physics:
-                  const NeverScrollableScrollPhysics(), // Managed via tap & controller
-              itemCount: widget.stories.length,
-              itemBuilder: (context, index) {
-                return _buildStoryVisual(widget.stories[index]);
-              },
+            NotificationListener<ScrollEndNotification>(
+              onNotification: _onScrollEnd,
+              child: PageView.builder(
+                controller: _pageController,
+                onPageChanged: _onPageChanged,
+                // Свайп ведёт _onDragUpdate: слои поверх PageView не пропускают к нему жесты
+                physics: const NeverScrollableScrollPhysics(
+                    parent: ClampingScrollPhysics()),
+                itemCount: widget.stories.length,
+                itemBuilder: (context, index) {
+                  return _buildStoryVisual(widget.stories[index]);
+                },
+              ),
             ),
 
             // Subtle dark gradients top & bottom for readability
@@ -295,9 +317,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                                     ),
                                     child: FractionallySizedBox(
                                       alignment: Alignment.centerLeft,
-                                      widthFactor: index == _currentIndex
+                                      widthFactor: index == _shownIndex
                                           ? progress.clamp(0.0, 1.0)
-                                          : (index < _currentIndex ? 1.0 : 0.0),
+                                          : (index < _shownIndex ? 1.0 : 0.0),
                                       child: Container(
                                         decoration: BoxDecoration(
                                           color: Colors.white,
@@ -386,37 +408,11 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                           ),
                           onPressed: () {
                             HapticFeedback.lightImpact();
-                            Navigator.of(context).pop();
+                            _close();
                           },
                         ),
                       ],
                     ),
-                  ),
-                  Material(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(24),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton(
-                          tooltip: AppLocalizations.of(context)
-                              .translate('storyPrevious'),
-                          color: Colors.white,
-                          disabledColor: Colors.white54,
-                          onPressed: _currentIndex > 0 ? _previousStory : null,
-                          icon: const Icon(Icons.skip_previous)),
-                      IconButton(
-                          tooltip: AppLocalizations.of(context).translate(
-                              _isPaused ? 'storyResume' : 'storyPause'),
-                          color: Colors.white,
-                          onPressed: _isPaused ? _resume : _pause,
-                          icon:
-                              Icon(_isPaused ? Icons.play_arrow : Icons.pause)),
-                      IconButton(
-                          tooltip: AppLocalizations.of(context)
-                              .translate('storyNext'),
-                          color: Colors.white,
-                          onPressed: _nextStory,
-                          icon: const Icon(Icons.skip_next)),
-                    ]),
                   ),
                 ],
               ),
@@ -524,25 +520,64 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                 ),
               ),
             ),
-
-            // Pause Indicator overlay
-            if (_isPaused)
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.6),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withOpacity(0.25)),
-                  ),
-                  child: const Icon(
-                    LucideIcons.pause,
-                    color: Colors.white,
-                    size: 36,
-                  ),
-                ),
-              ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Жесты плеера и их замена для клавиатуры и экранного диктора.
+  Widget _withCommands({required Story story, required Widget child}) {
+    final loc = AppLocalizations.of(context);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowRight): _nextStory,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): _previousStory,
+        const SingleActivator(LogicalKeyboardKey.escape): _close,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label:
+              '${story.title}, ${_currentIndex + 1}/${widget.stories.length}',
+          customSemanticsActions: {
+            CustomSemanticsAction(label: loc.translate('storyNext')):
+                _nextStory,
+            if (_currentIndex > 0)
+              CustomSemanticsAction(label: loc.translate('storyPrevious')):
+                  _previousStory,
+          },
+          child: Listener(
+            onPointerDown: _onPointerDown,
+            onPointerUp: _onPointerUp,
+            onPointerCancel: _onPointerUp,
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              onHorizontalDragStart: _onDragStart,
+              onHorizontalDragUpdate: _onDragUpdate,
+              onHorizontalDragEnd: _onDragEnd,
+              onHorizontalDragCancel: () => _drag?.cancel(),
+              onVerticalDragEnd: (details) {
+                // Swipe down to dismiss
+                if ((details.primaryVelocity ?? 0) > 300) {
+                  HapticFeedback.lightImpact();
+                  _close();
+                }
+              },
+              onTapUp: (details) {
+                if (_held) return; // отпустили после удержания
+                final width = MediaQuery.sizeOf(context).width;
+                if (details.globalPosition.dx < width * 0.3) {
+                  _previousStory();
+                } else {
+                  _nextStory();
+                }
+              },
+              child: child,
+            ),
+          ),
         ),
       ),
     );

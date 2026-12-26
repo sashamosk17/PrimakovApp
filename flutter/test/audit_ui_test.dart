@@ -2,8 +2,6 @@ import 'package:clock/clock.dart';
 import 'package:primakov_app/config/app_theme.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
-import 'package:primakov_app/providers/story_provider.dart';
-import 'package:primakov_app/services/api/story_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -15,16 +13,7 @@ import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/providers/user_provider.dart';
 import 'package:primakov_app/screens/main/people_directory_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
-import 'package:primakov_app/screens/main/story_viewer_screen.dart';
 import 'package:primakov_app/widgets/notification_bell_icon.dart';
-
-class RecordingStories extends StoryService {
-  final viewed = <String>[];
-  @override
-  Future<void> markStoryAsViewed(String storyId) async {
-    viewed.add(storyId);
-  }
-}
 
 Widget app(Widget screen, [String lang = 'en']) => ProviderScope(
         child: MaterialApp(
@@ -173,34 +162,6 @@ void main() {
     expect(find.byTooltip('Notifications'), findsOneWidget);
     await tester.tap(find.byTooltip('Notifications'));
     expect(pressed, isTrue);
-  });
-  testWidgets('F8 story commands and persistent pause', (tester) async {
-    final service = RecordingStories();
-    await tester.pumpWidget(ProviderScope(
-        overrides: [storyServiceProvider.overrideWithValue(service)],
-        child: app(StoryViewerScreen(stories: [
-          for (final name in ['One', 'Two'])
-            Story(id: name, title: name, description: 'Details', viewedBy: []),
-        ]))));
-    await tester.pump();
-    final title = tester.widget<Text>(find.text('One'));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(tester.widget<Text>(find.text('One')), same(title));
-    await tester.tap(find.byTooltip('Pause'));
-    await tester.pump(const Duration(seconds: 8));
-    expect(find.text('One'), findsOneWidget);
-    await tester.tap(find.byTooltip('Next story'));
-    await tester.pumpAndSettle();
-    expect(find.text('Two'), findsOneWidget);
-    await tester.tap(find.byTooltip('Previous story'));
-    await tester.pumpAndSettle();
-    expect(find.text('One'), findsOneWidget);
-    await tester.tap(find.byTooltip('Resume'));
-    await tester.pump(const Duration(seconds: 7));
-    await tester.pumpAndSettle();
-    expect(find.text('Two'), findsOneWidget);
-    expect(service.viewed, ['One', 'Two', 'One', 'Two']);
-    await tester.pumpWidget(const SizedBox());
   });
   testWidgets('P2A debounce and release directory keys', (tester) async {
     final requests = <String?>[];
