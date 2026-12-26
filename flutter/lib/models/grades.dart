@@ -149,6 +149,12 @@ class GpaSimulator {
     return (avg * 100).round() / 100.0;
   }
 
+  /// Итоговая оценка: балл округляется, как на сервере. Без оценок — null.
+  int? get projectedMark {
+    if (summary.grades.isEmpty && hypotheticalGrades.isEmpty) return null;
+    return simulatedScore.round();
+  }
+
   bool willAchieveTarget(double target) {
     return simulatedScore >= target;
   }
