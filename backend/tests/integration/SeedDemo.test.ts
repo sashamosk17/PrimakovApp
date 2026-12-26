@@ -267,6 +267,14 @@ describeWithDb("seedDemo на чистой БД", () => {
       )).toBe(0);
     });
 
+    it("у каждого демо-блюда указан состав", async () => {
+      expect(await count(
+        `SELECT i.id FROM menu_items i JOIN canteen_menu m ON m.id = i.menu_id
+          WHERE m.date BETWEEN $1::date + 1 AND $1::date + 6 AND coalesce(i.description, '') = ''`,
+        [today]
+      )).toBe(0);
+    });
+
     // День миграций берём из самих данных, а не из часов: сиды пишут CURRENT_DATE базы,
     // и около полуночи по Москве он расходится с moscowDate.
     it("меню и расписание из сидов миграций остаются прежними", async () => {

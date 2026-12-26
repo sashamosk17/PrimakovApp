@@ -11,25 +11,25 @@ const MENU_DAYS = 7;
 const SCHEDULE_DAYS = 14;
 
 /** [название, калории, вес в граммах, цена, аллергены] */
-type Dish = readonly [string, number, number, number, readonly string[]];
+type Dish = readonly [name: string, calories: number, weight: number, price: number, allergens: readonly string[], composition: string];
 
 const MENU: Readonly<Record<string, readonly Dish[]>> = {
   BREAKFAST: [
-    ["Овсяная каша", 250, 300, 120, ["молоко", "глютен"]],
-    ["Омлет с сыром", 320, 200, 150, ["яйца", "молоко"]],
+    ["Овсяная каша", 250, 300, 120, ["молоко", "глютен"], "Овсяные хлопья, молоко, сливочное масло, сахар, соль"],
+    ["Омлет с сыром", 320, 200, 150, ["яйца", "молоко"], "Яйца, молоко, сыр, сливочное масло, соль"],
   ],
   LUNCH: [
-    ["Борщ украинский", 180, 350, 160, ["молоко"]],
-    ["Куриная грудка гриль", 320, 300, 280, []],
-    ["Компот из сухофруктов", 80, 250, 50, []],
+    ["Борщ украинский", 180, 350, 160, ["молоко"], "Свёкла, капуста, картофель, морковь, лук, томатная паста, говядина, сметана"],
+    ["Куриная грудка гриль", 320, 300, 280, [], "Куриное филе, растительное масло, чеснок, паприка, соль"],
+    ["Компот из сухофруктов", 80, 250, 50, [], "Вода, яблоки, груши, чернослив, изюм, сахар"],
   ],
   DINNER: [
-    ["Рыба запеченная", 240, 250, 260, ["рыба"]],
-    ["Овощное рагу", 150, 300, 140, []],
+    ["Рыба запеченная", 240, 250, 260, ["рыба"], "Филе трески, лимон, растительное масло, укроп, соль"],
+    ["Овощное рагу", 150, 300, 140, [], "Кабачок, картофель, морковь, болгарский перец, помидоры, лук"],
   ],
   SNACK: [
-    ["Фруктовый салат", 120, 200, 130, []],
-    ["Сэндвич с индейкой", 280, 180, 170, ["глютен"]],
+    ["Фруктовый салат", 120, 200, 130, [], "Яблоко, банан, апельсин, виноград"],
+    ["Сэндвич с индейкой", 280, 180, 170, ["глютен"], "Пшеничный хлеб, индейка, огурец, помидор, листья салата"],
   ],
 };
 
@@ -109,11 +109,11 @@ async function seedMenus(client: PoolClient, today: string): Promise<number> {
       );
       if (menu.rows.length === 0) continue;
       created++;
-      for (const [order, [name, calories, weight, price, allergens]] of dishes.entries()) {
+      for (const [order, [name, calories, weight, price, allergens, composition]] of dishes.entries()) {
         await client.query(
-          `INSERT INTO menu_items (id, menu_id, name, category, calories, weight, price, allergens, display_order)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)`,
-          [menu.rows[0].id, name, mealType, calories, weight, price, allergens, order + 1]
+          `INSERT INTO menu_items (id, menu_id, name, category, calories, weight, price, allergens, display_order, description)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [menu.rows[0].id, name, mealType, calories, weight, price, allergens, order + 1, composition]
         );
       }
     }
