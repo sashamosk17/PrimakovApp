@@ -540,19 +540,19 @@ class News {
 class Quote {
   final String id;
   final String text;
-  final String author;
+  final String? author;
 
   Quote({
     required this.id,
     required this.text,
-    required this.author,
+    this.author,
   });
 
   factory Quote.fromJson(Map<String, dynamic> json) {
     return Quote(
       id: json['id'] as String,
       text: json['text'] as String,
-      author: json['author'] as String,
+      author: json['author'] as String?,
     );
   }
 

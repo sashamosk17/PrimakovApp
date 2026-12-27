@@ -219,6 +219,9 @@
     <table name="story_likes">
       <columns>story_id (UUID PK FK -&gt; stories), user_id (UUID PK FK -&gt; users), liked_at (TIMESTAMPTZ)</columns>
     </table>
+    <table name="quotes">
+      <columns>id (UUID PK), text (VARCHAR 500), author (VARCHAR 120, nullable), created_at (TIMESTAMPTZ)</columns>
+    </table>
     <table name="story_views">
       <columns>id (UUID PK), story_id (UUID FK -&gt; stories), user_id (UUID FK -&gt; users), viewed_at (TIMESTAMPTZ)</columns>
     </table>

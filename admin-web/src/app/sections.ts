@@ -7,6 +7,7 @@ export const sections = [
   { id: "ratings", icon: "badge" },
   { id: "announcements", icon: "campaign" },
   { id: "stories", icon: "auto_stories" },
+  { id: "quotes", icon: "format_quote" },
   { id: "houses", icon: "shield" },
   { id: "boarding", icon: "hotel" },
   { id: "audit", icon: "shield_person" },

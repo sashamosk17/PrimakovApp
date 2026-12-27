@@ -243,3 +243,74 @@ test('AW-34 after midnight in Moscow the schedule opens the new day', async t =>
   await click('Сегодня');
   await page.waitForFunction(() => document.querySelector('input[type=date]').value === '2026-09-08', { timeout: 5000 });
 });
+
+test('BE-270 quotes: retry a failed load, add, edit, delete', async t => {
+  let quotes = [{ id: 'q1', text: 'Век живи — век учись.', author: 'Пословица', createdAt: '2026-03-01' }];
+  let loads = 0, failSave = true;
+  const { page, click, calls, visible, text, errors } = await openPanel(t, { section: 'quotes', api: (method, path, body) => {
+    if (!path.startsWith('/api/quotes')) return undefined;
+    const id = path.split('/')[3];
+    if (method === 'GET') return ++loads === 1 ? { status: 500 } : { data: quotes };
+    if (method === 'POST') {
+      if (failSave) { failSave = false; return { status: 500 }; }
+      quotes = [...quotes, { id: 'q2', ...body, createdAt: '2026-03-02' }];
+    }
+    if (method === 'PUT') quotes = quotes.map(q => q.id === id ? { ...q, ...body } : q);
+    if (method === 'DELETE') quotes = quotes.filter(q => q.id !== id);
+    return { data: {} };
+  } });
+  page.on('dialog', dialog => void dialog.accept());
+  const sent = method => calls.filter(c => c.method === method && c.path.startsWith('/api/quotes'));
+  const fill = async (selector, value) => {
+    await page.click(selector, { count: 3 });
+    await page.keyboard.press('Backspace');
+    if (value) await page.type(selector, value);
+  };
+
+  await page.waitForSelector('main [role=alert]');
+  await click('Повторить', 'main');
+  await visible('Век живи — век учись.');
+  assert.match(await text(), /Цитат в списке: 1/);
+
+  await click('Добавить цитату');
+  await page.waitForSelector('dialog textarea');
+  await page.type('dialog textarea', '  Глаза боятся, а руки делают. ');
+  await page.click('dialog button[type=submit]');
+  await page.waitForSelector('dialog [role=alert]');
+  await page.click('dialog button[type=submit]');
+  await page.waitForSelector('dialog', { hidden: true });
+  await visible('Глаза боятся, а руки делают.');
+  assert.deepEqual(sent('POST').at(-1).body, { text: 'Глаза боятся, а руки делают.', author: '' });
+
+  await click('Изменить цитату: Век живи — век учись.');
+  await page.waitForSelector('dialog textarea');
+  assert.equal(await page.$eval('dialog input', el => el.value), 'Пословица');
+  await fill('dialog input', '');
+  await page.click('dialog button[type=submit]');
+  await page.waitForSelector('dialog', { hidden: true });
+  assert.deepEqual([sent('PUT')[0].path, sent('PUT')[0].body], ['/api/quotes/q1', { text: 'Век живи — век учись.', author: '' }]);
+
+  await click('Удалить цитату: Век живи — век учись.');
+  await page.waitForFunction(() => !document.body.innerText.includes('Век живи'));
+  assert.equal(sent('DELETE')[0].path, '/api/quotes/q1');
+  assert.deepEqual(errors, []);
+});
+
+test('BE-270 quotes: a quote deleted by someone else leaves the list', async t => {
+  let quotes = [{ id: 'q1', text: 'Уже удалена', author: null, createdAt: '2026-03-01' }];
+  const { page, click, visible } = await openPanel(t, { section: 'quotes', api: (method, path) => {
+    if (!path.startsWith('/api/quotes')) return undefined;
+    if (method !== 'DELETE') return { data: quotes };
+    quotes = [];
+    return { status: 404 };
+  } });
+  page.on('dialog', dialog => void dialog.accept());
+  await visible('Уже удалена');
+  await click('Удалить цитату: Уже удалена');
+  await visible('Список пуст');
+});
+
+test('BE-270 quotes: empty list says what the app shows', async t => {
+  const { visible } = await openPanel(t, { section: 'quotes', lang: 'en', width: 360 });
+  await visible('The list is empty');
+});

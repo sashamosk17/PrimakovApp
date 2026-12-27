@@ -397,6 +397,23 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 ---
 
+### 2.6а. «Мысль дня» (`/api/quotes`, BE-270)
+Реализация: [quoteRoutes.ts](../backend/src/presentation/routes/quoteRoutes.ts) | [QuoteController.ts](../backend/src/presentation/controllers/QuoteController.ts)
+
+| Метод | Путь | Auth | Назначение |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/quotes/today` | Да (любая роль) | Цитата пользователя на сегодня: `{ id, text, author }`; список пуст → `data: null` |
+| `GET` | `/api/quotes` | `ADMIN`, `SUPERADMIN` | Весь список в порядке добавления, с `createdAt` |
+| `POST` | `/api/quotes` | `ADMIN`, `SUPERADMIN` | Добавить цитату → `201` |
+| `PUT` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Заменить текст и автора |
+| `DELETE` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Удалить |
+
+Тело `POST` и `PUT`: `text` — 1–500 символов, `author` — до 120, необязателен (пусто, `null` или нет поля → `null`). Лишние поля и `:id` не UUID → `400`, неизвестная цитата → `404`. Изменения пишутся в аудит (`CREATE_QUOTE`, `UPDATE_QUOTE`, `DELETE_QUOTE`) без текста.
+
+Какая цитата выпадет: номер дня по московскому времени плюс постоянный сдвиг пользователя, по кругу. Поэтому каждый день цитата следующая, при неизменном списке повторов нет до его конца, а у разных пользователей в один день цитаты обычно разные. Добавление или удаление цитаты сдвигает круг: сегодняшняя может смениться, а показанная — повториться. Тесты — `backend/tests/api/quotes.test.ts`, `tests/unit/GetDailyQuote.test.ts`.
+
+---
+
 ### 2.7. Модуль объявлений (`/api/announcements`)
 Реализация: [announcementRoutes.ts](../backend/src/presentation/routes/announcementRoutes.ts) | [AnnouncementController.ts](../backend/src/presentation/controllers/AnnouncementController.ts)
 

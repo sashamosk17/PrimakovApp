@@ -40,6 +40,9 @@
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/tests/api/storyMusic.test.ts | BE-266: `musicUrl` — только https, добавление, сохранение при правке и удаление, роли. | — |
 | backend/tests/api/storyLikes.test.ts | BE-265: лайк только за себя, число и имена по ролям, 401/403/404. | — |
+| backend/tests/api/quotes.test.ts | BE-270: цитата дня для всех ролей, список только администрации, 400/401/403/404, аудит. | — |
+| backend/tests/unit/GetDailyQuote.test.ts | BE-270: смена цитаты в полночь по Москве, без повторов, разные у пользователей. | — |
+| backend/tests/integration/postgres/PostgresQuoteRepository.test.ts | BE-270: SQL цитат на настоящем Postgres. | — |
 | backend/tests/api/storyPrivacy.test.ts | BE-97: состав полей сторис по ролям, нет id автора и чужих зрителей. | — |
 | backend/tests/integration/postgres/AuditBodyCleanup.test.ts | BE-122: миграция `048` стирает `details.body` старого аудита, кроме меню столовой. | — |
 | backend/tests/integration/postgres/AuditSystemRecordCleanup.test.ts | BE-68: миграция `052` убирает имя, класс, комнату и заголовок заявки из старых записей фоновых проверок. | — |
@@ -77,6 +80,7 @@
 | `domain/entities/Deadline.ts` | Сущность дедлайна: статус (PENDING/COMPLETED/OVERDUE), отметка выполнения. | `class Deadline` |
 | `domain/entities/Rating.ts` | Сущность рейтинга: оценка 1-5, OCC-версия, комментарий, хеш IP. | `class Rating` |
 | `domain/entities/Story.ts` | Сущность сторис: медиа-ссылки, срок жизни, внешняя ссылка. | `class Story` |
+| `domain/entities/Quote.ts` | Цитата «Мысли дня» (BE-270). | `interface Quote` |
 | `domain/entities/Announcement.ts` | Сущность официального объявления с категоризацией. | `class Announcement` |
 | `domain/entities/Grade.ts` | Сущность академической оценки (значение 2-5, вес 1 / 1.5 / 2, триместр, дата, тема). | `class Grade`, `interface SubjectGradeSummary` |
 | `domain/entities/HousePointTransaction.ts` | Сущность транзакции баллов Лиги Домов (`NORTH`, `SOUTH`, `EAST`, `WEST`). | `class HousePointTransaction` |
@@ -92,6 +96,7 @@
 | `domain/repositories/IDeadlineRepository.ts` | Контракт интерфейса репозитория дедлайнов; `syncLessonHomework` приводит дедлайны класса к ДЗ урока (BE-153). | `interface IDeadlineRepository`, `LessonHomework`, `HomeworkPlan` |
 | `domain/repositories/IRatingRepository.ts` | Контракт интерфейса репозитория оценок и отзывов. | `interface IRatingRepository` |
 | `domain/repositories/IStoryRepository.ts` | Контракт интерфейса репозитория историй гимназии. | `interface IStoryRepository` |
+| `domain/repositories/IQuoteRepository.ts` | Контракт репозитория цитат. | `interface IQuoteRepository` |
 | `domain/repositories/IAnnouncementRepository.ts` | Контракт интерфейса репозитория объявлений. | `interface IAnnouncementRepository` |
 | `domain/repositories/IGradeRepository.ts` | Контракт интерфейса репозитория успеваемости (сохранение пачкой, средневзвешенный балл). | `interface IGradeRepository` |
 | `domain/repositories/IHouseRepository.ts` | Контракт интерфейса репозитория Лиги Домов (турнирная таблица, запись транзакций). | `interface IHouseRepository` |
@@ -116,6 +121,7 @@
 | `domain/validation/readParamsSchemas.ts` | Zod-схемы параметров чтений: дата, id профиля и расписания, этаж (BE-145). | `dateParamsSchema`, `userScheduleParamsSchema`, `profileParamsSchema`, `profileQuerySchema`, `floorParamsSchema` |
 | `domain/validation/adminContentSchemas.ts` | Zod-схемы контента админки (BE-31): объявления, предметы, расписание и замены, меню столовой, модерация отзывов. У каждой строки и массива есть `.max()` — по VARCHAR в миграциях, для TEXT потолок (контент объявления ≤ 20 000, URL ≤ 2048, аллергенов ≤ 30 по ≤ 100). Числа — от 0 до предела колонки, для INTEGER только целые (BE-92). Id в телах — UUID (BE-189). | `createAnnouncementSchema`, `updateAnnouncementSchema`, `createSubjectSchema`, `addLessonSchema`, `canteenMenuItemSchema` и др. |
 | `domain/validation/storySchemas.ts` | Zod-схемы тела сторис: границы полей, только https в ссылках, лишние поля отклоняются (BE-99, BE-159); `:storyId` — UUID (BE-161). | `createStorySchema`, `updateStorySchema`, `storyIdParamsSchema` |
+| `domain/validation/quoteSchemas.ts` | Zod-схемы цитаты и её `:id`. | `quoteSchema`, `quoteIdParamsSchema` |
 | `domain/validation/ratingSchemas.ts` | Zod-схема `POST /ratings`: `.strict()`, оценка — целое 1–5, `teacherId` до 100, `comment` до 2000 символов. | `rateTeacherSchema`, `RATING_MIN`, `RATING_MAX` |
 | `domain/validation/gradeSchemas.ts` | Zod-схема импорта оценок МЭШ (`POST /admin/grades/import`, `.strict()`): CSV до 100 000 символов и 1000 строк, период непустой до 100, фильтр класса до 50; лимиты строк для use case — длины колонок `grades`, вес, оценок в строке и в импорте, длина ФИО. | `importMeshGradesSchema`, `IMPORT_MAX_ROWS`, `MAX_GRADE_*`, `MIN_GRADE_WEIGHT`, `MAX_GRADES_PER_ROW`, `MAX_GRADES_PER_IMPORT`, `MIN_STUDENT_NAME_LENGTH` |
 | `domain/validation/houseSchemas.ts` | Zod-схема `POST /houses/award` (`.strict()`): Дом и категория — как CHECK в БД, баллы — целое 1–500, причина непустая до 500 символов, `studentId` — UUID или `null`. | `awardHousePointsSchema`, `MAX_HOUSE_POINTS` |
@@ -173,6 +179,8 @@
 | `application/story/CreateStoryUseCase.ts` | Сценарий создания новой истории гимназии с ссылкой и таймером. | `class CreateStoryUseCase` |
 | `application/story/UpdateStoryUseCase.ts` | Сценарий обновления параметров истории гимназии. | `class UpdateStoryUseCase` |
 | `application/story/DeleteStoryUseCase.ts` | Сценарий мягкого удаления истории гимназии. | `class DeleteStoryUseCase` |
+| `application/quote/GetDailyQuoteUseCase.ts` | Цитата пользователя на сегодня (BE-270). | `class GetDailyQuoteUseCase` |
+| `application/quote/ManageQuotesUseCase.ts` | Список цитат: просмотр, добавление, правка, удаление. | `class ManageQuotesUseCase` |
 | `application/announcement/GetAnnouncementsUseCase.ts` | Сценарий выборки объявлений гимназии. | `class GetAnnouncementsUseCase` |
 | `application/announcement/GetAnnouncementByCategoryUseCase.ts` | Сценарий выборки объявлений по категории. | `class GetAnnouncementByCategoryUseCase` |
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
@@ -231,6 +239,7 @@
 | `presentation/routes/deadlineRoutes.ts` | Роуты дедлайнов (`/api/deadlines`, `/:id/complete`). | `deadlineRoutes()` |
 | `presentation/routes/ratingRoutes.ts` | Роуты рейтингов учителей (`/api/ratings`). | `ratingRoutes()` |
 | `presentation/routes/storyRoutes.ts` | Роуты историй гимназии (`/api/stories`, `/:id/view`); создание, правка и удаление пишутся в аудит (BE-162). | `storyRoutes()` |
+| `presentation/routes/quoteRoutes.ts` | Роуты «Мысли дня» (`/api/quotes`): цитата — всем, список — администрации. | `quoteRoutes()` |
 | `presentation/routes/announcementRoutes.ts`| Роуты объявлений (`/api/announcements`). | `announcementRoutes()` |
 | `presentation/routes/roomRoutes.ts` | Роуты справочника аудиторий (`/api/rooms`, `/:number`). | `roomRoutes()` |
 | `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`, `/:id/comments`). | `requestRoutes()` |
@@ -247,6 +256,7 @@
 | `presentation/controllers/DeadlineController.ts` | Контроллер управления задачами и статусами. | `class DeadlineController` |
 | `presentation/controllers/RatingController.ts` | Контроллер приема и агрегации оценок (вычисляет ip_hash). | `class RatingController` |
 | `presentation/controllers/StoryController.ts` | Контроллер отдачи историй и отметки просмотров. | `class StoryController` |
+| `presentation/controllers/QuoteController.ts` | Контроллер «Мысли дня». | `class QuoteController` |
 | `presentation/controllers/AnnouncementController.ts` | Контроллер выдачи объявлений по категориям. | `class AnnouncementController` |
 | `presentation/controllers/RoomController.ts` | Контроллер каталога аудиторий, корпусов и этажей. | `class RoomController` |
 | `presentation/controllers/RequestController.ts` | Контроллер создания и модерации сервисных заявок. | `class RequestController` |
@@ -289,6 +299,7 @@
 | `postgres/PostgresDeadlineRepository.ts`| Реализация `IDeadlineRepository` (фильтрация по пользователю/статусу). `syncLessonHomework` блокирует урок и пишет дедлайны класса одним `INSERT … ON CONFLICT` (BE-153). | `class PostgresDeadlineRepository` |
 | `postgres/PostgresRatingRepository.ts` | Реализация `IRatingRepository` с проверкой `version` для OCC, статусом модерации и удалением по id (BE-55). | `class PostgresRatingRepository` |
 | `postgres/PostgresStoryRepository.ts` | Реализация `IStoryRepository` с отсечением `deleted_at IS NULL`. | `class PostgresStoryRepository` |
+| `postgres/PostgresQuoteRepository.ts` | Реализация `IQuoteRepository`; мок — `memory/MockQuoteRepository.ts`. | `class PostgresQuoteRepository` |
 | `postgres/PostgresAnnouncementRepository.ts`| Реализация `IAnnouncementRepository` с фильтрами по категориям; `delete` — мягкое удаление (`deleted_at`), чтения удалённые не отдают (BE-110). | `class PostgresAnnouncementRepository` |
 | `postgres/PostgresRoomRepository.ts` | Реализация репозитория аудиторий (фильтры по корпусу/этажу). | `class PostgresRoomRepository` |
 | `postgres/PostgresRequestRepository.ts`| Реализация репозитория сервисных тикетов. | `class PostgresRequestRepository` |
@@ -334,6 +345,7 @@
 | `canteen_service.dart` | HTTP-клиент для загрузки меню столовой по датам и приемам пищи. |
 | `request_service.dart` | HTTP-клиент для создания и смены статуса тикетов техподдержки. |
 | `story_service.dart` | HTTP-клиент для получения сторис и отправки отметки о просмотре. |
+| `quote_service.dart` | Цитата дня: `GET /quotes/today` (BE-270). |
 | `announcement_service.dart`| HTTP-клиент для получения объявлений по категориям. |
 | `grades_service.dart` | HTTP-клиент для получения оценок и средневзвешенного балла (`/api/grades/my`). |
 | `house_service.dart` | HTTP-клиент для получения таблицы Кубка Домов (`/api/houses/standings`). |
@@ -354,6 +366,7 @@
 | `request_provider.dart` | Управление тикетами техподдержки пользователя. | `requestProvider` |
 | `story_sound_provider.dart` | Выключен ли звук в историях; выбор хранится на устройстве (BE-266). | `storyMutedProvider` |
 | `story_provider.dart` | Список историй гимназии и локальный трекинг просмотров. | `storyProvider` |
+| `quote_provider.dart` | Цитата дня; новый запрос с новым школьным днём и сессией. | `quoteProvider` |
 | `announcement_provider.dart`| Список официальных объявлений с фильтрами категорий. | `announcementProvider` |
 | `grades_provider.dart` | Загрузка ведомости успеваемости с оффлайн-кэшированием в Hive `grades_cache_box`. | `gradesProvider` |
 | `house_provider.dart` | Данные Кубка Лиги Домов с кэшированием в Hive `house_cache_box`. | `houseProvider` |
@@ -369,6 +382,7 @@
 | `auth/login_screen.dart` | Экран входа с валидацией, переключателем видимости пароля, кнопкой входа и подсказкой, что аккаунт выдаёт гимназия. |
 | `main/home_screen.dart` | Главный дашборд Bento Grid: лента Stories, карточка успеваемости, Лига Домов, расписание, баланс, дедлайны. |
 | `main/home/news_card.dart` | Карточка «Новости гимназии» на главной: листание нажатием и свайпом, лист с полной новостью. Тесты — `flutter/test/news_card_test.dart`. |
+| `main/home/quote_card.dart` | Карточка «Мысль дня» на главной; без цитаты скрыта. Тесты — `flutter/test/quote_card_test.dart`. | `QuoteCard` |
 | `main/schedule_screen.dart` | Календарное расписание уроков с временными слотами, аудиториями и ДЗ. |
 | `main/lesson_detail_screen.dart` | Экран урока: время, кабинет, преподаватель, задание; маршрут до кабинета, его расписание, отзыв об учителе. |
 | `main/deadline_screen.dart` | Трекер дедлайнов с вкладками статусов и конфетти при завершении задачи. |
@@ -448,6 +462,7 @@
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
 | `src/components/StoryLikesDialog.tsx` | Окно «Кто поставил лайк»: загрузка, повтор после ошибки, пустой список (BE-265). | `StoryLikesDialog` |
 | `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, музыкой, редактирование, удаление. | `StoriesView` |
+| `src/features/quotes/QuotesView.tsx` | Раздел «Мысль дня»; окно — `QuoteDialog.tsx`, данные — `useQuotes.ts` (BE-270). | `QuotesView` |
 | `src/pages/HousesView.tsx` | Управление Лигой Домов: турнирная таблица 4 Домов, начисление баллов по категориям, лог транзакций. | `HousesView` |
 | `src/pages/BoardingView.tsx` | Пансион гимназии: вечерняя перекличка чек-инов и согласование увольнительных записок на выезд. | `BoardingView` |
 
@@ -463,7 +478,7 @@
 | `features.md` | Матрица функциональности: текущее состояние (100% Ready), backlog, матрицы MoSCoW и RICE, релизный Roadmap. |
 | `architecture.md` | Системный дизайн, C4-диаграммы, диаграммы последовательностей, правила зависимостей Clean Architecture, 13 Bounded Contexts. |
 | `frontend.md` | Полное описание архитектуры Flutter и Web Admin: экраны, Riverpod-провайдеры, React-представления, дизайн-код. |
-| `database.md` | Спецификация PostgreSQL: 32 таблицы, типы, индексы, мягкое удаление, OCC, реестр 64 миграций. |
+| `database.md` | Спецификация PostgreSQL: 33 таблицы, типы, индексы, мягкое удаление, OCC, реестр 66 миграций. |
 | `api_and_interfaces.md` | Полная спецификация REST API (14 модулей, включая `/api/admin`, `/api/grades`, `/api/houses`, `/api/boarding`), контракты DTO, обработка edge cases. |
 | `file_catalog.md` | Настоящий пофайловый каталог всех исходных модулей и их ролей. |
 | `development_plan.md` | План дальнейшего развития: состояние, P0-блокеры, потребности гимназии, сравнение с аналогами, порядок работ. |

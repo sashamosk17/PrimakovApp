@@ -23,6 +23,7 @@ function resolveEntityFromPath(path: string): string {
   if (path.includes("/ratings")) return "RATING";
   if (path.includes("/announcements")) return "ANNOUNCEMENT";
   if (path.includes("/stories")) return "STORY";
+  if (path.includes("/quotes")) return "QUOTE";
   if (path.includes("/house")) return "HOUSE";
   if (path.includes("/boarding")) return "BOARDING";
   if (path.includes("/grades")) return "GRADE";

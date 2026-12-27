@@ -396,6 +396,13 @@ erDiagram
         timestamptz liked_at
     }
 
+    quotes {
+        uuid id PK
+        varchar text
+        varchar author
+        timestamptz created_at
+    }
+
     announcements {
         uuid id PK
         varchar title

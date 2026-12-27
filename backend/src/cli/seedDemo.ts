@@ -29,7 +29,7 @@ async function main(): Promise<void> {
       useExistingAccounts: process.argv.includes(USE_EXISTING_ACCOUNTS_FLAG),
     });
     console.log(`✓ Демо-учёток: ${summary.accounts}, восстановлено после 033: ${summary.restored}`);
-    console.log(`✓ Создано меню: ${summary.menus}, расписаний: ${summary.schedules}; сторис обновлено: ${summary.stories}`);
+    console.log(`✓ Создано меню: ${summary.menus}, расписаний: ${summary.schedules}; сторис обновлено: ${summary.stories}; цитат добавлено: ${summary.quotes}`);
     console.log(`✓ Демо-планы этажей опубликованы, кабинетов: ${summary.indoorRooms}`);
   } catch (error) {
     console.error("✗ Демо-данные не созданы:", describeError(error));

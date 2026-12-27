@@ -89,6 +89,16 @@ const STORIES: readonly (readonly [string, string, string])[] = [
 ];
 const STORY_AUTHOR = "admin@primakov.school";
 
+// Пословицы: без риска приписать цитату не тому автору
+const QUOTES: readonly (readonly [string, string])[] = [
+  ["d1000000-0000-4000-8000-000000000001", "Век живи — век учись."],
+  ["d1000000-0000-4000-8000-000000000002", "Повторение — мать учения."],
+  ["d1000000-0000-4000-8000-000000000003", "Терпение и труд всё перетрут."],
+  ["d1000000-0000-4000-8000-000000000004", "Семь раз отмерь — один раз отрежь."],
+  ["d1000000-0000-4000-8000-000000000005", "Глаза боятся, а руки делают."],
+  ["d1000000-0000-4000-8000-000000000006", "Не ошибается тот, кто ничего не делает."],
+];
+
 function accountId(ids: DemoAccountIds, email: string): string {
   const id = ids.get(email);
   if (!id) throw new Error(`Нет демо-учётки ${email}`);
@@ -195,6 +205,19 @@ async function seedStories(client: PoolClient, ids: DemoAccountIds): Promise<num
   return STORIES.length;
 }
 
+// Правку администратора повторный запуск не затирает
+async function seedQuotes(client: PoolClient): Promise<number> {
+  let created = 0;
+  for (const [id, text] of QUOTES) {
+    const result = await client.query(
+      "INSERT INTO quotes (id, text, author) VALUES ($1, $2, 'Русская пословица') ON CONFLICT (id) DO NOTHING",
+      [id, text]
+    );
+    created += result.rowCount ?? 0;
+  }
+  return created;
+}
+
 export interface DemoContentSummary {
   /** Созданные меню (дата + приём пищи). */
   readonly menus: number;
@@ -202,6 +225,8 @@ export interface DemoContentSummary {
   readonly schedules: number;
   /** Созданные или продлённые сторис. */
   readonly stories: number;
+  /** Добавленные цитаты «Мысли дня». */
+  readonly quotes: number;
 }
 
 export async function seedDemoContent(
@@ -213,5 +238,6 @@ export async function seedDemoContent(
   const menus = await seedMenus(client, today);
   const schedules = await seedSchedules(client, today, groups, ids);
   const stories = await seedStories(client, ids);
-  return { menus, schedules, stories };
+  const quotes = await seedQuotes(client);
+  return { menus, schedules, stories, quotes };
 }
