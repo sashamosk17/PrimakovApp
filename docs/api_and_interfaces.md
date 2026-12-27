@@ -473,7 +473,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/requests` | Да | Создание заявки на обслуживание/ремонт/IT. Тело валидируется Zod (`createRequestSchema`: `type`, `title`, `description`, `priority`, `roomId`, `notes`); `id`, `status`, `assigneeId`, `creatorId` из тела игнорируются |
-| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем: сначала открытые, затем закрытые, внутри групп новые первыми (BE-271); `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157). `assigneeId` в ответе только у STAFF, ADMIN и SUPERADMIN (BE-252) |
+| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем: сначала открытые, затем закрытые, внутри групп новые первыми (BE-271); `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157). `assigneeId` и `assigneeName` в ответе только у STAFF, ADMIN и SUPERADMIN (BE-252, BE-272). Все списки заявок, включая `/api/admin/requests`, отдают `creatorName` и `assigneeName` («Имя Фамилия»; поля нет, если пользователя нет) |
 | `GET` | `/api/requests/assigned` | Да (Staff/Admin/SuperAdmin) | Заявки, назначенные на текущего исполнителя: сначала открытые от срочных к низким (при равном приоритете старые первыми), затем закрытые от новых к старым; `limit` и `offset` — как у `GET /api/requests` (BE-209); остальным ролям → `403` (BE-187) |
 | `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных — до проверки ввода и поиска заявки, одинаковый и для несуществующей (BE-220); `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
 | `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
@@ -872,7 +872,7 @@ export interface IRatingRepository {
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.
 - `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `musicUrl`, `viewed`, `viewedBy` (только свой id), `viewCount` (TEACHER, ADMIN, SUPERADMIN), `linkUrl`, `linkText`.
 - `CanteenMenu`: Поля `id`, `date`, `mealType` (`MealType`), `List<CanteenMenuItem> items`.
-- `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `assigneeId`, `roomId`. `creatorId: ""` — учётка создателя стёрта (BE-68): поле остаётся строкой ради установленных APK; `title` такой заявки — «Текст удалён», `description` пустое.
+- `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `creatorName`, `assigneeId`, `assigneeName`, `roomId`. `creatorId: ""` — учётка создателя стёрта (BE-68): поле остаётся строкой ради установленных APK; `title` такой заявки — «Текст удалён», `description` пустое.
 
 ---
 

@@ -717,6 +717,8 @@ class SupportRequest {
   final RequestStatus status;
   final String creatorId;
   final String? assigneeId;
+  /// Приходит только персоналу.
+  final String? assigneeName;
   final String? roomId;
   final String? notes;
   final String createdAt;
@@ -732,6 +734,7 @@ class SupportRequest {
     required this.status,
     required this.creatorId,
     this.assigneeId,
+    this.assigneeName,
     this.roomId,
     this.notes,
     required this.createdAt,
@@ -761,6 +764,7 @@ class SupportRequest {
       ),
       creatorId: json['creatorId'] as String,
       assigneeId: json['assigneeId'] as String?,
+      assigneeName: json['assigneeName'] as String?,
       roomId: json['roomId'] as String?,
       notes: json['notes'] as String?,
       createdAt: json['createdAt'] as String? ?? '',
@@ -778,6 +782,7 @@ class SupportRequest {
     'status': status.name,
     'creatorId': creatorId,
     'assigneeId': assigneeId,
+    'assigneeName': assigneeName,
     'roomId': roomId,
     'notes': notes,
     'createdAt': createdAt,

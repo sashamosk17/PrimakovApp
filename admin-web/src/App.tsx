@@ -10,6 +10,7 @@ import { Icon } from "./components/ui/Icon";
 import { useState, useEffect, useCallback } from "react";
 import { apiClient } from "./api/client";
 import { isRequestsOnly, requestsListPath, requestUpdateCall } from "./access";
+import { assignableStaff, loadAssignable, type Assignee } from "./features/requests/assignees";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
 import { DashboardView } from "./features/dashboard/DashboardView";
@@ -112,6 +113,7 @@ function Workspace() {
     useAnnouncements(Boolean(token) && activeTab === "announcements", isDemoMode);
 
   // Users Data
+  const [staff, setStaff] = useState<Assignee[]>(() => isDemoMode ? assignableStaff(MOCK_USERS) : []);
   const [allRequests, setAllRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
 
   // Ratings Data
@@ -224,12 +226,19 @@ function Workspace() {
   const loadRequestsData = useCallback(async () => {
     if (isDemoMode) {
       setAllRequests(MOCK_REQUESTS);
+      setStaff(assignableStaff(MOCK_USERS));
       return;
     }
     try {
       const res = await apiClient.get(requestsListPath(role));
       if (res.data.status === "success") {
         setAllRequests(res.data.data);
+      }
+      // Список сотрудников для назначения доступен только администраторам
+      if (role === "ADMIN" || role === "SUPERADMIN") {
+        setStaff(await loadAssignable(async (staffRole, page) =>
+          parsePage((await apiClient.get("/admin/users", { params: { role: staffRole, page, limit: 100 } })).data.data)
+        ));
       }
     } catch (err) {
       logFailure("requests", err);
@@ -485,7 +494,7 @@ function Workspace() {
     id: string,
     status: string,
     notes?: string,
-    assigneeId?: string
+    assigneeId?: string | null
   ) => {
     if (isDemoMode) {
       setAllRequests((prev) =>
@@ -495,7 +504,8 @@ function Workspace() {
                 ...r,
                 status: status as any,
                 notes: notes !== undefined ? notes : r.notes,
-                assigneeId: assigneeId !== undefined ? assigneeId : r.assigneeId,
+                assigneeId: assigneeId !== undefined ? assigneeId ?? undefined : r.assigneeId,
+                assigneeName: assigneeId === undefined ? r.assigneeName : staff.find((s) => s.id === assigneeId)?.name,
               }
             : r
         )
@@ -507,7 +517,8 @@ function Workspace() {
                 ...r,
                 status: status as any,
                 notes: notes !== undefined ? notes : r.notes,
-                assigneeId: assigneeId !== undefined ? assigneeId : r.assigneeId,
+                assigneeId: assigneeId !== undefined ? assigneeId ?? undefined : r.assigneeId,
+                assigneeName: assigneeId === undefined ? r.assigneeName : staff.find((s) => s.id === assigneeId)?.name,
               }
             : r
         )
@@ -986,6 +997,7 @@ function Workspace() {
                 requests={allRequests}
                 onUpdateRequest={handleUpdateRequest}
                 isQueueOnly={requestsOnly}
+                staff={staff}
               />
             )}
 

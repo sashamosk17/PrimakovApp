@@ -17,6 +17,9 @@ export interface Request {
   /** "" — учётка создателя стёрта (BE-68): установленные APK читают поле как обязательную строку. */
   creatorId: string;
   assigneeId?: string;
+  /** Имя и фамилия при чтении; при записи не используются (BE-272). */
+  creatorName?: string;
+  assigneeName?: string;
   roomId?: string;
   createdAt: Date;
   updatedAt: Date;

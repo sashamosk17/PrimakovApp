@@ -280,6 +280,20 @@ void main() {
     await loading;
     expect(notifier.state.requests.map((r) => r.id), ['new', 'old']);
   });
+
+  testWidgets('в списке сразу видны категория, описание и исполнитель', (tester) async {
+    final server = _Server([
+      {..._request('r1', 'Проектор', roomId: 'c1'), 'assigneeName': 'Олег Морозов'},
+      _request('r2', 'Дверь'),
+    ]);
+    await pumpApp(tester, const RequestsScreen(), reply: server.reply);
+    await openList(tester);
+
+    expect(find.text('Техника · каб. 210'), findsOneWidget);
+    expect(find.text('Подробности r1'), findsOneWidget);
+    expect(find.text('Исполнитель: Олег Морозов'), findsOneWidget);
+    expect(find.textContaining('Исполнитель:'), findsOneWidget);
+  });
 }
 
 class _SlowList extends RequestService {

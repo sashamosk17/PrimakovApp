@@ -150,7 +150,7 @@ class _SectionTitle extends StatelessWidget {
       );
 }
 
-class _RequestCard extends StatelessWidget {
+class _RequestCard extends StatefulWidget {
   const _RequestCard(this.request, {super.key, this.room});
 
   final SupportRequest request;
@@ -159,16 +159,27 @@ class _RequestCard extends StatelessWidget {
   final String? room;
 
   @override
+  State<_RequestCard> createState() => _RequestCardState();
+}
+
+class _RequestCardState extends State<_RequestCard> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) {
+    final request = widget.request;
     final loc = AppLocalizations.of(context);
-    final tone = typeTone(context, request.type);
     final created = DateTime.tryParse(request.createdAt)?.toLocal();
     final language = Localizations.localeOf(context).languageCode;
-    final meta = [
-      if (created != null) DateFormat(language == 'en' ? 'MMM d' : 'd MMM', language).format(created),
-      if (room != null) loc.translate('reqRoomShort').replaceAll('{n}', room!),
+    final category = [
+      loc.translate('reqType${request.type.name}'),
+      if (widget.room != null) loc.translate('reqRoomShort').replaceAll('{n}', widget.room!),
     ].join(' · ');
+    final description = request.description.trim();
+    final assignee = request.assigneeName?.trim() ?? '';
     final reply = request.notes?.trim() ?? '';
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final secondary = TextStyle(fontFamily: 'Inter', fontSize: 12, color: requestSecondary(context));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -177,52 +188,52 @@ class _RequestCard extends StatelessWidget {
       child: ExpansionTile(
         shape: const Border(),
         collapsedShape: const Border(),
-        tilePadding: const EdgeInsets.fromLTRB(14, 6, 12, 6),
+        tilePadding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
         childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: tone.background, borderRadius: BorderRadius.circular(12)),
-          child: Icon(tone.icon, size: 20, color: tone.color),
-        ),
-        title: Text(
-          request.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'Manrope',
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
+        onExpansionChanged: (open) => setState(() => _open = open),
+        title: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            _StatusPill(request.status),
+            if (created != null)
+              Text(DateFormat(language == 'en' ? 'MMM d' : 'd MMM', language).format(created), style: secondary),
+          ],
         ),
         subtitle: Padding(
-          padding: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.only(top: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _StatusPill(request.status),
-                  if (meta.isNotEmpty)
-                    Text(meta, style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: requestSecondary(context))),
-                ],
+              Text(
+                request.title,
+                maxLines: _open ? null : 2,
+                overflow: _open ? null : TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: 'Manrope', fontSize: 15, fontWeight: FontWeight.w700, color: onSurface),
               ),
+              const SizedBox(height: 4),
+              Text(category, style: secondary.copyWith(fontWeight: FontWeight.w600)),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  maxLines: _open ? null : 2,
+                  overflow: _open ? null : TextOverflow.ellipsis,
+                  style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: onSurface),
+                ),
+              ],
+              if (assignee.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(loc.translate('reqAssignee').replaceAll('{name}', assignee), style: secondary),
+              ],
               if (reply.isNotEmpty) _Reply(reply),
             ],
           ),
         ),
         children: [
-          if (request.description.trim().isNotEmpty) ...[
-            Text(loc.translate('reqDetails'), style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 4),
-            Text(request.description),
-            const SizedBox(height: 12),
-          ],
           Text(loc.translate('reqHistory'), style: Theme.of(context).textTheme.labelLarge),
           _History(request.id),
         ],

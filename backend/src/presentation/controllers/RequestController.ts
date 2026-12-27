@@ -87,11 +87,11 @@ export class RequestController {
       return respondWithError(res, next, result.error);
     }
 
-    // Автор без прав персонала исполнителя не видит (BE-252): undefined в JSON не попадает
+    // Автор без прав персонала исполнителя не видит ни по id, ни по имени (BE-252, BE-272): undefined в JSON не попадает
     const isHandler = isRequestHandler(viewer.role);
     return res.json({
       status: "success",
-      data: isHandler ? result.value : result.value.map((own) => ({ ...own, assigneeId: undefined })),
+      data: isHandler ? result.value : result.value.map((own) => ({ ...own, assigneeId: undefined, assigneeName: undefined })),
     });
   };
 

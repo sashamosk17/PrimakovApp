@@ -91,6 +91,8 @@ export interface ServiceRequest {
   priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
   creatorId: string;
   assigneeId?: string;
+  creatorName?: string;
+  assigneeName?: string;
   roomId?: string;
   createdAt: string;
   updatedAt: string;
