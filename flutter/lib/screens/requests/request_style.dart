@@ -26,6 +26,11 @@ RequestTone typeTone(BuildContext context, RequestType type) {
         color: dark ? AppColors.houseEast : AppColors.pastelGreenIcon,
         background: dark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
       ),
+    RequestType.OTHER => (
+        icon: LucideIcons.moreHorizontal,
+        color: requestSecondary(context),
+        background: dark ? AppColors.darkSurfaceContainerHigh : AppColors.surfaceContainerLow,
+      ),
   };
 }
 

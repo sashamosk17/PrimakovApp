@@ -18,7 +18,7 @@ const headers = {
 };
 
 /** 105 закрытых срочных заявок (closed-104 — самая новая) и открытые, созданные раньше них. */
-async function createApp() {
+async function createApp(userId = ADMIN_ID) {
   const repo = new MockRequestRepository();
   const add = async (id: string, minute: number, fields: Partial<SupportRequest>) => {
     const createdAt = new Date(Date.UTC(2026, 9, 1, 0, minute));
@@ -46,10 +46,24 @@ async function createApp() {
     })
   );
   app.use(errorHandlerMiddleware);
-  return (path: string) => request(app).get(`/api${path}`).set(headers);
+  const auth =
+    userId === ADMIN_ID
+      ? headers
+      : { Authorization: `Bearer ${signToken({ userId, email: "u@primakov.school", role: "STUDENT", permissions: [] })}` };
+  return (path: string) => request(app).get(`/api${path}`).set(auth);
 }
 
 const ids = (res: request.Response): string[] => res.body.data.map((r: { id: string }) => r.id);
+
+describe("GET /api/requests: свои открытые заявки на первой странице (BE-271)", () => {
+  it("старая открытая заявка не вытесняется новыми закрытыми", async () => {
+    const get = await createApp("user-9");
+
+    const res = await get("/requests?limit=4");
+
+    expect(ids(res)).toEqual(["open-high", "open-low-new", "open-low-old", "closed-104"]);
+  });
+});
 
 describe.each([
   // Очередь исполнителя: при равном приоритете старые первыми; реестр администратора — новые первыми

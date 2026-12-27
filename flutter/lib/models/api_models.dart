@@ -704,7 +704,7 @@ class Room {
   };
 }
 
-enum RequestType { IT, MAINTENANCE, CLEANING }
+enum RequestType { IT, MAINTENANCE, CLEANING, OTHER }
 enum RequestPriority { LOW, MEDIUM, HIGH, URGENT }
 enum RequestStatus { PENDING, IN_PROGRESS, COMPLETED, CANCELLED }
 
@@ -749,7 +749,7 @@ class SupportRequest {
       description: json['description'] as String,
       type: RequestType.values.firstWhere(
         (e) => e.name == json['type'],
-        orElse: () => RequestType.IT,
+        orElse: () => RequestType.OTHER,
       ),
       priority: RequestPriority.values.firstWhere(
         (e) => e.name == json['priority'],

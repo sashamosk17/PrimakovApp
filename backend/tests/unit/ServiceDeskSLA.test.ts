@@ -42,6 +42,7 @@ describe("Service Desk SLA Watchdog & Auto-Routing", () => {
       expect(itRoute.department).toBe("IT-служба");
       expect(itRoute.defaultAssigneeEmail).toBe("it-support@primakov.school");
 
+      expect(TicketAutoRouter.determineRouting("OTHER").department).toBe("Администрация гимназии");
       const cleaningRoute = TicketAutoRouter.determineRouting("CLEANING");
       expect(cleaningRoute.department).toBe("Служба клининга");
 

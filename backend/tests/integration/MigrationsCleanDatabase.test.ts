@@ -65,6 +65,7 @@ async function expectRequestEnumsChecked(pool: Pool): Promise<void> {
     );
 
   await expect(insert("IT", "PENDING", "URGENT")).resolves.toBeDefined();
+  await expect(insert("OTHER", "PENDING", "LOW")).resolves.toBeDefined();
   await expect(insert("PLUMBING", "PENDING", "LOW")).rejects.toThrow(/requests_type_check/);
   await expect(insert("IT", "DONE", "LOW")).rejects.toThrow(/requests_status_check/);
   await expect(insert("IT", "PENDING", "CRITICAL")).rejects.toThrow(/requests_priority_check/);
@@ -429,6 +430,8 @@ describeWithDb("Миграции на чистой БД", () => {
       { type: "MAINTENANCE", status: "PENDING", priority: "MEDIUM" },
       { type: "IT", status: "COMPLETED", priority: "LOW" },
     ]);
+    // 041 вернула прежний список типов: 063 (BE-271) идёт после неё
+    await pool.query(fs.readFileSync(path.join(migrationsDir, "063_AddOtherRequestType.sql"), "utf-8"));
     await expectRequestEnumsChecked(pool);
   });
 

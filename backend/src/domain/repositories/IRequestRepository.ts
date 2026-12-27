@@ -1,6 +1,6 @@
 import { Result } from "../../shared/Result";
 
-export type RequestType = "IT" | "MAINTENANCE" | "CLEANING";
+export type RequestType = "IT" | "MAINTENANCE" | "CLEANING" | "OTHER";
 export type RequestStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type RequestPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 

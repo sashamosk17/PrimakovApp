@@ -99,7 +99,7 @@ export class MockRequestRepository implements IRequestRepository {
   }
 
   async getByCreator(creatorId: string, { limit, offset }: RequestPage): Promise<Result<Request[]>> {
-    const own = this.requests.filter((r) => r.creatorId === creatorId).sort(newestFirst);
+    const own = this.requests.filter((r) => r.creatorId === creatorId).sort(openFirst(newestFirst));
     return Result.ok(own.slice(offset, offset + limit));
   }
 

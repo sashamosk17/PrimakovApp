@@ -473,11 +473,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/requests` | Да | Создание заявки на обслуживание/ремонт/IT. Тело валидируется Zod (`createRequestSchema`: `type`, `title`, `description`, `priority`, `roomId`, `notes`); `id`, `status`, `assigneeId`, `creatorId` из тела игнорируются |
-| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем, новые первыми; `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157). `assigneeId` в ответе только у STAFF, ADMIN и SUPERADMIN (BE-252) |
+| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем: сначала открытые, затем закрытые, внутри групп новые первыми (BE-271); `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157). `assigneeId` в ответе только у STAFF, ADMIN и SUPERADMIN (BE-252) |
 | `GET` | `/api/requests/assigned` | Да (Staff/Admin/SuperAdmin) | Заявки, назначенные на текущего исполнителя: сначала открытые от срочных к низким (при равном приоритете старые первыми), затем закрытые от новых к старым; `limit` и `offset` — как у `GET /api/requests` (BE-209); остальным ролям → `403` (BE-187) |
 | `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных — до проверки ввода и поиска заявки, одинаковый и для несуществующей (BE-220); `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
 | `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
-| `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`), от срочных к низким; `limit` и `offset` — как у `GET /api/requests` **Клиенты маршрут не вызывают** (BE-175). |
+| `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`, `OTHER`), от срочных к низким; `limit` и `offset` — как у `GET /api/requests` **Клиенты маршрут не вызывают** (BE-175). |
 | `GET` | `/api/requests/:id/comments` | Да (создатель заявки или Staff/Admin/SuperAdmin) | История заметок заявки (BE-131): последние 100, старые первыми. Остальным — `404 Request not found`, как и для несуществующей; `:id` не UUID → `400 VALIDATION_ERROR` |
 
 **Переходы статусов заявки** (BE-75, `requestStatusPolicy.ts`, общие для `PATCH /api/requests/:id/status` и `PATCH /api/admin/requests/:id`):

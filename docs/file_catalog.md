@@ -405,7 +405,7 @@
 | `../lib/services/diagnostics/app_log.dart`, `../test/app_log_test.dart` | Единственный выход в системный лог и запрет обхода — [logging.md](engineering/logging.md) |
 | `../../web-map/` | Публичная карта для гостей на TypeScript и Canvas 2D, прототип на демо-данных; запуск и состав — [README](../web-map/README.md) |
 | `../tool/perf/bench.dart`, `../../scripts/perf/` | Замеры приложения (`app_run.dart`) и карты (`map_run.dart`) на устройстве (`device.mjs`) и проверка бюджета размера (`check.mjs`, `budget.json`); описание — [performance.md](engineering/performance.md) |
-| `requests/` | Сервисные заявки: `requests_screen.dart` (вкладки), `request_form.dart` (подача), `request_list.dart` (свои заявки и ответы), `request_style.dart` (цвета типов и статусов). |
+| `requests/` | Сервисные заявки: `requests_screen.dart` (вкладки), `request_form.dart` (подача), `request_list.dart` (свои заявки и ответы), `request_style.dart` (цвета типов и статусов). По умолчанию список показывает невыполненные, остальное — по фильтру; миграция категории «Другое» — `063_AddOtherRequestType.sql`. |
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 
 ### 2.6. Переиспользуемые виджеты (Widgets)
@@ -457,7 +457,7 @@
 | `src/pages/UsersView.tsx` | Управление пользователями: фильтры ролей, таблица, переключатели активности, пагинация. | `UsersView` |
 | `src/pages/ScheduleView.tsx` | Расписание всех 24 параллелей гимназии (1–11), поддержка ИУП, поиск любого ученика по фамилии, карточки-аккордеоны, «Раскрыть для всех», замена учителей, справочник предметов и матрица закрепления. | `ScheduleView` |
 | `src/pages/CanteenView.tsx` | Управление столовой: меню дней, рационы (Завтрак/Обед/Полдник/Ужин), КБЖУ, аллергены, копирование недель. | `CanteenView` |
-| `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
+| `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): фильтр по умолчанию «Открытые» (`src/features/requests/filter.ts`), канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
 | `src/components/StoryLikesDialog.tsx` | Окно «Кто поставил лайк»: загрузка, повтор после ошибки, пустой список (BE-265). | `StoryLikesDialog` |

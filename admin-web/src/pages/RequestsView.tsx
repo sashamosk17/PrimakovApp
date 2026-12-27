@@ -3,6 +3,7 @@ import React, { useId, useState } from "react";
 import type { ServiceRequest } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
+import { matchesStatus } from "../features/requests/filter";
 
 interface RequestsViewProps {
   requests: ServiceRequest[];
@@ -23,7 +24,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   const fieldId = useId();
   const { showToast } = useToast();
   const [filterType, setFilterType] = useState<string>("ALL");
-  const [filterStatus, setFilterStatus] = useState<string>("ALL");
+  const [filterStatus, setFilterStatus] = useState<string>("OPEN");
   const [editingRequest, setEditingRequest] = useState<ServiceRequest | null>(null);
   const [notesInput, setNotesInput] = useState("");
   const [assigneeInput, setAssigneeInput] = useState("");
@@ -38,8 +39,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
 
   const filtered = requests.filter((r) => {
     if (filterType !== "ALL" && r.type !== filterType) return false;
-    if (filterStatus !== "ALL" && r.status !== filterStatus) return false;
-    return true;
+    return matchesStatus(r.status, filterStatus);
   });
 
   const handleOpenResolutionModal = (req: ServiceRequest) => {
@@ -83,7 +83,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
 
         {/* Category Filters */}
         <div className="flex flex-wrap items-center gap-2">
-          {["ALL", "IT", "MAINTENANCE", "CLEANING"].map((type) => (
+          {["ALL", "IT", "MAINTENANCE", "CLEANING", "OTHER"].map((type) => (
             <button
               key={type}
               onClick={() => setFilterType(type)}
@@ -93,7 +93,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   : "bg-surface-container-lowest text-slate-600 hover:bg-slate-100"
               }`}
             >
-              {type === "ALL" ? t("req.allCategories") : type}
+              {type === "ALL" ? t("req.allCategories") : type === "OTHER" ? t("req.other") : type}
             </button>
           ))}
         </div>
@@ -105,14 +105,15 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
           Статус:
         </span>
         {[
-          { id: "ALL", label: t("req.allStatuses") },
+          { id: "OPEN", label: t("req.open") },
           { id: "PENDING", label: t("req.pending"), badge: "bg-amber-50 text-amber-800" },
           { id: "IN_PROGRESS", label: t("req.inProgress"), badge: "bg-blue-50 text-blue-800" },
           { id: "COMPLETED", label: t("req.completed"), badge: "bg-green-50 text-green-800" },
           { id: "CANCELLED", label: t("req.cancelled"), badge: "bg-slate-100 text-slate-600" },
-        ].filter((s) => !isQueueOnly || !isClosed(s.id)).map((s) => {
+          { id: "ALL", label: t("req.allStatuses") },
+        ].filter((s) => !isQueueOnly || (!isClosed(s.id) && s.id !== "ALL")).map((s) => {
           const isSelected = filterStatus === s.id;
-          const count = s.id === "ALL" ? requests.length : requests.filter((r) => r.status === s.id).length;
+          const count = requests.filter((r) => matchesStatus(r.status, s.id)).length;
           return (
             <button
               key={s.id}
@@ -149,7 +150,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                 <div>
                   <div className="flex justify-between items-start mb-2">
                     <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
-                      {req.type}
+                      {req.type === "OTHER" ? t("req.other") : req.type}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${

@@ -273,7 +273,7 @@
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Номер тикета |
-| `type` | `VARCHAR(30)` | Нет | `requests_type_check`: `IN ('IT', 'MAINTENANCE', 'CLEANING')` | Тип проблемы |
+| `type` | `VARCHAR(30)` | Нет | `requests_type_check`: `IN ('IT', 'MAINTENANCE', 'CLEANING', 'OTHER')` | Тип проблемы |
 | `title` | `VARCHAR(255)` (на томе из `init.sql` — `VARCHAR(200)`) | Нет | — | Краткая суть заявки |
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'`, `requests_status_check`: `IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')` | Статус выполнения |
@@ -537,7 +537,7 @@
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Уникальный идентификатор заявки |
-| `type` | `VARCHAR(30)` | Нет | — (значения проверяет API) | Тип службы: `IT`, `MAINTENANCE`, `CLEANING` |
+| `type` | `VARCHAR(30)` | Нет | — (значения проверяет API) | Тип службы: `IT`, `MAINTENANCE`, `CLEANING`, `OTHER` |
 | `title` | `VARCHAR(255)` | Нет | — | Краткая формулировка проблемы |
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'` | Статус (`PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`) |
@@ -631,4 +631,5 @@
 | `060` | `060_CreateStoryLikes.sql` | BE-265: таблица `story_likes` — лайки сторис, один от пользователя. Существующие данные не меняются. |
 | `061` | `061_AddMusicToStories.sql` | BE-266: необязательный столбец `stories.music_url`. Существующие данные не меняются. |
 | `062` | `062_CreateQuotes.sql` | BE-270: таблица `quotes` и одна цитата — та, что была зашита в приложении. |
+| `063` | `063_AddOtherRequestType.sql` | BE-271: в `requests_type_check` добавлена категория `OTHER` («Другое»). |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

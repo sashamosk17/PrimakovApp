@@ -267,6 +267,19 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       expect(ids(result.value)).toEqual([newer.id, older.id]);
     });
 
+    it("getByCreator — открытые раньше закрытых, даже если старше (BE-271)", async () => {
+      const [open, closed] = await seed(
+        makeRequest(creatorId, { createdAt: at(1) }),
+        makeRequest(creatorId, { createdAt: at(2), status: "COMPLETED" }),
+      );
+
+      const result = await repo.getByCreator(creatorId, { limit: 1, offset: 0 });
+      const rest = await repo.getByCreator(creatorId, { limit: 1, offset: 1 });
+
+      expect(ids(result.value)).toEqual([open.id]);
+      expect(ids(rest.value)).toEqual([closed.id]);
+    });
+
     it("getByCreator и getByType листаются без повторов даже при равном времени создания (BE-157)", async () => {
       const all = await seed(...Array.from({ length: 5 }, () => makeRequest(creatorId)));
       const read = (list: (page: { limit: number; offset: number }) => ReturnType<typeof repo.getByType>) =>

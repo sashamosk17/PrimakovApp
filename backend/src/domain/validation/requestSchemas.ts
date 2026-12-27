@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { integerParam, OFFSET_MAX } from "./paginationSchemas";
 
-const requestType = z.enum(["IT", "MAINTENANCE", "CLEANING"]);
+export const requestType = z.enum(["IT", "MAINTENANCE", "CLEANING", "OTHER"]);
 const requestPriority = z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]);
 const requestStatus = z.enum(["PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"]);
 

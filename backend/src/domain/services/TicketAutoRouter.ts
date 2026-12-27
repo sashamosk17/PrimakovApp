@@ -53,6 +53,12 @@ export class TicketAutoRouter {
           suggestedAssigneeRole: "STAFF",
           defaultAssigneeEmail: "cleaning@primakov.school",
         };
+      case "OTHER":
+        return {
+          department: "Администрация гимназии",
+          suggestedAssigneeRole: "ADMIN",
+          defaultAssigneeEmail: "admin@primakov.school",
+        };
       case "MAINTENANCE":
       default:
         return {

@@ -9,7 +9,7 @@ import {
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { isRequestHandler } from "../../domain/services/requestAccessPolicy";
 import { AuthenticatedRequest } from "../types";
-import { CreateRequestInput, RequestListQuery, UpdateRequestStatusInput } from "../../domain/validation/requestSchemas";
+import { CreateRequestInput, RequestListQuery, UpdateRequestStatusInput, requestType as requestTypeSchema } from "../../domain/validation/requestSchemas";
 import { CreateRequestUseCase } from "../../application/request/CreateRequestUseCase";
 import { GetUserRequestsUseCase } from "../../application/request/GetUserRequestsUseCase";
 import { GetAssignedRequestsUseCase } from "../../application/request/GetAssignedRequestsUseCase";
@@ -171,7 +171,7 @@ export class RequestController {
     const { type } = req.params;
     const requestType = type.toUpperCase() as RequestType;
 
-    if (!["IT", "MAINTENANCE", "CLEANING"].includes(requestType)) {
+    if (!requestTypeSchema.options.includes(requestType)) {
       return res.status(400).json({
         status: "error",
         error: { message: "Invalid request type" },

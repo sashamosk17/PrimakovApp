@@ -84,7 +84,7 @@ export interface ActivityPoint {
 
 export interface ServiceRequest {
   id: string;
-  type: "IT" | "MAINTENANCE" | "CLEANING";
+  type: "IT" | "MAINTENANCE" | "CLEANING" | "OTHER";
   title: string;
   description: string;
   status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";

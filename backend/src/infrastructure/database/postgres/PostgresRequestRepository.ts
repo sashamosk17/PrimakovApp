@@ -113,7 +113,7 @@ export class PostgresRequestRepository implements IRequestRepository {
                room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
         FROM requests
         WHERE creator_id = $1
-        ORDER BY created_at DESC, id
+        ORDER BY (${IS_CLOSED}), created_at DESC, id
         LIMIT $2 OFFSET $3
       `;
 
