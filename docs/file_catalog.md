@@ -397,8 +397,8 @@
 | `main/notification_center_screen.dart` | Экран In-App Центра уведомлений с фильтрацией (срочные, дедлайны 24ч, расписание) и статусами прочтения. |
 | `main/grades_screen.dart` | Экран оценок: средний балл, предметы, веса работ (1/1.5/2). |
 | `main/grades/grade_calculator_sheet.dart` | Лист «Расчёт оценки»: оценки 2–5 с коэффициентом 1–3, новый балл и итог. Тесты — `flutter/test/grade_calculator_test.dart`. |
-| `house_standings_screen.dart` | Экран Лиги Домов: турнирная таблица (Север, Юг, Восток, Запад), баланс очков, карточки и аудит начислений. |
-| `boarding_pass_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
+| `main/house_cup_screen.dart` | Экран Лиги Домов: турнирная таблица (Север, Юг, Восток, Запад), баланс очков, карточки и аудит начислений. |
+| `main/boarding_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
 | `canteen_menu_screen.dart` | Меню столовой: вкладки приёмов пищи следуют за прокруткой, на широком экране — состав, БЖУ и аллергены. Тесты — `flutter/test/canteen_menu_test.dart`. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
 | `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py` (корпус B — `demo_building_b.py`, общее — `indoor_builder.py`), их проверяют `test/campus_map/demo_plans_test.dart` и `demo_plans_screen_test.dart`. |

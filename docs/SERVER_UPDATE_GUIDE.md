@@ -192,3 +192,16 @@ cat /root/Primakov_App/backend/src/infrastructure/database/migrations/028_Create
 cat /root/Primakov_App/backend/src/infrastructure/database/migrations/029_SeedComprehensiveSyntheticData.sql | docker compose -f docker-compose.prod.yml exec -T postgres psql -U primakov -d primakovapp
 ```
 
+
+## Демо-данные на сервере
+
+Только пока на сервере демо-данные (`DEMO_MODE=true`):
+
+```bash
+cd /root/Primakov_App/backend
+docker compose -f docker-compose.prod.yml exec backend npm run seed:demo -- --use-existing-accounts
+```
+
+Ключ `--use-existing-accounts` нужен этому серверу: его демо-учётки заведены раньше сидов и имеют другие id.
+
+После команды у `admin@primakov.school` снова общеизвестный пароль. Сервер открыт в интернет, поэтому сразу войдите в панель и смените его. Повторный запуск вернёт демо-пароль.

@@ -82,6 +82,7 @@ graph TD
 | **EditProfileScreen** | [edit_profile_screen.dart](../flutter/lib/screens/main/edit_profile_screen.dart) | Редактирование личных данных: имя, фамилия, дата рождения (с DatePicker), номер телефона, Telegram никнейм. | `userProvider`, `authProvider`. | Предзаполнение текущих значений, валидация непустых полей; обновление состояния в `authProvider`. |
 | **ChangePasswordScreen**| [change_password_screen.dart](../flutter/lib/screens/main/change_password_screen.dart)| Смена пароля из профиля; режим `forced: true` — обязательная смена временного пароля после входа (ACC-01): `main.dart` показывает его вместо `MainNavigator`, пока `user.mustChangePassword`; назад уйти нельзя, есть «Выйти»; временный пароль из входа (только в памяти `AuthState.temporaryPassword`) повторно не спрашивается. | `profileProvider` → `AuthNotifier.applyPasswordChange` сохраняет новый токен. | Политика как на сервере (`utils/password_policy.dart`), RU/EN. |
 | **SettingsScreen** | [settings_screen.dart](../flutter/lib/screens/main/settings_screen.dart) | Настройки уведомлений (пуши, дедлайны, расписание), переключение темы, информация о версии приложения. | `uiProvider`, `isDarkModeProvider`. | Мгновенное сохранение в `SharedPreferences`. |
+| **NotificationCenterScreen** | [notification_center_screen.dart](../flutter/lib/screens/main/notification_center_screen.dart) | Центр уведомлений, открывается колокольчиком на главной, в расписании и дедлайнах: фильтры, «Прочитать все», «Очистить все». Список пока зашит в код, с сервером не связан (FL-23). | `notificationProvider` | — |
 
 ### 2.3. Вспомогательные функциональные экраны (`screens/`)
 | Экран | Файл | Ответственность | Состояние и Сервисы |
@@ -299,13 +300,14 @@ graph TD
 | **UsersView** | [UsersView.tsx](../admin-web/src/features/users/UsersView.tsx) | Реестр пользователей: фильтры по ролям (в т.ч. «Сотрудники»; роль `STAFF` выбирается при создании и изменении учётки, при входе в панель `STAFF` видит только «Заявки», BE-76), активация/деактивация, модалка детального профиля, экспорт и импорт CSV. |
 | **RequestsView** | [RequestsView.tsx](../admin-web/src/pages/RequestsView.tsx) | Сервисный Helpdesk: канбан/реестр тикетов, смена статусов, добавление заметок; у `COMPLETED`/`CANCELLED` кнопки статусов скрыты, отказ сервера показывается в тосте. `STAFF` (BE-76) видит только активную очередь (`GET /api/requests/active`), меняет статус и заметку (`PATCH /api/requests/:id/status`), без назначения исполнителя; остальные разделы скрыты, их данные не запрашиваются. Выбор экранов и маршрутов по роли — `src/access.ts`, тест `admin-web/tests/access.test.ts` (`npm test`). |
 | **RatingsView** | [RatingsView.tsx](../admin-web/src/pages/RatingsView.tsx) | Мониторинг оценок педагогов с прозрачным аудитом для администрации. |
+| **AuditLogView** | [AuditLogView.tsx](../admin-web/src/pages/AuditLogView.tsx) | Журнал аудита: кто и что менял; фильтр по виду записи, поиск по действию, пользователю, id и IP, обновление вручную. |
 
 ### 7.2. Локализация и мультиязычность
 - Контекст [LanguageContext.tsx](../admin-web/src/context/LanguageContext.tsx) обеспечивает мгновенное переключение языка интерфейса (RU / EN) без перезагрузки страницы. В отдельных формах ещё остаются русские подписи в режиме EN.
 
 ## Изменения по аудиту от 21.12.2026
 
-Состояния расписания и меню привязаны к дате школы, оценки — к пользователю и триместру. Для локального запуска передайте `--dart-define=API_BASE_URL=http://127.0.0.1:13000/api`. [Протокол](frontend-audit/19-completion.md)
+Состояния расписания и меню привязаны к дате школы, оценки — к пользователю и триместру. Для локального запуска передайте `--dart-define=API_BASE_URL=http://127.0.0.1:13000/api`.
 
 ## Изменения по аудиту интерфейса · партия 1
 
