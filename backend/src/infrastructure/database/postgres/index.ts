@@ -10,6 +10,7 @@ export { PostgresScheduleRepository } from "./PostgresScheduleRepository";
 export { PostgresDeadlineRepository } from "./PostgresDeadlineRepository";
 export { PostgresRatingRepository } from "./PostgresRatingRepository";
 export { PostgresStoryRepository } from "./PostgresStoryRepository";
+export { PostgresQuoteRepository } from "./PostgresQuoteRepository";
 export { PostgresAnnouncementRepository } from "./PostgresAnnouncementRepository";
 export { PostgresRoomRepository } from "./PostgresRoomRepository";
 export { PostgresRequestRepository } from "./PostgresRequestRepository";

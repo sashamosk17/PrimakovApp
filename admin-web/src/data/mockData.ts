@@ -9,6 +9,7 @@ import type {
   Schedule,
   Story,
   StoryLike,
+  Quote,
   HouseStanding,
   HouseTransaction,
   BoardingRosterItem,
@@ -286,6 +287,11 @@ export const MOCK_SCHEDULES: Schedule[] = [
       { id: "les-11", subject: "Информатика", teacherId: "usr-teach-22", teacherName: "Глеб Николаев", startTime: "10:00", endTime: "10:45", room: "502", floor: 5, hasHomework: true },
     ],
   },
+];
+
+export const MOCK_QUOTES: Quote[] = [
+  { id: "quote-1", text: "Учиться побеждать, оставаясь человеком — главная цель гимназиста.", author: "Гимназия им. Е.М. Примакова", createdAt: "2026-09-01T09:00:00Z" },
+  { id: "quote-2", text: "Век живи — век учись.", author: "Русская пословица", createdAt: "2026-09-02T09:00:00Z" },
 ];
 
 export const MOCK_STORIES: Story[] = [

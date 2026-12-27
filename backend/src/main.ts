@@ -15,6 +15,7 @@ import { scheduleRoutes } from "./presentation/routes/scheduleRoutes";
 import { deadlineRoutes } from "./presentation/routes/deadlineRoutes";
 import { ratingRoutes } from "./presentation/routes/ratingRoutes";
 import { storyRoutes } from "./presentation/routes/storyRoutes";
+import { quoteRoutes } from "./presentation/routes/quoteRoutes";
 import { announcementRoutes } from "./presentation/routes/announcementRoutes";
 import { roomRoutes } from "./presentation/routes/roomRoutes";
 import { campusRoutes } from "./presentation/routes/campusRoutes";
@@ -55,6 +56,7 @@ import {
   PostgresDeadlineRepository,
   PostgresRatingRepository,
   PostgresStoryRepository,
+  PostgresQuoteRepository,
   PostgresAnnouncementRepository,
   PostgresRoomRepository,
   PostgresIndoorMapRepository,
@@ -116,6 +118,7 @@ async function startServer() {
     const deadlineRepository = new PostgresDeadlineRepository(pool);
     const announcementRepository = new PostgresAnnouncementRepository(pool);
     const storyRepository = new PostgresStoryRepository(pool);
+    const quoteRepository = new PostgresQuoteRepository(pool);
     const ratingRepository = new PostgresRatingRepository(pool);
     const roomRepository = new PostgresRoomRepository(pool);
     const indoorMapRepository = new PostgresIndoorMapRepository(pool);
@@ -245,6 +248,7 @@ async function startServer() {
     app.use("/api/notifications", notificationRoutes(userNotificationRepository));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
     app.use("/api/stories", storyRoutes(storyRepository, auditRepository));
+    app.use("/api/quotes", quoteRoutes(quoteRepository, auditRepository));
     app.use("/api/announcements", announcementRoutes(announcementRepository));
     app.use("/api/rooms", roomRoutes(roomRepository, { demoMode, schedule: { scheduleRepository, userRepository } }));
     app.use("/api/campus", campusRoutes(indoorMapRepository, { demoMode }));

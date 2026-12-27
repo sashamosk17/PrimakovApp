@@ -18,6 +18,7 @@ import { RequestsView } from "./pages/RequestsView";
 import { RatingsView } from "./pages/RatingsView";
 import { AnnouncementsView } from "./features/announcements/AnnouncementsView";
 import { StoriesView } from "./pages/StoriesView";
+import { QuotesView } from "./features/quotes/QuotesView";
 import { HousesView } from "./pages/HousesView";
 import { BoardingView } from "./pages/BoardingView";
 import { ScheduleView } from "./pages/ScheduleView";
@@ -1018,6 +1019,8 @@ function Workspace() {
                 onLoadLikes={loadStoryLikes}
               />
             )}
+
+            {activeTab === "quotes" && <QuotesView isDemoMode={isDemoMode} />}
 
             {activeTab === "houses" && (
               <HousesView

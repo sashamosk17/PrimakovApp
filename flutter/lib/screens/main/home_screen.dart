@@ -18,6 +18,7 @@ import '../../providers/deadline_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../providers/announcement_provider.dart';
 import '../../providers/canteen_provider.dart';
+import '../../providers/quote_provider.dart';
 import '../../models/api_models.dart';
 import '../../config/app_spacing.dart';
 import '../../config/app_typography.dart';
@@ -35,18 +36,11 @@ import '../../config/app_localizations.dart';
 import '../../widgets/appear.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'home/news_card.dart';
+import 'home/quote_card.dart';
 import '../../widgets/tap_target.dart';
 import '../../widgets/centered_sliver.dart';
 
 part 'home/cards.dart';
-
-final quoteProvider = Provider<Quote>((ref) {
-  return Quote(
-    id: '1',
-    text: 'Учиться побеждать, оставаясь человеком — главная цель гимназиста.',
-    author: 'Гимназия им. Е.М. Примакова',
-  );
-});
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -80,6 +74,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     ref.read(announcementProvider.notifier).fetchAnnouncements();
     if(initial)return;
+    ref.invalidate(quoteProvider);
     final date=ref.read(schoolDayProvider);
     await Future.wait([
       ref.read(scheduleDayProvider(date).notifier).fetchSchedule(userId,date),
@@ -180,7 +175,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 4: Quote Card
-                      Appear(delay: const Duration(milliseconds: 240), child: _buildQuoteCard()),
+                      Appear(delay: const Duration(milliseconds: 240), child: const QuoteCard()),
 
                       // Spacing for Floating Frosted BottomBar
                       const SizedBox(height: 90),
@@ -834,77 +829,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildNewsCard() {
     return const NewsCard();
   }
-
-  Widget _buildQuoteCard() {
-    final loc = AppLocalizations.of(context);
-    final quote = ref.watch(quoteProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.darkSurfaceContainerLow
-            : AppColors.primary.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-        border: Border.all(
-          color: isDark
-              ? AppColors.darkSubtleBorder
-              : AppColors.primary.withOpacity(0.12),
-          width: 1,
-        ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                LucideIcons.quote,
-                color: isDark ? AppColors.darkPrimary : AppColors.primary,
-                size: 24,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                loc.quoteThought,
-                style: AppTypography.microBadge.copyWith(
-                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            quote.text,
-            style: TextStyle(
-              fontFamily: 'Manrope',
-              fontSize: 15,
-              color: isDark ? AppColors.darkTextPrimary : AppColors.onSurface,
-              fontStyle: FontStyle.italic,
-              fontWeight: FontWeight.w600,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '— ${quote.author}',
-            style: TextStyle(
-              fontFamily: 'Manrope',
-              fontSize: 12,
-              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-
-
-
 
   Widget _buildBoardingHomeWidget() {
     final loc = AppLocalizations.of(context);

@@ -348,6 +348,18 @@ describeWithDb("seedDemo на чистой БД", () => {
       expect(await count("SELECT title FROM stories WHERE title LIKE 'Демо:%' GROUP BY title HAVING count(*) > 1")).toBe(0);
       expect(await count("SELECT id FROM stories WHERE title LIKE 'Демо:%'")).toBe(summary.stories);
     });
+
+    it("цитаты «Мысли дня» добавлены, правку администратора повторный запуск не затирает (BE-270)", async () => {
+      await pool.query("UPDATE quotes SET text = 'Правка' WHERE text = 'Век живи — век учись.'");
+      const before = await count("SELECT id FROM quotes");
+
+      const summary = await seedDemo(pool, true, today);
+
+      expect(summary.quotes).toBe(0);
+      expect(before).toBeGreaterThan(5);
+      expect(await count("SELECT id FROM quotes")).toBe(before);
+      expect(await count("SELECT id FROM quotes WHERE text = 'Правка'")).toBe(1);
+    });
   });
 
   it("разблокирует и возвращает удалённую демо-учётку", async () => {

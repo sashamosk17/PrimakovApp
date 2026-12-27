@@ -229,6 +229,14 @@ export interface Story {
   linkText?: string;
 }
 
+/** Цитата «Мысли дня» (BE-270). */
+export interface Quote {
+  id: string;
+  text: string;
+  author: string | null;
+  createdAt: string;
+}
+
 export interface HouseStanding {
   house: string;
   totalPoints: number;
