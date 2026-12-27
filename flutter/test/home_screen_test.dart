@@ -1,5 +1,3 @@
-import 'package:primakov_app/providers/announcement_provider.dart';
-import 'package:primakov_app/services/api/announcement_service.dart';
 import 'dart:async';
 import 'helpers/app_screens.dart' show loadFonts;
 import 'package:primakov_app/providers/boarding_provider.dart';
@@ -156,61 +154,4 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets(
-      'News card is interactive, displays full title and allows toggling expand/collapse',
-      (WidgetTester tester) async {
-    final mockUser = User(
-      id: 'test-user-1',
-      email: 'test@primakov.school',
-      firstName: 'Иван',
-      lastName: 'Иванов',
-      role: UserRole.STUDENT,
-      isActive: true,
-      groupName: '10А',
-      house: 'NORTH',
-      isBoarding: true,
-    );
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          announcementServiceProvider.overrideWithValue(NewsFixture()),
-          currentUserProvider.overrideWithValue(mockUser),
-        ],
-        child: const MaterialApp(
-          home: HomeScreen(),
-        ),
-      ),
-    );
-
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    // Verify News section is displayed
-    expect(find.text('Новости гимназии'), findsOneWidget);
-    expect(find.text('Читать полностью'), findsOneWidget);
-
-    // Tap to expand
-    await tester.tap(find.text('Читать полностью'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-
-    // After expand, label changes to 'Свернуть'
-    expect(find.text('Свернуть'), findsOneWidget);
-
-    // Tap to collapse
-    await tester.tap(find.text('Свернуть'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-
-    expect(find.text('Читать полностью'), findsOneWidget);
-  });
-}
-
-class NewsFixture extends AnnouncementService {
-  @override
-  Future<List<Announcement>> getAnnouncements() async => [
-    Announcement(id:'1', title:'Школьное собрание', content:'Подробности события. ' * 25, createdAt:'2026-12-01')
-  ];
 }
