@@ -64,7 +64,7 @@ graph TD
 ### 2.1. Группа авторизации (`screens/auth/`)
 | Экран | Файл | Ответственность | Используемые Providers | Вызываемые Actions / Маршруты |
 | :--- | :--- | :--- | :--- | :--- |
-| **LoginScreen** | [login_screen.dart](../flutter/lib/screens/auth/login_screen.dart) | Ввод email и пароля, валидация, анимация логотипа, вход в систему. | `authProvider`, `isDarkModeProvider` | `ref.read(authProvider.notifier).login(email, pass)`. Самостоятельной регистрации нет: под формой текст «Аккаунт выдаёт гимназия» (ключ `accountIssuedBySchool`). |
+| **LoginScreen** | [login_screen.dart](../flutter/lib/screens/auth/login_screen.dart) | Ввод email и пароля, валидация, анимация логотипа, вход в систему. | `authProvider`, `isDarkModeProvider` | `ref.read(authProvider.notifier).login(email, pass)`. На планшете форма по центру, не шире 420. Самостоятельной регистрации нет: под формой текст «Аккаунт выдаёт гимназия» (ключ `accountIssuedBySchool`). |
 
 ### 2.2. Основные экраны и вкладки (`screens/main/`)
 | Экран | Файл | Ответственность | Состояние и Виджеты | Граничные состояния (Edge cases) |
