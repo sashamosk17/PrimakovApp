@@ -243,7 +243,8 @@ void main() {
     test('от главного входа есть путь в оба корпуса, и по улице он не идёт сквозь здания', () {
       final map = DemoPackage.campus();
       final walls = [
-        for (final p in [for (final o in map.objects) ...o.parts, ...map.context])
+        // В этом вымышленном пакете крытого перехода нет: улица идёт там, где он стоит. Настоящие планы — в demo_plans_test
+        for (final p in [for (final o in map.objects) if (o.id != 'passage') ...o.parts, ...map.context])
           for (var i = 0; i < p.points.length; i++) (p.points[i], p.points[(i + 1) % p.points.length]),
       ];
       bool crosses(Offset a, Offset b, (Offset, Offset) w) =>

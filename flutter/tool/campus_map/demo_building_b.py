@@ -221,12 +221,12 @@ def first():
         f.way('a-mid', gap)
     f.node('sports', middle(*SPORTS_GATE))
 
-    # Тамбур между сценой и блоком искусства: здесь переход в корпус A
-    ring = [(-37.4, -47), (-20.5, -46), (-31.8, -28.4), (-32.4, -28.6)]
+    # Крытый переход: от торца корпуса A до тамбура между сценой и блоком искусства
+    ring = [(-33.93, -52.54), (-29.23, -49.76), (-20.5, -46), (-31.8, -28.4), (-32.4, -28.6), (-37.4, -47)]
     f.outlines.append(ring)
     wall = f.port(art, 'to-arts', (0, .5), (0, 2.5))
-    f.space('passage-a', 'corridor', ring, doors=[((-30.7, -46.6), (-28.7, -46.49)), wall], block='arts')
-    f.node('to-a', (-29.7, -46.54))
+    f.space('passage-a', 'corridor', ring, doors=[((-31.4, -51.04), (-29.67, -50.02)), wall], block='arts')
+    f.node('to-a', (-30.54, -50.53))
     f.node('to-a-1', (-31.7, -31.6))
     f.way('to-a', 'to-a-1', 'to-arts')
     f.spaces[0]['doors'] = [[*a, *b] for a, b in [*opened, SPORTS_GATE]]
