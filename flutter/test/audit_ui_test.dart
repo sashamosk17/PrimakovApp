@@ -158,7 +158,7 @@ void main() {
     var pressed = false;
     await tester.pumpWidget(app(
         Scaffold(body: NotificationBellIcon(onPressed: () => pressed = true))));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.byTooltip('Notifications'), findsOneWidget);
     await tester.tap(find.byTooltip('Notifications'));
     expect(pressed, isTrue);

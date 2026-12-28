@@ -82,7 +82,7 @@ graph TD
 | **EditProfileScreen** | [edit_profile_screen.dart](../flutter/lib/screens/main/edit_profile_screen.dart) | Редактирование личных данных: имя, фамилия, дата рождения (с DatePicker), номер телефона, Telegram никнейм. | `userProvider`, `authProvider`. | Предзаполнение текущих значений, валидация непустых полей; обновление состояния в `authProvider`. |
 | **ChangePasswordScreen**| [change_password_screen.dart](../flutter/lib/screens/main/change_password_screen.dart)| Смена пароля из профиля; режим `forced: true` — обязательная смена временного пароля после входа (ACC-01): `main.dart` показывает его вместо `MainNavigator`, пока `user.mustChangePassword`; назад уйти нельзя, есть «Выйти»; временный пароль из входа (только в памяти `AuthState.temporaryPassword`) повторно не спрашивается. | `profileProvider` → `AuthNotifier.applyPasswordChange` сохраняет новый токен. | Политика как на сервере (`utils/password_policy.dart`), RU/EN. |
 | **SettingsScreen** | [settings_screen.dart](../flutter/lib/screens/main/settings_screen.dart) | Настройки уведомлений (пуши, дедлайны, расписание), переключение темы, информация о версии приложения. | `uiProvider`, `isDarkModeProvider`. | Мгновенное сохранение в `SharedPreferences`. |
-| **NotificationCenterScreen** | [notification_center_screen.dart](../flutter/lib/screens/main/notification_center_screen.dart) | Центр уведомлений, открывается колокольчиком на главной, в расписании и дедлайнах: фильтры, «Прочитать все», «Очистить все». Список пока зашит в код, с сервером не связан (FL-23). | `notificationProvider` | — |
+| **NotificationCenterScreen** | [notification_center_screen.dart](../flutter/lib/screens/main/notification_center_screen.dart) | Центр уведомлений, открывается колокольчиком на главной, в расписании и дедлайнах: фильтры, «Прочитать все», «Показать ещё» (по 50), обновление жестом. Счётчик колокольчика — `unreadCount` сервера; список обновляется и при возврате в приложение. | `notificationProvider` | `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` |
 
 ### 2.3. Вспомогательные функциональные экраны (`screens/`)
 | Экран | Файл | Ответственность | Состояние и Сервисы |
@@ -200,7 +200,7 @@ graph TD
 3. **`deadline_service.dart`**:
    - `getDeadlines({userId})` $\rightarrow$ `GET /api/deadlines`
    - `createDeadline(deadline)` $\rightarrow$ `POST /api/deadlines`
-   - `completeDeadline(id)` $\rightarrow$ `PATCH /api/deadlines/$id/complete`
+   - `setStatus(id, status)` $\rightarrow$ `PATCH /api/deadlines/$id/complete` с целевым статусом; срок отправляется в UTC, показывается через `Deadline.dueAt` (местное время)
 4. **`rating_service.dart`**:
    - `getRatings()` $\rightarrow$ `GET /api/ratings`
    - `rateTeacher(teacherId, rate, comment)` $\rightarrow$ `POST /api/ratings`

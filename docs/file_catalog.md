@@ -374,6 +374,7 @@
 | `auth_service.dart` | HTTP-клиент для входа (`/api/auth/login`). |
 | `schedule_service.dart` | HTTP-клиент для получения расписания по `userId` и `groupId`. |
 | `deadline_service.dart` | HTTP-клиент для создания, чтения и завершения дедлайнов. |
+| `notification_service.dart` | HTTP-клиент уведомлений: страница списка, отметка одного и всех. Тесты — `flutter/test/notification_center_test.dart`. |
 | `rating_service.dart` | HTTP-клиент для отправки оценки преподавателю и чтения рейтинга. |
 | `canteen_service.dart` | HTTP-клиент для загрузки меню столовой по датам и приемам пищи. |
 | `request_service.dart` | HTTP-клиент для создания и смены статуса тикетов техподдержки. |
