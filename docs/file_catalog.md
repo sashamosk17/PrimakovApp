@@ -46,7 +46,7 @@
 | backend/src/domain/storage/IMediaStorage.ts, infrastructure/storage/FileMediaStorage.ts | Хранилище загруженных файлов на диске. | — |
 | backend/src/presentation/routes/mediaRoutes.ts, storyMusicUpload.ts | Раздача `/media/stories` и приём файла. | — |
 | admin-web/src/components/StoryMusicField.tsx | Поле «Музыка» формы истории: файл или ссылка. | — |
-| backend/src/domain/spreadsheet/ISpreadsheet.ts, infrastructure/spreadsheet/XlsxSpreadsheet.ts, readSheetIsolated.ts | BE-279: чтение и запись `.xlsx`; разбор — в отдельном процессе с пределом памяти и времени. | — |
+| backend/src/domain/spreadsheet/ISpreadsheet.ts, infrastructure/spreadsheet/XlsxSpreadsheet.ts, readSheetIsolated.ts, repackZip.ts | BE-279: чтение и запись `.xlsx`; разбор — в отдельном процессе с пределом памяти и времени. | — |
 | backend/src/application/import/sheetTable.ts | Общий разбор листа импорта: шапка, строки, пределы. | — |
 | backend/src/application/story/ImportStoriesUseCase.ts, storyImportSheet.ts, presentation/routes/storyImport.ts | Импорт историй: шаблон, предпросмотр, подтверждение. | — |
 | admin-web/src/components/ExcelImportDialog.tsx, src/api/storyImport.ts | Диалог импорта из Excel. | — |

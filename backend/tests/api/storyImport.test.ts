@@ -5,7 +5,7 @@ import { readSheet } from "read-excel-file/node";
 import { storyRoutes } from "../../src/presentation/routes/storyRoutes";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { MockStoryRepository } from "../../src/infrastructure/database/memory/MockStoryRepository";
-import { declaredUnpackedBytes, XlsxSpreadsheet } from "../../src/infrastructure/spreadsheet/XlsxSpreadsheet";
+import { XlsxSpreadsheet } from "../../src/infrastructure/spreadsheet/XlsxSpreadsheet";
 import type { AuditLogEntry, IAuditRepository } from "../../src/domain/repositories/IAuditRepository";
 import { Result } from "../../src/shared/Result";
 import { signToken } from "../../src/shared/utils/jwt";
@@ -163,17 +163,6 @@ describe("Story import from Excel", () => {
     expect(res.status).toBe(413);
   });
 
-  it("rejects an archive that declares an oversized content", async () => {
-    const { post } = setup();
-    const file = await workbook([good]);
-    // Запись центрального каталога zip: распакованный размер — по смещению 24
-    file.writeUInt32LE(0x7fffffff, file.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24);
-
-    const res = await post("/preview", file);
-
-    expect(res.body.error.code).toBe("IMPORT_INVALID_FILE");
-  });
-
   it("survives a tiny file whose one far cell would exhaust the memory", async () => {
     const { post } = setup();
     // Разрежённый лист: читатель строит плотный массив строк × колонок
@@ -185,16 +174,6 @@ describe("Story import from Excel", () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("IMPORT_INVALID_FILE");
   }, 60000);
-
-  it("counts a zip header hidden right after a fake one", () => {
-    const signature = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
-    const file = Buffer.alloc(120);
-    signature.copy(file, 0);
-    signature.copy(file, 30);
-    file.writeUInt32LE(0x7fffffff, 30 + 24);
-
-    expect(declaredUnpackedBytes(file)).toBeGreaterThanOrEqual(0x7fffffff);
-  });
 
   it("does not copy a long text repeated in many cells into the answer", async () => {
     const { post } = setup();
