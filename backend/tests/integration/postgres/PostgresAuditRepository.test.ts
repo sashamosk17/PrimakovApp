@@ -173,3 +173,62 @@ describeWithDb("PostgresAuditRepository (Postgres)", () => {
     expect((await repo.getEntityIdsSince("X", day(1))).isFailure).toBe(true);
   });
 });
+
+describeWithDb("PostgresAuditRepository: имена объектов и фильтры (BE-288)", () => {
+  let db: PgTestDatabase;
+  let repo: PostgresAuditRepository;
+  const admin = randomUUID();
+  const student = randomUUID();
+  const requestId = randomUUID();
+  const departure = randomUUID();
+
+  beforeAll(async () => {
+    db = await createTestDatabase("audit_subjects");
+    repo = new PostgresAuditRepository(db.pool);
+    for (const [id, email, first, last, role] of [
+      [admin, "admin@example.org", "Анна", "Смирнова", "ADMIN"],
+      [student, "s@example.org", "Пётр", "Иванов", "STUDENT"],
+    ]) {
+      await db.pool.query(
+        `INSERT INTO users (id, email, password_hash, first_name, last_name, role, created_at, updated_at)
+         VALUES ($1, $2, 'hash', $3, $4, $5, NOW(), NOW())`,
+        [id, email, first, last, role],
+      );
+    }
+    await db.pool.query(
+      `INSERT INTO requests (id, type, title, description, creator_id) VALUES ($1, 'IT', 'Проектор', 'Не включается', $2)`,
+      [requestId, admin],
+    );
+    await db.pool.query(
+      `INSERT INTO boarding_departure_marks (id, student_id, group_name, departed, marked_by, marked_at)
+       VALUES ($1, $2, '10-А', true, $3, NOW())`,
+      [departure, student, admin],
+    );
+    await repo.record({ userId: admin, action: "UPDATE_REQUEST", entity: "REQUEST", entityId: requestId });
+    await repo.record({ userId: null, action: "SLA_BREACH_DETECTED", entity: "REQUEST", entityId: requestId });
+  }, 180_000);
+  afterAll(() => db?.drop(), 180_000);
+
+  it("находит объекты по id из разных таблиц; не-UUID и пропавшие пропускает", async () => {
+    const result = await repo.getSubjects([requestId, departure, student, "[invalid]", randomUUID()]);
+
+    expect(result.value).toEqual({
+      [requestId]: { kind: "REQUEST", title: "Проектор", detail: "Не включается" },
+      [departure]: { kind: "DEPARTURE", title: "Пётр Иванов" },
+      [student]: { kind: "USER", title: "Пётр Иванов" },
+    });
+  });
+
+  it("перечисляет авторов и действия журнала", async () => {
+    expect((await repo.getFilterOptions()).value).toEqual({
+      actors: [{ id: admin, name: "Анна Смирнова" }],
+      actions: ["SLA_BREACH_DETECTED", "UPDATE_REQUEST"],
+    });
+  });
+
+  it("beforeDate не включает саму границу", async () => {
+    const [latest] = (await repo.getRecent({ limit: 1 })).value!;
+
+    expect((await repo.count({ beforeDate: latest.createdAt })).value).toBeLessThan(2);
+  });
+});

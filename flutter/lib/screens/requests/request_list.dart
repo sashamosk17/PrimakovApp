@@ -11,23 +11,52 @@ import '../../providers/request_provider.dart';
 import '../../providers/room_provider.dart';
 import 'request_style.dart';
 
-/// Свои заявки: сначала активные, затем завершённые.
-class RequestList extends ConsumerWidget {
+enum _Filter {
+  open('reqFilterOpen'),
+  completed('reqFilterCompleted'),
+  cancelled('reqFilterCancelled'),
+  all('reqFilterAll');
+
+  const _Filter(this.label);
+
+  final String label;
+
+  bool matches(SupportRequest request) => switch (this) {
+        open => request.isActive,
+        completed => request.status == RequestStatus.COMPLETED,
+        cancelled => request.status == RequestStatus.CANCELLED,
+        all => true,
+      };
+}
+
+/// Свои заявки: по умолчанию только невыполненные, остальные — по фильтру.
+class RequestList extends ConsumerStatefulWidget {
   const RequestList({super.key, required this.onRefresh, required this.onCreate});
 
   final Future<void> Function() onRefresh;
   final VoidCallback onCreate;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RequestList> createState() => _RequestListState();
+}
+
+class _RequestListState extends ConsumerState<RequestList> {
+  _Filter _filter = _Filter.open;
+
+  @override
+  Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final state = ref.watch(requestProvider);
     final rooms = {for (final room in ref.watch(roomProvider).rooms ?? const <Room>[]) room.id: room.number};
-    final active = state.requests.where((r) => r.isActive).toList();
-    final closed = state.requests.where((r) => !r.isActive).toList();
+    final shown = state.requests.where(_filter.matches).toList();
+    final active = shown.where((r) => r.isActive).toList();
+    final closed = shown.where((r) => !r.isActive).toList();
+    // Заголовки нужны, только когда открытые и закрытые идут вместе
     final rows = <Object>[
-      if (active.isNotEmpty) ...[loc.translate('reqActive'), ...active],
-      if (closed.isNotEmpty) ...[loc.translate('reqClosed'), ...closed],
+      if (_filter != _Filter.all) ...shown else ...[
+        if (active.isNotEmpty) ...[loc.translate('reqActive'), ...active],
+        if (closed.isNotEmpty) ...[loc.translate('reqClosed'), ...closed],
+      ],
     ];
     final side = requestSidePadding(context);
 
@@ -36,16 +65,17 @@ class RequestList extends ConsumerWidget {
       child: Column(
         children: [
           if (state.isLoading) const LinearProgressIndicator(),
-          if (state.error != null) _Retry(message: state.error, retry: onRefresh),
+          if (state.error != null) _Retry(message: state.error, retry: widget.onRefresh),
+          if (state.requests.isNotEmpty) _filters(side),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: onRefresh,
+              onRefresh: widget.onRefresh,
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(side, AppSpacing.sm, side, AppSpacing.lg),
                 itemCount: rows.length + 1,
                 itemBuilder: (context, index) {
-                  if (index == rows.length) return _footer(context, ref, state);
+                  if (index == rows.length) return _footer(state, nothingShown: shown.isEmpty);
                   final row = rows[index];
                   return row is SupportRequest
                       ? _RequestCard(row, room: rooms[row.roomId], key: ValueKey(row.id))
@@ -59,14 +89,43 @@ class RequestList extends ConsumerWidget {
     );
   }
 
-  Widget _footer(BuildContext context, WidgetRef ref, RequestState state) {
+  Widget _filters(double side) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.fromLTRB(side, AppSpacing.sm, side, 0),
+        child: Row(
+          children: [
+            for (final filter in _Filter.values)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(AppLocalizations.of(context).translate(filter.label)),
+                  selected: _filter == filter,
+                  onSelected: (_) => setState(() => _filter = filter),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _footer(RequestState state, {required bool nothingShown}) {
+    final loc = AppLocalizations.of(context);
     if (state.requests.isEmpty) {
-      return state.isLoading || state.error != null ? const SizedBox.shrink() : _Empty(onCreate: onCreate);
+      return state.isLoading || state.error != null ? const SizedBox.shrink() : _Empty(onCreate: widget.onCreate);
     }
-    if (!state.hasMore) return const SizedBox.shrink();
-    return TextButton(
-      onPressed: state.isLoading ? null : () => ref.read(requestProvider.notifier).fetchUserRequests(more: true),
-      child: Text(AppLocalizations.of(context).translate('reqMore')),
+    return Column(
+      children: [
+        if (nothingShown)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 48),
+            child: Text(loc.translate('reqFilterEmpty'), style: TextStyle(color: requestSecondary(context))),
+          ),
+        // Закрытые идут после открытых, поэтому могут быть на следующей странице
+        if (state.hasMore)
+          TextButton(
+            onPressed: state.isLoading ? null : () => ref.read(requestProvider.notifier).fetchUserRequests(more: true),
+            child: Text(loc.translate('reqMore')),
+          ),
+      ],
     );
   }
 }
@@ -91,7 +150,7 @@ class _SectionTitle extends StatelessWidget {
       );
 }
 
-class _RequestCard extends StatelessWidget {
+class _RequestCard extends StatefulWidget {
   const _RequestCard(this.request, {super.key, this.room});
 
   final SupportRequest request;
@@ -100,16 +159,27 @@ class _RequestCard extends StatelessWidget {
   final String? room;
 
   @override
+  State<_RequestCard> createState() => _RequestCardState();
+}
+
+class _RequestCardState extends State<_RequestCard> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) {
+    final request = widget.request;
     final loc = AppLocalizations.of(context);
-    final tone = typeTone(context, request.type);
     final created = DateTime.tryParse(request.createdAt)?.toLocal();
     final language = Localizations.localeOf(context).languageCode;
-    final meta = [
-      if (created != null) DateFormat(language == 'en' ? 'MMM d' : 'd MMM', language).format(created),
-      if (room != null) loc.translate('reqRoomShort').replaceAll('{n}', room!),
+    final category = [
+      loc.translate('reqType${request.type.name}'),
+      if (widget.room != null) loc.translate('reqRoomShort').replaceAll('{n}', widget.room!),
     ].join(' · ');
+    final description = request.description.trim();
+    final assignee = request.assigneeName?.trim() ?? '';
     final reply = request.notes?.trim() ?? '';
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final secondary = TextStyle(fontFamily: 'Inter', fontSize: 12, color: requestSecondary(context));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -118,52 +188,52 @@ class _RequestCard extends StatelessWidget {
       child: ExpansionTile(
         shape: const Border(),
         collapsedShape: const Border(),
-        tilePadding: const EdgeInsets.fromLTRB(14, 6, 12, 6),
+        tilePadding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
         childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: tone.background, borderRadius: BorderRadius.circular(12)),
-          child: Icon(tone.icon, size: 20, color: tone.color),
-        ),
-        title: Text(
-          request.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'Manrope',
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
+        onExpansionChanged: (open) => setState(() => _open = open),
+        title: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            _StatusPill(request.status),
+            if (created != null)
+              Text(DateFormat(language == 'en' ? 'MMM d' : 'd MMM', language).format(created), style: secondary),
+          ],
         ),
         subtitle: Padding(
-          padding: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.only(top: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _StatusPill(request.status),
-                  if (meta.isNotEmpty)
-                    Text(meta, style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: requestSecondary(context))),
-                ],
+              Text(
+                request.title,
+                maxLines: _open ? null : 2,
+                overflow: _open ? null : TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: 'Manrope', fontSize: 15, fontWeight: FontWeight.w700, color: onSurface),
               ),
+              const SizedBox(height: 4),
+              Text(category, style: secondary.copyWith(fontWeight: FontWeight.w600)),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  maxLines: _open ? null : 2,
+                  overflow: _open ? null : TextOverflow.ellipsis,
+                  style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: onSurface),
+                ),
+              ],
+              if (assignee.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(loc.translate('reqAssignee').replaceAll('{name}', assignee), style: secondary),
+              ],
               if (reply.isNotEmpty) _Reply(reply),
             ],
           ),
         ),
         children: [
-          if (request.description.trim().isNotEmpty) ...[
-            Text(loc.translate('reqDetails'), style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 4),
-            Text(request.description),
-            const SizedBox(height: 12),
-          ],
           Text(loc.translate('reqHistory'), style: Theme.of(context).textTheme.labelLarge),
           _History(request.id),
         ],

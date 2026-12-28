@@ -44,6 +44,10 @@
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время последнего обновления профиля |
 | `deleted_at` | `TIMESTAMPTZ` | Да | `NULL` | Метка мягкого удаления |
 
+#### Таблица `user_activity_days` (Дни с заходом, BE-297)
+- `user_id` (UUID, FK → `users`, CASCADE), `day` (DATE, по Москве); ключ `(user_id, day)`, индекс `idx_user_activity_days_day (day)`.
+- Пишется при входе и вместе с `user_sessions.last_active`; времени и адресов страниц нет. Старше 400 дней удаляет `DataRetentionWorker`.
+
 #### Таблица `user_sessions` (Сессии входа, BE-164)
 Миграция: `053_CreateUserSessions.sql`. IP и сам `User-Agent` не хранятся.
 
@@ -195,13 +199,15 @@
 ---
 
 ### 2.6а. Таблица `quotes` («Мысль дня»)
-Миграция: `062_CreateQuotes.sql`.
+Миграции: `062_CreateQuotes.sql`, `066_AddQuoteEnglish.sql` (BE-283: английские текст и автор).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор |
 | `text` | `VARCHAR(500)` | Нет | — | Текст цитаты |
+| `text_en` | `VARCHAR(500)` | Да | `NULL` | Английский текст; `NULL` — перевода нет |
 | `author` | `VARCHAR(120)` | Да | `NULL` | Автор; `NULL` — не указан |
+| `author_en` | `VARCHAR(120)` | Да | `NULL` | Автор по-английски |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Порядок в списке: `created_at, id` |
 
 Удаление настоящее, не мягкое. Кому какая цитата показана, не хранится: выбор вычисляется (BE-270).
@@ -209,7 +215,7 @@
 ---
 
 ### 2.7. Таблица `announcements` (Объявления гимназии)
-Миграции: `005_CreateAnnouncementsTable.sql`, `014_AlignAnnouncementsSchema.sql`.
+Миграции: `005_CreateAnnouncementsTable.sql`, `014_AlignAnnouncementsSchema.sql`, `064_AddAnnouncementAudience.sql` (BE-275: `audience_roles TEXT[]` и `audience_classes TEXT[]`, по умолчанию пустые, — видят все; `expires_on DATE` — последний день показа, `NULL` — без срока). `065_AddAnnouncementEnglish.sql` (BE-276: `title_en VARCHAR(255)`, `content_en TEXT`; NULL — перевода нет).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -273,7 +279,7 @@
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Номер тикета |
-| `type` | `VARCHAR(30)` | Нет | `requests_type_check`: `IN ('IT', 'MAINTENANCE', 'CLEANING')` | Тип проблемы |
+| `type` | `VARCHAR(30)` | Нет | `requests_type_check`: `IN ('IT', 'MAINTENANCE', 'CLEANING', 'OTHER')` | Тип проблемы |
 | `title` | `VARCHAR(255)` (на томе из `init.sql` — `VARCHAR(200)`) | Нет | — | Краткая суть заявки |
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'`, `requests_status_check`: `IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')` | Статус выполнения |
@@ -308,7 +314,7 @@
 ---
 
 ### 2.10. Таблицы `canteen_menu` и `menu_items` (Столовая)
-Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`, `045_AddScheduleAndMenuUniqueness.sql`.
+Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`, `045_AddScheduleAndMenuUniqueness.sql`, `068_CreateDishes.sql`, `069_CreateMenuPresets.sql`.
 
 #### Таблица `canteen_menu`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -344,6 +350,24 @@
 | `display_order`| `INTEGER` | Нет | `DEFAULT 0` | Порядок отображения в меню |
 
 ---
+| `dish_id` | `UUID` | Да | `REFERENCES dishes(id)` | Блюдо общего списка; остальные поля — его копия на момент составления меню (BE-290) |
+| `name_en`, `description_en` | `VARCHAR(255)`, `TEXT` | Да | — | Перевод; пусто — показывается русский текст |
+
+#### Таблица `dishes` (BE-290)
+Общий список блюд: `id`, `name`, `name_en`, `description`, `description_en`, `category`, КБЖУ, `weight`, `price`, `image_url`, `is_vegetarian`, `is_vegan`, `allergens`, `archived_at`. Убранное блюдо получает `archived_at`, а не удаляется: на него ссылаются составленные меню. `uq_dishes_active_name` — название уникально среди неубранных без учёта регистра. Миграция `068` заводит блюда из уже существующих `menu_items`.
+
+#### Таблицы `menu_presets`, `menu_preset_items`, `canteen_weeks` (BE-291, BE-292)
+- `menu_presets` — готовое меню: `id`, `name` (уникально без учёта регистра), `created_at`.
+- `menu_preset_items` — его блюда: `preset_id`, `day` (1 — понедельник), `meal_type`, `dish_id`, `display_order`.
+- `canteen_weeks` — чем заполнена неделя: `week_start` (понедельник, уникален), `preset_id`, `is_customized` (изменена вручную). Недели с меню, но без строки здесь, составлены до появления календаря и считаются изменёнными вручную. Приложение читает только `canteen_menu` и `menu_items`.
+
+#### Таблицы `surveys`, `survey_questions`, `survey_completions`, `survey_answers` (СОП, BE-295, BE-296)
+- `surveys` — опрос: `title`, `title_en`, `starts_on`, `ends_on`, `published_at` (когда результаты открыты учителям).
+- `survey_questions` — вопросы опроса: `position`, `kind` (`RATING` или `TEXT`), `text`, `text_en`.
+- `survey_completions` — факт прохождения: ключ `(survey_id, teacher_id, student_id)`. Времени нет намеренно.
+- `survey_answers` — ответы: `question_id`, `teacher_id`, `rating` (пусто — «затрудняюсь ответить»), `comment`, `is_hidden`. Ученика, времени и номера анкеты нет намеренно.
+
+При отправке отметки о прохождении об этом учителе переписываются заново вперемешку: иначе порядок строк и номер транзакции (`xmin`) связали бы ученика с ответами. От администратора БД с журналом WAL или резервными копиями за каждый момент это не защищает.
 
 ### 2.11. Таблица `audit_logs` (Журнал аудита действий администрации)
 Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`, `048_RemoveBodiesFromAuditLogs.sql`, `052_AnonymisePurgedUserRecords.sql`.
@@ -529,6 +553,12 @@
 
 ---
 
+#### Таблица `boarding_departure_marks` (отметки «уехал / не уехал», BE-285)
+
+Записи только добавляются. Колонки: `id`, `student_id` (→ `users`, `ON DELETE CASCADE`), `group_name` (класс на момент отметки), `departed`, `marked_by` (→ `users`, `ON DELETE SET NULL`), `marked_at`. Индексы: по времени, по ученику и времени, по автору.
+
+---
+
 ### 2.19. Таблица `requests` (Заявки Service Desk / Helpdesk кампуса)
 Миграции: `028_CreateServiceRequestsTable.sql`, `029_SeedComprehensiveSyntheticData.sql`.
 
@@ -537,7 +567,7 @@
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Уникальный идентификатор заявки |
-| `type` | `VARCHAR(30)` | Нет | — (значения проверяет API) | Тип службы: `IT`, `MAINTENANCE`, `CLEANING` |
+| `type` | `VARCHAR(30)` | Нет | — (значения проверяет API) | Тип службы: `IT`, `MAINTENANCE`, `CLEANING`, `OTHER` |
 | `title` | `VARCHAR(255)` | Нет | — | Краткая формулировка проблемы |
 | `description` | `TEXT` | Нет | — | Подробное описание неисправности |
 | `status` | `VARCHAR(30)` | Нет | `DEFAULT 'PENDING'` | Статус (`PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`) |
@@ -631,4 +661,13 @@
 | `060` | `060_CreateStoryLikes.sql` | BE-265: таблица `story_likes` — лайки сторис, один от пользователя. Существующие данные не меняются. |
 | `061` | `061_AddMusicToStories.sql` | BE-266: необязательный столбец `stories.music_url`. Существующие данные не меняются. |
 | `062` | `062_CreateQuotes.sql` | BE-270: таблица `quotes` и одна цитата — та, что была зашита в приложении. |
+| `063` | `063_AddOtherRequestType.sql` | BE-271: в `requests_type_check` добавлена категория `OTHER` («Другое»). |
+| `064` | `064_AddAnnouncementAudience.sql` | BE-275: аудитория (`audience_roles`, `audience_classes`) и срок (`expires_on`) объявлений. |
+| `065` | `065_AddAnnouncementEnglish.sql` | BE-276: английские заголовок и текст объявления (`title_en`, `content_en`, оба NULL). |
+| `066` | `066_AddQuoteEnglish.sql` | BE-283: английские текст и автор цитаты (`text_en`, `author_en`, оба NULL). |
+| `067` | `067_CreateBoardingDepartureMarks.sql` | BE-285: история отметок «уехал / не уехал». |
+| `068` | `068_CreateDishes.sql` | BE-290: список блюд `dishes`, ссылка и перевод в `menu_items`; блюда заводятся из существующих меню. |
+| `069` | `069_CreateMenuPresets.sql` | BE-291, BE-292: готовые меню и сведения о неделях календаря. |
+| `070` | `070_CreateTeachingSurveys.sql` | BE-295, BE-296: опросы СОП, вопросы, факт прохождения и анонимные ответы. |
+| `071` | `071_CreateUserActivityDays.sql` | BE-297: дни с заходом пользователей; начальные строки — из последней активности существующих сессий. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

@@ -6,7 +6,7 @@ import { MockQuoteRepository } from "../../src/infrastructure/database/memory/Mo
 const USER = "a1000000-0000-4000-8000-000000000001";
 const COUNT = 7;
 const repo = new MockQuoteRepository(
-  Array.from({ length: COUNT }, (_, i) => ({ id: `q${i}`, text: `Цитата ${i}`, author: null, createdAt: new Date(i) })),
+  Array.from({ length: COUNT }, (_, i) => ({ id: `q${i}`, text: `Цитата ${i}`, textEn: null, author: null, authorEn: null, createdAt: new Date(i) })),
 );
 
 const quoteAt = async (moment: string, userId = USER) =>

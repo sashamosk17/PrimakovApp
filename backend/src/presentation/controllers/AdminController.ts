@@ -73,12 +73,12 @@ import { toModeratedRating } from "../../application/rating/ratingAuthorPolicy";
 import { CreateAnnouncementUseCase } from "../../application/announcement/CreateAnnouncementUseCase";
 import { DeleteAnnouncementUseCase } from "../../application/announcement/DeleteAnnouncementUseCase";
 import { UpdateAnnouncementUseCase } from "../../application/announcement/UpdateAnnouncementUseCase";
+import { GetAdminAnnouncementsUseCase } from "../../application/announcement/GetAdminAnnouncementsUseCase";
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { MockAuditRepository } from "../../infrastructure/database/memory/MockAuditRepository";
-import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
-import { AdminUsersQuery, AuditLogsQuery } from "../../domain/validation/adminQuerySchemas";
+import { AdminUsersQuery } from "../../domain/validation/adminQuerySchemas";
 import { recordAuditCreated, recordAuditUnconfirmed, setAuditEntityId } from "../middleware/auditMiddleware";
 import { respondWithError } from "./respondWithError";
 
@@ -120,6 +120,7 @@ export class AdminController {
   private createAnnouncementUseCase?: CreateAnnouncementUseCase;
   private deleteAnnouncementUseCase?: DeleteAnnouncementUseCase;
   private updateAnnouncementUseCase?: UpdateAnnouncementUseCase;
+  private getAdminAnnouncementsUseCase?: GetAdminAnnouncementsUseCase;
 
   private subjectRepo: ISubjectRepository;
   private scheduleRepo: IScheduleRepository;
@@ -127,7 +128,6 @@ export class AdminController {
   private gradeRepo: IGradeRepository;
   private boardingRepo: IBoardingRepository;
   private auditRepo: IAuditRepository;
-  private getAuditLogsUseCase: GetAuditLogsUseCase;
 
   constructor(
     private readonly userRepo: IUserRepository,
@@ -151,7 +151,6 @@ export class AdminController {
     this.gradeRepo = gradeRepository || new MockGradeRepository();
     this.boardingRepo = boardingRepository || new MockBoardingRepository();
     this.auditRepo = auditRepository || new MockAuditRepository();
-    this.getAuditLogsUseCase = new GetAuditLogsUseCase(this.auditRepo);
 
     this.getDashboardStatsUseCase = new AdminGetDashboardStatsUseCase(
       userRepo,
@@ -204,26 +203,13 @@ export class AdminController {
       this.createAnnouncementUseCase = new CreateAnnouncementUseCase(this.announcementRepo);
       this.deleteAnnouncementUseCase = new DeleteAnnouncementUseCase(this.announcementRepo);
       this.updateAnnouncementUseCase = new UpdateAnnouncementUseCase(this.announcementRepo);
+      this.getAdminAnnouncementsUseCase = new GetAdminAnnouncementsUseCase(this.announcementRepo, userRepo);
     }
   }
 
   getDashboard = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await this.getDashboardStatsUseCase.execute();
-      if (result.isFailure) {
-        return respondWithError(res, next, result.error);
-      }
-      return res.status(200).json({ status: "success", data: result.value });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  getAuditLogs = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    try {
-      // Проверено auditLogsQuerySchema в adminRoutes
-      const query = req.query as unknown as AuditLogsQuery;
-      const result = await this.getAuditLogsUseCase.execute(query);
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
@@ -865,12 +851,41 @@ export class AdminController {
     }
   };
 
+  getAnnouncements = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      if (!this.getAdminAnnouncementsUseCase) {
+        return res.status(500).json({ status: "error", error: { message: "Announcement repository not initialized" } });
+      }
+      const result = await this.getAdminAnnouncementsUseCase.execute();
+      if (result.isFailure) {
+        return respondWithError(res, next, result.error);
+      }
+      const data = result.value.items.map((a) => ({
+        id: a.id,
+        title: a.title,
+        category: a.category,
+        content: a.content || a.description,
+        titleEn: a.titleEn ?? null,
+        contentEn: a.contentEn ?? null,
+        imageUrl: a.imageUrl ?? null,
+        publishedAt: a.createdAt.toISOString(),
+        audienceRoles: a.audienceRoles ?? [],
+        audienceClasses: a.audienceClasses ?? [],
+        expiresOn: a.expiresOn ?? null,
+        expired: a.expired,
+      }));
+      return res.status(200).json({ status: "success", data, classes: result.value.classes });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   createAnnouncement = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       if (!this.createAnnouncementUseCase) {
         return res.status(500).json({ status: "error", error: { message: "Announcement repository not initialized" } });
       }
-      const { title, category, content, description, imageUrl } = req.body;
+      const { title, category, content, description, imageUrl, titleEn, contentEn, audienceRoles, audienceClasses, expiresOn } = req.body;
       // автор — только владелец токена (маршрут за authMiddleware)
       const authorId = req.user!.userId;
       const result = await this.createAnnouncementUseCase.execute({
@@ -879,6 +894,11 @@ export class AdminController {
         content,
         description,
         imageUrl,
+        titleEn,
+        contentEn,
+        audienceRoles,
+        audienceClasses,
+        expiresOn,
         authorId,
       });
       if (result.isFailure) {
@@ -897,7 +917,7 @@ export class AdminController {
         return res.status(500).json({ status: "error", error: { message: "Announcement repository not initialized" } });
       }
       const { id } = req.params;
-      const { title, category, content, description, imageUrl } = req.body;
+      const { title, category, content, description, imageUrl, titleEn, contentEn, audienceRoles, audienceClasses, expiresOn } = req.body;
       const result = await this.updateAnnouncementUseCase.execute({
         id,
         title,
@@ -905,6 +925,11 @@ export class AdminController {
         content,
         description,
         imageUrl,
+        titleEn,
+        contentEn,
+        audienceRoles,
+        audienceClasses,
+        expiresOn,
       });
       if (result.isFailure) {
         return respondWithError(res, next, result.error);

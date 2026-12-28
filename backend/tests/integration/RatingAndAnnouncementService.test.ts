@@ -12,9 +12,11 @@ import { Result } from "../../src/shared/Result";
 import { GetAnnouncementsUseCase } from "../../src/application/announcement/GetAnnouncementsUseCase";
 import { GetAnnouncementByCategoryUseCase } from "../../src/application/announcement/GetAnnouncementByCategoryUseCase";
 import { MockAnnouncementRepository } from "../../src/infrastructure/database/mock/MockAnnouncementRepository";
+import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
 
 // Проверка учителя покрыта в tests/api/rating.test.ts
 const anyTeacher = { findById: async () => Result.ok({ role: "TEACHER", isActive: true } as User) };
+const viewer = { userId: "reader-1", role: "STUDENT" as const };
 
 function makeRatingSetup() {
   const repo = new MockRatingRepository();
@@ -121,9 +123,9 @@ describe("RateTeacherUseCase + GetTeacherRatingsUseCase", () => {
 describe("GetAnnouncementsUseCase", () => {
   it("должен вернуть все объявления", async () => {
     const repo = new MockAnnouncementRepository();
-    const useCase = new GetAnnouncementsUseCase(repo);
+    const useCase = new GetAnnouncementsUseCase(repo, new MockUserRepository());
 
-    const result = await useCase.execute();
+    const result = await useCase.execute(viewer);
 
     expect(result.isSuccess).toBe(true);
     expect(result.value.length).toBeGreaterThan(0);
@@ -131,9 +133,9 @@ describe("GetAnnouncementsUseCase", () => {
 
   it("у каждого объявления должны быть обязательные поля", async () => {
     const repo = new MockAnnouncementRepository();
-    const useCase = new GetAnnouncementsUseCase(repo);
+    const useCase = new GetAnnouncementsUseCase(repo, new MockUserRepository());
 
-    const result = await useCase.execute();
+    const result = await useCase.execute(viewer);
 
     result.value.forEach((a) => {
       expect(a.id).toBeDefined();
@@ -147,9 +149,9 @@ describe("GetAnnouncementsUseCase", () => {
 describe("GetAnnouncementByCategoryUseCase", () => {
   it("должен вернуть только объявления категории EVENT", async () => {
     const repo = new MockAnnouncementRepository();
-    const useCase = new GetAnnouncementByCategoryUseCase(repo);
+    const useCase = new GetAnnouncementByCategoryUseCase(repo, new MockUserRepository());
 
-    const result = await useCase.execute("EVENT");
+    const result = await useCase.execute("EVENT", viewer);
 
     expect(result.isSuccess).toBe(true);
     result.value.forEach((a) => expect(a.category).toBe("EVENT"));
@@ -157,9 +159,9 @@ describe("GetAnnouncementByCategoryUseCase", () => {
 
   it("должен вернуть только объявления категории IMPORTANT", async () => {
     const repo = new MockAnnouncementRepository();
-    const useCase = new GetAnnouncementByCategoryUseCase(repo);
+    const useCase = new GetAnnouncementByCategoryUseCase(repo, new MockUserRepository());
 
-    const result = await useCase.execute("IMPORTANT");
+    const result = await useCase.execute("IMPORTANT", viewer);
 
     expect(result.isSuccess).toBe(true);
     expect(result.value.length).toBeGreaterThan(0);
@@ -168,9 +170,9 @@ describe("GetAnnouncementByCategoryUseCase", () => {
 
   it("должен вернуть пустой массив для несуществующей категории", async () => {
     const repo = new MockAnnouncementRepository();
-    const useCase = new GetAnnouncementByCategoryUseCase(repo);
+    const useCase = new GetAnnouncementByCategoryUseCase(repo, new MockUserRepository());
 
-    const result = await useCase.execute("NONEXISTENT");
+    const result = await useCase.execute("NONEXISTENT", viewer);
 
     expect(result.isSuccess).toBe(true);
     expect(result.value).toHaveLength(0);
@@ -178,10 +180,10 @@ describe("GetAnnouncementByCategoryUseCase", () => {
 
   it("не должен смешивать объявления разных категорий", async () => {
     const repo = new MockAnnouncementRepository();
-    const useCase = new GetAnnouncementByCategoryUseCase(repo);
+    const useCase = new GetAnnouncementByCategoryUseCase(repo, new MockUserRepository());
 
-    const events = await useCase.execute("EVENT");
-    const maintenance = await useCase.execute("MAINTENANCE");
+    const events = await useCase.execute("EVENT", viewer);
+    const maintenance = await useCase.execute("MAINTENANCE", viewer);
 
     const eventIds = events.value.map((a) => a.id);
     const maintenanceIds = maintenance.value.map((a) => a.id);

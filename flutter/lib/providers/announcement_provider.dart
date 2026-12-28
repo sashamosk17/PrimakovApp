@@ -5,6 +5,7 @@ import '../config/ui_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/api_models.dart';
 import '../services/api/announcement_service.dart';
+import 'auth_provider.dart';
 
 /// Announcement State
 class AnnouncementState {
@@ -41,11 +42,13 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final announcements = await _service.getAnnouncements();
+      if (!mounted) return;
       state = state.copyWith(
         items: announcements,
         isLoading: false,
       );
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
         isLoading: false,
         error: uiError(e),
@@ -81,6 +84,8 @@ final announcementServiceProvider = Provider((ref) => AnnouncementService());
 /// Announcement State Provider
 final announcementProvider = StateNotifierProvider<AnnouncementNotifier, AnnouncementState>((ref) {
   final service = ref.watch(announcementServiceProvider);
+  // список зависит от аудитории (BE-275): у другой учётки он свой
+  ref.watch(userIdProvider);
   return AnnouncementNotifier(service);
 });
 

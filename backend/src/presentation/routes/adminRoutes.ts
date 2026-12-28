@@ -30,7 +30,12 @@ import {
   teacherSubjectParamsSchema,
   userIdParamsSchema,
 } from "../../domain/validation/adminParamsSchemas";
-import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
+import {
+  adminUsersQuerySchema,
+  auditExportQuerySchema,
+  auditFilterOptionsQuerySchema,
+  auditLogsQuerySchema,
+} from "../../domain/validation/adminQuerySchemas";
 import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
 import { adminUpdateRequestSchema, requestIdParamsSchema, requestListQuerySchema } from "../../domain/validation/requestSchemas";
 import { importMapQuerySchema, mapVersionIdParamsSchema, rollbackMapQuerySchema } from "../../domain/validation/campusSchemas";
@@ -55,8 +60,23 @@ import type { ISessionRepository } from "../../domain/repositories/ISessionRepos
 import { asyncHandler } from "../middleware/asyncHandler";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { IDishRepository } from "../../domain/repositories/IDishRepository";
+import { DishPhotoUploadOptions } from "../../application/canteen/UploadDishPhotoUseCase";
+import { addDishRoutes } from "./dishRoutes";
+import { addImportRoutes } from "./excelImport";
+import { SheetImport } from "../../application/import/SheetImport";
+import { menuImport } from "../../application/canteen/menuImport";
+import { menuImportTemplate } from "../../application/canteen/menuImportSheet";
+import { ICanteenPlanRepository } from "../../domain/repositories/ICanteenPlanRepository";
+import type { ISurveyRepository } from "../../domain/repositories/ISurveyRepository";
+import type { IStatisticsRepository } from "../../domain/repositories/IStatisticsRepository";
+import { addStatisticsAdminRoutes, StatisticsWriters } from "./statisticsRoutes";
+import { addSurveyAdminRoutes } from "./surveyRoutes";
+import { addCanteenPlanRoutes } from "./canteenPlanRoutes";
 import { BoardingHours } from "../../application/boarding/curfewClock";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
+import { AuditLogController } from "../controllers/AuditLogController";
+import { ISpreadsheet } from "../../domain/spreadsheet/ISpreadsheet";
 import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 
 export interface AdminRoutesDependencies {
@@ -75,8 +95,20 @@ export interface AdminRoutesDependencies {
   notifySubstitution?: NotifySubstitutionUseCase;
   /** Без него DAU на дашборде — null. */
   sessionRepository?: ISessionRepository;
+  /** Без него маршрутов списка блюд нет. */
+  dishRepository?: IDishRepository;
+  /** Без него фото блюда не загрузить. */
+  dishPhotos?: DishPhotoUploadOptions;
+  /** Без него маршрутов статистики нет. */
+  statistics?: StatisticsWriters & { repository: IStatisticsRepository };
+  /** Без него маршрутов СОП нет. */
+  surveyRepository?: ISurveyRepository;
+  /** Без него маршрутов готовых меню и недель нет. */
+  canteenPlanRepository?: ICanteenPlanRepository;
   /** Без него маршрутов планов этажей нет. */
   indoorMapRepository?: IIndoorMapRepository;
+  /** Без него нет выгрузки журнала в Excel. */
+  spreadsheet?: ISpreadsheet;
   /** Разрешает публикацию демонстрационных планов. */
   demoMode?: boolean;
 }
@@ -109,7 +141,8 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
 
   // 2. Canteen Menu Management (Sprint 2 - ADM-01, BE-24c): единственное поддерево /admin, куда допущен STAFF.
   //    Маршруты объявлены до общей проверки ADMIN/SUPERADMIN; несовпавший /canteen/* уходит в неё → 403.
-  const canteenAccess = [requireRoles("STAFF", "ADMIN", "SUPERADMIN"), ...audit];
+  const canteenManagers = requireRoles("STAFF", "ADMIN", "SUPERADMIN");
+  const canteenAccess = [canteenManagers, ...audit];
   router.get("/canteen/menu/:date", canteenAccess, validateParams(dateParamsSchema), controller.getCanteenMenuByDate);
   router.post(
     "/canteen/menu",
@@ -143,6 +176,25 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     controller.copyWeekCanteenMenu
   );
 
+  if (deps.dishRepository) {
+    addDishRoutes(router, { access: canteenAccess, dishes: deps.dishRepository, photos: deps.dishPhotos });
+  }
+
+  if (deps.canteenPlanRepository) addCanteenPlanRoutes(router, canteenAccess, deps.canteenPlanRepository);
+
+  if (deps.dishRepository && deps.canteenPlanRepository && deps.spreadsheet) {
+    const { spreadsheet } = deps;
+    const menuImportRouter = Router();
+    addImportRoutes(menuImportRouter, {
+      importer: new SheetImport(spreadsheet, menuImport(deps.dishRepository, deps.canteenPlanRepository)),
+      templateName: "canteen-menu-template.xlsx",
+      template: () => menuImportTemplate(spreadsheet),
+      managers: canteenManagers,
+      audit: deps.auditRepository ? [createAuditMiddleware(deps.auditRepository, "/canteen")] : [],
+    });
+    router.use("/canteen", menuImportRouter);
+  }
+
   // 3. Everything else: ADMIN or SUPERADMIN only
   router.use(requireRoles("ADMIN", "SUPERADMIN"));
 
@@ -165,11 +217,26 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     );
   }
 
+  if (deps.statistics) addStatisticsAdminRoutes(router, deps.statistics.repository, deps.statistics);
+  if (deps.surveyRepository) addSurveyAdminRoutes(router, deps.surveyRepository, deps.spreadsheet);
+
   // Dashboard Overview
   router.get("/dashboard", controller.getDashboard);
 
   // Audit Logs (Security & Compliance)
-  router.get("/audit-logs", validateQuery(auditLogsQuerySchema), controller.getAuditLogs);
+  if (deps.auditRepository) {
+    const auditLogs = new AuditLogController(deps.auditRepository);
+    router.get("/audit-logs", validateQuery(auditLogsQuerySchema), asyncHandler(auditLogs.list));
+    router.get("/audit-logs/filters", validateQuery(auditFilterOptionsQuerySchema), asyncHandler(auditLogs.filters));
+    if (deps.spreadsheet) {
+      router.get(
+        "/audit-logs/export",
+        writeRateLimiter,
+        validateQuery(auditExportQuerySchema),
+        asyncHandler(auditLogs.exportXlsx(deps.spreadsheet))
+      );
+    }
+  }
 
   // Users Management
   router.get("/users", validateQuery(adminUsersQuerySchema), controller.getUsers);
@@ -269,6 +336,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   );
 
   // Announcements Management
+  router.get("/announcements", controller.getAnnouncements);
   router.post(
     "/announcements",
     validate(createAnnouncementSchema),

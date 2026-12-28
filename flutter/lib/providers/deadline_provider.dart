@@ -62,20 +62,17 @@ class DeadlineNotifier extends StateNotifier<DeadlineState> {
     }
   }
 
-  // 🔥 ИСПРАВЛЕННЫЙ МЕТОД (без лишних полей)
+  /// Меняет статус на противоположный показанному.
   Future<void> completeDeadline(String deadlineId) async {
+    final current = state.items.where((deadline) => deadline.id == deadlineId).firstOrNull;
+    if (current == null) return;
+    final newStatus = current.status == DeadlineStatus.PENDING ? DeadlineStatus.COMPLETED : DeadlineStatus.PENDING;
     try {
-      await _service.completeDeadline(deadlineId);
+      await _service.setStatus(deadlineId, newStatus);
       
       // Обновляем статус локально
       final updatedItems = state.items.map((deadline) {
         if (deadline.id == deadlineId) {
-          // Создаем новый объект Deadline с обновленным статусом
-          final newStatus = deadline.status == DeadlineStatus.PENDING 
-              ? DeadlineStatus.COMPLETED 
-              : DeadlineStatus.PENDING;
-              
-          // Возвращаем новый объект ТОЛЬКО с существующими полями
           return Deadline(
             id: deadline.id,
             title: deadline.title,

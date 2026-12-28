@@ -2,6 +2,7 @@ import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncement
 import { Announcement } from "../../domain/entities/Announcement";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
+import { Role } from "../../shared/types";
 
 export interface UpdateAnnouncementInput {
   id: string;
@@ -10,6 +11,12 @@ export interface UpdateAnnouncementInput {
   content?: string;
   description?: string;
   imageUrl?: string;
+  titleEn?: string | null;
+  contentEn?: string | null;
+  audienceRoles?: Role[];
+  audienceClasses?: string[];
+  /** null — снять срок. */
+  expiresOn?: string | null;
 }
 
 export class UpdateAnnouncementUseCase {
@@ -49,9 +56,16 @@ export class UpdateAnnouncementUseCase {
       announcement.description = input.description || input.content.slice(0, 150);
     }
 
+    if (input.titleEn !== undefined) announcement.titleEn = input.titleEn?.trim() || undefined;
+    if (input.contentEn !== undefined) announcement.contentEn = input.contentEn?.trim() || undefined;
+
     if (input.imageUrl !== undefined) {
       announcement.imageUrl = input.imageUrl;
     }
+
+    if (input.audienceRoles !== undefined) announcement.audienceRoles = input.audienceRoles;
+    if (input.audienceClasses !== undefined) announcement.audienceClasses = input.audienceClasses;
+    if (input.expiresOn !== undefined) announcement.expiresOn = input.expiresOn ?? undefined;
 
     const saveRes = await this.announcementRepo.save(announcement);
     if (saveRes.isFailure) {

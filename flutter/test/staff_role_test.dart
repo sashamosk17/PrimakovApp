@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:hive/hive.dart';
+import 'package:primakov_app/config/api_config.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/providers/auth_provider.dart';
+import 'package:primakov_app/providers/session_client_provider.dart';
 import 'package:primakov_app/screens/main/home_screen.dart';
 import 'package:primakov_app/screens/main/lesson_detail_screen.dart';
 import 'package:primakov_app/screens/main/notification_center_screen.dart';
@@ -16,6 +18,8 @@ import 'package:primakov_app/services/api/auth_service.dart';
 import 'package:primakov_app/services/api/user_service.dart';
 import 'package:primakov_app/services/cache/offline_cache_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/api_stub.dart';
 
 User _user(String role) => User.fromJson({
       'id': 'u1',
@@ -50,13 +54,13 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> pumpScreen(WidgetTester tester, String role, Widget screen) async {
+  Future<void> pumpScreen(WidgetTester tester, String role, Widget screen, {List<Override> overrides = const []}) async {
     tester.view.physicalSize = const Size(1080, 4800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(ProviderScope(
-      overrides: [currentUserProvider.overrideWithValue(_user(role))],
+      overrides: [currentUserProvider.overrideWithValue(_user(role)), ...overrides],
       child: MaterialApp(home: screen),
     ));
     await tester.pump();
@@ -85,10 +89,29 @@ void main() {
   });
 
   testWidgets('deadline alerts are not offered to staff', (tester) async {
-    await pumpScreen(tester, 'STAFF', const NotificationCenterScreen());
+    Map<String, Object?> item(String type, String title) => {
+          'id': type,
+          'type': type,
+          'title': title,
+          'body': '',
+          'priority': 'normal',
+          'hoursRemaining': null,
+          'receivedAt': '2026-12-20T10:00:00.000Z',
+          'payload': {'type': type},
+          'isRead': false,
+        };
+    ApiStub.install((_) => jsonReply(200, {
+          'status': 'success',
+          'data': {
+            'notifications': [item('SCHEDULE_CHANGE', 'Замена'), item('DEADLINE_ALERT', 'Срок задания')],
+            'unreadCount': 2,
+          },
+        }));
+    await pumpScreen(tester, 'STAFF', const NotificationCenterScreen(),
+        overrides: [sessionClientProvider.overrideWithValue(ApiConfig.createDio())]);
 
-    expect(find.text('Изменение в расписании'), findsOneWidget);
-    expect(find.text('Срочно! Дедлайн через 2 часа'), findsNothing);
+    expect(find.text('Замена'), findsOneWidget);
+    expect(find.text('Срок задания'), findsNothing);
     expect(find.text('Дедлайны 24ч'), findsNothing);
   });
 
@@ -168,6 +191,16 @@ void main() {
       });
     }
   });
+
+  // BE-295, BE-296: анкеты заполняет ученик, свои результаты видит учитель
+  for (final (role, forms, results) in [('STUDENT', true, false), ('TEACHER', false, true), ('STAFF', false, false), ('ADMIN', false, false)]) {
+    testWidgets('survey tiles for $role', (tester) async {
+      await pumpScreen(tester, role, const ServicesScreen());
+
+      expect(find.text('Анкеты', skipOffstage: false), forms ? findsOneWidget : findsNothing);
+      expect(find.text('Мои результаты', skipOffstage: false), results ? findsOneWidget : findsNothing);
+    });
+  }
 
   for (final (role, shown) in [('STUDENT', true), ('TEACHER', false), ('STAFF', false), ('ADMIN', false)]) {
     testWidgets('rating a teacher from a lesson is offered to $role: $shown', (tester) async {

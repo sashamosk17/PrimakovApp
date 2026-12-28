@@ -10,6 +10,7 @@ import { Icon } from "./components/ui/Icon";
 import { useState, useEffect, useCallback } from "react";
 import { apiClient } from "./api/client";
 import { isRequestsOnly, requestsListPath, requestUpdateCall } from "./access";
+import { assignableStaff, loadAssignable, type Assignee } from "./features/requests/assignees";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
 import { DashboardView } from "./features/dashboard/DashboardView";
@@ -18,11 +19,13 @@ import { RequestsView } from "./pages/RequestsView";
 import { RatingsView } from "./pages/RatingsView";
 import { AnnouncementsView } from "./features/announcements/AnnouncementsView";
 import { StoriesView } from "./pages/StoriesView";
+import { storyImportApi } from "./api/importApi";
+import { SurveysView } from "./features/survey/SurveysView";
 import { QuotesView } from "./features/quotes/QuotesView";
 import { HousesView } from "./pages/HousesView";
 import { BoardingView } from "./pages/BoardingView";
 import { ScheduleView } from "./pages/ScheduleView";
-import { CanteenView } from "./pages/CanteenView";
+import { CanteenView } from "./features/canteen/CanteenView";
 import { AuditLogView } from "./pages/AuditLogView";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AddUserModal } from "./components/AddUserModal";
@@ -46,9 +49,7 @@ import {
   MOCK_HOUSES_STANDINGS,
   MOCK_HOUSE_TRANSACTIONS,
   MOCK_BOARDING_ROSTER,
-  MOCK_LEAVE_REQUESTS,
-  MOCK_AUDIT_LOGS,
-} from "./data/mockData";
+  MOCK_LEAVE_REQUESTS,} from "./data/mockData";
 import type {
   User,
   DashboardMetrics,
@@ -66,9 +67,7 @@ import type {
   HouseStanding,
   HouseTransaction,
   BoardingRosterItem,
-  WeekendLeaveRequest,
-  AuditLogEntry,
-} from "./types";
+  WeekendLeaveRequest,} from "./types";
 
 export function App() {
   const [generation, reset] = useState(0);
@@ -107,11 +106,12 @@ function Workspace() {
   const [weeklyActivity, setWeeklyActivity] = useState<ActivityPoint[]>(() => isDemoMode ? MOCK_WEEKLY_ACTIVITY : []);
   const [recentRequests, setRecentRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
   const [recentAnnouncements, setRecentAnnouncements] = useState<Announcement[]>([]);
-  const { announcements, setAnnouncements, handleCreateAnnouncement, handleUpdateAnnouncement,
+  const { announcements, classes: announcementClasses, setAnnouncements, handleCreateAnnouncement, handleUpdateAnnouncement,
     handleDeleteAnnouncement, failed: announcementsFailed, retry: retryAnnouncements } =
     useAnnouncements(Boolean(token) && activeTab === "announcements", isDemoMode);
 
   // Users Data
+  const [staff, setStaff] = useState<Assignee[]>(() => isDemoMode ? assignableStaff(MOCK_USERS) : []);
   const [allRequests, setAllRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
 
   // Ratings Data
@@ -134,11 +134,6 @@ function Workspace() {
   // Boarding Life Data
   const [boardingRoster, setBoardingRoster] = useState<BoardingRosterItem[]>(() => isDemoMode ? MOCK_BOARDING_ROSTER : []);
   const [boardingLeaves, setBoardingLeaves] = useState<WeekendLeaveRequest[]>(() => isDemoMode ? MOCK_LEAVE_REQUESTS : []);
-
-  // Audit Logs Data
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => isDemoMode ? MOCK_AUDIT_LOGS : []);
-  const [isAuditLoading, setIsAuditLoading] = useState(false);
-
   // Modals
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -224,12 +219,19 @@ function Workspace() {
   const loadRequestsData = useCallback(async () => {
     if (isDemoMode) {
       setAllRequests(MOCK_REQUESTS);
+      setStaff(assignableStaff(MOCK_USERS));
       return;
     }
     try {
       const res = await apiClient.get(requestsListPath(role));
       if (res.data.status === "success") {
         setAllRequests(res.data.data);
+      }
+      // Список сотрудников для назначения доступен только администраторам
+      if (role === "ADMIN" || role === "SUPERADMIN") {
+        setStaff(await loadAssignable(async (staffRole, page) =>
+          parsePage((await apiClient.get("/admin/users", { params: { role: staffRole, page, limit: 100 } })).data.data)
+        ));
       }
     } catch (err) {
       logFailure("requests", err);
@@ -343,28 +345,7 @@ function Workspace() {
     } catch (err) {
       logFailure("boarding data", err);
     }
-  }, [isDemoMode]);
-
-  // Fetch Audit Logs Data
-  const loadAuditLogsData = useCallback(async () => {
-    if (isDemoMode) {
-      setAuditLogs(MOCK_AUDIT_LOGS);
-      return;
-    }
-    setIsAuditLoading(true);
-    try {
-      const res = await apiClient.get("/admin/audit-logs", { params: { limit: 100 } });
-      if (res.data.status === "success" && res.data.data?.logs) {
-        setAuditLogs(res.data.data.logs);
-      }
-    } catch (err) {
-      logFailure("audit logs", err);
-    } finally {
-      setIsAuditLoading(false);
-    }
-  }, [isDemoMode]);
-
-  // Initial load when token is present
+  }, [isDemoMode]);  // Initial load when token is present
   useEffect(() => {
     if (token) void loadRequestsData();
   }, [token, loadRequestsData]);
@@ -377,11 +358,9 @@ function Workspace() {
       case "schedule": void loadScheduleData(); break;
       case "stories": void loadStoriesData(); break;
       case "houses": void loadHousesData(); break;
-      case "boarding": void loadBoardingData(); break;
-      case "audit": void loadAuditLogsData(); break;
-    }
+      case "boarding": void loadBoardingData(); break;    }
   }, [token, isDemoMode, activeTab, loadDashboardData, loadRatingsData, loadScheduleData,
-      loadStoriesData, loadHousesData, loadBoardingData, loadAuditLogsData]);
+      loadStoriesData, loadHousesData, loadBoardingData]);
 
   // Actions
   const handleAddUser = async (data: any) => {
@@ -485,7 +464,7 @@ function Workspace() {
     id: string,
     status: string,
     notes?: string,
-    assigneeId?: string
+    assigneeId?: string | null
   ) => {
     if (isDemoMode) {
       setAllRequests((prev) =>
@@ -495,7 +474,8 @@ function Workspace() {
                 ...r,
                 status: status as any,
                 notes: notes !== undefined ? notes : r.notes,
-                assigneeId: assigneeId !== undefined ? assigneeId : r.assigneeId,
+                assigneeId: assigneeId !== undefined ? assigneeId ?? undefined : r.assigneeId,
+                assigneeName: assigneeId === undefined ? r.assigneeName : staff.find((s) => s.id === assigneeId)?.name,
               }
             : r
         )
@@ -507,7 +487,8 @@ function Workspace() {
                 ...r,
                 status: status as any,
                 notes: notes !== undefined ? notes : r.notes,
-                assigneeId: assigneeId !== undefined ? assigneeId : r.assigneeId,
+                assigneeId: assigneeId !== undefined ? assigneeId ?? undefined : r.assigneeId,
+                assigneeName: assigneeId === undefined ? r.assigneeName : staff.find((s) => s.id === assigneeId)?.name,
               }
             : r
         )
@@ -584,6 +565,17 @@ function Workspace() {
     return res.data.data;
   };
 
+  const uploadStoryMusic = async (file: File): Promise<string> => {
+    if (isDemoMode) throw new Error("Upload is unavailable in demo mode");
+    // Тип браузера бывает video/mp4 для .m4a; формат сервер всё равно определяет по содержимому
+    const res = await apiClient.post("/stories/music", file, {
+      headers: { "Content-Type": "application/octet-stream" },
+      timeout: 120000,
+      silent: true,
+    });
+    return res.data.data.url;
+  };
+
   const handleDeleteStory = async (id: string) => {
     if (isDemoMode) {
       setStories((prev) => prev.filter((s) => s.id !== id));
@@ -637,6 +629,16 @@ function Workspace() {
       return;
     }
     await apiClient.patch(`/boarding/admin/leave-requests/${requestId}/status`, { status });
+    await loadBoardingData();
+  };
+
+  const handleMarkDeparture = async (studentId: string, departed: boolean) => {
+    if (isDemoMode) {
+      const departure = { departed, markedAt: new Date().toISOString(), markedByName: null };
+      setBoardingRoster((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, departure } : r)));
+      return;
+    }
+    await apiClient.post("/boarding/admin/departures", { studentId, departed }, { silent: true });
     await loadBoardingData();
   };
 
@@ -986,6 +988,7 @@ function Workspace() {
                 requests={allRequests}
                 onUpdateRequest={handleUpdateRequest}
                 isQueueOnly={requestsOnly}
+                staff={staff}
               />
             )}
 
@@ -1004,6 +1007,7 @@ function Workspace() {
               <AnnouncementsView
                 isDemoMode={isDemoMode}
                 announcements={announcements}
+                classes={announcementClasses}
                 onCreateAnnouncement={handleCreateAnnouncement}
                 onUpdateAnnouncement={handleUpdateAnnouncement}
                 onDeleteAnnouncement={handleDeleteAnnouncement}
@@ -1017,8 +1021,13 @@ function Workspace() {
                 onUpdateStory={handleUpdateStory}
                 onDeleteStory={handleDeleteStory}
                 onLoadLikes={loadStoryLikes}
+                onUploadMusic={uploadStoryMusic}
+                importApi={isDemoMode ? undefined : storyImportApi}
+                onImported={loadStoriesData}
               />
             )}
+
+            {activeTab === "surveys" && <SurveysView isDemoMode={isDemoMode} />}
 
             {activeTab === "quotes" && <QuotesView isDemoMode={isDemoMode} />}
 
@@ -1027,6 +1036,8 @@ function Workspace() {
                 standings={houseStandings}
                 transactions={houseTransactions}
                 onAwardPoints={handleAwardHousePoints}
+                canImport={role === "ADMIN" || role === "SUPERADMIN"}
+                onImported={() => void loadHousesData()}
               />
             )}
 
@@ -1036,15 +1047,13 @@ function Workspace() {
                 leaveRequests={boardingLeaves}
                 onUpdateLeaveStatus={handleUpdateLeaveStatus}
                 onRefresh={loadBoardingData}
+                onMarkDeparture={handleMarkDeparture}
+                isDemoMode={isDemoMode}
               />
             )}
 
             {activeTab === "audit" && (
-              <AuditLogView
-                logs={auditLogs}
-                onRefresh={loadAuditLogsData}
-                isLoading={isAuditLoading}
-              />
+              <AuditLogView isDemoMode={isDemoMode} />
             )}
           </ErrorBoundary>
         </div>

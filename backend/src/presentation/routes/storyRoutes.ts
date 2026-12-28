@@ -18,8 +18,20 @@ import { validate, validateParams } from "../middleware/validationMiddleware";
 import { createStorySchema, storyIdParamsSchema, updateStorySchema } from "../../domain/validation/storySchemas";
 import type { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import type { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import type { StoryMusicUploadOptions } from "../../application/story/UploadStoryMusicUseCase";
+import { storyMusicUpload } from "./storyMusicUpload";
+import { addImportRoutes } from "./excelImport";
+import { SheetImport } from "../../application/import/SheetImport";
+import { storyImport } from "../../application/story/storyImport";
+import { storyImportTemplate } from "../../application/story/storyImportSheet";
+import type { ISpreadsheet } from "../../domain/spreadsheet/ISpreadsheet";
 
-export const storyRoutes = (storyRepository: IStoryRepository, auditRepository?: IAuditRepository) => {
+export const storyRoutes = (
+  storyRepository: IStoryRepository,
+  auditRepository?: IAuditRepository,
+  musicUpload?: StoryMusicUploadOptions,
+  spreadsheet?: ISpreadsheet
+) => {
   const router = Router();
   const getStoriesUseCase = new GetStoriesUseCase(storyRepository);
   const markStoryAsViewedUseCase = new MarkStoryAsViewedUseCase(storyRepository);
@@ -40,7 +52,8 @@ export const storyRoutes = (storyRepository: IStoryRepository, auditRepository?:
   const storyId = validateParams(storyIdParamsSchema);
   const audit: RequestHandler[] = auditRepository ? [createAuditMiddleware(auditRepository, "/stories")] : [];
   // Просмотры и лайки в аудит не пишутся: только управление сторис (BE-162)
-  const storyManagers = [requireRoles("ADMIN", "SUPERADMIN", "TEACHER"), ...audit];
+  const managers = requireRoles("ADMIN", "SUPERADMIN", "TEACHER");
+  const storyManagers = [managers, ...audit];
 
   // Сторис не публичны (BE-34): все маршруты — только с токеном
   router.use(authMiddleware);
@@ -52,6 +65,16 @@ export const storyRoutes = (storyRepository: IStoryRepository, auditRepository?:
   router.get("/:storyId/likes", requireRoles("ADMIN", "SUPERADMIN"), storyId, controller.getLikes);
 
   // Управление — администрация и учителя
+  if (spreadsheet) {
+    addImportRoutes(router, {
+      importer: new SheetImport(spreadsheet, storyImport(storyRepository)),
+      templateName: "stories-template.xlsx",
+      template: () => storyImportTemplate(spreadsheet),
+      managers,
+      audit,
+    });
+  }
+  if (musicUpload) router.post("/music", storyManagers, storyMusicUpload(musicUpload));
   router.post("/", storyManagers, validate(createStorySchema), controller.createStory);
   router.put("/:storyId", storyManagers, storyId, validate(updateStorySchema), controller.updateStory);
   router.delete("/:storyId", storyManagers, storyId, controller.deleteStory);

@@ -158,10 +158,17 @@ test('AW-25 every field has a label, every button a name, phone targets are 48 p
 
   await go('canteen', 'Суп');
   await check('canteen');
-  await press('button[title="Редактировать блюдо"]');
-  await page.waitForSelector('.glass-modal form');
+  await click('Готовые меню');
+  await check('готовые меню');
+  await click('Выбрать блюда: понедельник, Обед');
+  await check('выбор блюд');
+  await click('Отмена', 'dialog');
+  await click('Блюда');
+  await check('список блюд');
+  await press('button[aria-label^="Редактировать блюдо"]');
+  await page.waitForSelector('dialog form');
   await check('блюдо');
-  await click('Отмена', '.glass-modal');
+  await click('Отмена', 'dialog');
 
   await go('requests', 'Не работает проектор 0');
   await check('requests');
@@ -191,4 +198,12 @@ test('AW-25 login can be used on a low screen', async t => {
     return document.activeElement.type === 'submit' && box.top >= 0 && box.bottom <= innerHeight;
   }), 'кнопка входа видна при переходе с клавиатуры');
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none');
+});
+
+test('BE-273 ratings show the 5-point scale and how many answers the average has', async t => {
+  const { page, visible } = await openPanel(t, { section: 'ratings' });
+  await visible('по 1 оценке');
+  const text = await page.evaluate(() => document.body.innerText);
+  assert.match(text, /4,0\s*из 5/);
+  assert.doesNotMatch(text, /\/ 10|8 и выше/);
 });

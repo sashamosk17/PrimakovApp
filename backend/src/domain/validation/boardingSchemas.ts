@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseSchoolMoment } from "../../shared/utils/moscowTime";
+import { moscowDateKey, parseSchoolMoment } from "../../shared/utils/moscowTime";
 import { leavePeriod } from "../entities/WeekendLeaveRequest";
 
 /** Длина колонок departure_date / return_date (VARCHAR(50)) в 027_CreateHouseAndBoardingTables.sql. */
@@ -64,3 +64,41 @@ export type LeaveRequestsQuery = z.infer<typeof leaveRequestsQuerySchema>;
 export const leaveRequestIdParamsSchema = z.object({
   id: z.guid("Invalid leave request id"),
 });
+
+/** Тело `POST /boarding/admin/departures`. Время и автора задаёт сервер. */
+export const departureMarkSchema = z
+  .object({
+    studentId: z.guid("Invalid student id"),
+    departed: z.boolean(),
+  })
+  .strict();
+
+const MAX_HISTORY_DAYS = 366;
+
+/** Год ограничен: за 9999-12-31 следующий день уже не дата. */
+const historyDay = z.iso.date().refine((day) => day >= "2000-01-01" && day < "2100-01-01", "Year is out of range");
+
+const historyFilters = {
+  from: historyDay.optional(),
+  to: historyDay.optional(),
+  group: z.string().min(1).max(50).optional(),
+};
+
+const periodIsValid = ({ from, to }: { from?: string; to?: string }) => {
+  // Без `from` период — 30 дней до `to`; без `to` — по сегодня
+  if (!from) return true;
+  const days = (Date.parse(to ?? moscowDateKey(new Date())) - Date.parse(from)) / 86_400_000;
+  return days >= 0 && days < MAX_HISTORY_DAYS;
+};
+const PERIOD_MESSAGE = { message: `to must not be before from, period is at most ${MAX_HISTORY_DAYS} days`, path: ["to"] };
+
+/** Query `GET /boarding/admin/departures`. */
+export const departureHistoryQuerySchema = z
+  .object({ ...historyFilters, limit: z.coerce.number().int().min(1).max(1000).default(200) })
+  .refine(periodIsValid, PERIOD_MESSAGE);
+
+/** Query `GET /boarding/admin/departures/export`. */
+export const departureExportQuerySchema = z
+  .object({ ...historyFilters, lang: z.enum(["ru", "en"]).default("ru") })
+  .refine(periodIsValid, PERIOD_MESSAGE);
+export type DepartureExportQuery = z.infer<typeof departureExportQuerySchema>;

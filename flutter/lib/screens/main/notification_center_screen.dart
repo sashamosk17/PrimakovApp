@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
+import '../../config/ui_error.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../services/notifications/push_notification_service.dart';
 import 'deadline_screen.dart';
 import 'schedule_screen.dart';
-import '../canteen_menu_screen.dart';
+import 'boarding_screen.dart';
 
 class NotificationCenterScreen extends ConsumerStatefulWidget {
   const NotificationCenterScreen({Key? key}) : super(key: key);
@@ -28,6 +30,15 @@ class _NotificationCenterScreenState
     if (diff.inMinutes < 60) return '${diff.inMinutes} мин назад';
     if (diff.inHours < 24) return '${diff.inHours} ч назад';
     return '${diff.inDays} дн назад';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Список мог загрузиться раньше, вместе со счётчиком на колокольчике
+    Future.microtask(() {
+      if (mounted) ref.read(notificationProvider.notifier).refresh();
+    });
   }
 
   @override
@@ -76,9 +87,13 @@ class _NotificationCenterScreenState
         actions: [
           if (state.unreadCount > 0)
             TextButton.icon(
-              onPressed: () {
+              onPressed: () async {
                 HapticFeedback.lightImpact();
-                ref.read(notificationProvider.notifier).markAllAsRead();
+                final done = await ref.read(notificationProvider.notifier).markAllAsRead();
+                if (done || !context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(AppLocalizations.of(context).translate('notificationsReadFailed'))),
+                );
               },
               icon: const Icon(LucideIcons.checkCheck, size: 18),
               label: const Text('Прочитать все'),
@@ -86,31 +101,6 @@ class _NotificationCenterScreenState
                 foregroundColor: primaryColor,
               ),
             ),
-          PopupMenuButton<String>(
-            icon: Icon(
-              LucideIcons.moreVertical,
-              size: 20,
-              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-            ),
-            onSelected: (val) {
-              if (val == 'clear') {
-                HapticFeedback.mediumImpact();
-                ref.read(notificationProvider.notifier).clearAll();
-              }
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'clear',
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.trash2, size: 18, color: Colors.red),
-                    SizedBox(width: 8),
-                    Text('Очистить все'),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ],
       ),
       body: Column(
@@ -137,9 +127,11 @@ class _NotificationCenterScreenState
 
           // List of notifications
           Expanded(
-            child: filteredNotifications.isEmpty
-                ? Center(
-                    child: Column(
+            child: RefreshIndicator(
+              onRefresh: ref.read(notificationProvider.notifier).refresh,
+              child: filteredNotifications.isEmpty
+                ? _placeholder(state.isLoading ? const CircularProgressIndicator() : state.error != null ? _error(state.error!) : 
+Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
@@ -160,12 +152,13 @@ class _NotificationCenterScreenState
                           ),
                         ),
                       ],
-                    ),
-                  )
+                    ))
                 : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
-                    itemCount: filteredNotifications.length,
+                    itemCount: filteredNotifications.length + 1,
                     itemBuilder: (context, index) {
+                      if (index == filteredNotifications.length) return _footer(state);
                       final item = filteredNotifications[index];
                       final isUrgent =
                           item.priority == NotificationAlertPriority.urgent;
@@ -224,11 +217,11 @@ class _NotificationCenterScreenState
                                     builder: (_) => const ScheduleScreen(),
                                   ),
                                 );
-                              } else if (type == 'CANTEEN_MENU') {
+                              } else if (type == 'LEAVE_DECISION') {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => const CanteenMenuScreen(),
+                                    builder: (_) => const BoardingScreen(),
                                   ),
                                 );
                               }
@@ -323,28 +316,6 @@ class _NotificationCenterScreenState
                                                 : AppColors.textSecondary,
                                           ),
                                         ),
-                                        if (isUrgent) ...[
-                                          const SizedBox(height: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: isDark
-                                                  ? const Color(0xFF93000A)
-                                                  : const Color(0xFFBA1A1A),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: const Text(
-                                              'СРОЧНО: остался 1 час до закрытия',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
                                       ],
                                     ),
                                   ),
@@ -368,9 +339,43 @@ class _NotificationCenterScreenState
                       );
                     },
                   ),
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Прокручивается, чтобы пустой список тоже обновлялся жестом.
+  Widget _placeholder(Widget child) => CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverFillRemaining(hasScrollBody: false, child: Center(child: Padding(padding: const EdgeInsets.all(24), child: child))),
+        ],
+      );
+
+  Widget _error(String error) => Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(errorText(context, error), textAlign: TextAlign.center),
+          TextButton(
+            onPressed: ref.read(notificationProvider.notifier).refresh,
+            child: Text(AppLocalizations.of(context).translate('retry')),
+          ),
+        ],
+      );
+
+  /// Конец списка: ошибка обновления или кнопка следующей страницы.
+  Widget _footer(NotificationState state) {
+    if (state.error != null) return _error(state.error!);
+    if (!state.hasMore) return const SizedBox.shrink();
+    return Center(
+      child: state.isLoading
+          ? const CircularProgressIndicator()
+          : TextButton(
+              onPressed: ref.read(notificationProvider.notifier).loadMore,
+              child: Text(AppLocalizations.of(context).translate('notificationsMore')),
+            ),
     );
   }
 

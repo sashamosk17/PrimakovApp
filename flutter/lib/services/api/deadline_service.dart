@@ -55,7 +55,8 @@ class DeadlineService {
       final payload = {
         'title': deadline.title,
         if (deadline.description.isNotEmpty) 'description': deadline.description,
-        'dueDate': deadline.dueDate,
+        // Строку без смещения сервер прочитал бы как московское время
+        'dueDate': DateTime.parse(deadline.dueDate).toUtc().toIso8601String(),
         if (deadline.subject != null && deadline.subject!.isNotEmpty) 'subject': deadline.subject,
       };
 
@@ -89,10 +90,12 @@ class DeadlineService {
     }
   }
 
-  Future<void> completeDeadline(String deadlineId) async {
+  /// Передаёт целевой статус: повтор запроса ничего не меняет.
+  Future<void> setStatus(String deadlineId, DeadlineStatus status) async {
     try {
       final response = await _dio.patch(
         '/deadlines/$deadlineId/complete',
+        data: {'status': status.name},
       );
 
       if (response.data == null) {

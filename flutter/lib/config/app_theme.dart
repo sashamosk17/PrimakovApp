@@ -9,6 +9,16 @@ import 'app_typography.dart';
 class AppTheme {
   AppTheme._();
 
+  /// Общая полоса прокрутки, в том числе в выпадающих меню (FL-65).
+  static ScrollbarThemeData _scrollbarTheme(Color thumb, Color active) => ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(6),
+        radius: const Radius.circular(3),
+        crossAxisMargin: 2,
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.dragged) ? active : thumb,
+        ),
+      );
+
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
@@ -135,6 +145,8 @@ class AppTheme {
       ),
 
       // Card (Stitch: surface-container-lowest, strictly 16px, zero elevation)
+      scrollbarTheme: _scrollbarTheme(AppColors.outline, AppColors.onSurfaceVariant),
+
       cardTheme: const CardThemeData(
         color: AppColors.surfaceContainerLowest,
         elevation: 0,
@@ -279,6 +291,8 @@ class AppTheme {
       ),
 
       // Card
+      scrollbarTheme: _scrollbarTheme(AppColors.darkOutline, AppColors.darkOnSurfaceVariant),
+
       cardTheme: const CardThemeData(
         color: AppColors.darkBackgroundSecondary,
         elevation: 0,

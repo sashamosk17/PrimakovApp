@@ -49,7 +49,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | [docs/verification_c1_c2.md](docs/verification_c1_c2.md) | Как проверить C1/C2 (ACC-01) и карта файлов по фичам |
 | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md), [docs/SERVER_UPDATE_GUIDE.md](docs/SERVER_UPDATE_GUIDE.md) | VPS, Docker, обновление, бэкапы |
 | [docs/mobile_admin_architecture_and_design.md](docs/mobile_admin_architecture_and_design.md) | Концепция мобильной админки |
-| [.docs/](.docs/README.md) | Внутренние аудиты экранов |
 
 ## Команды
 

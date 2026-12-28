@@ -18,7 +18,8 @@ export function requestsListPath(role: string | undefined): string {
 export interface RequestChange {
   status: string;
   notes?: string;
-  assigneeId?: string;
+  /** null — снять исполнителя */
+  assigneeId?: string | null;
 }
 
 export function requestUpdateCall(

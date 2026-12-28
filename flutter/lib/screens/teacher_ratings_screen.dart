@@ -27,7 +27,7 @@ class TeacherRatingsScreen extends ConsumerStatefulWidget {
 class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
   late String? _selectedTeacherId = widget.teacherId;
   final TextEditingController _commentController = TextEditingController();
-  double _currentRating = 5.0;
+  int _currentRating = 5;
   bool _isSubmitting = false;
 
   @override
@@ -44,18 +44,19 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
     ref.read(ratingProvider.notifier).fetchTeacherRatings(teacherId);
   }
 
+  String _text(String key) => AppLocalizations.of(context).translate(key);
+
+  void _showMessage(String key) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(_text(key))));
+
   Future<void> _submitRating() async {
     if (_selectedTeacherId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Выберите учителя')),
-      );
+      _showMessage('trPickTeacher');
       return;
     }
 
     if (_commentController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Напишите комментарий')),
-      );
+      _showMessage('trNeedComment');
       return;
     }
 
@@ -67,25 +68,21 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
       HapticFeedback.mediumImpact();
       await ref.read(ratingProvider.notifier).rateTeacher(
             _selectedTeacherId!,
-            _currentRating,
+            _currentRating.toDouble(),
             _commentController.text.trim(),
           );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Оценка успешно отправлена')),
-        );
+        _showMessage('trSent');
         _commentController.clear();
         setState(() {
-          _currentRating = 5.0;
+          _currentRating = 5;
         });
         _loadTeacherRatings(_selectedTeacherId!);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Could not save changes' : 'Не удалось сохранить изменения')),
-        );
+        _showMessage('trSaveFailed');
       }
     } finally {
       if (mounted) {
@@ -128,7 +125,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
               isDark ? AppColors.darkSurfaceContainerLow : Colors.white,
           elevation: 0,
           title: Text(
-            'Рейтинги учителей',
+            _text('trTitle'),
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -150,7 +147,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
               isDark ? AppColors.darkSurfaceContainerLow : Colors.white,
           elevation: 0,
           title: Text(
-            'Рейтинги учителей',
+            _text('trTitle'),
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -172,7 +169,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                 Icon(LucideIcons.alertCircle, size: 56, color: textSecondary),
                 const SizedBox(height: 16),
                 Text(
-                  'Ошибка загрузки учителей',
+                  _text('trTeachersFailed'),
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -181,7 +178,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Не удалось загрузить список преподавателей. Пожалуйста, проверьте подключение и повторите попытку.',
+                  _text('trCheckConnection'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: textSecondary),
                 ),
@@ -189,7 +186,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                 ElevatedButton.icon(
                   onPressed: () => ref.refresh(teachersProvider),
                   icon: const Icon(LucideIcons.refreshCw, size: 16),
-                  label: const Text('Повторить попытку'),
+                  label: Text(_text('retry')),
                 ),
               ],
             ),
@@ -225,8 +222,6 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
     // Учителя из урока в списке может уже не быть
     if (!teachers.any((t) => t.id == _selectedTeacherId)) _selectedTeacherId = null;
     final ratingState = ref.watch(ratingProvider);
-    final ratings = ratingState.items;
-    final isLoading = ratingState.isLoading;
     final averageRating = ref.watch(averageRatingProvider);
 
     return Scaffold(
@@ -236,7 +231,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             isDark ? AppColors.darkSurfaceContainerLow : Colors.white,
         elevation: 0,
         title: Text(
-          'Рейтинги учителей',
+          _text('trTitle'),
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -256,7 +251,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
           children: [
             // Teacher Selection
             Text(
-              'Выберите учителя',
+              _text('trPickTeacher'),
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -276,7 +271,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                   isExpanded: true,
                   value: _selectedTeacherId,
                   hint: Text(
-                    'Выберите учителя...',
+                    _text('trPickTeacherHint'),
                     style: TextStyle(color: textSecondary),
                   ),
                   dropdownColor: surfaceColor,
@@ -304,7 +299,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             // Rating Form (only for students)
             if (_selectedTeacherId != null && userRole == 'STUDENT') ...[
               Text(
-                'Оценить учителя',
+                _text('rateTeacher'),
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -322,7 +317,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Оценка:',
+                    Text(_text('trYourScore'),
                         style: TextStyle(
                             color: textPrimary, fontWeight: FontWeight.w500)),
                     const SizedBox(height: 8),
@@ -340,14 +335,29 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                           onPressed: () {
                             HapticFeedback.selectionClick();
                             setState(() {
-                              _currentRating = index + 1.0;
+                              _currentRating = index + 1;
                             });
                           },
                         );
                       }),
                     ),
+                    Center(
+                      child: Text(
+                        _text('trScoreOf5')
+                            .replaceFirst('{n}', '$_currentRating'),
+                        style: TextStyle(
+                            color: textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Center(
+                      child: Text(_text('trScale'),
+                          style:
+                              TextStyle(color: textSecondary, fontSize: 12)),
+                    ),
                     const SizedBox(height: 16),
-                    Text('Комментарий:',
+                    Text(_text('comment'),
                         style: TextStyle(
                             color: textPrimary, fontWeight: FontWeight.w500)),
                     const SizedBox(height: 8),
@@ -379,6 +389,9 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Text(_text('trAverageAccess'),
+                        style: TextStyle(color: textSecondary, fontSize: 12)),
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
@@ -398,8 +411,8 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                                 width: 20,
                                 child: CircularProgressIndicator(
                                     color: Colors.white, strokeWidth: 2))
-                            : const Text('Отправить оценку',
-                                style: TextStyle(
+                            : Text(_text('trSend'),
+                                style: const TextStyle(
                                     fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
                     )
@@ -409,89 +422,184 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
             ],
 
             // Rating List (only for admins)
-            if (_selectedTeacherId != null && _canViewReviews(userRole)) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Отзывы',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: textPrimary,
-                    ),
-                  ),
-                  if (ratings.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFB300).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            LucideIcons.star,
-                            color: Color(0xFFFFB300),
-                            size: 16,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            averageRating.toStringAsFixed(1),
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFFFB300),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (isLoading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32.0),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
-              else if (ratings.isEmpty)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32.0),
-                    child: Column(
-                      children: [
-                        Icon(
-                          LucideIcons.messageSquare,
-                          size: 40,
-                          color: textSecondary,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Пока нет отзывов',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                ...ratings.map((rating) => _RatingCard(
-                      rating: rating,
-                      surfaceColor: surfaceColor,
-                      textPrimary: textPrimary,
-                      textSecondary: textSecondary,
-                      isDark: isDark,
-                    )),
-            ],
+            if (_selectedTeacherId != null && _canViewReviews(userRole))
+              ..._buildReviews(ratingState, averageRating, surfaceColor,
+                  textPrimary, textSecondary, borderColor, isDark),
           ],
         ),
+      ),
+    );
+  }
+
+  List<Widget> _buildReviews(
+    RatingState state,
+    double average,
+    Color surfaceColor,
+    Color textPrimary,
+    Color textSecondary,
+    Color borderColor,
+    bool isDark,
+  ) {
+    if (state.isLoading) {
+      return const [
+        Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: CircularProgressIndicator(),
+          ),
+        ),
+      ];
+    }
+    if (state.error != null) {
+      return [
+        Center(
+          child: Column(
+            children: [
+              Text(_text('trReviewsFailed'),
+                  style: TextStyle(color: textSecondary)),
+              TextButton(
+                onPressed: () => _loadTeacherRatings(_selectedTeacherId!),
+                child: Text(_text('retry')),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    if (state.items.isEmpty) {
+      return [
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              children: [
+                Icon(LucideIcons.messageSquare, size: 40, color: textSecondary),
+                const SizedBox(height: 12),
+                Text(_text('trNoReviews'),
+                    style: TextStyle(fontSize: 16, color: textSecondary)),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      _AverageCard(
+        average: average,
+        count: state.items.length,
+        surfaceColor: surfaceColor,
+        borderColor: borderColor,
+        textPrimary: textPrimary,
+        textSecondary: textSecondary,
+      ),
+      const SizedBox(height: 24),
+      Text(
+        _text('trReviews'),
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+          color: textPrimary,
+        ),
+      ),
+      const SizedBox(height: 12),
+      for (final rating in state.items)
+        _RatingCard(
+          rating: rating,
+          surfaceColor: surfaceColor,
+          textPrimary: textPrimary,
+          textSecondary: textSecondary,
+          isDark: isDark,
+        ),
+    ];
+  }
+}
+
+class _Stars extends StatelessWidget {
+  const _Stars({required this.value, required this.size});
+
+  final double value;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < 5; i++)
+            Icon(
+              LucideIcons.star,
+              size: size,
+              color: i < value.round()
+                  ? const Color(0xFFFFB300)
+                  : Colors.grey.shade400,
+            ),
+        ],
+      );
+}
+
+class _AverageCard extends StatelessWidget {
+  const _AverageCard({
+    required this.average,
+    required this.count,
+    required this.surfaceColor,
+    required this.borderColor,
+    required this.textPrimary,
+    required this.textSecondary,
+  });
+
+  final double average;
+  final int count;
+  final Color surfaceColor;
+  final Color borderColor;
+  final Color textPrimary;
+  final Color textSecondary;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final language = Localizations.localeOf(context).languageCode;
+    // «по 1, 21, 31 оценке», остальное — «оценкам»; в английском единственное только 1
+    final one = language == 'en' ? count == 1 : count % 10 == 1 && count % 100 != 11;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.translate('trAverage'),
+              style: TextStyle(color: textSecondary)),
+          Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                NumberFormat('0.0', language).format(average),
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  color: textPrimary,
+                ),
+              ),
+              Text(l10n.translate('trOutOf5'),
+                  style: TextStyle(fontSize: 16, color: textSecondary)),
+            ],
+          ),
+          _Stars(value: average, size: 18),
+          const SizedBox(height: 6),
+          Text(
+            l10n
+                .translate(one ? 'trFromOne' : 'trFromMany')
+                .replaceFirst('{n}', '$count'),
+            style: TextStyle(fontWeight: FontWeight.w600, color: textPrimary),
+          ),
+          Text(l10n.translate('trHiddenExcluded'),
+              style: TextStyle(fontSize: 12, color: textSecondary)),
+        ],
       ),
     );
   }
@@ -515,7 +623,9 @@ class _RatingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final createdAt = DateTime.parse(rating.createdAt);
-    final formattedDate = DateFormat('d MMMM yyyy', 'ru').format(createdAt);
+    final formattedDate = DateFormat(
+            'd MMMM yyyy', Localizations.localeOf(context).languageCode)
+        .format(createdAt.toLocal());
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -537,26 +647,23 @@ class _RatingCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
-                children: List.generate(5, (index) {
-                  return Icon(
-                    index < rating.rate.floor()
-                        ? LucideIcons.star
-                        : LucideIcons.star,
-                    color: index < rating.rate.floor() ? const Color(0xFFFFB300) : Colors.grey.shade400,
-                    size: 16,
-                  );
-                }),
+              _Stars(value: rating.rate, size: 16),
+              Text(
+                AppLocalizations.of(context)
+                    .translate('trScoreOf5')
+                    .replaceFirst('{n}', '${rating.rate.round()}'),
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary),
               ),
               Text(
                 formattedDate,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: textSecondary),
               ),
             ],
           ),

@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { quoteImportApi } from "../../api/importApi";
 import { getFriendlyErrorMessage } from "../../api/client";
 import { EmptyState } from "../../components/EmptyState";
+import { ExcelImportDialog } from "../../components/ExcelImportDialog";
 import { Icon } from "../../components/ui/Icon";
 import { useLanguage } from "../../context/LanguageContext";
 import { useToast } from "../../context/ToastContext";
@@ -16,6 +18,7 @@ export function QuotesView({ isDemoMode }: { isDemoMode: boolean }) {
   /** Открытое окно: правка цитаты или, без неё, новая. */
   const [editing, setEditing] = useState<{ quote?: Quote }>();
   const [deletingId, setDeletingId] = useState<string>();
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   const handleDelete = async (quote: Quote) => {
     if (!confirm(`${t("quotes.confirmDelete")}\n\n${quote.text}`)) return;
@@ -43,6 +46,13 @@ export function QuotesView({ isDemoMode }: { isDemoMode: boolean }) {
           </h3>
           <p className="text-xs text-secondary mt-1 max-w-2xl">{t("quotes.subtitle")}</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {!isDemoMode && (
+          <button type="button" onClick={() => setIsImportOpen(true)}
+            className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs cursor-pointer transition-colors">
+            {t("quotes.import")}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setEditing({})}
@@ -51,6 +61,7 @@ export function QuotesView({ isDemoMode }: { isDemoMode: boolean }) {
           <Icon className="text-base" name="add" />
           {t("quotes.add")}
         </button>
+        </div>
       </div>
 
       {error && (
@@ -72,6 +83,13 @@ export function QuotesView({ isDemoMode }: { isDemoMode: boolean }) {
                 <figure className="min-w-0">
                   <blockquote className="text-sm font-semibold text-on-surface leading-relaxed break-words">{quote.text}</blockquote>
                   <figcaption className="text-xs text-slate-600 mt-1 break-words">{quote.author ?? t("quotes.noAuthor")}</figcaption>
+                  {quote.textEn ? (
+                    <p className="text-xs text-slate-600 mt-1 break-words">
+                      EN · <span lang="en">{quote.textEn}{quote.authorEn && ` — ${quote.authorEn}`}</span>
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-500 mt-1">{t("quotes.noTranslation")}</p>
+                  )}
                 </figure>
                 <div className="flex shrink-0">
                   <button type="button" aria-label={`${t("quotes.edit")}: ${quote.text}`} onClick={() => setEditing({ quote })}
@@ -87,6 +105,18 @@ export function QuotesView({ isDemoMode }: { isDemoMode: boolean }) {
             ))}
           </ul>
         </>
+      )}
+
+      {isImportOpen && (
+        <ExcelImportDialog
+          title={t("quotes.importTitle")}
+          templateName="quotes-template.xlsx"
+          api={quoteImportApi}
+          describeResult={({ created, skipped }) =>
+            `${t("quotes.importDone")}: ${created}. ${t("quotes.importSkipped")}: ${skipped}.`}
+          onImported={() => void reload()}
+          onClose={() => setIsImportOpen(false)}
+        />
       )}
 
       {editing && (

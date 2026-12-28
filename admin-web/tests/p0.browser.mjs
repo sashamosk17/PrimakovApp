@@ -1,7 +1,7 @@
 // Run after npm run build with Chrome and the workspace puppeteer-core.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settled } from './support/panel.mjs';
+import { settled, STATISTICS } from './support/panel.mjs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
@@ -36,19 +36,16 @@ async function open(t, { missing = false, demo = false, temporary = false, csv =
     }
     let status = 200, data = [];
     if (req.method() === 'GET') reads.push(new URL(req.url()));
-    if (pathname === '/api/announcements') {
+    if (pathname === '/api/admin/announcements') {
       if (unauthorized) status=401;
       data=Array.from({length:7},(_,i)=>({id:String(i),title:'Item '+i,content:'Text',category:'NEWS',publishedAt:'2026-01-02'}));
     }
+    if (pathname === '/api/admin/statistics') data = STATISTICS;
     if (pathname === '/api/admin/dashboard') {
       if (missing) status = 404;
       data = {metrics:{dauCount:0,activeRequests:0,canteenOrdersToday:0,totalStudents:0,totalTeachers:0,attendanceRate:0,csiIndex:0}, weeklyActivity:[]};
     }
-    if (pathname.startsWith('/api/canteen/menu/')) {
-      if (pathname.endsWith('2026-03-02')) status=500;
-      if (pathname.endsWith('2026-03-03')) await delay(700);
-      data=[{id:'m',mealType:'LUNCH',date:pathname.slice(-10),items:[{id:'d',name:'Dish'+pathname.slice(-10),allergens:[],price:1,calories:1}]}];
-    }
+    if (pathname === '/api/admin/canteen/weeks') data=[{weekStart:new URL(req.url()).searchParams.get('from'),presetId:null,isCustomized:false,items:[]}];
     if (pathname === '/api/admin/users') data = {users:[],total:0,page:1,totalPages:1};
     if (csv && pathname === '/api/admin/users') {
       const current=Number(new URL(req.url()).searchParams.get('page'));
@@ -232,30 +229,8 @@ test('U3 keyboard can close AddUser and return to the opener', async t => {
 test('W3 live dashboard distinguishes real zero and estimates',async t=>{
  const {page,visible}=await open(t);
  await visible('Активных сегодня');
- assert.equal(await page.$eval('[data-metric="activeRequests"]',el=>el.textContent),'0');
+ assert.equal(await page.$eval('[data-metric="totalStudents"]',el=>el.textContent),'0');
 });
-test('W4 no stale menu on failure or late response',async t=>{
- const {page,click,visible}=await open(t);
- await click('Столовая');
- const date='input[type=date]';
- await page.waitForSelector(date);
- const change = day=>page.$eval(date,(el,day)=>{
-   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-03-0'+day);
-   el.dispatchEvent(new Event('input',{bubbles:true}));
- },day);
- await change(1);
- await visible('Dish2026-03-01');
- await change(2);
- await visible('Меню недоступно');
- assert.equal(await page.evaluate(()=>document.body.innerText.includes('Dish')),false);
- await change(3);
- await delay(120);
- await change(4);
- await visible('Dish2026-03-04');
- await delay(800);
- await visible('Dish2026-03-04');
-});
-
 test('P3A cold navigation to menu',async t=>{
  const {page}=await open(t);
  const samples=[];
@@ -265,7 +240,7 @@ test('P3A cold navigation to menu',async t=>{
    samples.push(await page.evaluate(async()=>{
      const start=performance.now();
      [...document.querySelectorAll('button')].find(b=>b.innerText.includes('Столовая')).click();
-     while(!document.querySelector('input[type=date]')){
+     while(!document.querySelector('section[aria-label]')){
        if(performance.now()-start>4000)throw new Error('No menu');
        await new Promise(requestAnimationFrame);
      }

@@ -86,6 +86,19 @@ describe("POST /api/requests", () => {
   });
 });
 
+describe("BE-271: категория OTHER", () => {
+  it("создаётся и находится по типу", async () => {
+    const { app } = createApp();
+    const created = await request(app).post("/api/requests").set(auth()).send({ type: "OTHER", title: "Потерян пропуск" });
+    const listed = await request(app).get("/api/requests/type/other").set(auth("admin-1", "ADMIN"));
+
+    expect(created.status).toBe(201);
+    expect(created.body.data.type).toBe("OTHER");
+    expect(listed.status).toBe(200);
+    expect(listed.body.data.map((r: { title: string }) => r.title)).toEqual(["Потерян пропуск"]);
+  });
+});
+
 describe("GET /api/requests", () => {
   it("401 без токена авторизации", async () => {
     const { app } = createApp();

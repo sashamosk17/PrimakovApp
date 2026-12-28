@@ -142,8 +142,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2: Deadlines + Cafeteria (2-column Bento)
-                      Appear(delay: const Duration(milliseconds: 80), child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Appear(delay: const Duration(milliseconds: 80), child: IntrinsicHeight(child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (hasStudentFeatures) ...[
                             Expanded(
@@ -155,7 +155,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             child: const _CafeteriaCard(),
                           ),
                         ],
-                      )),
+                      ))),
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2.5: Academic GPA Simulator Bento Card
@@ -466,8 +466,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
+                          Flexible(child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: badgeBg,
@@ -480,8 +481,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 fontSize: 10,
                               ),
                             ),
-                          ),
-                          const Spacer(),
+                          )),
                           if (onTap != null)
                             Icon(
                               LucideIcons.chevronRight,
@@ -686,7 +686,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      height: 195,
+      // При крупном шрифте карточка растёт
+      constraints: const BoxConstraints(minHeight: 195),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkBackgroundSecondary : AppColors.backgroundSecondary,
         borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
@@ -777,20 +778,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
                 if (deadlines.isNotEmpty && state.error == null && !state.isLoading) Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
+                        Flexible(child: Text(
                           loc.translate('progress'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
                             color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                           ),
-                        ),
+                        )),
                         Text(
                           '${(progress * 100).round()}%',
                           style: TextStyle(

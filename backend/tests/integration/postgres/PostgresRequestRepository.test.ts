@@ -88,7 +88,7 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
 
       const found = await repo.getById(request.id);
 
-      expect(found.value).toEqual(request);
+      expect(found.value).toEqual({ ...request, creatorName: "Иван Петров", assigneeName: "Иван Петров" });
     });
 
     it("отдаёт заявку без необязательных полей", async () => {
@@ -267,6 +267,19 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
       expect(ids(result.value)).toEqual([newer.id, older.id]);
     });
 
+    it("getByCreator — открытые раньше закрытых, даже если старше (BE-271)", async () => {
+      const [open, closed] = await seed(
+        makeRequest(creatorId, { createdAt: at(1) }),
+        makeRequest(creatorId, { createdAt: at(2), status: "COMPLETED" }),
+      );
+
+      const result = await repo.getByCreator(creatorId, { limit: 1, offset: 0 });
+      const rest = await repo.getByCreator(creatorId, { limit: 1, offset: 1 });
+
+      expect(ids(result.value)).toEqual([open.id]);
+      expect(ids(rest.value)).toEqual([closed.id]);
+    });
+
     it("getByCreator и getByType листаются без повторов даже при равном времени создания (BE-157)", async () => {
       const all = await seed(...Array.from({ length: 5 }, () => makeRequest(creatorId)));
       const read = (list: (page: { limit: number; offset: number }) => ReturnType<typeof repo.getByType>) =>
@@ -403,5 +416,34 @@ describeWithDb("PostgresRequestRepository (Postgres)", () => {
     ]);
 
     expect(results.map((r) => r.isFailure)).toEqual(Array(13).fill(true));
+  });
+
+  describe("имена автора и исполнителя (BE-272)", () => {
+    it("все списки отдают имя и фамилию", async () => {
+      const assigneeId = await insertUser(db.pool);
+      await repo.save(makeRequest(creatorId, { assigneeId }));
+
+      const lists = [
+        await repo.getPage(ALL),
+        await repo.getActive(),
+        await repo.getByType("IT", ALL),
+        await repo.getByCreator(creatorId, ALL),
+        await repo.getByAssignee(assigneeId, ALL),
+      ];
+
+      for (const list of lists) {
+        expect(list.value![0]).toMatchObject({ creatorName: "Иван Петров", assigneeName: "Иван Петров" });
+      }
+    });
+
+    it("без исполнителя и без учётки автора имён нет", async () => {
+      await repo.save(makeRequest(creatorId));
+      await db.pool.query("UPDATE requests SET creator_id = NULL");
+
+      const [own] = (await repo.getPage(ALL)).value!;
+
+      expect(own.creatorName).toBeUndefined();
+      expect(own.assigneeName).toBeUndefined();
+    });
   });
 });

@@ -27,7 +27,7 @@ function createApp() {
   const app = express();
   app.use(express.json());
   app.use("/api/schedule", scheduleRoutes(scheduleRepository, userRepository));
-  app.use("/api/announcements", announcementRoutes(announcementRepository));
+  app.use("/api/announcements", announcementRoutes(announcementRepository, new MockUserRepository()));
   app.use(
     "/api/admin",
     adminRoutes({

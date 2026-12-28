@@ -27,6 +27,9 @@ import 'package:primakov_app/screens/main/profile_screen.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
 import 'package:primakov_app/screens/requests/requests_screen.dart';
+import 'package:primakov_app/screens/statistics/teaching_statistics_screen.dart';
+import 'package:primakov_app/screens/survey/survey_results_screen.dart';
+import 'package:primakov_app/screens/survey/surveys_screen.dart';
 import 'package:primakov_app/screens/teacher_ratings_screen.dart';
 import 'package:primakov_app/services/api/auth_service.dart';
 import 'package:primakov_app/services/api/user_service.dart';
@@ -118,6 +121,41 @@ Object _data(String path) {
       {'id': 'dl1', 'title': 'Реферат по истории', 'description': 'Сдать', 'dueDate': '2026-12-30T10:00:00.000Z', 'userId': 'u1', 'status': 'PENDING', 'subject': 'История', 'createdAt': '2026-12-20T10:00:00.000Z'}
     ];
   }
+  if (path == '/surveys/open') {
+    return [
+      {
+        'id': 's1', 'title': 'Декабрь 2026', 'endsOn': '2026-12-30', 'questions': <Object>[],
+        'teachers': [
+          {'id': 't1', 'name': 'Петрова Анна', 'subjects': ['Физика'], 'isCompleted': true},
+          {'id': 't2', 'name': 'Соколова Мария', 'subjects': ['Алгебра', 'Геометрия'], 'isCompleted': false},
+        ],
+      }
+    ];
+  }
+  if (path == '/statistics/teaching') {
+    return {
+      'options': {'groups': ['9Б', '10А'], 'subjects': ['Алгебра', 'Геометрия']},
+      'rows': [
+        {'groupId': '9Б', 'subject': 'Геометрия', 'lessons': 22, 'withHomework': 19},
+        {'groupId': '10А', 'subject': 'Алгебра', 'lessons': 24, 'withHomework': 22},
+      ],
+    };
+  }
+  if (path == '/surveys/my-results') {
+    return [
+      {
+        'id': 's1', 'title': 'Осень 2026', 'startsOn': '2026-10-12', 'endsOn': '2026-10-25',
+        'questions': [{'id': 'q2', 'kind': 'TEXT', 'text': 'Что было полезно?'}],
+        'teachers': [
+          {
+            'forms': 24, 'isWithheld': false,
+            'questions': [{'id': 'q1', 'text': 'Ясность объяснения', 'rated': 22, 'unsure': 2, 'average': 4.6}],
+            'comments': [{'questionId': 'q2', 'text': 'Разбор ошибок'}],
+          }
+        ],
+      }
+    ];
+  }
   if (path.startsWith('/boarding')) return {'recentCheckIns': <Object>[]};
   if (path.startsWith('/houses') || path.startsWith('/house')) return {'standings': <Object>[], 'recentTransactions': <Object>[]};
   if (path == '/users/me') return _user('STUDENT').toJson();
@@ -189,6 +227,9 @@ final screens = <String, Widget Function()>{
   'успеваемость': () => const GradesScreen(),
   'кубок': () => const HouseCupScreen(),
   'пансион': () => const BoardingScreen(),
+  'анкеты': () => const SurveysScreen(),
+  'результаты анкет': () => const SurveyResultsScreen(),
+  'показатели учителя': () => const TeachingStatisticsScreen(),
   'дедлайны': () => const DeadlineScreen(),
   'уведомления': () => const NotificationCenterScreen(),
 };

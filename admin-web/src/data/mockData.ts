@@ -151,6 +151,7 @@ export const MOCK_REQUESTS: ServiceRequest[] = [
     status: "IN_PROGRESS",
     priority: "HIGH",
     creatorId: "usr-teach-1",
+    creatorName: "Смирнова Мария",
     roomId: "305",
     createdAt: "2026-10-30T08:30:00Z",
     updatedAt: "2026-10-30T09:00:00Z",
@@ -164,6 +165,7 @@ export const MOCK_REQUESTS: ServiceRequest[] = [
     status: "PENDING",
     priority: "MEDIUM",
     creatorId: "usr-teach-2",
+    creatorName: "Смирнова Мария",
     roomId: "103",
     createdAt: "2026-10-30T10:15:00Z",
     updatedAt: "2026-10-30T10:15:00Z",
@@ -176,6 +178,7 @@ export const MOCK_REQUESTS: ServiceRequest[] = [
     status: "COMPLETED",
     priority: "LOW",
     creatorId: "usr-teach-3",
+    creatorName: "Смирнова Мария",
     roomId: "201",
     createdAt: "2026-10-28T14:00:00Z",
     updatedAt: "2026-10-29T11:30:00Z",
@@ -290,8 +293,8 @@ export const MOCK_SCHEDULES: Schedule[] = [
 ];
 
 export const MOCK_QUOTES: Quote[] = [
-  { id: "quote-1", text: "Учиться побеждать, оставаясь человеком — главная цель гимназиста.", author: "Гимназия им. Е.М. Примакова", createdAt: "2026-09-01T09:00:00Z" },
-  { id: "quote-2", text: "Век живи — век учись.", author: "Русская пословица", createdAt: "2026-09-02T09:00:00Z" },
+  { id: "quote-1", text: "Учиться побеждать, оставаясь человеком — главная цель гимназиста.", textEn: null, author: "Гимназия им. Е.М. Примакова", authorEn: null, createdAt: "2026-09-01T09:00:00Z" },
+  { id: "quote-2", text: "Век живи — век учись.", textEn: "Live and learn.", author: "Русская пословица", authorEn: "Russian proverb", createdAt: "2026-09-02T09:00:00Z" },
 ];
 
 export const MOCK_STORIES: Story[] = [
@@ -446,6 +449,9 @@ export const MOCK_LEAVE_REQUESTS: WeekendLeaveRequest[] = [
 export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   {
     id: "audit-1",
+    actionText: "Изменение расписания",
+    objectText: "Урок «Математика», 10-А",
+    changesText: "",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",
@@ -462,6 +468,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-2",
+    actionText: "Изменение заявки",
+    objectText: "Заявка «Проектор»: не включается",
+    changesText: "статус: в работе",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",
@@ -478,6 +487,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-3",
+    actionText: "Создание пользователя",
+    objectText: "Пользователь: Иванов Пётр",
+    changesText: "роль: ученик",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",
@@ -493,6 +505,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-4",
+    actionText: "Решение по заявке на выезд",
+    objectText: "Выезд ученика: Волков Артём",
+    changesText: "новая → одобрено",
     userId: "usr-admin-2",
     userEmail: "dean@primakov.school",
     userName: "Татьяна Воронина",
@@ -509,6 +524,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-5",
+    actionText: "Изменение меню столовой",
+    objectText: "Меню на 28.12.2026, обед",
+    changesText: "",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",

@@ -10,7 +10,7 @@ describeWithDb("PostgresQuoteRepository (Postgres)", () => {
   let seeded: Quote[];
 
   const quote = (fields: Partial<Quote> = {}): Quote => ({
-    id: randomUUID(), text: "Текст", author: "Автор", createdAt: new Date("2026-10-01T09:00:00Z"), ...fields,
+    id: randomUUID(), text: "Текст", textEn: "Text", author: "Автор", authorEn: null, createdAt: new Date("2026-10-01T09:00:00Z"), ...fields,
   });
 
   beforeAll(async () => {
@@ -27,7 +27,7 @@ describeWithDb("PostgresQuoteRepository (Postgres)", () => {
   });
 
   it("create и getAll: порядок добавления, автор может отсутствовать", async () => {
-    const later = quote({ createdAt: new Date("2026-10-02T09:00:00Z"), author: null });
+    const later = quote({ createdAt: new Date("2026-10-02T09:00:00Z"), author: null, textEn: null });
     const earlier = quote();
     await repo.create(later);
     await repo.create(earlier);
@@ -37,10 +37,10 @@ describeWithDb("PostgresQuoteRepository (Postgres)", () => {
   it("update меняет текст и автора; неизвестная → null", async () => {
     const saved = quote();
     await repo.create(saved);
-    const changed = await repo.update(saved.id, { text: "'; DROP TABLE quotes; --", author: null });
-    expect(changed.value).toEqual({ ...saved, text: "'; DROP TABLE quotes; --", author: null });
+    const changed = await repo.update(saved.id, { text: "'; DROP TABLE quotes; --", textEn: null, author: null, authorEn: null });
+    expect(changed.value).toEqual({ ...saved, text: "'; DROP TABLE quotes; --", textEn: null, author: null });
     expect((await repo.getAll()).value).toEqual([changed.value]);
-    expect((await repo.update(randomUUID(), { text: "Т", author: null })).value).toBeNull();
+    expect((await repo.update(randomUUID(), { text: "Т", textEn: null, author: null, authorEn: null })).value).toBeNull();
   });
 
   it("delete: true, повторно — false", async () => {
@@ -55,7 +55,7 @@ describeWithDb("PostgresQuoteRepository (Postgres)", () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     jest.spyOn(db.pool, "query").mockImplementation(() => Promise.reject(new Error("down")));
     const results = [
-      await repo.getAll(), await repo.create(quote()), await repo.update(randomUUID(), { text: "Т", author: null }), await repo.delete(randomUUID()),
+      await repo.getAll(), await repo.create(quote()), await repo.update(randomUUID(), { text: "Т", textEn: null, author: null, authorEn: null }), await repo.delete(randomUUID()),
     ];
     expect(results.map((r) => r.isFailure)).toEqual([true, true, true, true]);
   });

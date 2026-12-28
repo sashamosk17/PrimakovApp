@@ -42,7 +42,9 @@ COPY --from=admin-builder /admin-web/dist /admin-web/dist
 ENV NODE_ENV=production
 
 # Процесс работает от непривилегированного пользователя node (uid 1000) из базового образа.
-# Файлы приложения остаются за root и доступны node только на чтение: на диск backend не пишет.
+# Файлы приложения остаются за root и доступны node только на чтение. Пишет backend только в
+# /app/uploads (музыка историй, BE-268): пустой том при первом запуске получает владельца отсюда.
+RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 
 EXPOSE 3000

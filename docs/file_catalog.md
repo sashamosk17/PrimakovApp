@@ -39,6 +39,37 @@
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/tests/api/storyMusic.test.ts | BE-266: `musicUrl` — только https, добавление, сохранение при правке и удаление, роли. | — |
+| backend/tests/api/storyMusicUpload.test.ts | BE-268: загрузка музыки файлом — формат по содержимому, размер, квота, роли, раздача, журнал. | — |
+| backend/tests/unit/PurgeUnusedStoryMusic.test.ts | BE-268: очистка неиспользуемых файлов музыки. | — |
+| backend/tests/unit/uploadsConfig.test.ts | BE-268: разбор `PUBLIC_BASE_URL`. | — |
+| backend/src/application/story/UploadStoryMusicUseCase.ts, PurgeUnusedStoryMusicUseCase.ts, storyMusicFiles.ts | BE-268: приём и очистка файлов музыки. | — |
+| backend/src/domain/storage/IMediaStorage.ts, infrastructure/storage/FileMediaStorage.ts | Хранилище загруженных файлов на диске. | — |
+| backend/src/presentation/routes/mediaRoutes.ts, storyMusicUpload.ts | Раздача `/media/stories` и приём файла. | — |
+| admin-web/src/components/StoryMusicField.tsx | Поле «Музыка» формы истории: файл или ссылка. | — |
+| backend/src/domain/spreadsheet/ISpreadsheet.ts, infrastructure/spreadsheet/XlsxSpreadsheet.ts, readSheetIsolated.ts, repackZip.ts | BE-279: чтение и запись `.xlsx`; разбор — в отдельном процессе с пределом памяти и времени. | — |
+| backend/src/application/import/sheetTable.ts | Общий разбор листа импорта: шапка, строки, пределы. | — |
+| backend/src/application/import/SheetImport.ts, presentation/routes/excelImport.ts | Общий импорт: предпросмотр, подтверждение, повтор без дублей; маршруты шаблона и загрузки. | `SheetImport`, `addImportRoutes()` |
+| backend/src/application/story/storyImport.ts, storyImportSheet.ts | Импорт историй: шаблон, проверка строки, ключ повтора. | `storyImport()` |
+| backend/src/application/quote/quoteImport.ts, quoteImportSheet.ts | BE-283: импорт цитат. | `quoteImport()` |
+| backend/src/application/house/houseImport.ts, houseImportSheet.ts | BE-284: импорт баллов Лиги домов из Excel. | `houseImport()` |
+| backend/src/application/canteen/ManageDishesUseCase.ts, UploadDishPhotoUseCase.ts, PurgeUnusedDishPhotosUseCase.ts | BE-290: список блюд, фото и удаление неиспользуемых фото. | `ManageDishesUseCase` |
+| backend/src/application/canteen/ManageMenuPresetsUseCase.ts, ManageCanteenWeeksUseCase.ts, weekDates.ts | BE-291, BE-292: готовые меню и заполнение недель. | `ManageCanteenWeeksUseCase` |
+| backend/src/application/survey/ManageSurveysUseCase.ts, TakeSurveyUseCase.ts, SurveyResultsUseCase.ts | BE-295, BE-296: опросы СОП, анкеты учеников, результаты и Excel. | `SurveyResultsUseCase` |
+| backend/src/application/statistics/StatisticsUseCase.ts, statisticsSheets.ts | BE-297, BE-298: показатели школы и учителя, таблицы для Excel и PDF. | `StatisticsUseCase` |
+| backend/src/infrastructure/report/PdfReport.ts | BE-298: PDF из таблиц выгрузки (`pdfkit`), шрифты с кириллицей — в `fonts/`. | `PdfReport` |
+| backend/src/application/canteen/menuImport.ts, menuImportSheet.ts | BE-293: импорт меню из Excel. | `menuImport()` |
+| backend/src/application/import/cells.ts | Разбор ячеек импорта: текст, дата, значение перечисления. | `cellDay()`, `cellCode()` |
+| backend/src/infrastructure/database/postgres/PostgresDishRepository.ts, PostgresCanteenPlanRepository.ts, linkDish.ts | SQL блюд, готовых меню и недель; `linkDish` находит или заводит блюдо для пункта меню. | `PostgresCanteenPlanRepository` |
+| backend/src/presentation/routes/dishRoutes.ts, dishPhotoUpload.ts, canteenPlanRoutes.ts | Маршруты `/api/admin/canteen/{dishes,presets,weeks}`. | `addDishRoutes()` |
+| backend/src/application/boarding/MarkDepartureUseCase.ts, GetDepartureHistoryUseCase.ts, departureSheet.ts, recordBoardingAudit.ts | BE-285: отметки отъезда, их история, лист выгрузки, запись в журнал. | `MarkDepartureUseCase`, `GetDepartureHistoryUseCase` |
+| backend/src/domain/entities/BoardingDeparture.ts, presentation/controllers/BoardingDepartureController.ts | BE-285: тип отметки и обработчики `/api/boarding/admin/departures`. | `BoardingDepartureController` |
+| backend/src/application/audit/describeAudit.ts, ExportAuditLogsUseCase.ts, presentation/controllers/AuditLogController.ts | BE-288: подписи действий и объектов журнала RU/EN, лист выгрузки, обработчики `/api/admin/audit-logs*`. | `describeAudit`, `ExportAuditLogsUseCase`, `AuditLogController` |
+| admin-web/src/api/downloadXlsx.ts | Скачивание Excel с сервера с разбором `EXPORT_TOO_LARGE`. | `downloadXlsx` |
+| admin-web/src/components/boarding/DepartureMark.tsx, DepartureHistory.tsx | BE-285: кнопки отметки и вкладка истории. | — |
+| backend/tests/api/boardingDepartures.test.ts, admin-web/tests/boarding-history.browser.mjs | BE-285: тесты. | — |
+| backend/tests/api/quoteBilingual.test.ts, admin-web/tests/quote-import.browser.mjs | BE-283: два языка и импорт цитат. | — |
+| admin-web/src/components/ExcelImportDialog.tsx, src/api/importApi.ts | Диалог импорта из Excel. | — |
+| backend/tests/api/storyImport.test.ts, admin-web/tests/story-import.browser.mjs | BE-279: проверки импорта. | — |
 | backend/tests/api/storyLikes.test.ts | BE-265: лайк только за себя, число и имена по ролям, 401/403/404. | — |
 | backend/tests/api/quotes.test.ts | BE-270: цитата дня для всех ролей, список только администрации, 400/401/403/404, аудит. | — |
 | backend/tests/unit/GetDailyQuote.test.ts | BE-270: смена цитаты в полночь по Москве, без повторов, разные у пользователей. | — |
@@ -183,6 +214,8 @@
 | `application/quote/ManageQuotesUseCase.ts` | Список цитат: просмотр, добавление, правка, удаление. | `class ManageQuotesUseCase` |
 | `application/announcement/GetAnnouncementsUseCase.ts` | Сценарий выборки объявлений гимназии. | `class GetAnnouncementsUseCase` |
 | `application/announcement/GetAnnouncementByCategoryUseCase.ts` | Сценарий выборки объявлений по категории. | `class GetAnnouncementByCategoryUseCase` |
+| `application/announcement/visibleAnnouncements.ts` | Фильтр по аудитории и сроку для маршрутов чтения (BE-275). | `visibleAnnouncements()` |
+| `application/announcement/GetAdminAnnouncementsUseCase.ts` | Все объявления с пометкой `expired` и классы для панели (BE-275). | `class GetAdminAnnouncementsUseCase` |
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
 | `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и замены оценок троек «ученик, предмет, период» из файла (BE-204). | `class AdminImportMeshGradesUseCase` |
 | `application/grades/meshCsv.ts` | Чтение CSV ведомости: разделитель файла, колонки, ячейка оценок целиком, признаки сдвига колонок (BE-204). | `detectDelimiter()`, `parseCsvLine()`, `parseGradeTokens()`, `hasShiftedColumns()` |
@@ -245,7 +278,7 @@
 | `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`, `/:id/comments`). | `requestRoutes()` |
 | `presentation/routes/canteenRoutes.ts` | Роуты меню столовой (`/api/canteen/menu/today`, `/:date`). | `canteenRoutes()` |
 | `presentation/routes/gradeRoutes.ts` | Роуты успеваемости (`/api/grades/my`). | `gradeRoutes()` |
-| `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`). | `houseRoutes()` |
+| `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`, `/import*`). | `houseRoutes()` |
 | `presentation/routes/boardingRoutes.ts`| Роуты пансиона (`/api/boarding/my-status`; `/check-in`, `/leave-request` — только STUDENT, BE-78; у `/leave-request` — `writeRateLimiter`, BE-206); служебные `/admin/roster`, `/admin/leave-requests*` — `requireRoles` STAFF/ADMIN/SUPERADMIN (BE-24a, BE-83). | `boardingRoutes()` |
 | `presentation/routes/notificationRoutes.ts` | Роуты списка уведомлений (`/api/notifications`), все роли, только свои; запись — с `writeRateLimiter` (BE-176). | `notificationRoutes` |
 | `presentation/routes/adminRoutes.ts` | Маршруты административной панели (`/api/admin/*`, RBAC guard, CSV импорт ведомостей, модерация анонсов). | `adminRoutes()` |
@@ -324,7 +357,7 @@
 | [flutter/lib/main.dart](../flutter/lib/main.dart) | Главная точка входа Flutter: инициализация локализации (ru_RU), `ProviderScope`, переключение `AuthNavigator`/`MainNavigator`, 4 таба `BottomNavigationBar`. | `main()`, `class PrimakovApp`, `class MainNavigator` |
 | [flutter/lib/config/api_config.dart](../flutter/lib/config/api_config.dart) | Синглтон Dio, baseUrl из `API_BASE_URL`, инъекция Bearer-токена, логирование, обработка 401. | `class ApiConfig` |
 | [flutter/lib/config/app_colors.dart](../flutter/lib/config/app_colors.dart) | Палитра цветов: геральдический красный гимназии (`primaryRed`), светлая и темная темы. | `class AppColors` |
-| [flutter/lib/config/app_theme.dart](../flutter/lib/config/app_theme.dart) | Конфигурация тем `ThemeData.light` и `ThemeData.dark` по Material 3. | `class AppTheme` |
+| [flutter/lib/config/app_theme.dart](../flutter/lib/config/app_theme.dart) | Конфигурация тем `ThemeData.light` и `ThemeData.dark` по Material 3, общая полоса прокрутки. | `class AppTheme` |
 | [flutter/lib/config/app_typography.dart](../flutter/lib/config/app_typography.dart) | Типографические стили для семейств шрифтов Manrope и Inter. | `class AppTypography` |
 | [flutter/lib/config/app_spacing.dart](../flutter/lib/config/app_spacing.dart) | Константы отступов (xs..xxl) и радиусов скруглений (radiusSm..radiusPill). | `class AppSpacing` |
 
@@ -341,6 +374,7 @@
 | `auth_service.dart` | HTTP-клиент для входа (`/api/auth/login`). |
 | `schedule_service.dart` | HTTP-клиент для получения расписания по `userId` и `groupId`. |
 | `deadline_service.dart` | HTTP-клиент для создания, чтения и завершения дедлайнов. |
+| `notification_service.dart` | HTTP-клиент уведомлений: страница списка, отметка одного и всех. Тесты — `flutter/test/notification_center_test.dart`. |
 | `rating_service.dart` | HTTP-клиент для отправки оценки преподавателю и чтения рейтинга. |
 | `canteen_service.dart` | HTTP-клиент для загрузки меню столовой по датам и приемам пищи. |
 | `request_service.dart` | HTTP-клиент для создания и смены статуса тикетов техподдержки. |
@@ -397,15 +431,17 @@
 | `main/notification_center_screen.dart` | Экран In-App Центра уведомлений с фильтрацией (срочные, дедлайны 24ч, расписание) и статусами прочтения. |
 | `main/grades_screen.dart` | Экран оценок: средний балл, предметы, веса работ (1/1.5/2). |
 | `main/grades/grade_calculator_sheet.dart` | Лист «Расчёт оценки»: оценки 2–5 с коэффициентом 1–3, новый балл и итог. Тесты — `flutter/test/grade_calculator_test.dart`. |
-| `house_standings_screen.dart` | Экран Лиги Домов: турнирная таблица (Север, Юг, Восток, Запад), баланс очков, карточки и аудит начислений. |
-| `boarding_pass_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
+| `main/house_cup_screen.dart` | Экран Лиги Домов: турнирная таблица (Север, Юг, Восток, Запад), баланс очков, карточки и аудит начислений. |
+| `main/boarding_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
 | `canteen_menu_screen.dart` | Меню столовой: вкладки приёмов пищи следуют за прокруткой, на широком экране — состав, БЖУ и аллергены. Тесты — `flutter/test/canteen_menu_test.dart`. |
+| `survey/` | СОП: список анкет, анкета, результаты учителя; данные — `models/survey.dart`, `survey_service.dart`, `survey_provider.dart`. |
+| `statistics/` | Показатели учителя; данные — `statistics_service.dart`, `statistics_provider.dart`. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
 | `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py` (корпус B — `demo_building_b.py`, общее — `indoor_builder.py`), их проверяют `test/campus_map/demo_plans_test.dart` и `demo_plans_screen_test.dart`. |
 | `../lib/services/diagnostics/app_log.dart`, `../test/app_log_test.dart` | Единственный выход в системный лог и запрет обхода — [logging.md](engineering/logging.md) |
 | `../../web-map/` | Публичная карта для гостей на TypeScript и Canvas 2D, прототип на демо-данных; запуск и состав — [README](../web-map/README.md) |
 | `../tool/perf/bench.dart`, `../../scripts/perf/` | Замеры приложения (`app_run.dart`) и карты (`map_run.dart`) на устройстве (`device.mjs`) и проверка бюджета размера (`check.mjs`, `budget.json`); описание — [performance.md](engineering/performance.md) |
-| `requests/` | Сервисные заявки: `requests_screen.dart` (вкладки), `request_form.dart` (подача), `request_list.dart` (свои заявки и ответы), `request_style.dart` (цвета типов и статусов). |
+| `requests/` | Сервисные заявки: `requests_screen.dart` (вкладки), `request_form.dart` (подача), `request_list.dart` (свои заявки и ответы), `request_style.dart` (цвета типов и статусов). По умолчанию список показывает невыполненные, остальное — по фильтру; миграция категории «Другое» — `063_AddOtherRequestType.sql`. |
 | `announcements_screen.dart` | Лента официальных объявлений гимназии: клик открывает Apple-style Bottom Sheet модал с полным текстом и кнопкой копирования. |
 
 ### 2.6. Переиспользуемые виджеты (Widgets)
@@ -456,10 +492,13 @@
 | `src/pages/DashboardView.tsx` | Главный экран: бенто-сетка метрик, график недельной активности, заявки и анонсы. | `DashboardView` |
 | `src/pages/UsersView.tsx` | Управление пользователями: фильтры ролей, таблица, переключатели активности, пагинация. | `UsersView` |
 | `src/pages/ScheduleView.tsx` | Расписание всех 24 параллелей гимназии (1–11), поддержка ИУП, поиск любого ученика по фамилии, карточки-аккордеоны, «Раскрыть для всех», замена учителей, справочник предметов и матрица закрепления. | `ScheduleView` |
-| `src/pages/CanteenView.tsx` | Управление столовой: меню дней, рационы (Завтрак/Обед/Полдник/Ужин), КБЖУ, аллергены, копирование недель. | `CanteenView` |
-| `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
+| `src/features/canteen/` | Столовая: `CanteenView` (вкладки), `CalendarTab`, `AssignDialog`, `DishesTab`, `DishDialog`, `PhotoField`, `PresetsTab`, `MenuEditor`, `DishPickerDialog`, `WeekGrid`; `api.ts` и `demoApi.ts` — сервер и демо-режим, `week.ts` — даты недель. Тесты — `tests/canteen.browser.mjs`. | `CanteenView` |
+| `src/features/survey/` | СОП: `SurveysView`, `SurveyDialog`, `SurveyResultsPage`; `api.ts` и `demoApi.ts`, `defaultQuestions.ts` — базовый набор вопросов. | `SurveysView` |
+| `src/features/dashboard/` | Дашборд: `StatisticsSection`, `charts.tsx`, `statistics.ts` (фильтр, ось), `statisticsApi.ts`; `DashboardView` — сводка сейчас и демо. | `DashboardView` |
+| `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): фильтр по умолчанию «Открытые» (`src/features/requests/filter.ts`), канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
-| `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
+| `src/features/ratings/summary.ts` | Средняя и число опубликованных оценок по учителям, склонение «по N оценкам». | `summarizeTeachers`, `ratingsCountLabel` |
+| `src/features/announcements/` | Объявления панели: `AnnouncementsView.tsx` (создание, правка, удаление), `AudienceFields.tsx` и `audience.ts` (аудитория и срок, BE-275), `useAnnouncements.ts`, `api.ts`. | `AnnouncementsView`, `AudienceFields` |
 | `src/components/StoryLikesDialog.tsx` | Окно «Кто поставил лайк»: загрузка, повтор после ошибки, пустой список (BE-265). | `StoryLikesDialog` |
 | `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, музыкой, редактирование, удаление. | `StoriesView` |
 | `src/features/quotes/QuotesView.tsx` | Раздел «Мысль дня»; окно — `QuoteDialog.tsx`, данные — `useQuotes.ts` (BE-270). | `QuotesView` |

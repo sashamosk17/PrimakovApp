@@ -139,6 +139,30 @@ void main() {
     expect(tester.getRect(find.text('Блюдо SNACK-0')).bottom, greaterThan(700));
   });
 
+  testWidgets('на английском — перевод блюда, без перевода — русский текст',
+      (tester) async {
+    const extra = {
+      'nameEn': 'Borscht',
+      'description': 'Свёкла',
+      'descriptionEn': 'Beetroot',
+    };
+    await _open(tester, lang: 'en', reply: _menu(extra: extra));
+    expect(find.text('Borscht'), findsWidgets);
+    expect(find.text('Beetroot'), findsWidgets);
+    expect(find.text('180 kcal'), findsWidgets);
+    expect(find.text('350 g'), findsWidgets);
+
+    await _open(tester, reply: _menu(extra: extra));
+    expect(find.text('Borscht'), findsNothing);
+    expect(find.text('Свёкла'), findsWidgets);
+  });
+
+  testWidgets('перевода блюда нет — на английском русское название',
+      (tester) async {
+    await _open(tester, lang: 'en', reply: _menu());
+    expect(find.text('Блюдо BREAKFAST-0'), findsOneWidget);
+  });
+
   group('состав блюда', () {
     const extra = {
       'description': _composition,

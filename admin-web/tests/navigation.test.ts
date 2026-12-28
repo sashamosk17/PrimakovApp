@@ -23,3 +23,7 @@ test('hash is restricted to registered sections and role', async () => {
   assert.equal(resolveSection('#users',true),'requests');
   assert.equal(resolveSection('#unknown',false),'dashboard');
 });
+test('teacher ratings section is marked with a plain star, not a rosette', async () => {
+  const {sections} = await import('../src/app/sections.ts');
+  assert.equal(sections.find(section => section.id === 'ratings')?.icon, 'star');
+});

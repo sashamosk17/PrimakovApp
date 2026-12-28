@@ -51,6 +51,14 @@ input::placeholder, textarea::placeholder { color: #475569; opacity: 1; }
   .stack-table td > .justify-end { justify-content: flex-start; flex-wrap: wrap; }
 }
 
+/* Полоса прокрутки выпадающих меню (FL-65), как в приложении. */
+.menu-scroll::-webkit-scrollbar { width: 6px; }
+.menu-scroll::-webkit-scrollbar-thumb { background: var(--color-outline); border-radius: 3px; }
+.menu-scroll::-webkit-scrollbar-thumb:active { background: var(--color-on-surface-variant); }
+@supports not selector(::-webkit-scrollbar) {
+  .menu-scroll { scrollbar-width: thin; scrollbar-color: var(--color-outline) transparent; }
+}
+
 body {
   margin: 0;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;

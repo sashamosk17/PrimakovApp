@@ -1,6 +1,6 @@
 import { Result } from "../../shared/Result";
 
-export type RequestType = "IT" | "MAINTENANCE" | "CLEANING";
+export type RequestType = "IT" | "MAINTENANCE" | "CLEANING" | "OTHER";
 export type RequestStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type RequestPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 
@@ -17,6 +17,9 @@ export interface Request {
   /** "" — учётка создателя стёрта (BE-68): установленные APK читают поле как обязательную строку. */
   creatorId: string;
   assigneeId?: string;
+  /** Имя и фамилия при чтении; при записи не используются (BE-272). */
+  creatorName?: string;
+  assigneeName?: string;
   roomId?: string;
   createdAt: Date;
   updatedAt: Date;

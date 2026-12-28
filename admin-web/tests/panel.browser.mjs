@@ -1,6 +1,9 @@
 // Run after npm run build.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openPanel, STUDENTS } from './support/panel.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -230,6 +233,42 @@ test('BE-266 story music: add, listen, reject http, remove', async t => {
   await page.waitForFunction(() => !document.body.innerText.includes('С музыкой'));
 });
 
+test('BE-268 story music: upload a file, show the failure, save the returned link', async t => {
+  const story = { id: 'st1', title: 'Концерт', description: 'Описание', viewed: false, createdAt: '2026-03-01', expiresAt: '2100-01-01' };
+  const track = 'https://school.invalid/media/stories/a.mp3';
+  const dir = await mkdtemp(join(tmpdir(), 'music-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'ball.mp3'), big = join(dir, 'big.mp3');
+  await writeFile(file, 'ID3 audio');
+  await writeFile(big, Buffer.alloc(10 * 1024 * 1024 + 1));
+  let fail = true;
+  const { page, click, calls, visible } = await openPanel(t, { section: 'stories', api: (method, path, body) => {
+    if (path === '/api/stories/music') {
+      if (fail) { fail = false; return { status: 507 }; }
+      return { status: 201, data: { url: track } };
+    }
+    if (!path.startsWith('/api/stories')) return undefined;
+    if (method === 'PUT') Object.assign(story, body);
+    return { data: method === 'GET' ? [{ ...story }] : { ...story } };
+  } });
+  const uploads = () => calls.filter(c => c.path === '/api/stories/music');
+  await visible('Концерт');
+  await page.click('[title="Редактировать"]');
+  const input = await page.waitForSelector('form input[type=file]');
+  await input.uploadFile(big);
+  await visible('Файл больше 10 МБ');
+  assert.equal(uploads().length, 0);
+  await input.uploadFile(file);
+  await visible('Не удалось загрузить файл');
+  await input.uploadFile(file);
+  await page.waitForSelector('audio');
+  assert.equal(await page.$eval('audio', el => el.src), track);
+  assert.equal(uploads()[1].type, 'application/octet-stream');
+  await click('Сохранить изменения');
+  await page.waitForSelector('form input[type=file]', { hidden: true });
+  assert.equal(calls.find(c => c.method === 'PUT').body.musicUrl, track);
+});
+
 test('AW-34 after midnight in Moscow the schedule opens the new day', async t => {
   const { page, click } = await openPanel(t, { section: 'schedule' });
   await page.waitForSelector('input[type=date]');
@@ -280,15 +319,18 @@ test('BE-270 quotes: retry a failed load, add, edit, delete', async t => {
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { hidden: true });
   await visible('Глаза боятся, а руки делают.');
-  assert.deepEqual(sent('POST').at(-1).body, { text: 'Глаза боятся, а руки делают.', author: '' });
+  assert.deepEqual(sent('POST').at(-1).body, { text: 'Глаза боятся, а руки делают.', textEn: '', author: '', authorEn: '' });
 
   await click('Изменить цитату: Век живи — век учись.');
   await page.waitForSelector('dialog textarea');
   assert.equal(await page.$eval('dialog input', el => el.value), 'Пословица');
   await fill('dialog input', '');
+  await page.type('dialog textarea[lang=en]', 'Live and learn.');
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { hidden: true });
-  assert.deepEqual([sent('PUT')[0].path, sent('PUT')[0].body], ['/api/quotes/q1', { text: 'Век живи — век учись.', author: '' }]);
+  assert.deepEqual([sent('PUT')[0].path, sent('PUT')[0].body], ['/api/quotes/q1', { text: 'Век живи — век учись.', textEn: 'Live and learn.', author: '', authorEn: '' }]);
+  await visible('EN · Live and learn.');
+  await visible('Нет перевода на английский');
 
   await click('Удалить цитату: Век живи — век учись.');
   await page.waitForFunction(() => !document.body.innerText.includes('Век живи'));

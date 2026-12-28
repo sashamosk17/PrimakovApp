@@ -22,7 +22,9 @@ function setup(count = 3) {
     Array.from({ length: count }, (_, i) => ({
       id: `7c000000-0000-4000-8000-00000000000${i + 1}`,
       text: `Цитата ${i + 1}`,
+      textEn: null,
       author: i === 0 ? null : `Автор ${i + 1}`,
+      authorEn: null,
       createdAt: new Date(Date.UTC(2026, 0, i + 1)),
     })),
   );
@@ -43,11 +45,11 @@ function setup(count = 3) {
 describe("Мысль дня (BE-270)", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it.each(ALL_ROLES)("%s получает одну цитату дня: только id, текст и автор", async (role) => {
+  it.each(ALL_ROLES)("%s получает одну цитату дня: только id, тексты и авторы", async (role) => {
     const res = await setup().send("get", "/today", role);
 
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body.data).sort()).toEqual(["author", "id", "text"]);
+    expect(Object.keys(res.body.data).sort()).toEqual(["author", "authorEn", "id", "text", "textEn"]);
     expect(res.body.data.text).toMatch(/^Цитата [123]$/);
   });
 

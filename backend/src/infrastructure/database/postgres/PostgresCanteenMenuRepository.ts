@@ -18,6 +18,7 @@ import {
   MENU_NOT_FOUND,
   MENU_SLOT_TAKEN,
 } from "../../../domain/repositories/ICanteenMenuRepository";
+import { linkDish } from "./linkDish";
 import { isUuid } from "../../../shared/utils/isUuid";
 import { isForeignKeyViolation, isUniqueViolation } from "./pgErrors";
 import { describeError } from "../../../shared/describeError";
@@ -281,7 +282,8 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   private async getMenuItems(menuId: string): Promise<MenuItem[]> {
     const query = `
       SELECT id, menu_id, name, description, category, calories, protein, carbs, fat,
-             weight, price, image_url, is_vegetarian, is_vegan, allergens, display_order, created_at
+             weight, price, image_url, is_vegetarian, is_vegan, allergens, display_order, created_at,
+             dish_id, name_en, description_en
       FROM menu_items
       WHERE menu_id = $1
       ORDER BY display_order
@@ -297,8 +299,9 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
   private async saveMenuItem(client: Pool | PoolClient, item: MenuItem, menuId: string): Promise<void> {
     const query = `
       INSERT INTO menu_items (id, menu_id, name, description, category, calories, protein, carbs, fat,
-                             weight, price, image_url, is_vegetarian, is_vegan, allergens, display_order, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW())
+                             weight, price, image_url, is_vegetarian, is_vegan, allergens, display_order, created_at,
+                             dish_id, name_en, description_en)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), $17, $18, $19)
     `;
 
     await client.query(query, [
@@ -318,6 +321,9 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
       item.isVegan,
       item.allergens || null,
       item.displayOrder,
+      item.dishId ?? (await linkDish(client, item)),
+      item.nameEn || null,
+      item.descriptionEn || null,
     ]);
   }
 
@@ -343,8 +349,11 @@ export class PostgresCanteenMenuRepository implements ICanteenMenuRepository {
     return {
       id: row.id,
       menuId: row.menu_id,
+      dishId: row.dish_id ?? undefined,
       name: row.name,
+      nameEn: row.name_en ?? undefined,
       description: row.description,
+      descriptionEn: row.description_en ?? undefined,
       category: row.category,
       calories: row.calories,
       protein: row.protein === null ? undefined : parseFloat(row.protein),

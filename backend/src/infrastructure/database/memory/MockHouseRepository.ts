@@ -3,6 +3,7 @@ import {
   HOUSE_AWARD_REPEAT_WINDOW_MS,
   HouseAwardOutcome,
   HouseStanding,
+  HouseStudent,
   IHouseRepository,
 } from "../../../domain/repositories/IHouseRepository";
 
@@ -10,7 +11,7 @@ export class MockHouseRepository implements IHouseRepository {
   private transactions: HousePointTransaction[] = [];
 
   /** students — активные ученики и их Дома: остальным начислить нельзя, как в Postgres. */
-  constructor(private readonly students: { id: string; house: HouseName }[] = []) {}
+  constructor(private readonly students: { id: string; house: HouseName; email?: string }[] = []) {}
 
   async addPoints(transaction: HousePointTransaction): Promise<HouseAwardOutcome> {
     const { studentId, house } = transaction;
@@ -34,6 +35,10 @@ export class MockHouseRepository implements IHouseRepository {
       (saved.studentId ?? null) === (next.studentId ?? null) &&
       Math.abs(saved.createdAt.getTime() - next.createdAt.getTime()) < HOUSE_AWARD_REPEAT_WINDOW_MS
     );
+  }
+
+  async getStudents(): Promise<HouseStudent[]> {
+    return this.students.map((student) => ({ ...student, email: student.email ?? "" }));
   }
 
   async getRecentTransactions(limit: number = 20): Promise<HousePointTransaction[]> {

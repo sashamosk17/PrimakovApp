@@ -156,7 +156,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           // Logout Button
           SizedBox(
             width: double.infinity,
-            height: 48,
             child: ElevatedButton.icon(
               onPressed: () {
                 _showLogoutDialog();
@@ -172,6 +171,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFD32F2F),
                 foregroundColor: Colors.white,
+                // Свои отступы: отступы темы (16) срезали надпись
+                minimumSize: const Size.fromHeight(48),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),

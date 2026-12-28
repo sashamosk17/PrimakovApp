@@ -5,8 +5,12 @@ export type MealType = "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK";
 export interface MenuItem {
   id: string;
   menuId: string;
+  /** Блюдо из списка (BE-290); у старых пунктов может не быть. */
+  dishId?: string;
   name: string;
+  nameEn?: string;
   description?: string;
+  descriptionEn?: string;
   category?: string;
   calories?: number;
   protein?: number;

@@ -40,6 +40,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    volumes:
+      - uploads_data:/app/uploads
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -100,6 +102,8 @@ services:
 volumes:
   postgres_data:
     name: primakov_postgres_data
+  uploads_data:
+    name: primakov_uploads_data
   certbot_conf:
     name: primakov_certbot_conf
   certbot_www:

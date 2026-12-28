@@ -51,15 +51,7 @@ class User {
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
-    UserRole roleVal = UserRole.STUDENT;
-    final roleStr = json['role'] as String? ?? 'STUDENT';
-    if (roleStr == 'TEACHER') {
-      roleVal = UserRole.TEACHER;
-    } else if (roleStr == 'STAFF') {
-      roleVal = UserRole.STAFF;
-    } else if (roleStr == 'ADMIN' || roleStr == 'SUPERADMIN') {
-      roleVal = UserRole.ADMIN;
-    }
+    final roleVal = UserRole.parse(json['role'] as String?);
 
     return User(
       id: json['id'] as String,
@@ -155,6 +147,14 @@ enum UserRole {
   STAFF,
   ADMIN;
 
+  /// Роль из ответа API или кэша. SUPERADMIN в приложении видит то же, что ADMIN; неизвестная роль прав не даёт.
+  static UserRole parse(String? name) => switch (name) {
+        'TEACHER' => TEACHER,
+        'STAFF' => STAFF,
+        'ADMIN' || 'SUPERADMIN' => ADMIN,
+        _ => STUDENT,
+      };
+
   /// Дедлайны: STAFF они не показываются.
   bool get hasStudentFeatures => this != UserRole.STAFF;
 
@@ -166,6 +166,13 @@ enum UserRole {
 
   /// Отзыв учителю сервер принимает только от ученика.
   bool get canRateTeachers => this == UserRole.STUDENT;
+
+  /// СОП: анкеты заполняет ученик, свои результаты видит учитель.
+  bool get canTakeSurveys => this == UserRole.STUDENT;
+  bool get hasSurveyResults => this == UserRole.TEACHER;
+
+  /// Показатели по своим урокам: сервер отдаёт их только учителю.
+  bool get hasTeachingStatistics => this == UserRole.TEACHER;
 
   /// Экран пансиона (отметка, заявка на выезд): сервер принимает их только от ученика.
   bool get canUseBoarding => this == UserRole.STUDENT;
@@ -326,6 +333,9 @@ class Deadline {
     this.completedAt,
   });
 
+  /// Срок по местному времени: сервер отдаёт его в UTC.
+  DateTime get dueAt => DateTime.parse(dueDate).toLocal();
+
   factory Deadline.fromJson(Map<String, dynamic> json) {
     return Deadline(
       id: json['id'] as String,
@@ -471,6 +481,8 @@ class Announcement {
   final String content;
   final String? category;
   final String createdAt;
+  final String? titleEn;
+  final String? contentEn;
 
   Announcement({
     required this.id,
@@ -478,7 +490,22 @@ class Announcement {
     required this.content,
     this.category,
     required this.createdAt,
+    this.titleEn,
+    this.contentEn,
   });
+
+  /// Объявление на языке интерфейса; без перевода остаётся русский текст.
+  Announcement localized(String languageCode) => languageCode != 'en'
+      ? this
+      : Announcement(
+          id: id,
+          title: titleEn ?? title,
+          content: contentEn ?? content,
+          category: category,
+          createdAt: createdAt,
+          titleEn: titleEn,
+          contentEn: contentEn,
+        );
 
   factory Announcement.fromJson(Map<String, dynamic> json) {
     return Announcement(
@@ -487,6 +514,8 @@ class Announcement {
       content: json['content'] as String,
       category: json['category'] as String?,
       createdAt: json['createdAt'] as String,
+      titleEn: json['titleEn'] as String?,
+      contentEn: json['contentEn'] as String?,
     );
   }
 
@@ -495,6 +524,8 @@ class Announcement {
     'title': title,
     'content': content,
     if (category != null) 'category': category,
+    if (titleEn != null) 'titleEn': titleEn,
+    if (contentEn != null) 'contentEn': contentEn,
     'createdAt': createdAt,
   };
 }
@@ -540,26 +571,45 @@ class News {
 class Quote {
   final String id;
   final String text;
+  final String? textEn;
   final String? author;
+  final String? authorEn;
 
   Quote({
     required this.id,
     required this.text,
+    this.textEn,
     this.author,
+    this.authorEn,
   });
+
+  /// Цитата на языке интерфейса; без перевода остаётся русский текст.
+  Quote localized(String languageCode) => languageCode != 'en'
+      ? this
+      : Quote(
+          id: id,
+          text: textEn ?? text,
+          textEn: textEn,
+          author: authorEn ?? author,
+          authorEn: authorEn,
+        );
 
   factory Quote.fromJson(Map<String, dynamic> json) {
     return Quote(
       id: json['id'] as String,
       text: json['text'] as String,
+      textEn: json['textEn'] as String?,
       author: json['author'] as String?,
+      authorEn: json['authorEn'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'text': text,
+    'textEn': textEn,
     'author': author,
+    'authorEn': authorEn,
   };
 }
 
@@ -704,7 +754,7 @@ class Room {
   };
 }
 
-enum RequestType { IT, MAINTENANCE, CLEANING }
+enum RequestType { IT, MAINTENANCE, CLEANING, OTHER }
 enum RequestPriority { LOW, MEDIUM, HIGH, URGENT }
 enum RequestStatus { PENDING, IN_PROGRESS, COMPLETED, CANCELLED }
 
@@ -717,6 +767,8 @@ class SupportRequest {
   final RequestStatus status;
   final String creatorId;
   final String? assigneeId;
+  /// Приходит только персоналу.
+  final String? assigneeName;
   final String? roomId;
   final String? notes;
   final String createdAt;
@@ -732,6 +784,7 @@ class SupportRequest {
     required this.status,
     required this.creatorId,
     this.assigneeId,
+    this.assigneeName,
     this.roomId,
     this.notes,
     required this.createdAt,
@@ -749,7 +802,7 @@ class SupportRequest {
       description: json['description'] as String,
       type: RequestType.values.firstWhere(
         (e) => e.name == json['type'],
-        orElse: () => RequestType.IT,
+        orElse: () => RequestType.OTHER,
       ),
       priority: RequestPriority.values.firstWhere(
         (e) => e.name == json['priority'],
@@ -761,6 +814,7 @@ class SupportRequest {
       ),
       creatorId: json['creatorId'] as String,
       assigneeId: json['assigneeId'] as String?,
+      assigneeName: json['assigneeName'] as String?,
       roomId: json['roomId'] as String?,
       notes: json['notes'] as String?,
       createdAt: json['createdAt'] as String? ?? '',
@@ -778,6 +832,7 @@ class SupportRequest {
     'status': status.name,
     'creatorId': creatorId,
     'assigneeId': assigneeId,
+    'assigneeName': assigneeName,
     'roomId': roomId,
     'notes': notes,
     'createdAt': createdAt,
@@ -791,7 +846,9 @@ enum MealType { BREAKFAST, LUNCH, DINNER, SNACK }
 class CanteenMenuItem {
   final String id;
   final String name;
+  final String? nameEn;
   final String? description;
+  final String? descriptionEn;
   final String? category;
   final int calories;
   final double? protein;
@@ -808,7 +865,9 @@ class CanteenMenuItem {
   CanteenMenuItem({
     required this.id,
     required this.name,
+    this.nameEn,
     this.description,
+    this.descriptionEn,
     this.category,
     required this.calories,
     this.protein,
@@ -823,11 +882,19 @@ class CanteenMenuItem {
     required this.displayOrder,
   });
 
+  /// Название и состав на языке интерфейса; без перевода — по-русски.
+  String nameFor(String languageCode) =>
+      languageCode == 'en' ? nameEn ?? name : name;
+  String? descriptionFor(String languageCode) =>
+      languageCode == 'en' ? descriptionEn ?? description : description;
+
   factory CanteenMenuItem.fromJson(Map<String, dynamic> json) {
     return CanteenMenuItem(
       id: json['id'] as String,
       name: json['name'] as String,
+      nameEn: json['nameEn'] as String?,
       description: json['description'] as String?,
+      descriptionEn: json['descriptionEn'] as String?,
       category: json['category'] as String?,
       calories: json['calories'] as int? ?? 0,
       protein: json['protein'] != null ? (json['protein'] as num).toDouble() : null,
@@ -846,7 +913,9 @@ class CanteenMenuItem {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    if (nameEn != null) 'nameEn': nameEn,
     'description': description,
+    if (descriptionEn != null) 'descriptionEn': descriptionEn,
     'category': category,
     'calories': calories,
     'protein': protein,

@@ -15,6 +15,9 @@ import '../../features/campus_map/ui/campus_map_screen.dart';
 import '../requests/requests_screen.dart';
 import '../announcements_screen.dart';
 import '../teacher_ratings_screen.dart';
+import '../statistics/teaching_statistics_screen.dart';
+import '../survey/survey_results_screen.dart';
+import '../survey/surveys_screen.dart';
 import 'schedule_screen.dart';
 import 'people_directory_screen.dart';
 import 'user_profile_detail_screen.dart';
@@ -405,6 +408,45 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           );
                         },
                       )),
+                      if (role?.canTakeSurveys ?? false)
+                        Appear(delay: const Duration(milliseconds: 195), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
+                          icon: LucideIcons.clipboardList,
+                          title: AppLocalizations.of(context).translate('tileSurveys'),
+                          subtitle: AppLocalizations.of(context).translate('tileSurveysInfo'),
+                          pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
+                          iconColor: AppColors.pastelGreenIcon,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (context) => const SurveysScreen()),
+                            );
+                          },
+                        )),
+                      if (role?.hasSurveyResults ?? false)
+                        Appear(delay: const Duration(milliseconds: 195), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
+                          icon: LucideIcons.clipboardList,
+                          title: AppLocalizations.of(context).translate('tileSurveyResults'),
+                          subtitle: AppLocalizations.of(context).translate('tileSurveysInfo'),
+                          pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
+                          iconColor: AppColors.pastelGreenIcon,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (context) => const SurveyResultsScreen()),
+                            );
+                          },
+                        )),
+                      if (role?.hasTeachingStatistics ?? false)
+                        Appear(delay: const Duration(milliseconds: 195), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
+                          icon: LucideIcons.barChart2,
+                          title: AppLocalizations.of(context).translate('tileTeaching'),
+                          subtitle: AppLocalizations.of(context).translate('tileTeachingInfo'),
+                          pastelBg: isDark ? AppColors.darkPastelBlue : AppColors.pastelBlue,
+                          iconColor: AppColors.pastelBlueIcon,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (context) => const TeachingStatisticsScreen()),
+                            );
+                          },
+                        )),
                       if (hasPersonalGrades)
                         Appear(delay: const Duration(milliseconds: 210), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
                           icon: LucideIcons.graduationCap,

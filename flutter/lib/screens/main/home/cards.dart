@@ -317,7 +317,8 @@ class _CafeteriaCard extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      height: 195,
+      // При крупном шрифте карточка растёт
+      constraints: const BoxConstraints(minHeight: 195),
       decoration: BoxDecoration(
         color: isDark
             ? AppColors.darkBackgroundSecondary
@@ -404,6 +405,7 @@ class _CafeteriaCard extends ConsumerWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

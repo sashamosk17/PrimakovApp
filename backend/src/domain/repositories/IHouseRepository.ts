@@ -15,7 +15,15 @@ export const HOUSE_AWARD_REPEAT_WINDOW_MS = 60_000;
  */
 export type HouseAwardOutcome = "CREATED" | "DUPLICATE" | "INVALID_STUDENT";
 
+export interface HouseStudent {
+  id: string;
+  email: string;
+  house: string;
+}
+
 export interface IHouseRepository {
+  /** Активные ученики с Домом: пользовательский репозиторий колонку house не читает (BE-101). */
+  getStudents(): Promise<HouseStudent[]>;
   getHouseStandings(): Promise<HouseStanding[]>;
   /** Проверяет ученика и повтор и записывает начисление атомарно. */
   addPoints(transaction: HousePointTransaction): Promise<HouseAwardOutcome>;

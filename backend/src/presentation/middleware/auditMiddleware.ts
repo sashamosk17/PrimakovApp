@@ -24,6 +24,7 @@ function resolveEntityFromPath(path: string): string {
   if (path.includes("/announcements")) return "ANNOUNCEMENT";
   if (path.includes("/stories")) return "STORY";
   if (path.includes("/quotes")) return "QUOTE";
+  if (path.includes("/surveys")) return "SURVEY";
   if (path.includes("/house")) return "HOUSE";
   if (path.includes("/boarding")) return "BOARDING";
   if (path.includes("/grades")) return "GRADE";
@@ -188,11 +189,14 @@ export async function waitForPendingAudits(): Promise<void> {
 }
 
 const RESET_PASSWORD_PATH = /\/users\/[^/]+\/reset-password\/?$/;
+const STORY_MUSIC_UPLOAD_PATH = /\/stories\/music\/?$/;
 const TEACHER_SUBJECTS_PATH = /\/teachers\/[^/]+\/subjects(\/|$)/;
 
 function resolveActionName(method: string, path: string): string {
   // Сброс пароля даёт администратору временный пароль чужой учётки — отдельное действие в журнале
   if (method.toUpperCase() === "POST" && RESET_PASSWORD_PATH.test(path)) return "RESET_USER_PASSWORD";
+  // Загрузка файла — не создание сторис
+  if (method.toUpperCase() === "POST" && STORY_MUSIC_UPLOAD_PATH.test(path)) return "UPLOAD_STORY_MUSIC";
   // Снятие учителя с предмета не должно выглядеть в журнале как удаление предмета (BE-174)
   const entity = TEACHER_SUBJECTS_PATH.test(path) ? "TEACHER_SUBJECT" : resolveEntityFromPath(path);
   const prefix = method.toUpperCase();

@@ -3,6 +3,7 @@ import React, { useState, useMemo } from "react";
 import type { TeacherRating, User } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
+import { ratingsCountLabel, summarizeTeachers } from "../features/ratings/summary";
 
 interface RatingsViewProps {
   ratings: TeacherRating[];
@@ -19,7 +20,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
   onModerateRating,
   onDeleteRating,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { showToast } = useToast();
   const [selectedTeacher, setSelectedTeacher] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
@@ -49,6 +50,10 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
     });
   }, [ratings, selectedTeacher, selectedStatus, minRating]);
 
+  const summaries = useMemo(() => summarizeTeachers(ratings), [ratings]);
+  const formatAverage = (value: number) =>
+    value.toLocaleString(language === "en" ? "en-US" : "ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
   const handleModerate = async (id: string, status: "APPROVED" | "HIDDEN") => {
     if (onModerateRating) {
       await onModerateRating(id, status);
@@ -74,10 +79,34 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
             {t("ratings.title")}
           </h3>
           <p className="text-xs text-secondary mt-0.5">
-            {t("ratings.subtitle")} • Всего отзывов: {ratings.length}
+            {t("ratings.scaleNote")} • {t("ratings.total")}: {ratings.length}
           </p>
         </div>
       </div>
+
+      {summaries.length > 0 && (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {summaries.map(({ teacherId, average, count }) => (
+            <li key={teacherId}>
+              <button
+                type="button"
+                aria-pressed={selectedTeacher === teacherId}
+                onClick={() => setSelectedTeacher(selectedTeacher === teacherId ? "ALL" : teacherId)}
+                className="w-full h-full text-left bg-surface-container-lowest p-4 rounded-3xl shadow-xs border border-slate-100 aria-pressed:border-primary cursor-pointer"
+              >
+                <span className="block text-sm font-semibold text-on-surface">
+                  {ratings.find((r) => r.teacherId === teacherId)?.teacherName || getTeacherName(teacherId)}
+                </span>
+                <span className="block mt-1">
+                  <span className="text-2xl font-extrabold text-on-surface font-display">★ {formatAverage(average)}</span>
+                  <span className="ml-1.5 text-xs font-medium text-slate-500">{t("ratings.outOf5")}</span>
+                </span>
+                <span className="block text-xs text-slate-500">{ratingsCountLabel(count, language)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* Filter Bar */}
       <div className="bg-surface-container-lowest p-4 rounded-3xl shadow-xs border border-slate-100 flex flex-wrap items-center justify-between gap-4">
@@ -97,6 +126,12 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
               {teachers.map((teach) => (
                 <option key={teach.id} value={teach.id}>
                   {teach.firstName} {teach.lastName}
+                </option>
+              ))}
+              {/* Оценённый учитель не из списка: без пункта выбор по карточке не виден в фильтре. */}
+              {summaries.filter(({ teacherId }) => !teachers.some((teach) => teach.id === teacherId)).map(({ teacherId }) => (
+                <option key={teacherId} value={teacherId}>
+                  {ratings.find((r) => r.teacherId === teacherId)?.teacherName || getTeacherName(teacherId)}
                 </option>
               ))}
             </select>
@@ -131,9 +166,8 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
               className="bg-transparent border-none text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer"
             >
               <option value={0}>{t("ratings.allRatings")}</option>
-              <option value={8}>★ 8 и выше (Отличные)</option>
-              <option value={5}>★ 5 и выше</option>
-              <option value={1}>Все (от 1 звезды)</option>
+              <option value={4}>{t("ratings.from4")}</option>
+              <option value={3}>{t("ratings.from3")}</option>
             </select>
           </div>
         </div>
@@ -172,9 +206,6 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
                       <div className="font-bold text-on-surface">
                         {r.teacherName || getTeacherName(r.teacherId)}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
-                        ID: {r.teacherId.slice(0, 8)}...
-                      </div>
                     </td>
 
                     <td className="py-4 px-4 font-medium text-slate-700">
@@ -183,13 +214,13 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
 
                     <td className="py-4 px-4">
                       <span className={`px-2.5 py-0.5 rounded-full font-bold border text-[11px] ${
-                        r.value >= 8
+                        r.value >= 4
                           ? "bg-green-50 text-green-800 border-green-200"
-                          : r.value >= 5
+                          : r.value >= 3
                           ? "bg-amber-50 text-amber-800 border-amber-200"
                           : "bg-red-50 text-red-800 border-red-200"
                       }`}>
-                        ★ {r.value} / 10
+                        ★ {r.value} {t("ratings.outOf5")}
                       </span>
                     </td>
 

@@ -21,7 +21,41 @@ const lesson = (id, startTime, endTime, fields = {}) => ({
   id, subject: 'Алгебра и начала математического анализа', teacherId: 't1', teacherName: 'Фамилияt1 Имяt1',
   startTime, endTime, room: '301', floor: 3, hasHomework: false, ...fields,
 });
+/** Блюдо в ответе API; незаданные поля пустые. */
+export const dish = (id, name, fields = {}) => ({
+  id, name, nameEn: null, description: null, descriptionEn: null, category: null, calories: null, protein: null, carbs: null,
+  fat: null, weight: null, price: null, imageUrl: null, isVegetarian: false, isVegan: false, allergens: [], ...fields,
+});
+const DISHES = [
+  dish('d1', 'Суп-пюре из шампиньонов', { nameEn: 'Mushroom cream soup', category: 'Супы', calories: 180, weight: 250, price: 120, allergens: ['молоко'] }),
+  dish('d2', 'Омлет'),
+];
+const LUNCHES = [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, mealType: 'LUNCH', dishId: 'd1' }));
+/** Понедельник недели со сдвигом от текущей. */
+export const monday = (shift = 0) => {
+  const date = new Date(TODAY);
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7 + shift * 7);
+  return date.toISOString().slice(0, 10);
+};
+/** Недели подряд по запросу from и count; `fill(понедельник)` — содержимое недели. */
+export const weeksFrom = (url, fill) => Array.from({ length: Number(url.searchParams.get('count')) }, (_, i) => {
+  const date = new Date(url.searchParams.get('from'));
+  date.setUTCDate(date.getUTCDate() + i * 7);
+  const weekStart = date.toISOString().slice(0, 10);
+  return { weekStart, presetId: null, isCustomized: false, items: [], ...fill(weekStart) };
+});
 const usersPage = users => ({ users, total: users.length, page: 1, totalPages: 1 });
+
+/** 60 дней: столбцов больше, чем помещается подписей. */
+export const STATISTICS = {
+  options: { groups: ['9-Б', '10-А'], subjects: ['Алгебра', 'Физика'] },
+  requests: { open: 12, overdue: 3, created: 51, completed: 40, averageHours: 18.42,
+    byType: [{ type: 'MAINTENANCE', count: 22 }, { type: 'IT', count: 15 }],
+    byWeek: [{ weekStart: '2026-11-30', created: 9, completed: 7 }, { weekStart: '2026-12-07', created: 42, completed: 33 }] },
+  students: { total: 640, active: 412, collectedSince: '2026-11-01',
+    byDay: Array.from({ length: 60 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), count: i * 3 })) },
+  teachers: [{ teacherId: 't1', teacherName: 'Константинопольская Александра', activeDays: 14, lessons: 46, withHomework: 41 }],
+};
 
 /** Ответы по умолчанию; тест переопределяет их функцией api(method, pathname, body, url). */
 function fixture(pathname, url) {
@@ -41,6 +75,7 @@ function fixture(pathname, url) {
         },
         recentRequests: [], recentAnnouncements: [],
       };
+    case '/api/admin/statistics': return STATISTICS;
     case '/api/admin/users': {
       const role = url.searchParams.get('role');
       return usersPage([...STUDENTS, ...TEACHERS].filter(u => !role || u.role === role));
@@ -62,14 +97,15 @@ function fixture(pathname, url) {
       }));
     case '/api/admin/ratings':
       return [{ id: 'r1', teacherId: 't1', userId: 's1', teacherName: 'Фамилияt1 Имяt1', userName: 'Фамилияs1 Имяs1',
-        value: 9, comment: 'Подробно объясняет сложные темы и отвечает на вопросы после урока', status: 'APPROVED', createdAt: '2026-03-01' }];
-    case '/api/announcements':
+        value: 4, comment: 'Подробно объясняет сложные темы и отвечает на вопросы после урока', status: 'APPROVED', createdAt: '2026-03-01' }];
+    case '/api/admin/canteen/dishes': return DISHES;
+    case '/api/admin/canteen/presets': return [{ id: 'p1', name: 'Меню 1', items: LUNCHES }];
+    case '/api/admin/canteen/weeks':
+      return weeksFrom(url, () => ({ presetId: 'p1', isCustomized: false,
+        items: LUNCHES.map(item => ({ ...item, name: 'Суп-пюре из шампиньонов', nameEn: null })) }));
+    case '/api/admin/announcements':
       return [{ id: 'a1', title: 'Собрание', content: 'Актовый зал', category: 'NEWS', publishedAt: '2026-01-02' }];
     default: break;
-  }
-  if (pathname.startsWith('/api/canteen/menu/')) {
-    return [{ id: 'm', mealType: 'LUNCH', date: pathname.slice(-10), isActive: true,
-      items: [{ id: 'd', menuId: 'm', name: 'Суп', allergens: [], price: 1, calories: 1 }] }];
   }
   return [];
 }
@@ -103,8 +139,10 @@ export async function openPanel(t, { role = 'ADMIN', lang = 'ru', width = 1440, 
       const contentType = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
       return req.respond({ contentType, body: await readFile(new URL('../../dist' + file, import.meta.url)) });
     }
-    const body = req.postData() ? JSON.parse(req.postData()) : undefined;
-    calls.push({ method: req.method(), path: url.pathname, body, auth: req.headers().authorization });
+    // Файл уходит не JSON: тело такого запроса не разбираем
+    const isJson = req.headers()['content-type']?.includes('json');
+    const body = isJson && req.postData() ? JSON.parse(req.postData()) : undefined;
+    calls.push({ method: req.method(), path: url.pathname, body, auth: req.headers().authorization, type: req.headers()['content-type'] });
     const custom = await api?.(req.method(), url.pathname, body, url);
     if (page.isClosed()) return;
     if (custom?.raw) return req.respond(custom.raw);

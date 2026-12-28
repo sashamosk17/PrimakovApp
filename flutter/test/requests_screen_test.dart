@@ -88,6 +88,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> choose(WidgetTester tester, String filter) async {
+    final chip = find.widgetWithText(ChoiceChip, filter);
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('плитка «Заявки» открывает сразу форму', (tester) async {
     await pumpApp(tester, const ServicesScreen(), reply: _Server().reply);
     await tester.tap(find.text('Заявки'));
@@ -145,7 +152,7 @@ void main() {
     expect(find.text('Нет света'), findsOneWidget);
   });
 
-  testWidgets('список делит заявки на активные и завершённые, показывает кабинет и ответ', (tester) async {
+  testWidgets('по умолчанию видны только невыполненные, остальные — по фильтру', (tester) async {
     final server = _Server([
       _request('1', 'Готовая', status: 'COMPLETED', notes: 'Заменили лампу'),
       _request('2', 'Новая', roomId: 'c1'),
@@ -154,12 +161,13 @@ void main() {
     expect(find.text('Мои заявки · 1'), findsOneWidget);
     await openList(tester);
 
-    double top(String text) => tester.getTopLeft(find.text(text)).dy;
-    expect(top('Активные'), lessThan(top('Новая')));
-    expect(top('Новая'), lessThan(top('Завершённые')));
-    expect(top('Завершённые'), lessThan(top('Готовая')));
-    expect(find.text('Заменили лампу'), findsOneWidget);
+    expect(find.text('Новая'), findsOneWidget);
+    expect(find.text('Готовая'), findsNothing);
     expect(find.textContaining('каб. 210'), findsOneWidget);
+
+    await choose(tester, 'Выполненные');
+    expect(find.text('Новая'), findsNothing);
+    expect(find.text('Заменили лампу'), findsOneWidget);
 
     expect(server.history, 0);
     await tester.tap(find.text('Готовая'));
@@ -180,6 +188,24 @@ void main() {
     await tester.tap(find.text('Повторить'));
     await tester.pumpAndSettle();
     expect(find.text('Проектор'), findsOneWidget);
+  });
+
+  testWidgets('нет открытых заявок: это сказано, закрытые доступны через «Все»', (tester) async {
+    await pumpApp(tester, const RequestsScreen(openList: true),
+        reply: _Server([_request('1', 'Отменённая', status: 'CANCELLED')]).reply);
+    expect(find.text('Здесь пусто'), findsOneWidget);
+    await choose(tester, 'Все');
+    expect(find.text('Отменённая'), findsOneWidget);
+  });
+
+  testWidgets('категория «Другое» отправляется', (tester) async {
+    final server = _Server();
+    await pumpApp(tester, const RequestsScreen(), reply: server.reply);
+    await tester.tap(find.text('Другое'));
+    await tester.enterText(find.byType(TextFormField).first, 'Потерян пропуск');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(server.sent.single, containsPair('type', 'OTHER'));
   });
 
   testWidgets('пустой список ведёт к форме', (tester) async {
@@ -253,6 +279,20 @@ void main() {
     service.page.complete([SupportRequest.fromJson(_request('old', 'Старая'))]);
     await loading;
     expect(notifier.state.requests.map((r) => r.id), ['new', 'old']);
+  });
+
+  testWidgets('в списке сразу видны категория, описание и исполнитель', (tester) async {
+    final server = _Server([
+      {..._request('r1', 'Проектор', roomId: 'c1'), 'assigneeName': 'Олег Морозов'},
+      _request('r2', 'Дверь'),
+    ]);
+    await pumpApp(tester, const RequestsScreen(), reply: server.reply);
+    await openList(tester);
+
+    expect(find.text('Техника · каб. 210'), findsOneWidget);
+    expect(find.text('Подробности r1'), findsOneWidget);
+    expect(find.text('Исполнитель: Олег Морозов'), findsOneWidget);
+    expect(find.textContaining('Исполнитель:'), findsOneWidget);
   });
 }
 

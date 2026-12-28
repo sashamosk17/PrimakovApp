@@ -17,6 +17,29 @@ class FormattedNotification {
   final Map<String, dynamic> payload;
   bool isRead;
 
+  /// Запись из `GET /notifications`.
+  factory FormattedNotification.fromJson(Map<String, dynamic> json) => FormattedNotification(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        body: json['body'] as String,
+        priority: json['priority'] == 'urgent' ? NotificationAlertPriority.urgent : NotificationAlertPriority.normal,
+        hoursRemaining: json['hoursRemaining'] as int?,
+        receivedAt: DateTime.parse(json['receivedAt'] as String),
+        payload: {...?json['payload'] as Map<String, dynamic>?, 'type': json['type']},
+        isRead: json['isRead'] as bool,
+      );
+
+  FormattedNotification withRead(bool isRead) => FormattedNotification(
+        id: id,
+        title: title,
+        body: body,
+        priority: priority,
+        hoursRemaining: hoursRemaining,
+        receivedAt: receivedAt,
+        payload: payload,
+        isRead: isRead,
+      );
+
   FormattedNotification({
     required this.id,
     required this.title,

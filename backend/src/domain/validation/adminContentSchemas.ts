@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { calendarDate } from "./calendarDate";
+import { normalizeName } from "../../infrastructure/database/normalizedName";
+import { moscowDateKey } from "../../shared/utils/moscowTime";
 
 /**
  * Схемы контента админки (BE-31): у каждой строки и массива есть верхний предел.
@@ -13,9 +15,12 @@ const DECIMAL_5_2_MAX = 999.99;
 const DECIMAL_10_2_MAX = 99999999.99;
 
 /** Колонка INTEGER. */
-const integerColumn = z.number().int().min(0).max(INTEGER_MAX);
+export const integerColumn = z.number().int().min(0).max(INTEGER_MAX);
 /** Граммы БЖУ — колонка DECIMAL(5,2). */
-const nutrientGrams = z.number().min(0).max(DECIMAL_5_2_MAX);
+export const nutrientGrams = z.number().min(0).max(DECIMAL_5_2_MAX);
+
+/** Цена — колонка DECIMAL(10,2). */
+export const priceColumn = z.number().min(0).max(DECIMAL_10_2_MAX);
 
 /** Ссылки на изображения — только https (никаких javascript:, data:, http:). */
 export const httpsUrl = z
@@ -28,16 +33,34 @@ export const moderateRatingSchema = z.object({
   status: z.enum(["APPROVED", "HIDDEN", "PENDING"]),
 });
 
-export const createAnnouncementSchema = z.object({
+const audienceRoles = z.array(z.enum(["STUDENT", "TEACHER", "STAFF", "ADMIN", "SUPERADMIN"])).max(5);
+const audienceClasses = z
+  .array(z.string().trim().max(50).refine((name) => normalizeName(name) !== "", "Class name is empty"))
+  .max(100);
+
+const announcementFields = z.object({
   title: z.string().min(1).max(255),
   category: z.string().min(1).max(100),
   content: z.string().min(1).max(20000),
   description: z.string().max(5000).optional(),
   imageUrl: httpsUrl.optional(),
+  /** Пусто или null — перевода нет. */
+  titleEn: z.string().max(255).nullable().optional(),
+  contentEn: z.string().max(20000).nullable().optional(),
+  audienceRoles: audienceRoles.optional(),
+  audienceClasses: audienceClasses.optional(),
+  /** null — без срока. */
+  expiresOn: calendarDate.nullable().optional(),
 });
 
+/** Новое объявление с прошедшим сроком никто бы не увидел: это опечатка в дате. */
+export const createAnnouncementSchema = announcementFields.refine(
+  (body) => !body.expiresOn || body.expiresOn >= moscowDateKey(new Date()),
+  { message: "Expiry date is in the past", path: ["expiresOn"] }
+);
+
 /** Лишние поля и пустое тело → 400 (BE-93). */
-export const updateAnnouncementSchema = createAnnouncementSchema
+export const updateAnnouncementSchema = announcementFields
   .partial()
   .strict()
   .refine((body) => Object.keys(body).length > 0, { message: "Nothing to update" });
@@ -102,7 +125,7 @@ export const canteenMenuItemSchema = z.object({
   carbs: nutrientGrams.optional(),
   fat: nutrientGrams.optional(),
   weight: integerColumn.optional(),
-  price: z.number().min(0).max(DECIMAL_10_2_MAX).optional(),
+  price: priceColumn.optional(),
   imageUrl: httpsUrl.optional(),
   isVegetarian: z.boolean().optional(),
   isVegan: z.boolean().optional(),
@@ -111,7 +134,7 @@ export const canteenMenuItemSchema = z.object({
 });
 
 /** `YYYY-MM-DD`, существующая дата и понедельник; `new Date` от такой строки — UTC-полночь. */
-const weekStartDate = z.iso
+export const weekStartDate = z.iso
   .date("Week start must be a valid date in YYYY-MM-DD format")
   .refine((value) => new Date(value).getUTCDay() === 1, "Week start must be a Monday");
 

@@ -77,6 +77,27 @@ export interface DashboardMetrics {
 /** Откуда взят показатель; available: false — данные не собираются или их ещё нет. */
 export type MetricSources = Record<string, { available: boolean; source: string | null; period: string | null }>;
 
+export interface SchoolStatistics {
+  options: { groups: string[]; subjects: string[] };
+  requests: {
+    open: number;
+    overdue: number;
+    created: number;
+    completed: number;
+    averageHours: number | null;
+    byType: { type: string; count: number }[];
+    byWeek: { weekStart: string; created: number; completed: number }[];
+  };
+  students: {
+    total: number;
+    active: number;
+    byDay: { day: string; count: number }[];
+    /** null — заходы ещё не записывались. */
+    collectedSince: string | null;
+  };
+  teachers: { teacherId: string; teacherName: string; activeDays: number; lessons: number; withHomework: number }[];
+}
+
 export interface ActivityPoint {
   day: string;
   count: number;
@@ -84,13 +105,15 @@ export interface ActivityPoint {
 
 export interface ServiceRequest {
   id: string;
-  type: "IT" | "MAINTENANCE" | "CLEANING";
+  type: "IT" | "MAINTENANCE" | "CLEANING" | "OTHER";
   title: string;
   description: string;
   status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
   priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
   creatorId: string;
   assigneeId?: string;
+  creatorName?: string;
+  assigneeName?: string;
   roomId?: string;
   createdAt: string;
   updatedAt: string;
@@ -116,6 +139,14 @@ export interface Announcement {
   category: string;
   publishedAt: string;
   imageUrl?: string;
+  titleEn?: string | null;
+  contentEn?: string | null;
+  /** Оба списка пусты — видят все. */
+  audienceRoles?: string[];
+  audienceClasses?: string[];
+  expiresOn?: string | null;
+  /** Считает сервер: срок прошёл, в приложении не показывается. */
+  expired?: boolean;
 }
 
 export interface Subject {
@@ -173,34 +204,46 @@ export interface Schedule {
 
 export type MealType = "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK";
 
-export interface CanteenMenuItem {
+/** Блюдо общего списка столовой; null — не указано. */
+export interface Dish {
   id: string;
-  menuId: string;
   name: string;
-  description?: string;
-  category?: string;
-  calories?: number;
-  protein?: number;
-  carbs?: number;
-  fat?: number;
-  weight?: number;
-  price?: number;
-  imageUrl?: string;
+  nameEn: string | null;
+  description: string | null;
+  descriptionEn: string | null;
+  category: string | null;
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+  weight: number | null;
+  price: number | null;
+  imageUrl: string | null;
   isVegetarian: boolean;
   isVegan: boolean;
-  allergens?: string[];
-  displayOrder: number;
-  createdAt?: string;
+  allergens: string[];
+}
+export type DishInput = Omit<Dish, "id">;
+
+/** Место блюда в неделе: 1 — понедельник. */
+export interface PlanItem {
+  day: number;
+  mealType: MealType;
+  dishId: string;
 }
 
-export interface CanteenMenu {
+export interface MenuPreset {
   id: string;
-  date: string;
-  mealType: MealType;
-  isActive: boolean;
-  items: CanteenMenuItem[];
-  createdAt?: string;
-  updatedAt?: string;
+  name: string;
+  items: PlanItem[];
+}
+
+export interface CanteenWeek {
+  /** Понедельник, YYYY-MM-DD. */
+  weekStart: string;
+  presetId: string | null;
+  isCustomized: boolean;
+  items: { day: number; mealType: MealType; dishId: string | null; name: string; nameEn: string | null }[];
 }
 
 export interface StoryLike {
@@ -233,7 +276,9 @@ export interface Story {
 export interface Quote {
   id: string;
   text: string;
+  textEn: string | null;
   author: string | null;
+  authorEn: string | null;
   createdAt: string;
 }
 
@@ -263,6 +308,18 @@ export interface BoardingRosterItem {
   lastCheckInTime?: string;
   hasActiveLeave: boolean;
   transportType?: string;
+  /** Последняя отметка «уехал / не уехал» за сегодня; нет — не отмечали. */
+  departure?: { departed: boolean; markedAt: string; markedByName: string | null };
+}
+
+export interface BoardingDeparture {
+  id: string;
+  studentId: string;
+  studentName: string;
+  groupName: string;
+  departed: boolean;
+  markedByName: string | null;
+  markedAt: string;
 }
 
 export interface WeekendLeaveRequest {
@@ -288,4 +345,48 @@ export interface AuditLogEntry {
   details?: Record<string, any>;
   ipAddress?: string;
   createdAt: string;
+  /** Действие, объект и изменения словами — готовит сервер на языке запроса. */
+  actionText: string;
+  objectText: string;
+  changesText: string;
 }
+
+export interface SurveyQuestionInput {
+  kind: "RATING" | "TEXT";
+  text: string;
+  textEn: string | null;
+}
+export type SurveyQuestion = SurveyQuestionInput & { id: string };
+
+export interface SurveyInput {
+  title: string;
+  titleEn: string | null;
+  /** Первый и последний день по Москве, YYYY-MM-DD. */
+  startsOn: string;
+  endsOn: string;
+  questions: SurveyQuestionInput[];
+}
+
+export interface Survey extends Omit<SurveyInput, "questions"> {
+  id: string;
+  status: "SCHEDULED" | "OPEN" | "CLOSED";
+  publishedAt: string | null;
+  /** Сколько анкет заполнено. */
+  forms: number;
+  questions: SurveyQuestion[];
+}
+
+export interface TeacherSurveyResults {
+  teacherId: string;
+  teacherName: string;
+  forms: number;
+  /** Анкет меньше пяти: сервер отдаёт только их число. */
+  isWithheld: boolean;
+  /** average: null — оценок меньше пяти. */
+  questions: (Omit<SurveyQuestion, "kind"> & { rated: number; unsure: number; average: number | null })[];
+  comments: { id: string; questionId: string; text: string; isHidden: boolean }[];
+}
+
+export type SurveyResults = Pick<Survey, "id" | "title" | "titleEn" | "startsOn" | "endsOn" | "publishedAt" | "questions"> & {
+  teachers: TeacherSurveyResults[];
+};

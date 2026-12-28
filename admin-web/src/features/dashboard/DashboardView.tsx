@@ -1,4 +1,5 @@
 import { known, metric, unavailable } from "./metrics";
+import { StatisticsSection } from "./StatisticsSection";
 import { Icon } from "../../components/ui/Icon";
 import React, { useState } from "react";
 import type { DashboardMetrics, MetricSources, ActivityPoint, ServiceRequest, Announcement } from "../../types";
@@ -52,14 +53,11 @@ export function DashboardView(props: DashboardViewProps) {
 function SchoolDashboard({ metrics, sources, recentRequests, announcements, onNavigateTab }: DashboardViewProps) {
   const { language, t } = useLanguage();
   const en = language === "en";
-  const cards = [
-    ["totalStudents", en ? "Students" : "Ученики", "users"],
-    ["totalTeachers", en ? "Teachers" : "Учителя", "users"],
-    ["activeRequests", en ? "Active requests" : "Активные заявки", "requests"],
-    ["urgentRequestsCount", en ? "Urgent requests" : "Срочные заявки", "requests"],
-  ] as const;
   const active = known(metrics.dauCount, language);
   const facts = [
+    ["totalStudents", en ? "Students" : "Ученики", metric(metrics.totalStudents)],
+    ["totalTeachers", en ? "Teachers" : "Учителя", metric(metrics.totalTeachers)],
+    ["urgentRequestsCount", en ? "Urgent requests" : "Срочные заявки", metric(metrics.urgentRequestsCount)],
     ["dauCount", en ? "Active today" : "Активных сегодня", metrics.dauPercentage == null ? active
       : `${active} (${known(metrics.dauPercentage, language, "%")})`],
     ["slaComplianceRate", en ? "Requests handled within SLA" : "Заявки без нарушения срока", known(metrics.slaComplianceRate, language, "%")],
@@ -67,19 +65,10 @@ function SchoolDashboard({ metrics, sources, recentRequests, announcements, onNa
     ["boardingPresentRate", en ? "Boarders checked in tonight" : "Отметились в пансионе за ночь", known(metrics.boardingPresentRate, language, "%")],
   ];
   const missing = unavailable(sources, en
-    ? { attendanceRate: "attendance", canteenOrdersToday: "canteen orders", scheduleCoverageRate: "schedule coverage" }
-    : { attendanceRate: "посещаемость", canteenOrdersToday: "заказы столовой", scheduleCoverageRate: "заполненность расписания" });
+    ? { canteenOrdersToday: "canteen orders", scheduleCoverageRate: "schedule coverage" }
+    : { canteenOrdersToday: "заказы столовой", scheduleCoverageRate: "заполненность расписания" });
   return <section className="space-y-6">
-    <h1 className="text-3xl font-bold text-on-surface">{t("nav.dashboard")}</h1>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map(([key, title, tab]) => (
-        <button key={key} onClick={() => onNavigateTab(tab)}
-          className="rounded-2xl bg-surface-container-low p-5 text-left border border-slate-300 text-on-surface">
-          <span className="text-sm">{title}</span>
-          <strong data-metric={key} className="block text-3xl mt-2">{metric(metrics[key])}</strong>
-        </button>
-      ))}
-    </div>
+    <StatisticsSection />
     <div className="grid gap-5 lg:grid-cols-2">
       {(["requests", "announcements"] as const).map(tab => {
         const items = tab === "requests" ? recentRequests : announcements;

@@ -15,6 +15,11 @@ import { scheduleRoutes } from "./presentation/routes/scheduleRoutes";
 import { deadlineRoutes } from "./presentation/routes/deadlineRoutes";
 import { ratingRoutes } from "./presentation/routes/ratingRoutes";
 import { storyRoutes } from "./presentation/routes/storyRoutes";
+import { XlsxSpreadsheet } from "./infrastructure/spreadsheet/XlsxSpreadsheet";
+import { mediaRoutes } from "./presentation/routes/mediaRoutes";
+import { FileMediaStorage } from "./infrastructure/storage/FileMediaStorage";
+import { getPublicBaseUrl, getDishPhotoDir, getStoryMusicDir } from "./infrastructure/config/uploads";
+import { PurgeUnusedStoryMusicUseCase } from "./application/story/PurgeUnusedStoryMusicUseCase";
 import { quoteRoutes } from "./presentation/routes/quoteRoutes";
 import { announcementRoutes } from "./presentation/routes/announcementRoutes";
 import { roomRoutes } from "./presentation/routes/roomRoutes";
@@ -88,6 +93,18 @@ import { NotifySubstitutionUseCase } from "./application/notification/NotifySubs
 import { PurgeExpiredNotificationsUseCase } from "./application/notification/PurgeExpiredNotificationsUseCase";
 import { maskPath } from "./shared/maskPath";
 import { describeError } from "./shared/describeError";
+import { PdfReport } from "./infrastructure/report/PdfReport";
+import { PostgresStatisticsRepository } from "./infrastructure/database/postgres/PostgresStatisticsRepository";
+import { statisticsRoutes } from "./presentation/routes/statisticsRoutes";
+import { addDaysToDateKey, moscowDateKey } from "./shared/utils/moscowTime";
+import { PostgresSurveyRepository } from "./infrastructure/database/postgres/PostgresSurveyRepository";
+import { surveyRoutes } from "./presentation/routes/surveyRoutes";
+import { PostgresCanteenPlanRepository } from "./infrastructure/database/postgres/PostgresCanteenPlanRepository";
+import { PostgresDishRepository } from "./infrastructure/database/postgres/PostgresDishRepository";
+import { PurgeUnusedDishPhotosUseCase } from "./application/canteen/PurgeUnusedDishPhotosUseCase";
+
+/** Дашборд показывает период до 366 дней; старше заходы не нужны. */
+const ACTIVITY_RETENTION_DAYS = 400;
 
 async function startServer() {
   try {
@@ -125,6 +142,7 @@ async function startServer() {
     const demoMode = isDemoMode();
     const requestRepository = new PostgresRequestRepository(pool);
     const canteenMenuRepository = new PostgresCanteenMenuRepository(pool);
+    const dishRepository = new PostgresDishRepository(pool);
     const subjectRepository = new PostgresSubjectRepository(pool);
     const deadlineNotificationLogRepository = new PostgresDeadlineNotificationLogRepository(pool);
     const gradeRepository = new PostgresGradeRepository(pool);
@@ -179,12 +197,26 @@ async function startServer() {
     const purgeNotifications = new PurgeExpiredNotificationsUseCase(userNotificationRepository, {
       retentionDays: getNotificationRetentionDays(),
     });
+    const storyMusicDir = getStoryMusicDir();
+    const storyMusicStorage = new FileMediaStorage(storyMusicDir);
+    const purgeStoryMusic = new PurgeUnusedStoryMusicUseCase(storyRepository, storyMusicStorage);
+    const dishPhotoDir = getDishPhotoDir();
+    const dishPhotoStorage = new FileMediaStorage(dishPhotoDir);
+    const purgeDishPhotos = new PurgeUnusedDishPhotosUseCase(dishRepository, dishPhotoStorage);
+    const statisticsRepository = new PostgresStatisticsRepository(pool);
+    const statisticsWriters = { spreadsheet: new XlsxSpreadsheet(), pdfReport: new PdfReport() };
     const dataRetentionWorker = new DataRetentionWorker([
       { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
       { name: "ratings", execute: () => purgeRatings.execute() },
       { name: "deleted_users", execute: () => purgeDeletedUsers.execute() },
       { name: "user_sessions", execute: () => purgeSessions.execute() },
+      {
+        name: "user_activity_days",
+        execute: () => statisticsRepository.deleteActivityBefore(addDaysToDateKey(moscowDateKey(new Date()), -ACTIVITY_RETENTION_DAYS)),
+      },
       { name: "notifications", execute: () => purgeNotifications.execute() },
+      { name: "story_music", execute: () => purgeStoryMusic.execute() },
+      { name: "dish_photos", execute: () => purgeDishPhotos.execute() },
     ]);
     dataRetentionWorker.start(); // At startup, then once a day
 
@@ -199,6 +231,9 @@ async function startServer() {
 
     // CORS configuration
     app.use(cors(corsConfig));
+
+    // Загруженные музыка и фото: без токена и со своим лимитом, вне общего (BE-268)
+    app.use("/media", mediaRoutes({ stories: storyMusicDir, dishes: dishPhotoDir }));
 
     // Общий лимит: по пользователю, без действительного токена — по IP (BE-240)
     app.use(createGeneralRateLimiter());
@@ -247,18 +282,38 @@ async function startServer() {
     app.use("/api/deadlines", deadlineRoutes(deadlineRepository, processDeadlineNotificationsUseCase));
     app.use("/api/notifications", notificationRoutes(userNotificationRepository));
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
-    app.use("/api/stories", storyRoutes(storyRepository, auditRepository));
-    app.use("/api/quotes", quoteRoutes(quoteRepository, auditRepository));
-    app.use("/api/announcements", announcementRoutes(announcementRepository));
+    app.use(
+      "/api/stories",
+      storyRoutes(
+        storyRepository,
+        auditRepository,
+        { storage: storyMusicStorage, publicBaseUrl: getPublicBaseUrl() },
+        new XlsxSpreadsheet()
+      )
+    );
+    app.use("/api/quotes", quoteRoutes(quoteRepository, auditRepository, new XlsxSpreadsheet()));
+    app.use("/api/announcements", announcementRoutes(announcementRepository, userRepository));
     app.use("/api/rooms", roomRoutes(roomRepository, { demoMode, schedule: { scheduleRepository, userRepository } }));
     app.use("/api/campus", campusRoutes(indoorMapRepository, { demoMode }));
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
     app.use("/api/grades", gradeRoutes(gradeRepository));
-    app.use("/api/houses", houseRoutes(houseRepository));
+    const surveyRepository = new PostgresSurveyRepository(pool);
+    app.use("/api/surveys", surveyRoutes(surveyRepository));
+    app.use("/api/statistics", statisticsRoutes(statisticsRepository, statisticsWriters));
+    app.use("/api/houses", houseRoutes(houseRepository, {
+      audit: auditRepository,
+      spreadsheet: new XlsxSpreadsheet(),
+    }));
     app.use(
       "/api/boarding",
-      boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours, campus: getCampusZone() }, notifyLeaveDecision)
+      boardingRoutes(
+        boardingRepository,
+        auditRepository,
+        { hours: boardingHours, campus: getCampusZone() },
+        notifyLeaveDecision,
+        new XlsxSpreadsheet()
+      )
     );
     app.use(
       "/api/admin",
@@ -271,6 +326,11 @@ async function startServer() {
         subjectRepository,
         scheduleRepository,
         canteenMenuRepository,
+        surveyRepository,
+        statistics: { repository: statisticsRepository, ...statisticsWriters },
+        dishRepository,
+        canteenPlanRepository: new PostgresCanteenPlanRepository(pool),
+        dishPhotos: { storage: dishPhotoStorage, publicBaseUrl: getPublicBaseUrl() },
         gradeRepository,
         boardingRepository,
         auditRepository,
@@ -278,6 +338,7 @@ async function startServer() {
         deadlineRepository,
         notifySubstitution,
         indoorMapRepository,
+        spreadsheet: new XlsxSpreadsheet(),
         demoMode,
       })
     );

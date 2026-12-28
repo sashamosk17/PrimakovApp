@@ -3,6 +3,7 @@ import { errorMessage } from '../../shared/errorMessage';
 import { getBoardingHours, getCampusZone } from './boardingConfig';
 import { isAllowedOriginsRequired } from './nodeEnv';
 import { parseTrustProxyIps } from './trustProxy';
+import { parsePublicBaseUrl } from './uploads';
 
 export class ConfigurationError extends Error {
   constructor(message: string) {
@@ -110,6 +111,10 @@ export const validateEnvironment = (): void => {
 
   if (parseRetentionDays(process.env.NOTIFICATION_RETENTION_DAYS, DEFAULT_NOTIFICATION_RETENTION_DAYS) === null) {
     errors.push('NOTIFICATION_RETENTION_DAYS must be a positive integer (days)');
+  }
+
+  if (parsePublicBaseUrl(process.env.PUBLIC_BASE_URL) === null) {
+    errors.push('PUBLIC_BASE_URL must be an https URL without credentials, query or fragment (or not set)');
   }
 
   const minAppVersion = process.env.MIN_APP_VERSION;

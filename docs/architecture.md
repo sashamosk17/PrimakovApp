@@ -399,7 +399,9 @@ erDiagram
     quotes {
         uuid id PK
         varchar text
+        varchar text_en
         varchar author
+        varchar author_en
         timestamptz created_at
     }
 
@@ -578,7 +580,7 @@ erDiagram
    - Внедрен статический анализатор `AgentShield` ([AgentShield.ts](../backend/src/shared/security/AgentShield.ts)), гарантирующий отсутствие прямых вызовов БД, SQL-запросов и драйверов (`pg`, `Pool`, `Client`) внутри контроллеров.
    - Срок жизни JWT-токена приведен к 7 дням (`7d`), в payload включены `userId`, `email` и `role`.
 3. **Паттерн Result & TDD:**
-   - Покрыты интеграционными тестами все существующие маршруты (19 сьютов, 213 тестов, 100% PASS).
+   - Покрыты интеграционными тестами маршруты API; тесты на 27.12.2026 — 3980 (backend, с Postgres).
    - Обработка ошибок в Use Case возвращает `Result.ok` / `Result.fail`.
 
 ### 7.2. Фаза 2: Оживление Flutter-интерфейса (Zero Stubs & Реактивность)

@@ -30,6 +30,14 @@ const IS_CLOSED = "status IN ('COMPLETED', 'CANCELLED')";
 /** Закрытые — в конце и без учёта приоритета: иначе старые срочные вытеснят со страницы недавние. */
 const OPEN_FIRST = `(${IS_CLOSED}), CASE WHEN ${IS_CLOSED} THEN 0 ELSE ${PRIORITY_RANK} END DESC`;
 
+/** Подзапросы, а не JOIN: у users те же имена колонок (id, created_at), что и у requests. */
+const personName = (column: string) =>
+  `(SELECT concat_ws(' ', u.first_name, u.last_name) FROM users u WHERE u.id = ${column})`;
+
+const READ_COLUMNS = `id, type, title, description, status, priority, creator_id, assignee_id,
+       room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached,
+       ${personName("creator_id")} AS creator_name, ${personName("assignee_id")} AS assignee_name`;
+
 const UPDATE_COLUMNS: Record<keyof RequestChanges, string> = {
   status: "status",
   priority: "priority",
@@ -48,8 +56,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getAll(): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         ORDER BY ${PRIORITY_RANK} DESC, created_at DESC
       `;
@@ -67,8 +74,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getPage(page: RequestPage): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         ORDER BY ${OPEN_FIRST}, created_at DESC, id
         LIMIT $1 OFFSET $2
@@ -86,8 +92,7 @@ export class PostgresRequestRepository implements IRequestRepository {
     if (!isUuid(id)) return Result.ok(null);
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         WHERE id = $1
       `;
@@ -109,11 +114,10 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getByCreator(creatorId: string, page: RequestPage): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         WHERE creator_id = $1
-        ORDER BY created_at DESC, id
+        ORDER BY (${IS_CLOSED}), created_at DESC, id
         LIMIT $2 OFFSET $3
       `;
 
@@ -130,8 +134,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getByAssignee(assigneeId: string, page: RequestPage): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         WHERE assignee_id = $1
         ORDER BY ${OPEN_FIRST}, CASE WHEN ${IS_CLOSED} THEN NULL ELSE created_at END, created_at DESC, id
@@ -151,8 +154,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getByStatus(status: RequestStatus): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         WHERE status = $1
         ORDER BY ${PRIORITY_RANK} DESC, created_at ASC
@@ -171,8 +173,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getByType(type: RequestType, page: RequestPage): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         WHERE type = $1
         ORDER BY ${PRIORITY_RANK} DESC, created_at DESC, id
@@ -192,8 +193,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getByRoom(roomId: string): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         WHERE room_id = $1
         ORDER BY created_at DESC
@@ -212,8 +212,7 @@ export class PostgresRequestRepository implements IRequestRepository {
   async getActive(): Promise<Result<Request[]>> {
     try {
       const query = `
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM requests
         WHERE status NOT IN ('COMPLETED', 'CANCELLED')
         ORDER BY ${PRIORITY_RANK} DESC, created_at ASC
@@ -309,8 +308,7 @@ export class PostgresRequestRepository implements IRequestRepository {
           FROM updated
           WHERE ${HAS_TEXT} AND notes IS DISTINCT FROM previous_notes
         )
-        SELECT id, type, title, description, status, priority, creator_id, assignee_id,
-               room_id, created_at, updated_at, completed_at, notes, sla_deadline_at, sla_breached
+        SELECT ${READ_COLUMNS}
         FROM updated
       `;
 
@@ -393,6 +391,8 @@ export class PostgresRequestRepository implements IRequestRepository {
       priority: row.priority as RequestPriority,
       creatorId: row.creator_id ?? "",
       assigneeId: row.assignee_id,
+      creatorName: row.creator_name ?? undefined,
+      assigneeName: row.assignee_name ?? undefined,
       roomId: row.room_id,
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),

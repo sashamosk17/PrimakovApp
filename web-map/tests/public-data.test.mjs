@@ -10,7 +10,7 @@ const source = () => read('../../flutter/assets/campus/campus_map.json'), allowl
 test('набор проходит проверку и не содержит жилых корпусов', () => {
   const { data, withheld } = buildPublicMap(source(), allowlist);
   assert.deepEqual(checkPublicMap(data, allowlist), []);
-  assert.deepEqual(withheld, ['boarding-3', 'boarding-4', 'teachers']);
+  assert.deepEqual(withheld, ['passage', 'boarding-3', 'boarding-4', 'teachers']);
   assert.doesNotMatch(JSON.stringify(data), /boarding|Пансион|педагог/i);
 });
 

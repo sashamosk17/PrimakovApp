@@ -43,7 +43,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             ),
             padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 28),
-            child: Column(
+            child: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -69,7 +69,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                       child: const Icon(LucideIcons.calendar, color: AppColors.primary, size: 20),
                     ),
                     const SizedBox(width: 10),
-                    Column(
+                    Expanded(child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -86,7 +86,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                           style: TextStyle(fontSize: 12, color: textSecondary),
                         ),
                       ],
-                    ),
+                    )),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -137,21 +137,21 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
+                      Expanded(child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Выезд:', style: TextStyle(fontSize: 11, color: textSecondary)),
                           Text('Пятница, 17:30', style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, color: textPrimary)),
                         ],
-                      ),
+                      )),
                       const Icon(LucideIcons.arrowRight, size: 16, color: Colors.grey),
-                      Column(
+                      Expanded(child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text('Возвращение:', style: TextStyle(fontSize: 11, color: textSecondary)),
-                          Text('Воскресенье, 21:00', style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, color: textPrimary)),
+                          Text('Воскресенье, 21:00', textAlign: TextAlign.end, style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, color: textPrimary)),
                         ],
-                      ),
+                      )),
                     ],
                   ),
                 ),
@@ -179,10 +179,12 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                 const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
-                  height: 48,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
+                      // Свои отступы: отступы темы (16) срезали надпись
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       elevation: 0,
                     ),
@@ -209,12 +211,13 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                     },
                     child: const Text(
                       'Подать заявление на выезд',
+                      textAlign: TextAlign.center,
                       style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white),
                     ),
                   ),
                 ),
               ],
-            ),
+            )),
           );
         },
       ),
@@ -454,23 +457,24 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
+              Flexible(child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.18),
                   borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                 ),
                 child: const Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(LucideIcons.moon, color: Colors.white, size: 12),
                     SizedBox(width: 4),
-                    Text(
+                    Flexible(child: Text(
                       '21:00 Вечерний Check-in',
                       style: TextStyle(fontFamily: 'Manrope', color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                    ),
+                    )),
                   ],
                 ),
-              ),
+              )),
               const Icon(LucideIcons.shield, color: Colors.white70, size: 20),
             ],
           ),
@@ -497,12 +501,14 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
 
           SizedBox(
             width: double.infinity,
-            height: 48,
             child: ElevatedButton.icon(
               onPressed: _isCheckingIn ? null : _performCheckIn,
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: const Color(0xFF1565C0),
+                // Свои отступы: отступы темы (16) срезали надпись
+                minimumSize: const Size.fromHeight(48),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 elevation: 0,
               ),

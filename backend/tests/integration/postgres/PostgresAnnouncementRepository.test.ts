@@ -46,6 +46,16 @@ describeWithDb("PostgresAnnouncementRepository (Postgres)", () => {
   afterEach(() => jest.restoreAllMocks());
   afterAll(() => db?.drop(), 180_000);
 
+  it("сохраняет, обновляет и стирает английские заголовок и текст", async () => {
+    const saved = await save(makeAnnouncement({ titleEn: "Olympiad", contentEn: "Full text" }));
+    expect((await repo.getById(saved.id)).value).toMatchObject({ titleEn: "Olympiad", contentEn: "Full text" });
+
+    await save({ ...saved, titleEn: undefined, contentEn: undefined });
+    const cleared = (await repo.getById(saved.id)).value!;
+    expect(cleared.titleEn).toBeUndefined();
+    expect(cleared.contentEn).toBeUndefined();
+  });
+
   const save = async (announcement: Announcement): Promise<Announcement> => {
     expect((await repo.save(announcement)).isSuccess).toBe(true);
     return announcement;
@@ -55,6 +65,18 @@ describeWithDb("PostgresAnnouncementRepository (Postgres)", () => {
     const announcement = await save(makeAnnouncement());
 
     expect((await repo.getById(announcement.id)).value).toEqual(announcement);
+  });
+
+  it("аудитория и срок сохраняются, правятся и снимаются (BE-275)", async () => {
+    const targeted = await save(makeAnnouncement({
+      audienceRoles: ["TEACHER"], audienceClasses: ["10-А"], expiresOn: "2026-12-30",
+    }));
+    expect((await repo.getById(targeted.id)).value).toEqual(targeted);
+
+    await save({ ...targeted, audienceRoles: [], audienceClasses: [], expiresOn: undefined });
+
+    const cleared = (await repo.getById(targeted.id)).value!;
+    expect([cleared.audienceRoles, cleared.audienceClasses, cleared.expiresOn]).toEqual([undefined, undefined, undefined]);
   });
 
   it("без content отдаёт description, без картинки — пустое значение", async () => {

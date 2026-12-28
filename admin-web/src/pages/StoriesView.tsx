@@ -2,6 +2,8 @@ import { Icon } from "../components/ui/Icon";
 import React, { useId, useState, useMemo } from "react";
 import type { Story, StoryLike } from "../types";
 import { StoryLikesDialog } from "../components/StoryLikesDialog";
+import { StoryMusicField } from "../components/StoryMusicField";
+import { ExcelImportDialog, type ImportApi } from "../components/ExcelImportDialog";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
 
@@ -27,6 +29,10 @@ interface StoriesViewProps {
   }) => Promise<void>;
   onDeleteStory: (id: string) => Promise<void>;
   onLoadLikes: (id: string) => Promise<StoryLike[]>;
+  onUploadMusic: (file: File) => Promise<string>;
+  /** Нет в демо-режиме: там нет сервера, который разберёт файл. */
+  importApi?: ImportApi;
+  onImported: () => void;
 }
 
 const PRESET_IMAGES = [
@@ -43,6 +49,9 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   onUpdateStory,
   onDeleteStory,
   onLoadLikes,
+  onUploadMusic,
+  importApi,
+  onImported,
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
@@ -51,29 +60,25 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
   const [likesOf, setLikesOf] = useState<Story | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Form State
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [musicUrl, setMusicUrl] = useState("");
-  const [musicFailed, setMusicFailed] = useState(false);
+  const [isUploadingMusic, setIsUploadingMusic] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkText, setLinkText] = useState(language === "en" ? "Learn More" : "Подробнее");
   const [expiresInDays, setExpiresInDays] = useState(7);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const changeMusicUrl = (url: string) => {
-    setMusicUrl(url);
-    setMusicFailed(false);
-  };
 
   const openCreateModal = () => {
     setEditingStory(null);
     setTitle("");
     setDescription("");
     setImageUrl("");
-    changeMusicUrl("");
+    setMusicUrl("");
     setLinkUrl("");
     setLinkText(language === "en" ? "Learn More" : "Подробнее");
     setExpiresInDays(7);
@@ -85,7 +90,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
     setTitle(story.title);
     setDescription(story.description);
     setImageUrl(story.imageUrl || "");
-    changeMusicUrl(story.musicUrl || "");
+    setMusicUrl(story.musicUrl || "");
     setLinkUrl(story.linkUrl || "");
     setLinkText(story.linkText || (language === "en" ? "Learn More" : "Подробнее"));
     setExpiresInDays(7);
@@ -174,14 +179,37 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="flex items-center gap-2 px-5 py-3 bg-primary hover:bg-primary-container text-white font-bold rounded-2xl text-xs shadow-md shadow-primary/25 cursor-pointer transition-all hover:scale-[1.02]"
-        >
-          <Icon className="text-base" name="add_circle" />
-          {t("stories.addStory")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {importApi && (
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs cursor-pointer"
+            >
+              {t("stories.import")}
+            </button>
+          )}
+          <button
+            onClick={openCreateModal}
+            className="flex items-center gap-2 px-5 py-3 bg-primary hover:bg-primary-container text-white font-bold rounded-2xl text-xs shadow-md shadow-primary/25 cursor-pointer transition-all hover:scale-[1.02]"
+          >
+            <Icon className="text-base" name="add_circle" />
+            {t("stories.addStory")}
+          </button>
+        </div>
       </div>
+
+      {isImportOpen && importApi && (
+        <ExcelImportDialog
+          title={t("stories.importTitle")}
+          templateName="stories-template.xlsx"
+          api={importApi}
+          describeResult={({ created, skipped }) =>
+            `${t("stories.importDone")}: ${created}. ${t("stories.importSkipped")}: ${skipped}.`}
+          onImported={onImported}
+          onClose={() => setIsImportOpen(false)}
+        />
+      )}
 
       {/* Search & Filter Bar */}
       <div className="flex justify-between items-center bg-surface-container-lowest p-4 rounded-2xl border border-slate-100 shadow-xs">
@@ -425,35 +453,12 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                 </div>
               </div>
 
-              {/* Music */}
-              <div>
-                <label htmlFor={`${fieldId}-7`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  {t("stories.musicUrl")}
-                </label>
-                <input
-                  id={`${fieldId}-7`}
-                  type="url"
-                  pattern="https://.+"
-                  title={t("stories.musicHint")}
-                  aria-describedby={`${fieldId}-7-hint`}
-                  value={musicUrl}
-                  onChange={(e) => changeMusicUrl(e.target.value)}
-                  placeholder="https://.../track.mp3"
-                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
-                />
-                <p id={`${fieldId}-7-hint`} className="text-[11px] text-slate-500 mt-1">{t("stories.musicHint")}</p>
-                {/^https:\/\/.+/.test(musicUrl.trim()) && (
-                  <audio
-                    controls
-                    preload="none"
-                    src={musicUrl.trim()}
-                    aria-label={t("stories.musicPreview")}
-                    onError={() => setMusicFailed(true)}
-                    className="w-full h-10 mt-2"
-                  />
-                )}
-                {musicFailed && <p role="alert" className="text-xs text-red-700 mt-1">{t("stories.musicError")}</p>}
-              </div>
+              <StoryMusicField
+                value={musicUrl}
+                onChange={setMusicUrl}
+                onUpload={onUploadMusic}
+                onUploadingChange={setIsUploadingMusic}
+              />
 
               {/* Link Details */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
@@ -516,7 +521,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isUploadingMusic}
                   className="px-6 py-2.5 bg-primary hover:bg-primary-container text-white font-bold text-xs rounded-xl shadow-md shadow-primary/25 transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting

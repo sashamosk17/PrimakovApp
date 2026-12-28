@@ -100,10 +100,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       if (token != null && userId != null && roleString != null) {
         ApiConfig.setToken(token);
-        final role = UserRole.values.firstWhere(
-          (e) => e.name == roleString,
-          orElse: () => UserRole.STUDENT,
-        );
+        final role = UserRole.parse(roleString);
 
         // Pre-populate with cached user data so profile name is never stuck on 'Загрузка...'
         User? initialUser;

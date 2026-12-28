@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:primakov_app/config/app_localizations.dart';
@@ -59,6 +60,38 @@ void main() {
       await pumpApp(tester, const ServicesScreen(), width: 1440);
       expect(top('Расписание'), closeTo(top('Заявки'), 30));
     });
+  });
+
+  group('вход (FL-61)', () {
+    for (final width in [800.0, 1400.0]) {
+      testWidgets('на планшете форма по центру и не шире 420: $width', (tester) async {
+        await pumpApp(tester, const LoginScreen(), signedIn: false, width: width);
+
+        for (final box in [find.byType(TextField).first, find.byType(TextField).last, find.byType(ElevatedButton)]) {
+          final rect = tester.getRect(box);
+          expect(rect.width, 420);
+          expect(rect.center.dx, closeTo(width / 2, 1));
+        }
+      });
+    }
+
+    testWidgets('на телефоне форма занимает ширину экрана', (tester) async {
+      await pumpApp(tester, const LoginScreen(), signedIn: false);
+      expect(tester.getSize(find.byType(ElevatedButton)).width, 390 - 48);
+    });
+
+    for (final (lang, scale) in [('ru', 1.0), ('en', 1.0), ('en', 2.0)]) {
+      testWidgets('надпись на кнопке не обрезана: $lang, шрифт $scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpApp(tester, const LoginScreen(), signedIn: false, lang: lang);
+
+        final label = find.descendant(of: find.byType(ElevatedButton), matching: find.byType(RichText));
+        final text = tester.renderObject<RenderParagraph>(label);
+        expect(text.size.height, greaterThanOrEqualTo(text.getMaxIntrinsicHeight(text.size.width)));
+        expect(tester.getSize(find.byType(ElevatedButton)).height, greaterThanOrEqualTo(52));
+      });
+    }
   });
 
   group('клавиатура (FL-32)', () {

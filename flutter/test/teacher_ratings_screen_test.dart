@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:primakov_app/config/app_localizations.dart';
 import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/providers/auth_provider.dart';
 import 'package:primakov_app/providers/rating_provider.dart';
@@ -18,13 +21,27 @@ class _FakeAuthNotifier extends AuthNotifier {
 }
 
 class _FakeRatingService implements RatingService {
+  _FakeRatingService([this.rates = const []]);
+
+  final List<int> rates;
+  bool failList = false;
   final List<String> listRequests = [];
   final List<String> submissions = [];
 
   @override
   Future<List<Rating>> getTeacherRatings(String teacherId) async {
     listRequests.add(teacherId);
-    return [];
+    if (failList) throw Exception('offline');
+    return [
+      for (final (i, rate) in rates.indexed)
+        Rating.fromJson({
+          'id': 'r$i',
+          'teacherId': teacherId,
+          'rate': rate,
+          'comment': 'Отзыв $i',
+          'createdAt': '2026-01-15T10:00:00.000Z',
+        }),
+    ];
   }
 
   @override
@@ -47,13 +64,20 @@ class _FakeRatingService implements RatingService {
 // GET /api/ratings открыт только администрации (BE-05): остальным ролям запрос
 // списка всегда отвечает 403.
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('ru');
+    await initializeDateFormatting('en');
+  });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<_FakeRatingService> selectTeacher(
     WidgetTester tester,
-    UserRole role,
-  ) async {
-    final ratings = _FakeRatingService();
+    UserRole role, {
+    List<int> rates = const [],
+    Locale locale = const Locale('ru'),
+    bool failList = false,
+  }) async {
+    final ratings = _FakeRatingService(rates)..failList = failList;
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -73,7 +97,17 @@ void main() {
           ],
         ),
       ],
-      child: const MaterialApp(home: TeacherRatingsScreen()),
+      child: MaterialApp(
+        locale: locale,
+        supportedLocales: const [Locale('ru'), Locale('en')],
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const TeacherRatingsScreen(),
+      ),
     ));
     await tester.pumpAndSettle();
 
@@ -111,5 +145,55 @@ void main() {
 
     expect(ratings.submissions, ['t1']);
     expect(ratings.listRequests, isEmpty);
+  });
+
+  testWidgets('администратор видит среднюю из 5 и число оценок', (tester) async {
+    await selectTeacher(tester, UserRole.ADMIN, rates: [5, 4]);
+
+    expect(find.text('4,5'), findsOneWidget);
+    expect(find.text('из 5'), findsOneWidget);
+    expect(find.text('По 2 оценкам'), findsOneWidget);
+    expect(find.text('5 из 5'), findsOneWidget);
+  });
+
+  testWidgets('одна оценка названа в единственном числе, на английском тоже',
+      (tester) async {
+    await selectTeacher(tester, UserRole.ADMIN,
+        rates: [4], locale: const Locale('en'));
+
+    expect(find.text('4.0'), findsOneWidget);
+    expect(find.text('out of 5'), findsOneWidget);
+    expect(find.text('From 1 rating'), findsOneWidget);
+    expect(find.text('Teacher ratings'), findsOneWidget);
+  });
+
+  testWidgets('ученику объяснена шкала и кто видит среднюю', (tester) async {
+    await selectTeacher(tester, UserRole.STUDENT);
+
+    expect(find.text('5 из 5'), findsOneWidget);
+    expect(find.text('1 — плохо, 5 — отлично'), findsOneWidget);
+    expect(find.text('Среднюю оценку и число ответов видит только администрация'),
+        findsOneWidget);
+    expect(find.text('Средняя оценка'), findsNothing);
+
+    await tester.tap(find.byTooltip('Оценка 3 из 5'));
+    await tester.pump();
+
+    expect(find.text('3 из 5'), findsOneWidget);
+  });
+
+  testWidgets('сбой загрузки отзывов не выдаётся за их отсутствие',
+      (tester) async {
+    final ratings =
+        await selectTeacher(tester, UserRole.ADMIN, failList: true);
+
+    expect(find.text('Не удалось загрузить отзывы'), findsOneWidget);
+    expect(find.text('Пока нет отзывов'), findsNothing);
+
+    ratings.failList = false;
+    await tester.tap(find.text('Повторить'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Пока нет отзывов'), findsOneWidget);
   });
 }

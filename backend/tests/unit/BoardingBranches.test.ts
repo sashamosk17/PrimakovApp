@@ -24,6 +24,8 @@ const stubRepo = (overrides: Partial<IBoardingRepository> = {}): IBoardingReposi
   getStudentNames: jest.fn().mockResolvedValue(new Map()),
   findUnnotifiedDecisions: jest.fn().mockResolvedValue([]),
   markDecisionsNotified: jest.fn().mockResolvedValue(undefined),
+  addDepartureMark: jest.fn().mockResolvedValue(null),
+  findDepartures: jest.fn().mockResolvedValue([]),
   ...overrides,
 });
 

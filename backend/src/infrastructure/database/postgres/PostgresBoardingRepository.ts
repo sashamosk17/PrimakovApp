@@ -17,7 +17,8 @@ import {
   LeaveDecisionOutcome,
   LeaveRequestFilter,
 } from "../../../domain/repositories/IBoardingRepository";
-import { utcDateKey } from "../../../shared/utils/moscowTime";
+import { BoardingDeparture, DepartureFilter, NewDepartureMark } from "../../../domain/entities/BoardingDeparture";
+import { moscowDateKey, moscowWallTime, utcDateKey } from "../../../shared/utils/moscowTime";
 
 /** Сколько нерешённых заявок читается за один запрос. */
 const PENDING_PAGE_SIZE = 200;
@@ -32,6 +33,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Выезд с более ранним днём возвращения к `now` закончился при любом смещении; точную границу проверяет домен. */
 const earliestReturnDay = (now: Date): string => utcDateKey(new Date(now.getTime() - 2 * DAY_MS));
+
+/** Колонки BoardingDeparture; `d` — отметка, `s` — ученик, `m` — кто отметил. */
+const DEPARTURE_COLUMNS = `d.id, d.student_id, CONCAT(s.last_name, ' ', s.first_name) AS student_name, d.group_name,
+  d.departed, d.marked_by, NULLIF(CONCAT_WS(' ', m.last_name, m.first_name), '') AS marked_by_name, d.marked_at`;
+
+const mapRowToDeparture = (row: QueryResultRow): BoardingDeparture => ({
+  id: row.id,
+  studentId: row.student_id,
+  studentName: row.student_name,
+  groupName: row.group_name,
+  departed: row.departed,
+  markedBy: row.marked_by,
+  markedByName: row.marked_by_name,
+  markedAt: new Date(row.marked_at),
+});
 
 export class PostgresBoardingRepository implements IBoardingRepository {
   constructor(private readonly pool: Pool) {}
@@ -290,7 +306,10 @@ export class PostgresBoardingRepository implements IBoardingRepository {
         COALESCE(u.group_name, '') as group_name,
         c.status,
         c.check_in_time,
-        c.campus_presence
+        c.campus_presence,
+        d.departed,
+        d.marked_at,
+        d.marked_by_name
       FROM users u
       LEFT JOIN LATERAL (
         SELECT status, check_in_time, campus_presence 
@@ -299,12 +318,20 @@ export class PostgresBoardingRepository implements IBoardingRepository {
         ORDER BY check_in_time DESC 
         LIMIT 1
       ) c ON true
+      LEFT JOIN LATERAL (
+        SELECT b.departed, b.marked_at, NULLIF(CONCAT_WS(' ', m.last_name, m.first_name), '') AS marked_by_name
+        FROM boarding_departure_marks b
+        LEFT JOIN users m ON m.id = b.marked_by
+        WHERE b.student_id = u.id AND b.marked_at >= $2
+        ORDER BY b.marked_at DESC, b.id
+        LIMIT 1
+      ) d ON true
       WHERE u.role = 'STUDENT' AND u.is_boarding = true AND u.deleted_at IS NULL
       ORDER BY u.last_name, u.first_name
     `;
 
     const [res, studentsOnLeave] = await Promise.all([
-      this.pool.query(query, [checkedInSince]),
+      this.pool.query(query, [checkedInSince, moscowWallTime(moscowDateKey(now), "00:00")]),
       this.getStudentsOnLeave(now),
     ]);
     return res.rows.map((row) => ({
@@ -315,7 +342,39 @@ export class PostgresBoardingRepository implements IBoardingRepository {
       lastCheckInTime: row.check_in_time ? new Date(row.check_in_time).toISOString() : undefined,
       campusPresence: row.campus_presence ?? undefined,
       hasActiveLeave: studentsOnLeave.has(row.student_id),
+      departure: row.marked_at
+        ? { departed: row.departed, markedAt: new Date(row.marked_at).toISOString(), markedByName: row.marked_by_name }
+        : undefined,
     }));
+  }
+
+  async addDepartureMark(mark: NewDepartureMark): Promise<BoardingDeparture | null> {
+    const { rows } = await this.pool.query(
+      `WITH d AS (
+         INSERT INTO boarding_departure_marks (id, student_id, group_name, departed, marked_by, marked_at)
+         SELECT $1, id, COALESCE(group_name, ''), $3, $4, $5 FROM users
+         WHERE id = $2 AND role = 'STUDENT' AND is_boarding = true AND deleted_at IS NULL
+         RETURNING *
+       )
+       SELECT ${DEPARTURE_COLUMNS} FROM d
+       JOIN users s ON s.id = d.student_id
+       LEFT JOIN users m ON m.id = d.marked_by`,
+      [mark.id, mark.studentId, mark.departed, mark.markedBy, mark.markedAt]
+    );
+    return rows[0] ? mapRowToDeparture(rows[0]) : null;
+  }
+
+  async findDepartures({ since, before, groupName, limit }: DepartureFilter): Promise<BoardingDeparture[]> {
+    const { rows } = await this.pool.query(
+      `SELECT ${DEPARTURE_COLUMNS} FROM boarding_departure_marks d
+       JOIN users s ON s.id = d.student_id
+       LEFT JOIN users m ON m.id = d.marked_by
+       WHERE d.marked_at >= $1 AND d.marked_at < $2 AND ($3::text IS NULL OR d.group_name = $3)
+       ORDER BY d.marked_at DESC, d.id
+       LIMIT $4`,
+      [since, before, groupName ?? null, limit]
+    );
+    return rows.map(mapRowToDeparture);
   }
 
   /** Даты выезда — строки в формате клиента: сравниваем их в домене, `::timestamptz` упал бы на нестандартной. */

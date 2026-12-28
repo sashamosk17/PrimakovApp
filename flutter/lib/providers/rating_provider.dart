@@ -37,15 +37,21 @@ class RatingNotifier extends StateNotifier<RatingState> {
 
   RatingNotifier(this._service) : super(const RatingState());
 
+  int _request = 0;
+
   Future<void> fetchTeacherRatings(String teacherId) async {
-    state = state.copyWith(isLoading: true, error: null);
+    final request = ++_request;
+    // Отзывы прошлого учителя убираем: по ним считается средняя.
+    state = state.copyWith(items: const [], isLoading: true, error: null);
     try {
       final ratings = await _service.getTeacherRatings(teacherId);
+      if (request != _request) return;
       state = state.copyWith(
         items: ratings,
         isLoading: false,
       );
     } catch (e) {
+      if (request != _request) return;
       state = state.copyWith(
         isLoading: false,
         error: uiError(e),

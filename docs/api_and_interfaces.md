@@ -329,6 +329,22 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 ---
 
+### 2.4б. Показатели учителя (`/api/statistics`, BE-297, BE-298)
+| Метод | Эндпоинт | Роль | Описание |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/statistics/teaching?from=&to=&groupId=&subject=` | Teacher | `{ options: { groups, subjects }, rows: [{ groupId, subject, lessons, withHomework }] }` — только уроки учителя из токена по сегодняшний день. Чужой класс в фильтре даёт пустой список, `teacherId` в запросе → `400` |
+| `GET` | `/api/statistics/teaching/export?…&format=&lang=` | Teacher | Та же выборка: `xlsx` или `pdf` |
+
+### 2.4a. Модуль СОП: оценка преподавания (`/api/surveys`, BE-295, BE-296)
+
+| Метод | Путь | Доступ | Описание |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/surveys/open` | Student | Идущие опросы: вопросы и `teachers[]` (`id`, `name`, `subjects`, `isCompleted`) — кто ведёт уроки в классе ученика по расписанию за 120 дней до начала опроса и до его конца, без замен |
+| `POST` | `/api/surveys/:id/forms` | Student | `{ teacherId, answers: [{ questionId, rating: 1…5 или null } или { questionId, comment }] }`; `null` — «затрудняюсь ответить». На каждый вопрос с оценкой нужен ответ → иначе `400 INVALID_ANSWERS`; чужой учитель → `403 NOT_MY_TEACHER`; повтор → `409 SURVEY_ALREADY_SUBMITTED`; опрос не идёт → `409 SURVEY_NOT_OPEN` |
+| `GET` | `/api/surveys/my-results` | Teacher | Свои результаты по опросам, которые администрация открыла; без скрытых комментариев |
+
+Отправка анкеты не пишется в журнал аудита. СОП не заменяет рейтинг: рейтинг — отзыв в любое время, его видит только администрация, СОП — анонимный опрос с датами.
+
 ### 2.5. Модуль рейтингов преподавателей (`/api/ratings`)
 Реализация: [ratingRoutes.ts](../backend/src/presentation/routes/ratingRoutes.ts) | [RatingController.ts](../backend/src/presentation/controllers/RatingController.ts)
 
@@ -363,6 +379,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `PUT`, `DELETE` | `/api/stories/:storyId/like` | Да | Поставить или снять свой лайк (BE-265); пользователь — из токена, тело не читается. Повтор — `200` без изменений. Ответ `{ "liked": true \| false }`. Нет, удалена или истекла — `404` |
 | `GET` | `/api/stories/:storyId/likes` | Да (Admin/SuperAdmin) | Кто поставил лайк, новые первыми: `[{ userId, firstName, lastName, role, groupName?, likedAt }]`; без удалённых учёток. Остальным ролям — `403`, нет такой истории — `404` |
 | `POST` | `/api/stories` | Да (Teacher/Admin/SuperAdmin) | Создание новой истории (тело — см. ниже, BE-159) |
+| `POST` | `/api/stories/music` | Да (Teacher/Admin/SuperAdmin) | Загрузка музыки файлом (BE-268): тело — сам файл (`Content-Type: application/octet-stream` или `audio/*`), MP3 или M4A до 10 МБ, формат определяется по содержимому. Ответ `201 { "url": "<PUBLIC_BASE_URL>/media/stories/<uuid>.mp3" }` — это значение `musicUrl`. Ошибки: `400 UNSUPPORTED_AUDIO`, `413 PAYLOAD_TOO_LARGE`, `429` (20 за 10 минут), `503 UPLOAD_NOT_CONFIGURED` (не задан `PUBLIC_BASE_URL`), `507 STORAGE_FULL` (все файлы вместе — до 500 МБ) |
+| `GET` | `/api/stories/import/template` | Да (Teacher/Admin/SuperAdmin) | Шаблон `.xlsx` для импорта (BE-279): первый лист — только шапка `Заголовок`, `Текст`, `Картинка (https)`, `Видео (https)`, `Музыка (https)`, `Ссылка (https)`, `Текст ссылки`, `Срок, дней`; второй — подсказки |
+| `POST` | `/api/stories/import/preview` | Да (Teacher/Admin/SuperAdmin) | Разбор файла без записи: тело — сам `.xlsx` (`Content-Type: application/octet-stream`), до 1 МБ и 200 строк. Ответ `{ rows: [{ row, title, status: "new"\|"duplicate"\|"error", errors: [{ column, code }] }], summary }`, коды строк — `required`, `too_long`, `url`, `days` |
+| `POST` | `/api/stories/import` | Да (Teacher/Admin/SuperAdmin) | Подтверждение: тот же файл. `201 { created, skipped }`. Повтор — заголовок и текст совпадают с действующей историей или строкой выше — пропускается. Ошибки: `400 IMPORT_INVALID_FILE`, `IMPORT_MISSING_COLUMNS`, `IMPORT_EMPTY`, `IMPORT_TOO_MANY_ROWS`, `IMPORT_HAS_ERRORS` (ничего не записано), `413 PAYLOAD_TOO_LARGE`, `429` (30 за 10 минут) |
+| `GET` | `/media/stories/:file` | Нет | Сам файл, по случайному имени; поддерживает `Range`, свой лимит 1500 запросов в минуту на IP. Файлы, на которые не ссылается ни одна живая история (брошенные, заменённые, удалённых и истёкших историй), стираются раз в сутки, не раньше чем через 24 часа после загрузки |
 | `PUT` | `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Редактирование истории. TEACHER — только своей (автор = владелец токена), иначе `403`; Admin/SuperAdmin — любой; неизвестная, удалённая (в том числе параллельным запросом во время правки, BE-179) или истёкшая — `404` (BE-135, BE-161) |
 | `DELETE`| `/api/stories/:storyId` | Да (Teacher/Admin/SuperAdmin) | Удаление истории (мягкое удаление `deleted_at`). Права и коды — как у `PUT` (`403` для чужой у TEACHER, `404` для неизвестной, удалённой и истёкшей; повторный `DELETE` — тоже `404`) |
 
@@ -402,13 +423,16 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/quotes/today` | Да (любая роль) | Цитата пользователя на сегодня: `{ id, text, author }`; список пуст → `data: null` |
+| `GET` | `/api/quotes/today` | Да (любая роль) | Цитата пользователя на сегодня: `{ id, text, textEn, author, authorEn }`; список пуст → `data: null` |
 | `GET` | `/api/quotes` | `ADMIN`, `SUPERADMIN` | Весь список в порядке добавления, с `createdAt` |
 | `POST` | `/api/quotes` | `ADMIN`, `SUPERADMIN` | Добавить цитату → `201` |
-| `PUT` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Заменить текст и автора |
+| `PUT` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Заменить цитату целиком |
 | `DELETE` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Удалить |
+| `GET` | `/api/quotes/import/template` | `ADMIN`, `SUPERADMIN` | Шаблон `.xlsx` (BE-283): колонки `Цитата`, `Цитата (англ.)`, `Автор`, `Автор (англ.)` |
+| `POST` | `/api/quotes/import/preview` | `ADMIN`, `SUPERADMIN` | Разбор без записи, тело и пределы — как у импорта историй |
+| `POST` | `/api/quotes/import` | `ADMIN`, `SUPERADMIN` | Подтверждение: `201 { created, skipped }`; повтор — тот же русский текст. Аудит `CREATE_QUOTE` на каждую цитату |
 
-Тело `POST` и `PUT`: `text` — 1–500 символов, `author` — до 120, необязателен (пусто, `null` или нет поля → `null`). Лишние поля и `:id` не UUID → `400`, неизвестная цитата → `404`. Изменения пишутся в аудит (`CREATE_QUOTE`, `UPDATE_QUOTE`, `DELETE_QUOTE`) без текста.
+Тело `POST` и `PUT`: `text` — 1–500 символов; `textEn` (до 500), `author` и `authorEn` (до 120) необязательны (пусто, `null` или нет поля → `null`). `PUT` без `textEn` убирает перевод. Лишние поля и `:id` не UUID → `400`, неизвестная цитата → `404`. Изменения пишутся в аудит (`CREATE_QUOTE`, `UPDATE_QUOTE`, `DELETE_QUOTE`) без текста.
 
 Какая цитата выпадет: номер дня по московскому времени плюс постоянный сдвиг пользователя, по кругу. Поэтому каждый день цитата следующая, при неизменном списке повторов нет до его конца, а у разных пользователей в один день цитаты обычно разные. Добавление или удаление цитаты сдвигает круг: сегодняшняя может смениться, а показанная — повториться. Тесты — `backend/tests/api/quotes.test.ts`, `tests/unit/GetDailyQuote.test.ts`.
 
@@ -419,8 +443,12 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/announcements` | Да (любая роль) | Получение списка всех актуальных объявлений |
+| `GET` | `/api/announcements` | Да (любая роль) | Объявления, которые положено видеть вызывающему: срок не прошёл, аудитория ему подходит (BE-275) |
 | `GET` | `/api/announcements/category/:category` | Да (любая роль) | Фильтрация объявлений (`ACADEMIC`, `EVENT`, `GENERAL`, `URGENT`, `Кампус` и др.) |
+
+Аудитория и срок (BE-275) проверяются на сервере в обоих маршрутах чтения. `audienceRoles` и `audienceClasses` складываются; оба пусты — видят все. Класс сверяется только у ученика, без учёта регистра и знаков (`10-А` = `10а`). `expiresOn` (`YYYY-MM-DD`) — последний день показа по Москве. Поля аудитории и срока эти маршруты не отдают. Администратор в приложении проходит тот же фильтр; все объявления он видит в панели.
+
+Английские `titleEn` и `contentEn` (BE-276) приходят в обоих маршрутах чтения, только когда перевод заполнен; клиент без перевода показывает `title` и `content`. В `POST` и `PUT /api/admin/announcements` оба поля необязательны (`titleEn` ≤ 255, `contentEn` ≤ 20000); пустая строка или `null` в `PUT` стирает перевод, отсутствие поля не меняет его. `GET /api/admin/announcements` отдаёт их всегда (`null` — перевода нет).
 
 Создание объявлений — только через `POST /api/admin/announcements` (прежний `POST /api/announcements` был заглушкой без сохранения и удалён).
 
@@ -473,11 +501,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/requests` | Да | Создание заявки на обслуживание/ремонт/IT. Тело валидируется Zod (`createRequestSchema`: `type`, `title`, `description`, `priority`, `roomId`, `notes`); `id`, `status`, `assigneeId`, `creatorId` из тела игнорируются |
-| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем, новые первыми; `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157). `assigneeId` в ответе только у STAFF, ADMIN и SUPERADMIN (BE-252) |
+| `GET` | `/api/requests` | Да | Заявки, созданные текущим пользователем: сначала открытые, затем закрытые, внутри групп новые первыми (BE-271); `?limit=` 1…100 (по умолчанию 100) и `?offset=` 0…1 000 000, иначе `400 VALIDATION_ERROR` (BE-157). `assigneeId` и `assigneeName` в ответе только у STAFF, ADMIN и SUPERADMIN (BE-252, BE-272). Все списки заявок, включая `/api/admin/requests`, отдают `creatorName` и `assigneeName` («Имя Фамилия»; поля нет, если пользователя нет) |
 | `GET` | `/api/requests/assigned` | Да (Staff/Admin/SuperAdmin) | Заявки, назначенные на текущего исполнителя: сначала открытые от срочных к низким (при равном приоритете старые первыми), затем закрытые от новых к старым; `limit` и `offset` — как у `GET /api/requests` (BE-209); остальным ролям → `403` (BE-187) |
 | `PATCH`| `/api/requests/:id/status` | Да (Staff/Admin/SuperAdmin) | Смена только `status` и `notes` (`updateRequestStatusSchema`); `403` для остальных — до проверки ввода и поиска заявки, одинаковый и для несуществующей (BE-220); `404` если заявки нет; при завершении выставляется `completedAt`; недопустимый переход → `400` (см. ниже); смена статуса пишется в аудит |
 | `GET` | `/api/requests/active` | Да (Staff/Admin/SuperAdmin) | Список активных заявок |
-| `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`), от срочных к низким; `limit` и `offset` — как у `GET /api/requests` **Клиенты маршрут не вызывают** (BE-175). |
+| `GET` | `/api/requests/type/:type` | Да (Staff/Admin/SuperAdmin) | Заявки по типу (`IT`, `MAINTENANCE`, `CLEANING`, `OTHER`), от срочных к низким; `limit` и `offset` — как у `GET /api/requests` **Клиенты маршрут не вызывают** (BE-175). |
 | `GET` | `/api/requests/:id/comments` | Да (создатель заявки или Staff/Admin/SuperAdmin) | История заметок заявки (BE-131): последние 100, старые первыми. Остальным — `404 Request not found`, как и для несуществующей; `:id` не UUID → `400 VALIDATION_ERROR` |
 
 **Переходы статусов заявки** (BE-75, `requestStatusPolicy.ts`, общие для `PATCH /api/requests/:id/status` и `PATCH /api/admin/requests/:id`):
@@ -508,6 +536,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/canteen/menu/today` | Да | Меню школьной столовой на сегодняшний день (день — по московскому календарю, независимо от часового пояса сервера) |
 | `GET` | `/api/canteen/menu/:date` | Да | Меню на произвольную дату (YYYY-MM-DD) |
 | `GET` | `/api/canteen/menu/:date/:mealType` | Да | Меню на прием пищи (`BREAKFAST`, `LUNCH`, `DINNER`, `SNACK`) |
+
+У блюда в ответе есть `dishId`, `nameEn` и `descriptionEn` (без перевода их нет): приложение на английском показывает перевод, а без него русский текст (BE-290).
 
 Чтение меню — любая вошедшая роль; без токена или с невалидным токеном → `401` (BE-34). Тесты — `backend/tests/api/readRoutesAuth.test.ts`.
 
@@ -544,7 +574,11 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии с источниками, заявки и анонсы (BE-250) |
-| `GET` | `/api/admin/audit-logs` | Да (Admin) | Журнал аудита: `limit` 1–200 (по умолчанию 50), `offset` ≥ 0, фильтры `entity`, `action` (до 100 символов), `userId` (UUID); неверное значение → `400 VALIDATION_ERROR` (`auditLogsQuerySchema`, BE-146). Ответ: `logs`, `total` |
+| `GET` | `/api/admin/statistics?from=&to=&groupId=&subject=` | Да (Admin) | Дашборд за период (BE-297): заявки (открытые и просроченные сейчас; созданные, выполненные, среднее время, по категориям и неделям за период), заходы учеников по дням, учителя (дни с заходом, прошедшие уроки, домашние задания), списки классов и предметов. Дни — московские, период до 366 дней, лишний параметр → `400`. `averageHours: null` и `collectedSince: null` — данных нет. Класс отбирает заявки его учеников, предмет действует только на учителей |
+| `GET` | `/api/admin/statistics/export?…&format=&lang=` | Да (Admin) | Та же выборка файлом: `format` — `xlsx` (по умолчанию) или `pdf`, `lang` — `ru` или `en` (BE-298) |
+| `GET` | `/api/admin/audit-logs` | Да (Admin) | Журнал действий: `limit` 1–200 (по умолчанию 50), `offset` ≥ 0, фильтры `entity`, `action` (до 100 символов), `userId` (UUID), `from` и `to` (`YYYY-MM-DD`, московские дни, оба включительно), `lang` (`ru` по умолчанию или `en`); неверное значение → `400 VALIDATION_ERROR` (`auditLogsQuerySchema`). Ответ: `logs`, `total`; у каждой записи кроме прежних полей — `actionText`, `objectText`, `changesText` словами на языке `lang` (BE-288) |
+| `GET` | `/api/admin/audit-logs/filters` | Да (Admin) | Значения фильтров: `actors[{id,name}]` — кто есть в журнале, `actions[{code,label}]` — какие действия; `lang` |
+| `GET` | `/api/admin/audit-logs/export` | Да (Admin) | Excel с теми же фильтрами и `lang`; колонки: дата, время (МСК), кто, email, действие, объект, изменения — без ID и IP. Больше 5000 записей → `400 EXPORT_TOO_LARGE`. Выгрузка пишется в журнал (`AUDIT_LOG_EXPORTED`) |
 | `GET` | `/api/admin/users` | Да (Admin) | Список пользователей с пагинацией (`page` ≥ 1, `limit` 1–500, по умолчанию 20), фильтрами `role`, `isActive` (`true`/`false`) и `search` (до 255 символов); неверное значение → `400 VALIDATION_ERROR` (`adminUsersQuerySchema`, BE-146). Вместо фото — `hasAvatar`, сама картинка — `GET /api/users/:id/avatar` (BE-254) |
 | `GET` | `/api/admin/users/:id/profile` | Да (Admin) | Детальный профиль пользователя со статистикой, ДР и расписанием дня |
 | `POST` | `/api/admin/users` | Да (Admin) | Создание учётки: `{ email, firstName, lastName, role, isActive?, isBoarding? }`, пароль не принимается. `isBoarding: true` (живёт в пансионе) — только у `STUDENT`, иначе `400` (BE-259). Сервер генерирует временный пароль (12 символов, действует 7 дней) и возвращает его один раз: `data: { user, temporaryPassword, temporaryPasswordExpiresAt }`; `user.mustChangePassword = true`. Роли: `STUDENT`, `TEACHER`, `STAFF`, `ADMIN`, `SUPERADMIN`; `ADMIN`/`SUPERADMIN` выдаёт только `SUPERADMIN` (иначе `403`). `STAFF` к `/api/admin/*` не допускается (`403`), кроме `/api/admin/canteen/*` (BE-24c); доступ STAFF к модулям — BE-24a…e |
@@ -572,14 +606,31 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE`| `/api/admin/teachers/:teacherId/subjects/:subjectId` | Да (Admin) | Снятие закрепления дисциплины с педагога; нет такого назначения → `404` (BE-173) |
 | `GET` | `/api/admin/teacher-assignments` | Да (Admin) | Полная сводная матрица закрепления преподавателей по предметам |
 | `GET` | `/api/admin/canteen/menu/:date` | Да (Admin, Staff) | Детальное меню столовой на дату со всеми приемами пищи и блюдами **Клиенты маршрут не вызывают** (BE-175). |
-| `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | Создание или активация меню столовой на день: `date` — существующая дата `YYYY-MM-DD`, `id` (необязательный) — UUID, иначе `400 VALIDATION_ERROR`. Меню на эту дату и приём пищи уже есть (даже скрытое) — вернётся оно же с блюдами и видимостью `isActive` (по умолчанию `true`). Перенос меню по `id` на занятые дату и приём пищи → `409` `Menu for this date and meal type already exists` (BE-171) |
-| `POST` | `/api/admin/canteen/items` | Да (Admin, Staff) | Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена); `menuId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189); неизвестное меню → `404` (BE-217) |
-| `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Обновление параметров блюда; неизвестное блюдо или `menuId` → `404` (BE-173) |
-| `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню; неизвестный id и повторное удаление → `404` (BE-173) |
-| `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`). Обе даты — разные понедельники `YYYY-MM-DD`, иначе `400 VALIDATION_ERROR`. Приём пищи, уже заведённый на целевую дату (даже скрытый), не меняется и не дублируется. Ответ: `copiedMenusCount`, `copiedItemsCount`, `skippedMenusCount` (BE-94) |
+| `POST` | `/api/admin/canteen/menu` | Да (Admin, Staff) | **Панель с BE-292 не вызывает** (→ BE-294). Создание или активация меню столовой на день: `date` — существующая дата `YYYY-MM-DD`, `id` (необязательный) — UUID, иначе `400 VALIDATION_ERROR`. Меню на эту дату и приём пищи уже есть (даже скрытое) — вернётся оно же с блюдами и видимостью `isActive` (по умолчанию `true`). Перенос меню по `id` на занятые дату и приём пищи → `409` `Menu for this date and meal type already exists` (BE-171) |
+| `POST` | `/api/admin/canteen/items` | Да (Admin, Staff) | **Панель с BE-292 не вызывает** (→ BE-294). Добавление блюда (КБЖУ, граммовка, аллергены, фото, цена); `menuId` — UUID, иначе `400 VALIDATION_ERROR` (BE-189); неизвестное меню → `404` (BE-217) |
+| `PUT` | `/api/admin/canteen/items/:id` | Да (Admin, Staff) | **Панель с BE-292 не вызывает** (→ BE-294). Обновление параметров блюда; неизвестное блюдо или `menuId` → `404` (BE-173) |
+| `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | **Панель с BE-292 не вызывает** (→ BE-294). Удаление блюда из меню; неизвестный id и повторное удаление → `404` (BE-173) |
+| `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | **Панель с BE-292 не вызывает** (→ BE-294). Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`). Обе даты — разные понедельники `YYYY-MM-DD`, иначе `400 VALIDATION_ERROR`. Приём пищи, уже заведённый на целевую дату (даже скрытый), не меняется и не дублируется. Ответ: `copiedMenusCount`, `copiedItemsCount`, `skippedMenusCount` (BE-94) |
+| `GET` | `/api/admin/canteen/dishes` | Да (Admin, Staff) | Общий список блюд по алфавиту, без убранных (BE-290) |
+| `POST`, `PUT` | `/api/admin/canteen/dishes`, `/dishes/:id` | Да (Admin, Staff) | Новое блюдо или замена всех полей: `name` (обязательно), `nameEn`, `description`, `descriptionEn`, `category`, `calories`, `protein`, `fat`, `carbs`, `weight`, `price`, `imageUrl` (https), `isVegetarian`, `isVegan`, `allergens`. Непереданное поле становится пустым, лишнее → `400`. Название занято (без учёта регистра) → `409`. Правка доходит до меню с сегодняшнего дня; прошедшие не меняются |
+| `DELETE` | `/api/admin/canteen/dishes/:id` | Да (Admin, Staff) | Убирает блюдо из списка и готовых меню; в составленных неделях оно остаётся. Неизвестный id → `404` |
+| `POST` | `/api/admin/canteen/dishes/photo` | Да (Admin, Staff) | Фото блюда телом запроса: JPG, PNG или WebP до 5 МБ, формат определяется по содержимому. Ответ `201 { url }`, ссылка вида `/media/dishes/…`. `400 UNSUPPORTED_IMAGE`, `413`, `429`, `503 UPLOAD_NOT_CONFIGURED` (нет `PUBLIC_BASE_URL`), `507 STORAGE_FULL` |
+| `GET`, `POST` | `/api/admin/canteen/presets` | Да (Admin, Staff) | Готовые меню: `{ name, items: [{ day: 1…7, mealType, dishId }] }`. Название занято → `409`, блюда нет в списке → `400` (BE-291) |
+| `PUT`, `DELETE` | `/api/admin/canteen/presets/:id` | Да (Admin, Staff) | Правка доходит до недель с этим меню, кроме прошедших дней и недель, изменённых вручную. После удаления заполненные недели остаются и считаются составленными вручную |
+| `GET` | `/api/admin/canteen/weeks?from=&count=` | Да (Admin, Staff) | Недели подряд с понедельника `from`, `count` от 1 до 26 (по умолчанию 6), пустые тоже: `{ weekStart, presetId, isCustomized, items: [{ day, mealType, dishId, name, nameEn }] }` (BE-292) |
+| `PUT` | `/api/admin/canteen/weeks/:weekStart` | Да (Admin, Staff) | Заменяет блюда недели `{ items }` с сегодняшнего дня и помечает её изменённой вручную; готовое меню не меняется. Прошедшая неделя или дальше 60 недель → `400` |
+| `POST` | `/api/admin/canteen/weeks/assign` | Да (Admin, Staff) | `{ from, to, presetIds, overwrite? }`: готовые меню по кругу на каждую неделю периода. Недели, изменённые вручную, пропускаются без `overwrite: true`, но место в очереди занимают. Ответ `{ filled, skipped }` |
+| `GET`, `POST` | `/api/admin/canteen/import/template`, `/import/preview`, `/import` | Да (Admin, Staff) | Импорт меню по общему правилу импорта. Блюда добавляются к уже составленному меню, неделя становится изменённой вручную. У строки с незнакомым блюдом `note: "new_dish"`: оно попадает в список только при подтверждении. Дубль — та же дата, приём пищи и блюдо (BE-293) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
-| `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |
-| `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |
+| `GET`, `POST` | `/api/admin/surveys` | Да (Admin) | Опросы СОП с вопросами, `status` (`SCHEDULED`, `OPEN`, `CLOSED` по московской дате) и числом анкет `forms`. Тело: `{ title, titleEn?, startsOn, endsOn, questions: [{ kind: RATING или TEXT, text, textEn? }] }`, до 30 вопросов, хотя бы один `RATING`; последний день в прошлом → `400 SURVEY_ENDS_IN_PAST` (BE-295) |
+| `PUT`, `DELETE` | `/api/admin/surveys/:id` | Да (Admin) | Правка только до начала, иначе `409 SURVEY_STARTED`. Удаление стирает и ответы |
+| `GET` | `/api/admin/surveys/:id/results` | Да (Admin) | Результаты по учителям; до закрытия опроса → `409 SURVEY_NOT_CLOSED`. Меньше 5 анкет — `isWithheld: true` без оценок и комментариев; меньше 5 оценок у вопроса — `average: null` (BE-296) |
+| `GET` | `/api/admin/surveys/:id/results/export?lang=` | Да (Admin) | То же в Excel, листы «Оценки» и «Комментарии» |
+| `POST` | `/api/admin/surveys/:id/publish` | Да (Admin) | Открывает результаты учителям, только после закрытия опроса |
+| `PATCH` | `/api/admin/surveys/:id/comments/:commentId` | Да (Admin) | `{ isHidden }`: скрытый комментарий учителю не отдаётся |
+| `GET` | `/api/admin/announcements` | Да (Admin) | Все объявления, включая истёкшие: `data[]` с `publishedAt`, `audienceRoles`, `audienceClasses`, `expiresOn`, `expired`; рядом `classes` — классы, где есть ученики (BE-275) |
+| `POST` | `/api/admin/announcements` | Да (Admin) | Создание объявления. Необязательные `audienceRoles` (роли), `audienceClasses` (до 100 имён по ≤ 50 знаков), `expiresOn` (не раньше сегодняшнего дня по Москве) (BE-275) |
+| `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (`audienceRoles: []` / `audienceClasses: []` снимают аудиторию, `expiresOn: null` — срок; прошедшая дата разрешена и скрывает объявление; Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |
 | `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Мягкое удаление объявления (`deleted_at`): исчезает из всех чтений; повтор и несуществующий id → `200` (BE-110) |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Полная ведомость вечерней переклички пансиона (какие отметки засчитываются — см. 2.14) |
@@ -682,6 +733,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/houses/standings` | Да | Текущая турнирная таблица 4 Домов (Север, Юг, Восток, Запад) и последние 20 начислений: `id`, `house`, `points`, `category`, `reason`, `createdAt` — без id ученика и начислившего для любой роли (BE-155) |
 | `POST` | `/api/houses/award` | Да (Staff/Teacher/Admin) | Начисление баллов Дому за академические успехи, олимпиады, спорт, благотворительность |
+| `GET` | `/api/houses/import/template` | `ADMIN`, `SUPERADMIN` | Шаблон `.xlsx` (BE-284): `Дом`, `Баллы`, `Категория`, `Причина`, `Ученик (email)`, `Дата` |
+| `POST` | `/api/houses/import/preview` | `ADMIN`, `SUPERADMIN` | Разбор без записи, тело и пределы — как у импорта историй. Коды ошибок строк: `house`, `points`, `category`, `required`, `too_long`, `student`, `date` |
+| `POST` | `/api/houses/import` | `ADMIN`, `SUPERADMIN` | Подтверждение: `201 { created, skipped }`. Дата начисления — из файла, не позже сегодняшней; повтор — тот же день, Дом, баллы, категория, причина и ученик. Аудит `CREATE_HOUSE` |
 
 #### Пример тела запроса `/api/houses/award`:
 ```json
@@ -713,6 +767,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (какие отметки засчитываются — ниже) |
 | `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за период (`?status=&days=&limit=`, BE-81, BE-183) |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
+| `POST` | `/api/boarding/admin/departures` | Да (Staff/Admin) | Отметка «уехал / не уехал» `{ studentId, departed }` → `201`; не воспитанник пансиона → `404` (BE-285) |
+| `GET` | `/api/boarding/admin/departures` | Да (Staff/Admin) | История отметок, новые первыми: `from`, `to`, `group`, `limit`; ответ `{ from, to, items, truncated }` |
+| `GET` | `/api/boarding/admin/departures/export` | Да (Staff/Admin) | Та же выборка в `.xlsx` (`lang` — `ru`/`en`), `Cache-Control: no-store` |
 
 Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). `POST /check-in` и `/leave-request` доступны только STUDENT, остальным ролям — 403 (BE-78). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "ADMIN", "SUPERADMIN")` (BE-24a): STUDENT и TEACHER получают 403 (BE-83), STAFF видит всех воспитанников; отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
 
@@ -722,6 +779,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST /leave-request` | `departureDate`, `returnDate` — обязательные строки до 50 символов (как `VARCHAR(50)` в БД) в формате ISO 8601: `YYYY-MM-DD` или дата со временем (час 00–23, BE-207), без смещения — московское время; `returnDate` позже `departureDate` (дата без времени — до конца дня); возвращение в будущем, выезд не позже чем через 180 дней, длительность не больше 100 дней (BE-206) и не меньше часа, а если выезд уже начался — не меньше часа от момента подачи (BE-232); `transportType` — `SHUTTLE` / `PARENTS` / `INDEPENDENT`; `guardianConfirmed` — boolean, необязателен. |
 | `GET /admin/leave-requests` (query) | `status` — `PENDING` / `APPROVED` / `REJECTED`, необязателен; `days` — целое 1…365, по умолчанию 30; `limit` — целое 1…100, по умолчанию 100. |
 | `PATCH /admin/leave-requests/:id/status` | `:id` — UUID (иначе 400); тело — только `status`: `APPROVED` или `REJECTED`. |
+| `POST /admin/departures` | `studentId` — UUID, `departed` — boolean. Время и автора задаёт сервер, лишние поля → 400. |
+| `GET /admin/departures[/export]` (query) | `from`, `to` — московские дни `YYYY-MM-DD`, обе границы включены, период до 366 дней; без `to` — по сегодня, без `from` — 30 дней. `group` — класс на момент отметки. `limit` 1…1000, по умолчанию 200 (только список). В выгрузке не больше 5000 строк, иначе `400 EXPORT_TOO_LARGE`. |
 
 Каждое заявление содержит `studentName` («Фамилия Имя»); у удалённой учётки поля нет (BE-258).
 
@@ -740,6 +799,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 `hasActiveLeave` в `GET /admin/roster` и `activeLeave` в `GET /my-status` учитывают только действующий отъезд: заявление `APPROVED`, выезд уже наступил, возвращение — ещё нет (BE-82). Время без часового пояса считается московским, дата возвращения без времени — до конца дня. Ученик, не отметившийся после возвращения, снова попадает в нарушения комендантского часа. Правило — `WeekendLeaveRequest.isActiveAt()`, тест — `backend/tests/unit/WeekendLeaveRequest.test.ts`.
 
 Сбой БД при чтении `GET /admin/roster` и `GET /admin/leave-requests` → `500 INTERNAL_ERROR` без текста ошибки БД, причина — в серверном логе (BE-80). Тест — `backend/tests/api/boardingReadErrors.test.ts`.
+
+Отметки «уехал / не уехал» только добавляются: исправление — новая запись, прежние не меняются (BE-285). `GET /admin/roster` отдаёт поле `departure` (`departed`, `markedAt`, `markedByName`) — последнюю отметку за сегодняшний московский день. В журнал пишутся `BOARDING_DEPARTURE_MARKED` (без имени и id ученика) и `BOARDING_DEPARTURES_EXPORTED` (применённый период, класс и число строк).
 
 ### 2.14а. Модуль уведомлений (`/api/notifications`, BE-176)
 Реализация: [notificationRoutes.ts](../backend/src/presentation/routes/notificationRoutes.ts) | [NotificationController.ts](../backend/src/presentation/controllers/NotificationController.ts)
@@ -785,7 +846,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | `GET /api/requests/:id/comments` | только своей заявки, иначе 404; без имён | только своей заявки, иначе 404; без имён | 200 | 200 | BE-131 |
 | Заявки (admin-web) | STAFF входит в панель и видит только «Заявки»: `GET /api/requests/active` + `PATCH /api/requests/:id/status`; `/api/admin/requests*` ему закрыт | вход закрыт | вход закрыт | только очередь | все разделы | BE-76 |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
-| Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 403 | 200 | 200 | BE-24a, BE-83 |
+| Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status`, `GET`/`POST /api/boarding/admin/departures[/export]` | 403 | 403 | 200 | 200 | BE-24a, BE-83, BE-285 |
 | Пансион (ученик) | `POST /api/boarding/check-in`, `POST /api/boarding/leave-request` | 200 | 403 | 403 | 403 | BE-78 |
 | Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200, уроки без ДЗ | 200 | BE-24e, BE-96 |
 | Объявления (чтение) | `GET /api/announcements`, `GET /api/announcements/category/:category` | 200 | 200 | 200 | 200 | BE-24e |
@@ -872,7 +933,7 @@ export interface IRatingRepository {
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.
 - `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `musicUrl`, `viewed`, `viewedBy` (только свой id), `viewCount` (TEACHER, ADMIN, SUPERADMIN), `linkUrl`, `linkText`.
 - `CanteenMenu`: Поля `id`, `date`, `mealType` (`MealType`), `List<CanteenMenuItem> items`.
-- `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `assigneeId`, `roomId`. `creatorId: ""` — учётка создателя стёрта (BE-68): поле остаётся строкой ради установленных APK; `title` такой заявки — «Текст удалён», `description` пустое.
+- `SupportRequest`: Поля `id`, `title`, `description`, `type` (`RequestType`), `priority`, `status`, `creatorId`, `creatorName`, `assigneeId`, `assigneeName`, `roomId`. `creatorId: ""` — учётка создателя стёрта (BE-68): поле остаётся строкой ради установленных APK; `title` такой заявки — «Текст удалён», `description` пустое.
 
 ---
 

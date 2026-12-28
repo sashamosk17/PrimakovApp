@@ -38,6 +38,11 @@ void main() {
     expect(r.steps.first.end, StepEnd.passage);
   });
 
+  test('на плане переход начинается у двери корпуса A, без разрыва (FL-63)', () {
+    final r = route(room(a, '124'), room(b, '120'));
+    expect(r.steps[0].points.last.distanceTo(r.steps[1].points.first), lessThan(.5));
+  });
+
   test('между этажами и корпусами: A, 3 этаж → B, 3 этаж', () {
     final r = route(room(a, '301'), room(b, '320'));
     expect(floors(r), containsAllInOrder([(building: a, level: 3), (building: a, level: 1), (building: b, level: 1), (building: b, level: 3)]));
