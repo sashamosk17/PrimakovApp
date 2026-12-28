@@ -3,6 +3,7 @@ import React, { useId, useState, useMemo } from "react";
 import type { Story, StoryLike } from "../types";
 import { StoryLikesDialog } from "../components/StoryLikesDialog";
 import { StoryMusicField } from "../components/StoryMusicField";
+import { ExcelImportDialog, type ImportApi } from "../components/ExcelImportDialog";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
 
@@ -29,6 +30,9 @@ interface StoriesViewProps {
   onDeleteStory: (id: string) => Promise<void>;
   onLoadLikes: (id: string) => Promise<StoryLike[]>;
   onUploadMusic: (file: File) => Promise<string>;
+  /** Нет в демо-режиме: там нет сервера, который разберёт файл. */
+  importApi?: ImportApi;
+  onImported: () => void;
 }
 
 const PRESET_IMAGES = [
@@ -46,6 +50,8 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   onDeleteStory,
   onLoadLikes,
   onUploadMusic,
+  importApi,
+  onImported,
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
@@ -54,6 +60,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
   const [likesOf, setLikesOf] = useState<Story | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Form State
   const [title, setTitle] = useState("");
@@ -172,14 +179,37 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="flex items-center gap-2 px-5 py-3 bg-primary hover:bg-primary-container text-white font-bold rounded-2xl text-xs shadow-md shadow-primary/25 cursor-pointer transition-all hover:scale-[1.02]"
-        >
-          <Icon className="text-base" name="add_circle" />
-          {t("stories.addStory")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {importApi && (
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs cursor-pointer"
+            >
+              {t("stories.import")}
+            </button>
+          )}
+          <button
+            onClick={openCreateModal}
+            className="flex items-center gap-2 px-5 py-3 bg-primary hover:bg-primary-container text-white font-bold rounded-2xl text-xs shadow-md shadow-primary/25 cursor-pointer transition-all hover:scale-[1.02]"
+          >
+            <Icon className="text-base" name="add_circle" />
+            {t("stories.addStory")}
+          </button>
+        </div>
       </div>
+
+      {isImportOpen && importApi && (
+        <ExcelImportDialog
+          title={t("stories.importTitle")}
+          templateName="stories-template.xlsx"
+          api={importApi}
+          describeResult={({ created, skipped }) =>
+            `${t("stories.importDone")}: ${created}. ${t("stories.importSkipped")}: ${skipped}.`}
+          onImported={onImported}
+          onClose={() => setIsImportOpen(false)}
+        />
+      )}
 
       {/* Search & Filter Bar */}
       <div className="flex justify-between items-center bg-surface-container-lowest p-4 rounded-2xl border border-slate-100 shadow-xs">

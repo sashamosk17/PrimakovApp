@@ -19,6 +19,7 @@ import { RequestsView } from "./pages/RequestsView";
 import { RatingsView } from "./pages/RatingsView";
 import { AnnouncementsView } from "./features/announcements/AnnouncementsView";
 import { StoriesView } from "./pages/StoriesView";
+import { storyImportApi } from "./api/storyImport";
 import { QuotesView } from "./features/quotes/QuotesView";
 import { HousesView } from "./pages/HousesView";
 import { BoardingView } from "./pages/BoardingView";
@@ -1042,6 +1043,8 @@ function Workspace() {
                 onDeleteStory={handleDeleteStory}
                 onLoadLikes={loadStoryLikes}
                 onUploadMusic={uploadStoryMusic}
+                importApi={isDemoMode ? undefined : storyImportApi}
+                onImported={loadStoriesData}
               />
             )}
 

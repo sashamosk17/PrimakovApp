@@ -15,6 +15,7 @@ import { scheduleRoutes } from "./presentation/routes/scheduleRoutes";
 import { deadlineRoutes } from "./presentation/routes/deadlineRoutes";
 import { ratingRoutes } from "./presentation/routes/ratingRoutes";
 import { storyRoutes } from "./presentation/routes/storyRoutes";
+import { XlsxSpreadsheet } from "./infrastructure/spreadsheet/XlsxSpreadsheet";
 import { mediaRoutes } from "./presentation/routes/mediaRoutes";
 import { FileMediaStorage } from "./infrastructure/storage/FileMediaStorage";
 import { getPublicBaseUrl, getStoryMusicDir } from "./infrastructure/config/uploads";
@@ -260,7 +261,12 @@ async function startServer() {
     app.use("/api/ratings", ratingRoutes(ratingRepository, userRepository));
     app.use(
       "/api/stories",
-      storyRoutes(storyRepository, auditRepository, { storage: storyMusicStorage, publicBaseUrl: getPublicBaseUrl() })
+      storyRoutes(
+        storyRepository,
+        auditRepository,
+        { storage: storyMusicStorage, publicBaseUrl: getPublicBaseUrl() },
+        new XlsxSpreadsheet()
+      )
     );
     app.use("/api/quotes", quoteRoutes(quoteRepository, auditRepository));
     app.use("/api/announcements", announcementRoutes(announcementRepository, userRepository));
