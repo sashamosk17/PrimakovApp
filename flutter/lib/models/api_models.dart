@@ -471,6 +471,8 @@ class Announcement {
   final String content;
   final String? category;
   final String createdAt;
+  final String? titleEn;
+  final String? contentEn;
 
   Announcement({
     required this.id,
@@ -478,7 +480,22 @@ class Announcement {
     required this.content,
     this.category,
     required this.createdAt,
+    this.titleEn,
+    this.contentEn,
   });
+
+  /// Объявление на языке интерфейса; без перевода остаётся русский текст.
+  Announcement localized(String languageCode) => languageCode != 'en'
+      ? this
+      : Announcement(
+          id: id,
+          title: titleEn ?? title,
+          content: contentEn ?? content,
+          category: category,
+          createdAt: createdAt,
+          titleEn: titleEn,
+          contentEn: contentEn,
+        );
 
   factory Announcement.fromJson(Map<String, dynamic> json) {
     return Announcement(
@@ -487,6 +504,8 @@ class Announcement {
       content: json['content'] as String,
       category: json['category'] as String?,
       createdAt: json['createdAt'] as String,
+      titleEn: json['titleEn'] as String?,
+      contentEn: json['contentEn'] as String?,
     );
   }
 
@@ -495,6 +514,8 @@ class Announcement {
     'title': title,
     'content': content,
     if (category != null) 'category': category,
+    if (titleEn != null) 'titleEn': titleEn,
+    if (contentEn != null) 'contentEn': contentEn,
     'createdAt': createdAt,
   };
 }

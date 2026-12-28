@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from "react";
 import { latest } from "../../api/snapshot";
 import type { Announcement } from "../../types";
 import { MOCK_ANNOUNCEMENTS } from "../../data/mockData";
-import { createAnnouncement, listAnnouncements, removeAnnouncement, updateAnnouncement } from "./api";
+import { createAnnouncement, listAnnouncements, removeAnnouncement, updateAnnouncement, type Translation } from "./api";
 
 import type { Audience } from "./audience";
 
@@ -31,20 +31,21 @@ export function useAnnouncements(active: boolean, isDemoMode: boolean) {
     if (active && !isDemoMode) void loadAnnouncementsData();
   }, [active, isDemoMode, loadAnnouncementsData]);
 
-  const handleCreateAnnouncement = async (title: string, category: string, content: string, audience: Audience) => {
+  const handleCreateAnnouncement = async (title: string, category: string, content: string, audience: Audience, english: Translation) => {
     if (isDemoMode) {
       const newAnn: Announcement = {
         id: `ann-${Date.now()}`,
         title,
         category,
         content,
+        ...english,
         publishedAt: new Date().toISOString(),
         ...fromAudience(audience),
       };
       setAnnouncements((prev) => [newAnn, ...prev]);
       return;
     }
-    await createAnnouncement(title, category, content, audience);
+    await createAnnouncement(title, category, content, audience, english);
     void loadAnnouncementsData();
   };
 
@@ -62,15 +63,16 @@ export function useAnnouncements(active: boolean, isDemoMode: boolean) {
     title: string,
     category: string,
     content: string,
-    audience: Audience
+    audience: Audience,
+    english: Translation
   ) => {
     if (isDemoMode) {
       setAnnouncements((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, title, category, content, ...fromAudience(audience) } : a))
+        prev.map((a) => (a.id === id ? { ...a, title, category, content, ...english, ...fromAudience(audience) } : a))
       );
       return;
     }
-    await updateAnnouncement(id, title, category, content, audience);
+    await updateAnnouncement(id, title, category, content, audience, english);
     void loadAnnouncementsData();
   };
 

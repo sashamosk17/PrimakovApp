@@ -11,6 +11,8 @@ export interface UpdateAnnouncementInput {
   content?: string;
   description?: string;
   imageUrl?: string;
+  titleEn?: string | null;
+  contentEn?: string | null;
   audienceRoles?: Role[];
   audienceClasses?: string[];
   /** null — снять срок. */
@@ -53,6 +55,9 @@ export class UpdateAnnouncementUseCase {
       announcement.content = input.content;
       announcement.description = input.description || input.content.slice(0, 150);
     }
+
+    if (input.titleEn !== undefined) announcement.titleEn = input.titleEn?.trim() || undefined;
+    if (input.contentEn !== undefined) announcement.contentEn = input.contentEn?.trim() || undefined;
 
     if (input.imageUrl !== undefined) {
       announcement.imageUrl = input.imageUrl;

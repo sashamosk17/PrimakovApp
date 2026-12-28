@@ -6,6 +6,9 @@ export interface Announcement {
   title: string;
   description: string;
   content?: string;
+  /** Перевод (BE-276); нет — показывать русский. */
+  titleEn?: string;
+  contentEn?: string;
   imageUrl?: string;
   date: Date;
   category: "EVENT" | "NEWS" | "MAINTENANCE" | "IMPORTANT" | string;

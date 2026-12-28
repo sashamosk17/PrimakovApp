@@ -12,6 +12,8 @@ export interface CreateAnnouncementInput {
   description?: string;
   authorId: string;
   imageUrl?: string;
+  titleEn?: string | null;
+  contentEn?: string | null;
   audienceRoles?: Role[];
   audienceClasses?: string[];
   expiresOn?: string | null;
@@ -41,6 +43,8 @@ export class CreateAnnouncementUseCase {
       audienceRoles: input.audienceRoles,
       audienceClasses: input.audienceClasses,
       expiresOn: input.expiresOn ?? undefined,
+      titleEn: input.titleEn?.trim() || undefined,
+      contentEn: input.contentEn?.trim() || undefined,
     };
 
     const saveRes = await this.announcementRepo.save(announcement);

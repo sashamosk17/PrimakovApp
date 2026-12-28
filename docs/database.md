@@ -209,7 +209,7 @@
 ---
 
 ### 2.7. Таблица `announcements` (Объявления гимназии)
-Миграции: `005_CreateAnnouncementsTable.sql`, `014_AlignAnnouncementsSchema.sql`, `064_AddAnnouncementAudience.sql` (BE-275: `audience_roles TEXT[]` и `audience_classes TEXT[]`, по умолчанию пустые, — видят все; `expires_on DATE` — последний день показа, `NULL` — без срока).
+Миграции: `005_CreateAnnouncementsTable.sql`, `014_AlignAnnouncementsSchema.sql`, `064_AddAnnouncementAudience.sql` (BE-275: `audience_roles TEXT[]` и `audience_classes TEXT[]`, по умолчанию пустые, — видят все; `expires_on DATE` — последний день показа, `NULL` — без срока). `065_AddAnnouncementEnglish.sql` (BE-276: `title_en VARCHAR(255)`, `content_en TEXT`; NULL — перевода нет).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -633,4 +633,5 @@
 | `062` | `062_CreateQuotes.sql` | BE-270: таблица `quotes` и одна цитата — та, что была зашита в приложении. |
 | `063` | `063_AddOtherRequestType.sql` | BE-271: в `requests_type_check` добавлена категория `OTHER` («Другое»). |
 | `064` | `064_AddAnnouncementAudience.sql` | BE-275: аудитория (`audience_roles`, `audience_classes`) и срок (`expires_on`) объявлений. |
+| `065` | `065_AddAnnouncementEnglish.sql` | BE-276: английские заголовок и текст объявления (`title_en`, `content_en`, оба NULL). |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

@@ -8,12 +8,14 @@ export function useDraft() {
     saveDraft(next);
     setDraft(next);
   };
-  const change = (field: "title" | "category" | "content") => (value: string) => update({ [field]: value });
+  const change = (field: "title" | "category" | "content" | "titleEn" | "contentEn") => (value: string) => update({ [field]: value });
   return {
     ...draft,
     setTitle: change("title"),
     setCategory: change("category"),
     setContent: change("content"),
+    setTitleEn: change("titleEn"),
+    setContentEn: change("contentEn"),
     setAudience: ({ roles, classes, expiresOn }: Pick<Draft, "roles" | "classes" | "expiresOn">) =>
       update({ roles, classes, expiresOn }),
     resetDraft() {

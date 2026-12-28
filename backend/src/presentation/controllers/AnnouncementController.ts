@@ -29,6 +29,8 @@ export class AnnouncementController {
           title: a.title,
           content: fullContent,
           description: a.description || fullContent,
+          titleEn: a.titleEn,
+          contentEn: a.contentEn,
           createdAt: a.createdAt.toISOString(),
         };
       }) || [];
@@ -62,6 +64,8 @@ export class AnnouncementController {
           title: a.title,
           content: fullContent,
           description: a.description || fullContent,
+          titleEn: a.titleEn,
+          contentEn: a.contentEn,
           createdAt: a.createdAt.toISOString(),
         };
       }) || [];

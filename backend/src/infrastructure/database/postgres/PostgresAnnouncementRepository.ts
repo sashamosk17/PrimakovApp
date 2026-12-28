@@ -13,7 +13,7 @@ import { describeError } from "../../../shared/describeError";
 
 // DATE читается текстом: pg превратил бы его в полночь местного времени
 const COLUMNS = `id, title, description, content, image_url, date, category, author_id, created_at,
-  audience_roles, audience_classes, expires_on::text AS expires_on`;
+  audience_roles, audience_classes, expires_on::text AS expires_on, title_en, content_en`;
 
 export class PostgresAnnouncementRepository implements IAnnouncementRepository {
   constructor(private readonly pool: Pool) {}
@@ -97,7 +97,9 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
               author_id = $8,
               audience_roles = $9,
               audience_classes = $10,
-              expires_on = $11
+              expires_on = $11,
+              title_en = $12,
+              content_en = $13
           WHERE id = $1
         `;
 
@@ -113,13 +115,15 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
           announcement.audienceRoles ?? [],
           announcement.audienceClasses ?? [],
           announcement.expiresOn ?? null,
+          announcement.titleEn ?? null,
+          announcement.contentEn ?? null,
         ]);
       } else {
         // Insert new announcement
         const insertQuery = `
           INSERT INTO announcements (id, title, description, content, image_url, date, category, author_id, created_at,
-            audience_roles, audience_classes, expires_on)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            audience_roles, audience_classes, expires_on, title_en, content_en)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         `;
 
         await this.pool.query(insertQuery, [
@@ -135,6 +139,8 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
           announcement.audienceRoles ?? [],
           announcement.audienceClasses ?? [],
           announcement.expiresOn ?? null,
+          announcement.titleEn ?? null,
+          announcement.contentEn ?? null,
         ]);
       }
 
@@ -176,6 +182,8 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       audienceRoles: row.audience_roles?.length ? row.audience_roles : undefined,
       audienceClasses: row.audience_classes?.length ? row.audience_classes : undefined,
       expiresOn: row.expires_on ?? undefined,
+      titleEn: row.title_en ?? undefined,
+      contentEn: row.content_en ?? undefined,
     };
   }
 }

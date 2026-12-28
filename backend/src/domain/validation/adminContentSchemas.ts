@@ -41,6 +41,9 @@ const announcementFields = z.object({
   content: z.string().min(1).max(20000),
   description: z.string().max(5000).optional(),
   imageUrl: httpsUrl.optional(),
+  /** Пусто или null — перевода нет. */
+  titleEn: z.string().max(255).nullable().optional(),
+  contentEn: z.string().max(20000).nullable().optional(),
   audienceRoles: audienceRoles.optional(),
   audienceClasses: audienceClasses.optional(),
   /** null — без срока. */

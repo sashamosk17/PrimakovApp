@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { openPanel } from './support/panel.mjs';
 
 const item = { id: 'a1', title: 'Собрание', content: 'Актовый зал', category: 'Кампус', publishedAt: '2026-01-02',
-  audienceRoles: ['TEACHER'], audienceClasses: ['10-А'], expiresOn: '2026-01-05', expired: true };
+  audienceRoles: ['TEACHER'], audienceClasses: ['10-А'], expiresOn: '2026-01-05', expired: true,
+  titleEn: 'Meeting', contentEn: 'Hall' };
 
 const open = t => openPanel(t, { section: 'announcements', api: (method, path) => {
   if (path === '/api/admin/announcements' && method === 'GET') {
@@ -58,4 +59,33 @@ test('BE-275 editing keeps the audience and can drop the last day', async t => {
   await visible('успешно обновлено');
   const sent = calls.find(c => c.method === 'PUT').body;
   assert.deepEqual([sent.audienceRoles, sent.audienceClasses, sent.expiresOn], [['TEACHER'], ['10-А'], null]);
+});
+
+test('BE-276 English title and text are sent with a new announcement', async t => {
+  const { page, calls, visible } = await open(t);
+  await visible('Собрание');
+  await page.type('form input[name=title]', 'Олимпиада');
+  await page.type('form textarea[name=content]', 'Текст');
+  await page.type('form input[name=titleEn]', 'Olympiad');
+  await page.type('form textarea[name=contentEn]', 'Details');
+  await page.click('form button[type=submit]');
+  await visible('успешно опубликовано');
+  const sent = calls.find(c => c.method === 'POST').body;
+  assert.deepEqual([sent.title, sent.content, sent.titleEn, sent.contentEn], ['Олимпиада', 'Текст', 'Olympiad', 'Details']);
+});
+
+test('BE-276 editing shows the translation and can erase it', async t => {
+  const { page, calls, visible } = await open(t);
+  await visible('Собрание');
+  await page.click('button[title="Редактировать объявление"]');
+  await page.waitForSelector('.fixed input[name=titleEn]');
+  assert.equal(await page.$eval('.fixed input[name=titleEn]', input => input.value), 'Meeting');
+  await page.$eval('.fixed input[name=titleEn]', input => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('.fixed form button[type=submit]');
+  await visible('успешно обновлено');
+  const sent = calls.find(c => c.method === 'PUT').body;
+  assert.deepEqual([sent.titleEn, sent.contentEn], ['', 'Hall']);
 });

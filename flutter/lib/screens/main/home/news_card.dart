@@ -45,8 +45,8 @@ class _NewsCardState extends ConsumerState<NewsCard> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(announcementProvider);
-    final items = state.items;
     final loc = AppLocalizations.of(context);
+    final items = [for (final item in state.items) item.localized(loc.locale.languageCode)];
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final found = items.indexWhere((item) => item.id == _currentId);
     final index = found < 0 ? 0 : found;

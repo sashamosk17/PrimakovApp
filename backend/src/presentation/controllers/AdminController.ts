@@ -882,6 +882,8 @@ export class AdminController {
         title: a.title,
         category: a.category,
         content: a.content || a.description,
+        titleEn: a.titleEn ?? null,
+        contentEn: a.contentEn ?? null,
         imageUrl: a.imageUrl ?? null,
         publishedAt: a.createdAt.toISOString(),
         audienceRoles: a.audienceRoles ?? [],
@@ -900,7 +902,7 @@ export class AdminController {
       if (!this.createAnnouncementUseCase) {
         return res.status(500).json({ status: "error", error: { message: "Announcement repository not initialized" } });
       }
-      const { title, category, content, description, imageUrl, audienceRoles, audienceClasses, expiresOn } = req.body;
+      const { title, category, content, description, imageUrl, titleEn, contentEn, audienceRoles, audienceClasses, expiresOn } = req.body;
       // автор — только владелец токена (маршрут за authMiddleware)
       const authorId = req.user!.userId;
       const result = await this.createAnnouncementUseCase.execute({
@@ -909,6 +911,8 @@ export class AdminController {
         content,
         description,
         imageUrl,
+        titleEn,
+        contentEn,
         audienceRoles,
         audienceClasses,
         expiresOn,
@@ -930,7 +934,7 @@ export class AdminController {
         return res.status(500).json({ status: "error", error: { message: "Announcement repository not initialized" } });
       }
       const { id } = req.params;
-      const { title, category, content, description, imageUrl, audienceRoles, audienceClasses, expiresOn } = req.body;
+      const { title, category, content, description, imageUrl, titleEn, contentEn, audienceRoles, audienceClasses, expiresOn } = req.body;
       const result = await this.updateAnnouncementUseCase.execute({
         id,
         title,
@@ -938,6 +942,8 @@ export class AdminController {
         content,
         description,
         imageUrl,
+        titleEn,
+        contentEn,
         audienceRoles,
         audienceClasses,
         expiresOn,

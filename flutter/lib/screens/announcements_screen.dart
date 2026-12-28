@@ -278,7 +278,8 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
 
     final announcementState = ref.watch(announcementProvider);
     final isLoading = announcementState.isLoading;
-    final announcements = announcementState.items;
+    final language = Localizations.localeOf(context).languageCode;
+    final announcements = [for (final item in announcementState.items) item.localized(language)];
     final error = announcementState.error;
 
     return Scaffold(

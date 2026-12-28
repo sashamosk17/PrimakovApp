@@ -118,6 +118,8 @@ export interface Announcement {
   category: string;
   publishedAt: string;
   imageUrl?: string;
+  titleEn?: string | null;
+  contentEn?: string | null;
   /** Оба списка пусты — видят все. */
   audienceRoles?: string[];
   audienceClasses?: string[];

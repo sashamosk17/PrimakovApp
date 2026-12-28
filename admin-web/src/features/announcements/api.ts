@@ -8,15 +8,18 @@ export async function listAnnouncements(): Promise<{ items: Announcement[]; clas
   return { items: data.data, classes: Array.isArray(data.classes) ? data.classes : [] };
 }
 
-const body = (title: string, category: string, content: string, audience: Audience) => ({
-  title, category, content,
+/** Пустая строка стирает перевод. */
+export type Translation = { titleEn: string; contentEn: string };
+
+const body = (title: string, category: string, content: string, audience: Audience, english: Translation) => ({
+  title, category, content, ...english,
   audienceRoles: audience.roles,
   audienceClasses: audience.classes,
   expiresOn: audience.expiresOn || null,
 });
 
-export async function createAnnouncement(title: string, category: string, content: string, audience: Audience) {
-  const res = await apiClient.post("/admin/announcements", body(title, category, content, audience));
+export async function createAnnouncement(title: string, category: string, content: string, audience: Audience, english: Translation) {
+  const res = await apiClient.post("/admin/announcements", body(title, category, content, audience, english));
   if (res.status !== 201 || res.data?.status !== "success") {
     throw new Error("Сервер не подтвердил публикацию");
   }
@@ -26,6 +29,6 @@ export function removeAnnouncement(id: string) {
   return apiClient.delete("/admin/announcements/" + id);
 }
 
-export function updateAnnouncement(id: string, title: string, category: string, content: string, audience: Audience) {
-  return apiClient.put("/admin/announcements/" + id, body(title, category, content, audience));
+export function updateAnnouncement(id: string, title: string, category: string, content: string, audience: Audience, english: Translation) {
+  return apiClient.put("/admin/announcements/" + id, body(title, category, content, audience, english));
 }
