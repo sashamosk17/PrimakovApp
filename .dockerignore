@@ -15,3 +15,6 @@ docs
 *.jpg
 backend/*.log
 backend/tests
+
+# Загруженные файлы сервера
+backend/uploads/

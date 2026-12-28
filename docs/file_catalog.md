@@ -39,6 +39,13 @@
 | backend/tests/integration/postgres/UnconfirmedUserCreationAudit.test.ts | BE-243: INSERT зафиксирован после таймаута клиента — id учётки в журнале. | — |
 | backend/tests/api/auditAbortedConnection.test.ts | BE-199: одна запись аудита с итоговым статусом при обрыве соединения. | — |
 | backend/tests/api/storyMusic.test.ts | BE-266: `musicUrl` — только https, добавление, сохранение при правке и удаление, роли. | — |
+| backend/tests/api/storyMusicUpload.test.ts | BE-268: загрузка музыки файлом — формат по содержимому, размер, квота, роли, раздача, журнал. | — |
+| backend/tests/unit/PurgeUnusedStoryMusic.test.ts | BE-268: очистка неиспользуемых файлов музыки. | — |
+| backend/tests/unit/uploadsConfig.test.ts | BE-268: разбор `PUBLIC_BASE_URL`. | — |
+| backend/src/application/story/UploadStoryMusicUseCase.ts, PurgeUnusedStoryMusicUseCase.ts, storyMusicFiles.ts | BE-268: приём и очистка файлов музыки. | — |
+| backend/src/domain/storage/IMediaStorage.ts, infrastructure/storage/FileMediaStorage.ts | Хранилище загруженных файлов на диске. | — |
+| backend/src/presentation/routes/mediaRoutes.ts, storyMusicUpload.ts | Раздача `/media/stories` и приём файла. | — |
+| admin-web/src/components/StoryMusicField.tsx | Поле «Музыка» формы истории: файл или ссылка. | — |
 | backend/tests/api/storyLikes.test.ts | BE-265: лайк только за себя, число и имена по ролям, 401/403/404. | — |
 | backend/tests/api/quotes.test.ts | BE-270: цитата дня для всех ролей, список только администрации, 400/401/403/404, аудит. | — |
 | backend/tests/unit/GetDailyQuote.test.ts | BE-270: смена цитаты в полночь по Москве, без повторов, разные у пользователей. | — |

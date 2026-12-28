@@ -18,8 +18,14 @@ import { validate, validateParams } from "../middleware/validationMiddleware";
 import { createStorySchema, storyIdParamsSchema, updateStorySchema } from "../../domain/validation/storySchemas";
 import type { IStoryRepository } from "../../domain/repositories/IStoryRepository";
 import type { IAuditRepository } from "../../domain/repositories/IAuditRepository";
+import type { StoryMusicUploadOptions } from "../../application/story/UploadStoryMusicUseCase";
+import { storyMusicUpload } from "./storyMusicUpload";
 
-export const storyRoutes = (storyRepository: IStoryRepository, auditRepository?: IAuditRepository) => {
+export const storyRoutes = (
+  storyRepository: IStoryRepository,
+  auditRepository?: IAuditRepository,
+  musicUpload?: StoryMusicUploadOptions
+) => {
   const router = Router();
   const getStoriesUseCase = new GetStoriesUseCase(storyRepository);
   const markStoryAsViewedUseCase = new MarkStoryAsViewedUseCase(storyRepository);
@@ -52,6 +58,7 @@ export const storyRoutes = (storyRepository: IStoryRepository, auditRepository?:
   router.get("/:storyId/likes", requireRoles("ADMIN", "SUPERADMIN"), storyId, controller.getLikes);
 
   // Управление — администрация и учителя
+  if (musicUpload) router.post("/music", storyManagers, storyMusicUpload(musicUpload));
   router.post("/", storyManagers, validate(createStorySchema), controller.createStory);
   router.put("/:storyId", storyManagers, storyId, validate(updateStorySchema), controller.updateStory);
   router.delete("/:storyId", storyManagers, storyId, controller.deleteStory);

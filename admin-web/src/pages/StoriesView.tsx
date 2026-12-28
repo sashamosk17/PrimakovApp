@@ -2,6 +2,7 @@ import { Icon } from "../components/ui/Icon";
 import React, { useId, useState, useMemo } from "react";
 import type { Story, StoryLike } from "../types";
 import { StoryLikesDialog } from "../components/StoryLikesDialog";
+import { StoryMusicField } from "../components/StoryMusicField";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
 
@@ -27,6 +28,7 @@ interface StoriesViewProps {
   }) => Promise<void>;
   onDeleteStory: (id: string) => Promise<void>;
   onLoadLikes: (id: string) => Promise<StoryLike[]>;
+  onUploadMusic: (file: File) => Promise<string>;
 }
 
 const PRESET_IMAGES = [
@@ -43,6 +45,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   onUpdateStory,
   onDeleteStory,
   onLoadLikes,
+  onUploadMusic,
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
@@ -57,23 +60,18 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [musicUrl, setMusicUrl] = useState("");
-  const [musicFailed, setMusicFailed] = useState(false);
+  const [isUploadingMusic, setIsUploadingMusic] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkText, setLinkText] = useState(language === "en" ? "Learn More" : "Подробнее");
   const [expiresInDays, setExpiresInDays] = useState(7);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const changeMusicUrl = (url: string) => {
-    setMusicUrl(url);
-    setMusicFailed(false);
-  };
 
   const openCreateModal = () => {
     setEditingStory(null);
     setTitle("");
     setDescription("");
     setImageUrl("");
-    changeMusicUrl("");
+    setMusicUrl("");
     setLinkUrl("");
     setLinkText(language === "en" ? "Learn More" : "Подробнее");
     setExpiresInDays(7);
@@ -85,7 +83,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
     setTitle(story.title);
     setDescription(story.description);
     setImageUrl(story.imageUrl || "");
-    changeMusicUrl(story.musicUrl || "");
+    setMusicUrl(story.musicUrl || "");
     setLinkUrl(story.linkUrl || "");
     setLinkText(story.linkText || (language === "en" ? "Learn More" : "Подробнее"));
     setExpiresInDays(7);
@@ -425,35 +423,12 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                 </div>
               </div>
 
-              {/* Music */}
-              <div>
-                <label htmlFor={`${fieldId}-7`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  {t("stories.musicUrl")}
-                </label>
-                <input
-                  id={`${fieldId}-7`}
-                  type="url"
-                  pattern="https://.+"
-                  title={t("stories.musicHint")}
-                  aria-describedby={`${fieldId}-7-hint`}
-                  value={musicUrl}
-                  onChange={(e) => changeMusicUrl(e.target.value)}
-                  placeholder="https://.../track.mp3"
-                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
-                />
-                <p id={`${fieldId}-7-hint`} className="text-[11px] text-slate-500 mt-1">{t("stories.musicHint")}</p>
-                {/^https:\/\/.+/.test(musicUrl.trim()) && (
-                  <audio
-                    controls
-                    preload="none"
-                    src={musicUrl.trim()}
-                    aria-label={t("stories.musicPreview")}
-                    onError={() => setMusicFailed(true)}
-                    className="w-full h-10 mt-2"
-                  />
-                )}
-                {musicFailed && <p role="alert" className="text-xs text-red-700 mt-1">{t("stories.musicError")}</p>}
-              </div>
+              <StoryMusicField
+                value={musicUrl}
+                onChange={setMusicUrl}
+                onUpload={onUploadMusic}
+                onUploadingChange={setIsUploadingMusic}
+              />
 
               {/* Link Details */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
@@ -516,7 +491,7 @@ export const StoriesView: React.FC<StoriesViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isUploadingMusic}
                   className="px-6 py-2.5 bg-primary hover:bg-primary-container text-white font-bold text-xs rounded-xl shadow-md shadow-primary/25 transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting

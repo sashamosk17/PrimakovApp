@@ -95,3 +95,6 @@ backend/nginx/conf.d/app-ssl.conf
 .claude/logs/
 
 /.local-check/
+
+# Загруженные файлы сервера
+backend/uploads/

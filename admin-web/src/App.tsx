@@ -595,6 +595,17 @@ function Workspace() {
     return res.data.data;
   };
 
+  const uploadStoryMusic = async (file: File): Promise<string> => {
+    if (isDemoMode) throw new Error("Upload is unavailable in demo mode");
+    // Тип браузера бывает video/mp4 для .m4a; формат сервер всё равно определяет по содержимому
+    const res = await apiClient.post("/stories/music", file, {
+      headers: { "Content-Type": "application/octet-stream" },
+      timeout: 120000,
+      silent: true,
+    });
+    return res.data.data.url;
+  };
+
   const handleDeleteStory = async (id: string) => {
     if (isDemoMode) {
       setStories((prev) => prev.filter((s) => s.id !== id));
@@ -1030,6 +1041,7 @@ function Workspace() {
                 onUpdateStory={handleUpdateStory}
                 onDeleteStory={handleDeleteStory}
                 onLoadLikes={loadStoryLikes}
+                onUploadMusic={uploadStoryMusic}
               />
             )}
 

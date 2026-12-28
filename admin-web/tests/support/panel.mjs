@@ -103,8 +103,10 @@ export async function openPanel(t, { role = 'ADMIN', lang = 'ru', width = 1440, 
       const contentType = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
       return req.respond({ contentType, body: await readFile(new URL('../../dist' + file, import.meta.url)) });
     }
-    const body = req.postData() ? JSON.parse(req.postData()) : undefined;
-    calls.push({ method: req.method(), path: url.pathname, body, auth: req.headers().authorization });
+    // Файл уходит не JSON: тело такого запроса не разбираем
+    const isJson = req.headers()['content-type']?.includes('json');
+    const body = isJson && req.postData() ? JSON.parse(req.postData()) : undefined;
+    calls.push({ method: req.method(), path: url.pathname, body, auth: req.headers().authorization, type: req.headers()['content-type'] });
     const custom = await api?.(req.method(), url.pathname, body, url);
     if (page.isClosed()) return;
     if (custom?.raw) return req.respond(custom.raw);
