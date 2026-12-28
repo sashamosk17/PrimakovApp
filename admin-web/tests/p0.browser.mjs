@@ -1,7 +1,7 @@
 // Run after npm run build with Chrome and the workspace puppeteer-core.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settled } from './support/panel.mjs';
+import { settled, STATISTICS } from './support/panel.mjs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
@@ -40,6 +40,7 @@ async function open(t, { missing = false, demo = false, temporary = false, csv =
       if (unauthorized) status=401;
       data=Array.from({length:7},(_,i)=>({id:String(i),title:'Item '+i,content:'Text',category:'NEWS',publishedAt:'2026-01-02'}));
     }
+    if (pathname === '/api/admin/statistics') data = STATISTICS;
     if (pathname === '/api/admin/dashboard') {
       if (missing) status = 404;
       data = {metrics:{dauCount:0,activeRequests:0,canteenOrdersToday:0,totalStudents:0,totalTeachers:0,attendanceRate:0,csiIndex:0}, weeklyActivity:[]};
@@ -228,7 +229,7 @@ test('U3 keyboard can close AddUser and return to the opener', async t => {
 test('W3 live dashboard distinguishes real zero and estimates',async t=>{
  const {page,visible}=await open(t);
  await visible('Активных сегодня');
- assert.equal(await page.$eval('[data-metric="activeRequests"]',el=>el.textContent),'0');
+ assert.equal(await page.$eval('[data-metric="totalStudents"]',el=>el.textContent),'0');
 });
 test('P3A cold navigation to menu',async t=>{
  const {page}=await open(t);

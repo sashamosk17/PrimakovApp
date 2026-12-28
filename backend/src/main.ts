@@ -93,11 +93,18 @@ import { NotifySubstitutionUseCase } from "./application/notification/NotifySubs
 import { PurgeExpiredNotificationsUseCase } from "./application/notification/PurgeExpiredNotificationsUseCase";
 import { maskPath } from "./shared/maskPath";
 import { describeError } from "./shared/describeError";
+import { PdfReport } from "./infrastructure/report/PdfReport";
+import { PostgresStatisticsRepository } from "./infrastructure/database/postgres/PostgresStatisticsRepository";
+import { statisticsRoutes } from "./presentation/routes/statisticsRoutes";
+import { addDaysToDateKey, moscowDateKey } from "./shared/utils/moscowTime";
 import { PostgresSurveyRepository } from "./infrastructure/database/postgres/PostgresSurveyRepository";
 import { surveyRoutes } from "./presentation/routes/surveyRoutes";
 import { PostgresCanteenPlanRepository } from "./infrastructure/database/postgres/PostgresCanteenPlanRepository";
 import { PostgresDishRepository } from "./infrastructure/database/postgres/PostgresDishRepository";
 import { PurgeUnusedDishPhotosUseCase } from "./application/canteen/PurgeUnusedDishPhotosUseCase";
+
+/** Дашборд показывает период до 366 дней; старше заходы не нужны. */
+const ACTIVITY_RETENTION_DAYS = 400;
 
 async function startServer() {
   try {
@@ -196,11 +203,17 @@ async function startServer() {
     const dishPhotoDir = getDishPhotoDir();
     const dishPhotoStorage = new FileMediaStorage(dishPhotoDir);
     const purgeDishPhotos = new PurgeUnusedDishPhotosUseCase(dishRepository, dishPhotoStorage);
+    const statisticsRepository = new PostgresStatisticsRepository(pool);
+    const statisticsWriters = { spreadsheet: new XlsxSpreadsheet(), pdfReport: new PdfReport() };
     const dataRetentionWorker = new DataRetentionWorker([
       { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
       { name: "ratings", execute: () => purgeRatings.execute() },
       { name: "deleted_users", execute: () => purgeDeletedUsers.execute() },
       { name: "user_sessions", execute: () => purgeSessions.execute() },
+      {
+        name: "user_activity_days",
+        execute: () => statisticsRepository.deleteActivityBefore(addDaysToDateKey(moscowDateKey(new Date()), -ACTIVITY_RETENTION_DAYS)),
+      },
       { name: "notifications", execute: () => purgeNotifications.execute() },
       { name: "story_music", execute: () => purgeStoryMusic.execute() },
       { name: "dish_photos", execute: () => purgeDishPhotos.execute() },
@@ -287,6 +300,7 @@ async function startServer() {
     app.use("/api/grades", gradeRoutes(gradeRepository));
     const surveyRepository = new PostgresSurveyRepository(pool);
     app.use("/api/surveys", surveyRoutes(surveyRepository));
+    app.use("/api/statistics", statisticsRoutes(statisticsRepository, statisticsWriters));
     app.use("/api/houses", houseRoutes(houseRepository, {
       audit: auditRepository,
       spreadsheet: new XlsxSpreadsheet(),
@@ -313,6 +327,7 @@ async function startServer() {
         scheduleRepository,
         canteenMenuRepository,
         surveyRepository,
+        statistics: { repository: statisticsRepository, ...statisticsWriters },
         dishRepository,
         canteenPlanRepository: new PostgresCanteenPlanRepository(pool),
         dishPhotos: { storage: dishPhotoStorage, publicBaseUrl: getPublicBaseUrl() },

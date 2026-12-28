@@ -171,6 +171,9 @@ enum UserRole {
   bool get canTakeSurveys => this == UserRole.STUDENT;
   bool get hasSurveyResults => this == UserRole.TEACHER;
 
+  /// Показатели по своим урокам: сервер отдаёт их только учителю.
+  bool get hasTeachingStatistics => this == UserRole.TEACHER;
+
   /// Экран пансиона (отметка, заявка на выезд): сервер принимает их только от ученика.
   bool get canUseBoarding => this == UserRole.STUDENT;
 }

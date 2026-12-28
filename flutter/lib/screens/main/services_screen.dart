@@ -15,6 +15,7 @@ import '../../features/campus_map/ui/campus_map_screen.dart';
 import '../requests/requests_screen.dart';
 import '../announcements_screen.dart';
 import '../teacher_ratings_screen.dart';
+import '../statistics/teaching_statistics_screen.dart';
 import '../survey/survey_results_screen.dart';
 import '../survey/surveys_screen.dart';
 import 'schedule_screen.dart';
@@ -430,6 +431,19 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(builder: (context) => const SurveyResultsScreen()),
+                            );
+                          },
+                        )),
+                      if (role?.hasTeachingStatistics ?? false)
+                        Appear(delay: const Duration(milliseconds: 195), duration: const Duration(milliseconds: 250), child: _InteractiveBentoTile(
+                          icon: LucideIcons.barChart2,
+                          title: AppLocalizations.of(context).translate('tileTeaching'),
+                          subtitle: AppLocalizations.of(context).translate('tileTeachingInfo'),
+                          pastelBg: isDark ? AppColors.darkPastelBlue : AppColors.pastelBlue,
+                          iconColor: AppColors.pastelBlueIcon,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (context) => const TeachingStatisticsScreen()),
                             );
                           },
                         )),

@@ -59,7 +59,14 @@ export async function insertSession(
       account?.role ?? null,
     ]
   );
-  return result.rowCount === 1;
+  if (result.rowCount !== 1) return false;
+  // Вход — тоже активность дня (BE-297): до следующей записи touch пройдёт SESSION_TOUCH_INTERVAL_MS
+  await client.query(
+    `INSERT INTO user_activity_days (user_id, day) VALUES ($1, ($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date)
+     ON CONFLICT DO NOTHING`,
+    [session.userId, session.lastActiveAt]
+  );
+  return true;
 }
 
 /** Закрывает самые давние сессии сверх предела; только что созданная остаётся. */
@@ -124,11 +131,13 @@ export class PostgresSessionRepository implements ISessionRepository {
   async touch(sessionId: string, now: Date): Promise<Result<void>> {
     try {
       // Условие в SQL: из параллельных запросов одной сессии пишет только первый
-      await this.pool.query("UPDATE user_sessions SET last_active = $2 WHERE id = $1 AND last_active <= $3", [
-        sessionId,
-        now,
-        new Date(now.getTime() - SESSION_TOUCH_INTERVAL_MS),
-      ]);
+      await this.pool.query(
+        `WITH touched AS (UPDATE user_sessions SET last_active = $2 WHERE id = $1 AND last_active <= $3 RETURNING user_id)
+         INSERT INTO user_activity_days (user_id, day)
+         SELECT user_id, ($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date FROM touched
+         ON CONFLICT DO NOTHING`,
+        [sessionId, now, new Date(now.getTime() - SESSION_TOUCH_INTERVAL_MS)]
+      );
       return Result.ok();
     } catch (error) {
       return this.failure("Failed to update session activity", error);

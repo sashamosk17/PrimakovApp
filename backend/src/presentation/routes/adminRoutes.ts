@@ -69,6 +69,8 @@ import { menuImport } from "../../application/canteen/menuImport";
 import { menuImportTemplate } from "../../application/canteen/menuImportSheet";
 import { ICanteenPlanRepository } from "../../domain/repositories/ICanteenPlanRepository";
 import type { ISurveyRepository } from "../../domain/repositories/ISurveyRepository";
+import type { IStatisticsRepository } from "../../domain/repositories/IStatisticsRepository";
+import { addStatisticsAdminRoutes, StatisticsWriters } from "./statisticsRoutes";
 import { addSurveyAdminRoutes } from "./surveyRoutes";
 import { addCanteenPlanRoutes } from "./canteenPlanRoutes";
 import { BoardingHours } from "../../application/boarding/curfewClock";
@@ -97,6 +99,8 @@ export interface AdminRoutesDependencies {
   dishRepository?: IDishRepository;
   /** Без него фото блюда не загрузить. */
   dishPhotos?: DishPhotoUploadOptions;
+  /** Без него маршрутов статистики нет. */
+  statistics?: StatisticsWriters & { repository: IStatisticsRepository };
   /** Без него маршрутов СОП нет. */
   surveyRepository?: ISurveyRepository;
   /** Без него маршрутов готовых меню и недель нет. */
@@ -213,6 +217,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     );
   }
 
+  if (deps.statistics) addStatisticsAdminRoutes(router, deps.statistics.repository, deps.statistics);
   if (deps.surveyRepository) addSurveyAdminRoutes(router, deps.surveyRepository, deps.spreadsheet);
 
   // Dashboard Overview

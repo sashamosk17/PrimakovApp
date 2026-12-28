@@ -44,6 +44,10 @@
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время последнего обновления профиля |
 | `deleted_at` | `TIMESTAMPTZ` | Да | `NULL` | Метка мягкого удаления |
 
+#### Таблица `user_activity_days` (Дни с заходом, BE-297)
+- `user_id` (UUID, FK → `users`, CASCADE), `day` (DATE, по Москве); ключ `(user_id, day)`, индекс `idx_user_activity_days_day (day)`.
+- Пишется при входе и вместе с `user_sessions.last_active`; времени и адресов страниц нет. Старше 400 дней удаляет `DataRetentionWorker`.
+
 #### Таблица `user_sessions` (Сессии входа, BE-164)
 Миграция: `053_CreateUserSessions.sql`. IP и сам `User-Agent` не хранятся.
 
@@ -665,4 +669,5 @@
 | `068` | `068_CreateDishes.sql` | BE-290: список блюд `dishes`, ссылка и перевод в `menu_items`; блюда заводятся из существующих меню. |
 | `069` | `069_CreateMenuPresets.sql` | BE-291, BE-292: готовые меню и сведения о неделях календаря. |
 | `070` | `070_CreateTeachingSurveys.sql` | BE-295, BE-296: опросы СОП, вопросы, факт прохождения и анонимные ответы. |
+| `071` | `071_CreateUserActivityDays.sql` | BE-297: дни с заходом пользователей; начальные строки — из последней активности существующих сессий. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

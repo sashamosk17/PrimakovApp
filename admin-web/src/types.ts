@@ -77,6 +77,27 @@ export interface DashboardMetrics {
 /** Откуда взят показатель; available: false — данные не собираются или их ещё нет. */
 export type MetricSources = Record<string, { available: boolean; source: string | null; period: string | null }>;
 
+export interface SchoolStatistics {
+  options: { groups: string[]; subjects: string[] };
+  requests: {
+    open: number;
+    overdue: number;
+    created: number;
+    completed: number;
+    averageHours: number | null;
+    byType: { type: string; count: number }[];
+    byWeek: { weekStart: string; created: number; completed: number }[];
+  };
+  students: {
+    total: number;
+    active: number;
+    byDay: { day: string; count: number }[];
+    /** null — заходы ещё не записывались. */
+    collectedSince: string | null;
+  };
+  teachers: { teacherId: string; teacherName: string; activeDays: number; lessons: number; withHomework: number }[];
+}
+
 export interface ActivityPoint {
   day: string;
   count: number;

@@ -46,6 +46,17 @@ export const weeksFrom = (url, fill) => Array.from({ length: Number(url.searchPa
 });
 const usersPage = users => ({ users, total: users.length, page: 1, totalPages: 1 });
 
+/** 60 дней: столбцов больше, чем помещается подписей. */
+export const STATISTICS = {
+  options: { groups: ['9-Б', '10-А'], subjects: ['Алгебра', 'Физика'] },
+  requests: { open: 12, overdue: 3, created: 51, completed: 40, averageHours: 18.42,
+    byType: [{ type: 'MAINTENANCE', count: 22 }, { type: 'IT', count: 15 }],
+    byWeek: [{ weekStart: '2026-11-30', created: 9, completed: 7 }, { weekStart: '2026-12-07', created: 42, completed: 33 }] },
+  students: { total: 640, active: 412, collectedSince: '2026-11-01',
+    byDay: Array.from({ length: 60 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), count: i * 3 })) },
+  teachers: [{ teacherId: 't1', teacherName: 'Константинопольская Александра', activeDays: 14, lessons: 46, withHomework: 41 }],
+};
+
 /** Ответы по умолчанию; тест переопределяет их функцией api(method, pathname, body, url). */
 function fixture(pathname, url) {
   switch (pathname) {
@@ -64,6 +75,7 @@ function fixture(pathname, url) {
         },
         recentRequests: [], recentAnnouncements: [],
       };
+    case '/api/admin/statistics': return STATISTICS;
     case '/api/admin/users': {
       const role = url.searchParams.get('role');
       return usersPage([...STUDENTS, ...TEACHERS].filter(u => !role || u.role === role));

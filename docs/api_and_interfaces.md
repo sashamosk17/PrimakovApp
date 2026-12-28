@@ -329,6 +329,12 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 ---
 
+### 2.4б. Показатели учителя (`/api/statistics`, BE-297, BE-298)
+| Метод | Эндпоинт | Роль | Описание |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/statistics/teaching?from=&to=&groupId=&subject=` | Teacher | `{ options: { groups, subjects }, rows: [{ groupId, subject, lessons, withHomework }] }` — только уроки учителя из токена по сегодняшний день. Чужой класс в фильтре даёт пустой список, `teacherId` в запросе → `400` |
+| `GET` | `/api/statistics/teaching/export?…&format=&lang=` | Teacher | Та же выборка: `xlsx` или `pdf` |
+
 ### 2.4a. Модуль СОП: оценка преподавания (`/api/surveys`, BE-295, BE-296)
 
 | Метод | Путь | Доступ | Описание |
@@ -568,6 +574,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/admin/dashboard` | Да (Admin) | Сводные метрики гимназии с источниками, заявки и анонсы (BE-250) |
+| `GET` | `/api/admin/statistics?from=&to=&groupId=&subject=` | Да (Admin) | Дашборд за период (BE-297): заявки (открытые и просроченные сейчас; созданные, выполненные, среднее время, по категориям и неделям за период), заходы учеников по дням, учителя (дни с заходом, прошедшие уроки, домашние задания), списки классов и предметов. Дни — московские, период до 366 дней, лишний параметр → `400`. `averageHours: null` и `collectedSince: null` — данных нет. Класс отбирает заявки его учеников, предмет действует только на учителей |
+| `GET` | `/api/admin/statistics/export?…&format=&lang=` | Да (Admin) | Та же выборка файлом: `format` — `xlsx` (по умолчанию) или `pdf`, `lang` — `ru` или `en` (BE-298) |
 | `GET` | `/api/admin/audit-logs` | Да (Admin) | Журнал действий: `limit` 1–200 (по умолчанию 50), `offset` ≥ 0, фильтры `entity`, `action` (до 100 символов), `userId` (UUID), `from` и `to` (`YYYY-MM-DD`, московские дни, оба включительно), `lang` (`ru` по умолчанию или `en`); неверное значение → `400 VALIDATION_ERROR` (`auditLogsQuerySchema`). Ответ: `logs`, `total`; у каждой записи кроме прежних полей — `actionText`, `objectText`, `changesText` словами на языке `lang` (BE-288) |
 | `GET` | `/api/admin/audit-logs/filters` | Да (Admin) | Значения фильтров: `actors[{id,name}]` — кто есть в журнале, `actions[{code,label}]` — какие действия; `lang` |
 | `GET` | `/api/admin/audit-logs/export` | Да (Admin) | Excel с теми же фильтрами и `lang`; колонки: дата, время (МСК), кто, email, действие, объект, изменения — без ID и IP. Больше 5000 записей → `400 EXPORT_TOO_LARGE`. Выгрузка пишется в журнал (`AUDIT_LOG_EXPORTED`) |

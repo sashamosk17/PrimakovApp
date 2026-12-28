@@ -27,6 +27,7 @@ import 'package:primakov_app/screens/main/profile_screen.dart';
 import 'package:primakov_app/screens/main/schedule_screen.dart';
 import 'package:primakov_app/screens/main/services_screen.dart';
 import 'package:primakov_app/screens/requests/requests_screen.dart';
+import 'package:primakov_app/screens/statistics/teaching_statistics_screen.dart';
 import 'package:primakov_app/screens/survey/survey_results_screen.dart';
 import 'package:primakov_app/screens/survey/surveys_screen.dart';
 import 'package:primakov_app/screens/teacher_ratings_screen.dart';
@@ -131,6 +132,15 @@ Object _data(String path) {
       }
     ];
   }
+  if (path == '/statistics/teaching') {
+    return {
+      'options': {'groups': ['9Б', '10А'], 'subjects': ['Алгебра', 'Геометрия']},
+      'rows': [
+        {'groupId': '9Б', 'subject': 'Геометрия', 'lessons': 22, 'withHomework': 19},
+        {'groupId': '10А', 'subject': 'Алгебра', 'lessons': 24, 'withHomework': 22},
+      ],
+    };
+  }
   if (path == '/surveys/my-results') {
     return [
       {
@@ -219,6 +229,7 @@ final screens = <String, Widget Function()>{
   'пансион': () => const BoardingScreen(),
   'анкеты': () => const SurveysScreen(),
   'результаты анкет': () => const SurveyResultsScreen(),
+  'показатели учителя': () => const TeachingStatisticsScreen(),
   'дедлайны': () => const DeadlineScreen(),
   'уведомления': () => const NotificationCenterScreen(),
 };
