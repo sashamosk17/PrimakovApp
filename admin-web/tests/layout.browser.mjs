@@ -158,10 +158,17 @@ test('AW-25 every field has a label, every button a name, phone targets are 48 p
 
   await go('canteen', 'Суп');
   await check('canteen');
-  await press('button[title="Редактировать блюдо"]');
-  await page.waitForSelector('.glass-modal form');
+  await click('Готовые меню');
+  await check('готовые меню');
+  await click('Выбрать блюда: понедельник, Обед');
+  await check('выбор блюд');
+  await click('Отмена', 'dialog');
+  await click('Блюда');
+  await check('список блюд');
+  await press('button[aria-label^="Редактировать блюдо"]');
+  await page.waitForSelector('dialog form');
   await check('блюдо');
-  await click('Отмена', '.glass-modal');
+  await click('Отмена', 'dialog');
 
   await go('requests', 'Не работает проектор 0');
   await check('requests');

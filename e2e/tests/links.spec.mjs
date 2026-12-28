@@ -111,18 +111,30 @@ test('Сторис: видно на главной, просмотр доход�
 test('Столовая: блюдо из панели видно в меню', async () => {
   const dish = `${MARK} суп`;
   await panel.section(/Столовая/);
-  await panel.page.getByRole('button', { name: /Добавить блюдо/ }).first().click();
-  const form = panel.page.locator('div.fixed form');
-  await form.locator('input').first().fill(dish);
-  await panel.saved('POST', '/admin/canteen/', () => form.locator('button[type=submit]').click());
+  await panel.page.getByRole('button', { name: 'Блюда', exact: true }).click();
+  await panel.page.getByRole('button', { name: /Добавить блюдо/ }).click();
+  const form = panel.page.locator('dialog form');
+  await form.getByLabel('Название', { exact: true }).fill(dish);
+  await panel.saved('POST', '/admin/canteen/dishes', () => form.locator('button[type=submit]').click());
+  await panel.page.getByRole('button', { name: 'Календарь', exact: true }).click();
+  await panel.page.getByRole('button', { name: 'Редактировать', exact: true }).click();
+  const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: 'Europe/Moscow' }).format(new Date());
+  await panel.page.getByRole('button', { name: `Выбрать блюда: ${weekday}, Обед` }).click();
+  await panel.page.locator('dialog').getByRole('checkbox', { name: dish }).check();
+  await panel.page.getByRole('button', { name: 'Готово', exact: true }).click();
+  await panel.saved('PUT', '/admin/canteen/weeks/', () => panel.page.getByRole('button', { name: 'Сохранить', exact: true }).click());
   await enter();
   await service('Столовая');
   await app.scrollTo(dish);
   route('STUDENT', 'Узнать меню на сегодня', 'Сервисы → Столовая', app.taps);
-  const card = panel.card(dish, 'div');
-  await panel.saved('DELETE', '/admin/canteen/items/', () =>
-    panel.page.locator('div').filter({ hasText: dish }).filter({ has: panel.page.getByTitle(/Удалить/) }).last().getByTitle(/Удалить/).click());
-  await expect(card).toHaveCount(0);
+  // Убираем за собой: и из меню недели, и из списка
+  await panel.page.getByRole('button', { name: 'Редактировать', exact: true }).click();
+  await panel.page.getByRole('button', { name: `Убрать из меню: ${dish}` }).click();
+  await panel.saved('PUT', '/admin/canteen/weeks/', () => panel.page.getByRole('button', { name: 'Сохранить', exact: true }).click());
+  await panel.page.getByRole('button', { name: 'Блюда', exact: true }).click();
+  await panel.saved('DELETE', '/admin/canteen/dishes/', () =>
+    panel.page.getByRole('button', { name: `Удалить блюдо: ${dish}` }).click());
+  await expect(panel.page.getByText(dish)).toHaveCount(0);
 });
 
 test('Расписание: урок из панели виден классу', async () => {

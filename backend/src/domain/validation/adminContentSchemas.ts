@@ -15,9 +15,12 @@ const DECIMAL_5_2_MAX = 999.99;
 const DECIMAL_10_2_MAX = 99999999.99;
 
 /** Колонка INTEGER. */
-const integerColumn = z.number().int().min(0).max(INTEGER_MAX);
+export const integerColumn = z.number().int().min(0).max(INTEGER_MAX);
 /** Граммы БЖУ — колонка DECIMAL(5,2). */
-const nutrientGrams = z.number().min(0).max(DECIMAL_5_2_MAX);
+export const nutrientGrams = z.number().min(0).max(DECIMAL_5_2_MAX);
+
+/** Цена — колонка DECIMAL(10,2). */
+export const priceColumn = z.number().min(0).max(DECIMAL_10_2_MAX);
 
 /** Ссылки на изображения — только https (никаких javascript:, data:, http:). */
 export const httpsUrl = z
@@ -122,7 +125,7 @@ export const canteenMenuItemSchema = z.object({
   carbs: nutrientGrams.optional(),
   fat: nutrientGrams.optional(),
   weight: integerColumn.optional(),
-  price: z.number().min(0).max(DECIMAL_10_2_MAX).optional(),
+  price: priceColumn.optional(),
   imageUrl: httpsUrl.optional(),
   isVegetarian: z.boolean().optional(),
   isVegan: z.boolean().optional(),
@@ -131,7 +134,7 @@ export const canteenMenuItemSchema = z.object({
 });
 
 /** `YYYY-MM-DD`, существующая дата и понедельник; `new Date` от такой строки — UTC-полночь. */
-const weekStartDate = z.iso
+export const weekStartDate = z.iso
   .date("Week start must be a valid date in YYYY-MM-DD format")
   .refine((value) => new Date(value).getUTCDay() === 1, "Week start must be a Monday");
 

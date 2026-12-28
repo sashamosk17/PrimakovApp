@@ -2,7 +2,8 @@
 import type { ISpreadsheet, SheetCell } from "../../domain/spreadsheet/ISpreadsheet";
 import type { HouseCategory, HouseName } from "../../domain/entities/HousePointTransaction";
 import { awardHousePointsSchema, MAX_HOUSE_POINTS } from "../../domain/validation/houseSchemas";
-import { moscowDateKey, parseSchoolMoment } from "../../shared/utils/moscowTime";
+import { moscowDateKey } from "../../shared/utils/moscowTime";
+import { cellCode, cellDay, cellText } from "../import/cells";
 import type { ImportError } from "../import/SheetImport";
 
 export const HOUSE_IMPORT_COLUMNS = {
@@ -61,24 +62,10 @@ export function houseImportTemplate(spreadsheet: ISpreadsheet): Promise<Buffer> 
   ]);
 }
 
-const text = (cell: SheetCell): string => (cell === null ? "" : String(cell).trim());
-
-/** Значение из файла по названию из панели или по коду API. */
-function codeOf<T extends string>(names: Record<T, string[]>, cell: SheetCell): T | undefined {
-  const plain = (name: string) => name.toLowerCase().replace(/ё/g, "е");
-  const value = plain(text(cell));
-  return (Object.keys(names) as T[]).find((code) => [code, ...names[code]].some((name) => plain(name) === value));
-}
-
-/** Ячейка-дата Excel или текст `ДД.ММ.ГГГГ` / `ГГГГ-ММ-ДД`; будущий и несуществующий день — undefined. */
+/** День не позже сегодняшнего. */
 function dayOf(cell: SheetCell): string | undefined {
-  // Не instanceof: дата приходит из процесса разбора и может быть из другого контекста
-  const isDate = Object.prototype.toString.call(cell) === "[object Date]" && !Number.isNaN(Number(cell));
-  const value = isDate
-    ? (cell as Date).toISOString().slice(0, 10)
-    : text(cell).replace(/^(\d{2})\.(\d{2})\.(\d{4})$/, "$3-$2-$1");
-  const valid = /^20\d{2}-\d{2}-\d{2}$/.test(value) && parseSchoolMoment(value) !== undefined;
-  return valid && value <= moscowDateKey(new Date()) ? value : undefined;
+  const day = cellDay(cell);
+  return day && day <= moscowDateKey(new Date()) ? day : undefined;
 }
 
 const ERROR_CODES: Partial<Record<HouseImportColumn, string>> = {
@@ -93,17 +80,17 @@ export function parseHouseRow(values: Record<HouseImportColumn, SheetCell>): {
   title: string;
   errors: ImportError[];
 } {
-  const house = codeOf(HOUSES, values.house);
-  const points = Number(text(values.points));
-  const reason = text(values.reason);
+  const house = cellCode(HOUSES, values.house);
+  const points = Number(cellText(values.points));
+  const reason = cellText(values.reason);
   const day = dayOf(values.date);
   const parsed = awardHousePointsSchema.safeParse({
     house,
     points,
-    category: codeOf(CATEGORIES, values.category),
+    category: cellCode(CATEGORIES, values.category),
     reason,
   });
-  const title = [`${house ? HOUSES[house][0] : text(values.house)} +${text(values.points)}`, reason]
+  const title = [`${house ? HOUSES[house][0] : cellText(values.house)} +${cellText(values.points)}`, reason]
     .join(" · ")
     .slice(0, 255);
 
@@ -115,6 +102,6 @@ export function parseHouseRow(values: Record<HouseImportColumn, SheetCell>): {
   if (!day) errors.push({ column: HOUSE_IMPORT_COLUMNS.date, code: "date" });
   if (!parsed.success || !day) return { title, errors };
 
-  const studentEmail = text(values.student).toLowerCase() || undefined;
+  const studentEmail = cellText(values.student).toLowerCase() || undefined;
   return { data: { ...parsed.data, studentId: undefined, studentEmail, day }, title, errors };
 }

@@ -4,6 +4,7 @@
  * поэтому сиды миграций и правки из админки не дублируются и не перезаписываются.
  * Исключение — занятия «Демо: …» с кабинетами на плане: их получает и существующее расписание.
  */
+import { linkDish } from "../postgres/linkDish";
 import { PoolClient } from "pg";
 import { addDays } from "./demoDates";
 
@@ -120,10 +121,11 @@ async function seedMenus(client: PoolClient, today: string): Promise<number> {
       if (menu.rows.length === 0) continue;
       created++;
       for (const [order, [name, calories, weight, price, allergens, composition]] of dishes.entries()) {
+        const dishId = await linkDish(client, { name, calories, weight, price, allergens, description: composition });
         await client.query(
-          `INSERT INTO menu_items (id, menu_id, name, category, calories, weight, price, allergens, display_order, description)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [menu.rows[0].id, name, mealType, calories, weight, price, allergens, order + 1, composition]
+          `INSERT INTO menu_items (id, menu_id, name, category, calories, weight, price, allergens, display_order, description, dish_id)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [menu.rows[0].id, name, mealType, calories, weight, price, allergens, order + 1, composition, dishId]
         );
       }
     }

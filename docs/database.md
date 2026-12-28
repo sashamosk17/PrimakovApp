@@ -310,7 +310,7 @@
 ---
 
 ### 2.10. Таблицы `canteen_menu` и `menu_items` (Столовая)
-Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`, `045_AddScheduleAndMenuUniqueness.sql`.
+Миграции: `009_CreateCanteenMenuTables.sql`, `010_SeedCanteenMenu.sql`, `045_AddScheduleAndMenuUniqueness.sql`, `068_CreateDishes.sql`, `069_CreateMenuPresets.sql`.
 
 #### Таблица `canteen_menu`
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
@@ -346,6 +346,16 @@
 | `display_order`| `INTEGER` | Нет | `DEFAULT 0` | Порядок отображения в меню |
 
 ---
+| `dish_id` | `UUID` | Да | `REFERENCES dishes(id)` | Блюдо общего списка; остальные поля — его копия на момент составления меню (BE-290) |
+| `name_en`, `description_en` | `VARCHAR(255)`, `TEXT` | Да | — | Перевод; пусто — показывается русский текст |
+
+#### Таблица `dishes` (BE-290)
+Общий список блюд: `id`, `name`, `name_en`, `description`, `description_en`, `category`, КБЖУ, `weight`, `price`, `image_url`, `is_vegetarian`, `is_vegan`, `allergens`, `archived_at`. Убранное блюдо получает `archived_at`, а не удаляется: на него ссылаются составленные меню. `uq_dishes_active_name` — название уникально среди неубранных без учёта регистра. Миграция `068` заводит блюда из уже существующих `menu_items`.
+
+#### Таблицы `menu_presets`, `menu_preset_items`, `canteen_weeks` (BE-291, BE-292)
+- `menu_presets` — готовое меню: `id`, `name` (уникально без учёта регистра), `created_at`.
+- `menu_preset_items` — его блюда: `preset_id`, `day` (1 — понедельник), `meal_type`, `dish_id`, `display_order`.
+- `canteen_weeks` — чем заполнена неделя: `week_start` (понедельник, уникален), `preset_id`, `is_customized` (изменена вручную). Недели с меню, но без строки здесь, составлены до появления календаря и считаются изменёнными вручную. Приложение читает только `canteen_menu` и `menu_items`.
 
 ### 2.11. Таблица `audit_logs` (Журнал аудита действий администрации)
 Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`, `048_RemoveBodiesFromAuditLogs.sql`, `052_AnonymisePurgedUserRecords.sql`.
@@ -644,4 +654,6 @@
 | `065` | `065_AddAnnouncementEnglish.sql` | BE-276: английские заголовок и текст объявления (`title_en`, `content_en`, оба NULL). |
 | `066` | `066_AddQuoteEnglish.sql` | BE-283: английские текст и автор цитаты (`text_en`, `author_en`, оба NULL). |
 | `067` | `067_CreateBoardingDepartureMarks.sql` | BE-285: история отметок «уехал / не уехал». |
+| `068` | `068_CreateDishes.sql` | BE-290: список блюд `dishes`, ссылка и перевод в `menu_items`; блюда заводятся из существующих меню. |
+| `069` | `069_CreateMenuPresets.sql` | BE-291, BE-292: готовые меню и сведения о неделях календаря. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

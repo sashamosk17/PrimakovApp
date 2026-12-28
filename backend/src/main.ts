@@ -18,7 +18,7 @@ import { storyRoutes } from "./presentation/routes/storyRoutes";
 import { XlsxSpreadsheet } from "./infrastructure/spreadsheet/XlsxSpreadsheet";
 import { mediaRoutes } from "./presentation/routes/mediaRoutes";
 import { FileMediaStorage } from "./infrastructure/storage/FileMediaStorage";
-import { getPublicBaseUrl, getStoryMusicDir } from "./infrastructure/config/uploads";
+import { getPublicBaseUrl, getDishPhotoDir, getStoryMusicDir } from "./infrastructure/config/uploads";
 import { PurgeUnusedStoryMusicUseCase } from "./application/story/PurgeUnusedStoryMusicUseCase";
 import { quoteRoutes } from "./presentation/routes/quoteRoutes";
 import { announcementRoutes } from "./presentation/routes/announcementRoutes";
@@ -93,6 +93,9 @@ import { NotifySubstitutionUseCase } from "./application/notification/NotifySubs
 import { PurgeExpiredNotificationsUseCase } from "./application/notification/PurgeExpiredNotificationsUseCase";
 import { maskPath } from "./shared/maskPath";
 import { describeError } from "./shared/describeError";
+import { PostgresCanteenPlanRepository } from "./infrastructure/database/postgres/PostgresCanteenPlanRepository";
+import { PostgresDishRepository } from "./infrastructure/database/postgres/PostgresDishRepository";
+import { PurgeUnusedDishPhotosUseCase } from "./application/canteen/PurgeUnusedDishPhotosUseCase";
 
 async function startServer() {
   try {
@@ -130,6 +133,7 @@ async function startServer() {
     const demoMode = isDemoMode();
     const requestRepository = new PostgresRequestRepository(pool);
     const canteenMenuRepository = new PostgresCanteenMenuRepository(pool);
+    const dishRepository = new PostgresDishRepository(pool);
     const subjectRepository = new PostgresSubjectRepository(pool);
     const deadlineNotificationLogRepository = new PostgresDeadlineNotificationLogRepository(pool);
     const gradeRepository = new PostgresGradeRepository(pool);
@@ -187,6 +191,9 @@ async function startServer() {
     const storyMusicDir = getStoryMusicDir();
     const storyMusicStorage = new FileMediaStorage(storyMusicDir);
     const purgeStoryMusic = new PurgeUnusedStoryMusicUseCase(storyRepository, storyMusicStorage);
+    const dishPhotoDir = getDishPhotoDir();
+    const dishPhotoStorage = new FileMediaStorage(dishPhotoDir);
+    const purgeDishPhotos = new PurgeUnusedDishPhotosUseCase(dishRepository, dishPhotoStorage);
     const dataRetentionWorker = new DataRetentionWorker([
       { name: "audit_logs", execute: () => purgeAuditLogs.execute() },
       { name: "ratings", execute: () => purgeRatings.execute() },
@@ -194,6 +201,7 @@ async function startServer() {
       { name: "user_sessions", execute: () => purgeSessions.execute() },
       { name: "notifications", execute: () => purgeNotifications.execute() },
       { name: "story_music", execute: () => purgeStoryMusic.execute() },
+      { name: "dish_photos", execute: () => purgeDishPhotos.execute() },
     ]);
     dataRetentionWorker.start(); // At startup, then once a day
 
@@ -209,8 +217,8 @@ async function startServer() {
     // CORS configuration
     app.use(cors(corsConfig));
 
-    // Загруженная музыка: без токена и со своим лимитом, вне общего (BE-268)
-    app.use("/media", mediaRoutes(storyMusicDir));
+    // Загруженные музыка и фото: без токена и со своим лимитом, вне общего (BE-268)
+    app.use("/media", mediaRoutes({ stories: storyMusicDir, dishes: dishPhotoDir }));
 
     // Общий лимит: по пользователю, без действительного токена — по IP (BE-240)
     app.use(createGeneralRateLimiter());
@@ -300,6 +308,9 @@ async function startServer() {
         subjectRepository,
         scheduleRepository,
         canteenMenuRepository,
+        dishRepository,
+        canteenPlanRepository: new PostgresCanteenPlanRepository(pool),
+        dishPhotos: { storage: dishPhotoStorage, publicBaseUrl: getPublicBaseUrl() },
         gradeRepository,
         boardingRepository,
         auditRepository,

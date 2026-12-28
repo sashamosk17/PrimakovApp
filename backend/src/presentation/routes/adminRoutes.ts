@@ -60,6 +60,15 @@ import type { ISessionRepository } from "../../domain/repositories/ISessionRepos
 import { asyncHandler } from "../middleware/asyncHandler";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
+import { IDishRepository } from "../../domain/repositories/IDishRepository";
+import { DishPhotoUploadOptions } from "../../application/canteen/UploadDishPhotoUseCase";
+import { addDishRoutes } from "./dishRoutes";
+import { addImportRoutes } from "./excelImport";
+import { SheetImport } from "../../application/import/SheetImport";
+import { menuImport } from "../../application/canteen/menuImport";
+import { menuImportTemplate } from "../../application/canteen/menuImportSheet";
+import { ICanteenPlanRepository } from "../../domain/repositories/ICanteenPlanRepository";
+import { addCanteenPlanRoutes } from "./canteenPlanRoutes";
 import { BoardingHours } from "../../application/boarding/curfewClock";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
 import { AuditLogController } from "../controllers/AuditLogController";
@@ -82,6 +91,12 @@ export interface AdminRoutesDependencies {
   notifySubstitution?: NotifySubstitutionUseCase;
   /** Без него DAU на дашборде — null. */
   sessionRepository?: ISessionRepository;
+  /** Без него маршрутов списка блюд нет. */
+  dishRepository?: IDishRepository;
+  /** Без него фото блюда не загрузить. */
+  dishPhotos?: DishPhotoUploadOptions;
+  /** Без него маршрутов готовых меню и недель нет. */
+  canteenPlanRepository?: ICanteenPlanRepository;
   /** Без него маршрутов планов этажей нет. */
   indoorMapRepository?: IIndoorMapRepository;
   /** Без него нет выгрузки журнала в Excel. */
@@ -118,7 +133,8 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
 
   // 2. Canteen Menu Management (Sprint 2 - ADM-01, BE-24c): единственное поддерево /admin, куда допущен STAFF.
   //    Маршруты объявлены до общей проверки ADMIN/SUPERADMIN; несовпавший /canteen/* уходит в неё → 403.
-  const canteenAccess = [requireRoles("STAFF", "ADMIN", "SUPERADMIN"), ...audit];
+  const canteenManagers = requireRoles("STAFF", "ADMIN", "SUPERADMIN");
+  const canteenAccess = [canteenManagers, ...audit];
   router.get("/canteen/menu/:date", canteenAccess, validateParams(dateParamsSchema), controller.getCanteenMenuByDate);
   router.post(
     "/canteen/menu",
@@ -151,6 +167,25 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
     validate(copyWeekMenuSchema),
     controller.copyWeekCanteenMenu
   );
+
+  if (deps.dishRepository) {
+    addDishRoutes(router, { access: canteenAccess, dishes: deps.dishRepository, photos: deps.dishPhotos });
+  }
+
+  if (deps.canteenPlanRepository) addCanteenPlanRoutes(router, canteenAccess, deps.canteenPlanRepository);
+
+  if (deps.dishRepository && deps.canteenPlanRepository && deps.spreadsheet) {
+    const { spreadsheet } = deps;
+    const menuImportRouter = Router();
+    addImportRoutes(menuImportRouter, {
+      importer: new SheetImport(spreadsheet, menuImport(deps.dishRepository, deps.canteenPlanRepository)),
+      templateName: "canteen-menu-template.xlsx",
+      template: () => menuImportTemplate(spreadsheet),
+      managers: canteenManagers,
+      audit: deps.auditRepository ? [createAuditMiddleware(deps.auditRepository, "/canteen")] : [],
+    });
+    router.use("/canteen", menuImportRouter);
+  }
 
   // 3. Everything else: ADMIN or SUPERADMIN only
   router.use(requireRoles("ADMIN", "SUPERADMIN"));

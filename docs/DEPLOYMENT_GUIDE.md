@@ -205,7 +205,7 @@ npm run build && npm run seed:demo                                        # ло
 
 - В `backend/.env` задайте `PUBLIC_BASE_URL` — https-адрес сервера, каким его видят приложения, например `https://primakov.ddns.net:9443`. Без него загрузка отвечает `503`; не https — сервер не запустится.
 - Ссылки сохраняются в базе целиком: при смене домена или порта старые треки перестанут играть.
-- Файлы лежат в томе `primakov_uploads_data` (`/app/uploads`); nginx принимает до 10 МБ только на `/api/stories/music`.
+- Файлы лежат в томе `primakov_uploads_data` (`/app/uploads`); nginx принимает до 10 МБ только на `/api/stories/music` и до 5 МБ на `/api/admin/canteen/dishes/photo` (BE-290).
 
 ### Настройка автоматического бэкапа каждую ночь:
 Выполните на сервере:

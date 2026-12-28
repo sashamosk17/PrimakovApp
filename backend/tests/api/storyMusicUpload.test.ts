@@ -30,7 +30,7 @@ afterEach(() => {
 
 function createApp(options: { publicBaseUrl?: string; quotaBytes?: number } = { publicBaseUrl: BASE }) {
   const app = express();
-  app.use("/media", mediaRoutes(dir));
+  app.use("/media", mediaRoutes({ stories: dir, dishes: dir }));
   app.use(jsonBodyParser());
   app.use(
     "/api/stories",

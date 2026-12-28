@@ -836,7 +836,9 @@ enum MealType { BREAKFAST, LUNCH, DINNER, SNACK }
 class CanteenMenuItem {
   final String id;
   final String name;
+  final String? nameEn;
   final String? description;
+  final String? descriptionEn;
   final String? category;
   final int calories;
   final double? protein;
@@ -853,7 +855,9 @@ class CanteenMenuItem {
   CanteenMenuItem({
     required this.id,
     required this.name,
+    this.nameEn,
     this.description,
+    this.descriptionEn,
     this.category,
     required this.calories,
     this.protein,
@@ -868,11 +872,19 @@ class CanteenMenuItem {
     required this.displayOrder,
   });
 
+  /// Название и состав на языке интерфейса; без перевода — по-русски.
+  String nameFor(String languageCode) =>
+      languageCode == 'en' ? nameEn ?? name : name;
+  String? descriptionFor(String languageCode) =>
+      languageCode == 'en' ? descriptionEn ?? description : description;
+
   factory CanteenMenuItem.fromJson(Map<String, dynamic> json) {
     return CanteenMenuItem(
       id: json['id'] as String,
       name: json['name'] as String,
+      nameEn: json['nameEn'] as String?,
       description: json['description'] as String?,
+      descriptionEn: json['descriptionEn'] as String?,
       category: json['category'] as String?,
       calories: json['calories'] as int? ?? 0,
       protein: json['protein'] != null ? (json['protein'] as num).toDouble() : null,
@@ -891,7 +903,9 @@ class CanteenMenuItem {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    if (nameEn != null) 'nameEn': nameEn,
     'description': description,
+    if (descriptionEn != null) 'descriptionEn': descriptionEn,
     'category': category,
     'calories': calories,
     'protein': protein,

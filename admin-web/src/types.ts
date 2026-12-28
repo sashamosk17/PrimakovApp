@@ -183,34 +183,46 @@ export interface Schedule {
 
 export type MealType = "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK";
 
-export interface CanteenMenuItem {
+/** Блюдо общего списка столовой; null — не указано. */
+export interface Dish {
   id: string;
-  menuId: string;
   name: string;
-  description?: string;
-  category?: string;
-  calories?: number;
-  protein?: number;
-  carbs?: number;
-  fat?: number;
-  weight?: number;
-  price?: number;
-  imageUrl?: string;
+  nameEn: string | null;
+  description: string | null;
+  descriptionEn: string | null;
+  category: string | null;
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+  weight: number | null;
+  price: number | null;
+  imageUrl: string | null;
   isVegetarian: boolean;
   isVegan: boolean;
-  allergens?: string[];
-  displayOrder: number;
-  createdAt?: string;
+  allergens: string[];
+}
+export type DishInput = Omit<Dish, "id">;
+
+/** Место блюда в неделе: 1 — понедельник. */
+export interface PlanItem {
+  day: number;
+  mealType: MealType;
+  dishId: string;
 }
 
-export interface CanteenMenu {
+export interface MenuPreset {
   id: string;
-  date: string;
-  mealType: MealType;
-  isActive: boolean;
-  items: CanteenMenuItem[];
-  createdAt?: string;
-  updatedAt?: string;
+  name: string;
+  items: PlanItem[];
+}
+
+export interface CanteenWeek {
+  /** Понедельник, YYYY-MM-DD. */
+  weekStart: string;
+  presetId: string | null;
+  isCustomized: boolean;
+  items: { day: number; mealType: MealType; dishId: string | null; name: string; nameEn: string | null }[];
 }
 
 export interface StoryLike {

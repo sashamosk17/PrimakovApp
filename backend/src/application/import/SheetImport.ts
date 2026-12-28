@@ -22,6 +22,8 @@ export interface ImportRow {
   title: string;
   status: "new" | "duplicate" | "error";
   errors: ImportError[];
+  /** Код пояснения к строке без ошибок: что ещё произойдёт при подтверждении. */
+  note?: string;
 }
 
 export interface ImportPreview {
@@ -36,7 +38,7 @@ export interface ImportSpec<K extends string, Data> {
   /** Одинаковый ключ — повтор: в базе или выше в файле. */
   keyOf(data: Data): string;
   /** Проверка по данным из базы: загружается раз на файл, дополняет строку или находит в ней ошибки. */
-  checker?(): Promise<Result<(data: Data) => { data: Data; errors: ImportError[] }>>;
+  checker?(): Promise<Result<(data: Data) => { data: Data; errors: ImportError[]; note?: string }>>;
   takenKeys(): Promise<Result<string[]>>;
   create(data: Data, author: string): Promise<Result<{ id: string }>>;
   /** Писать с конца файла: список показывает новые записи первыми, и порядок строк сохраняется. */
@@ -112,12 +114,13 @@ export class SheetImport<K extends string, Data> {
         const parsed = this.spec.parse(values);
         const { title } = parsed;
         if (!parsed.data) return { row, title, status: "error", errors: parsed.errors };
-        const { data, errors } = check ? check.value!(parsed.data) : { data: parsed.data, errors: parsed.errors };
+        const checked = check ? check.value!(parsed.data) : { data: parsed.data, errors: parsed.errors, note: undefined };
+        const { data, errors, note } = checked;
         if (errors.length > 0) return { row, title, status: "error", errors };
         const key = this.spec.keyOf(data);
         const status = taken.has(key) ? "duplicate" : "new";
         taken.add(key);
-        return { row, title, status, errors, data };
+        return { row, title, status, errors, data, ...(note && status === "new" && { note }) };
       })
     );
   }

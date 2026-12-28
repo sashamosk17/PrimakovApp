@@ -24,7 +24,7 @@ import { QuotesView } from "./features/quotes/QuotesView";
 import { HousesView } from "./pages/HousesView";
 import { BoardingView } from "./pages/BoardingView";
 import { ScheduleView } from "./pages/ScheduleView";
-import { CanteenView } from "./pages/CanteenView";
+import { CanteenView } from "./features/canteen/CanteenView";
 import { AuditLogView } from "./pages/AuditLogView";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AddUserModal } from "./components/AddUserModal";

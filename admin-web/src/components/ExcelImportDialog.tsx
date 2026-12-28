@@ -12,6 +12,8 @@ export interface ImportRow {
   title: string;
   status: "new" | "duplicate" | "error";
   errors: { column: string; code: string }[];
+  /** Код пояснения к новой строке: что ещё произойдёт при подтверждении. */
+  note?: string;
 }
 
 export interface ImportPreview {
@@ -179,7 +181,7 @@ function ImportPreviewList({ file, preview, busy, onReset, onConfirm }: PreviewP
   const { t } = useLanguage();
   const { rows, summary } = preview;
   const note = (row: ImportRow) => {
-    if (row.status === "new") return t("import.willAdd");
+    if (row.status === "new") return row.note ? t(`import.note.${row.note}`) : t("import.willAdd");
     if (row.status === "duplicate") return t("import.duplicate");
     return row.errors.map(error => `${error.column}: ${t(`import.error.${error.code}`)}`).join(". ");
   };

@@ -55,6 +55,8 @@ const ACTIONS: Record<string, Pair> = {
 const DELETE_ACTIONS: Array<[RegExp, Pair]> = [
   [/\/schedules\/[^/]+\/lessons\/[^/]+$/, ["Удаление урока", "Lesson deletion"]],
   [/\/canteen\/items\/[^/]+$/, ["Удаление блюда", "Dish deletion"]],
+  [/\/canteen\/presets\/[^/]+$/, ["Удаление готового меню", "Menu preset deletion"]],
+  [/\/canteen\/dishes\/[^/]+$/, ["Удаление блюда из списка", "Dish removal from the list"]],
 ];
 
 /** POST, которые не создание: определяются по концу пути запроса. */
@@ -68,6 +70,14 @@ const ROUTE_ACTIONS: Array<[RegExp, Pair]> = [
   [/\/campus\/import$/, ["Загрузка плана карты", "Map plan upload"]],
   [/\/publish$/, ["Публикация плана карты", "Map plan publication"]],
   [/\/rollback$/, ["Откат плана карты", "Map plan rollback"]],
+  [/\/canteen\/dishes$/, ["Добавление блюда", "Dish creation"]],
+  [/\/canteen\/dishes\/photo$/, ["Загрузка фото блюда", "Dish photo upload"]],
+  [/\/canteen\/dishes\/[^/]+$/, ["Изменение блюда", "Dish update"]],
+  [/\/canteen\/import$/, ["Импорт меню столовой", "Canteen menu import"]],
+  [/\/canteen\/presets$/, ["Создание готового меню", "Menu preset creation"]],
+  [/\/canteen\/presets\/[^/]+$/, ["Изменение готового меню", "Menu preset update"]],
+  [/\/canteen\/weeks\/assign$/, ["Расстановка готовых меню по неделям", "Menu presets assignment to weeks"]],
+  [/\/canteen\/weeks\/[^/]+$/, ["Изменение меню недели", "Week menu update"]],
   [/\/copy-week$/, ["Копирование недели меню", "Menu week copy"]],
   [/\/substitute$/, ["Замена на уроке", "Lesson substitution"]],
   [/\/homework$/, ["Домашнее задание урока", "Lesson homework"]],
@@ -99,7 +109,7 @@ const FILTER_LABELS: Record<string, Pair> = {
   CREATE_HOUSE: ["Начисление и импорт баллов Дома", "House points award and import"],
   CREATE_SCHEDULE: ["Добавление в расписание", "Schedule additions"],
   CREATE_CAMPUS_MAP: ["Загрузка, публикация и откат плана карты", "Map plan upload, publication and rollback"],
-  CREATE_CANTEEN: ["Добавление и копирование меню столовой", "Canteen menu additions and copies"],
+  CREATE_CANTEEN: ["Столовая: добавление, расстановка и импорт меню", "Canteen: menu additions, assignment and import"],
   DELETE_CANTEEN: ["Удаление из меню столовой", "Canteen menu deletion"],
   DELETE_SCHEDULE: ["Удаление из расписания", "Schedule deletion"],
 };
@@ -127,6 +137,7 @@ const SUBJECTS: Record<AuditSubjectKind, Pair> = {
   SUBJECT: ["Предмет", "Subject"],
   DISH: ["Блюдо", "Dish"],
   MENU: ["Меню на", "Menu for"],
+  PRESET: ["Готовое меню", "Menu preset"],
   LESSON: ["Урок", "Lesson"],
   SCHEDULE: ["Расписание класса", "Schedule of class"],
   RATING: ["Отзыв об учителе", "Review of teacher"],
@@ -136,7 +147,7 @@ const SUBJECTS: Record<AuditSubjectKind, Pair> = {
 };
 
 /** Названия записей берутся в кавычки, имена людей и даты — после двоеточия. */
-const QUOTED: AuditSubjectKind[] = ["REQUEST", "ANNOUNCEMENT", "STORY", "QUOTE", "SUBJECT", "DISH", "LESSON", "DEADLINE", "MAP", "HOUSE_POINTS"];
+const QUOTED: AuditSubjectKind[] = ["REQUEST", "ANNOUNCEMENT", "STORY", "QUOTE", "SUBJECT", "DISH", "PRESET", "LESSON", "DEADLINE", "MAP", "HOUSE_POINTS"];
 const PLAIN: AuditSubjectKind[] = ["MENU", "SCHEDULE"];
 
 const MEALS: Record<string, Pair> = {

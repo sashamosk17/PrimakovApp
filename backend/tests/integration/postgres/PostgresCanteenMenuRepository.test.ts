@@ -87,7 +87,7 @@ describeWithDb("PostgresCanteenMenuRepository (Postgres)", () => {
     const menu = await load(id);
 
     expect(menu).toMatchObject({ id, date: DAY, mealType: "LUNCH", isActive: true });
-    expect(menu.items).toEqual([{ ...item, createdAt: expect.any(Date) }]);
+    expect(menu.items).toEqual([{ ...item, createdAt: expect.any(Date), dishId: expect.any(String) }]);
   });
 
   it("незаданные дробные поля блюда читаются как пустые", async () => {

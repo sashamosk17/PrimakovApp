@@ -27,7 +27,7 @@ export interface AuditQueryOptions {
 
 export type AuditSubjectKind =
   | "USER" | "REQUEST" | "LEAVE_REQUEST" | "DEPARTURE" | "CHECKIN" | "ANNOUNCEMENT" | "STORY" | "QUOTE"
-  | "SUBJECT" | "DISH" | "MENU" | "LESSON" | "SCHEDULE" | "RATING" | "HOUSE_POINTS" | "DEADLINE" | "MAP";
+  | "SUBJECT" | "DISH" | "PRESET" | "MENU" | "LESSON" | "SCHEDULE" | "RATING" | "HOUSE_POINTS" | "DEADLINE" | "MAP";
 
 /** То, над чем совершено действие, найденное по id: имя человека, название записи. */
 export interface AuditSubject {

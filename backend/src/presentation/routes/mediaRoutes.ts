@@ -2,14 +2,21 @@
  * Раздача загруженных файлов (BE-268). Без токена: плеер приложения и тег <audio> его не присылают,
  * доступ по ссылке со случайным именем, как к внешним картинкам историй.
  */
-import { Router } from "express";
+import { RequestHandler, Router } from "express";
 import rateLimit from "express-rate-limit";
+import { DISH_PHOTO_FILE_NAME } from "../../application/canteen/UploadDishPhotoUseCase";
 import { STORY_MUSIC_FILE_NAME } from "../../application/story/storyMusicFiles";
 
 /** Свой потолок: за одним адресом вся школа, а плеер берёт файл несколькими Range-запросами. */
 const MEDIA_MAX_PER_MINUTE = 1500;
 
-export const mediaRoutes = (storyMusicDir: string) => {
+/** Каталоги файлов на диске. */
+export interface MediaDirs {
+  stories: string;
+  dishes: string;
+}
+
+export const mediaRoutes = (dirs: MediaDirs) => {
   const router = Router();
   router.use(
     rateLimit({
@@ -21,15 +28,18 @@ export const mediaRoutes = (storyMusicDir: string) => {
     })
   );
 
-  router.get("/stories/:file", (req, res, next) => {
+  const serve = (root: string, allowedName: RegExp): RequestHandler => (req, res, next) => {
     const { file } = req.params;
-    if (!STORY_MUSIC_FILE_NAME.test(file)) return next();
-    // Панель в разработке открыта с другого origin и проигрывает файл для проверки
+    if (!allowedName.test(file)) return next();
+    // Панель в разработке открыта с другого origin и показывает файл
     res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-    res.sendFile(file, { root: storyMusicDir, maxAge: "1d" }, (error) => {
+    res.sendFile(file, { root, maxAge: "1d" }, (error) => {
       if (error && !res.headersSent) next();
     });
-  });
+  };
+
+  router.get("/stories/:file", serve(dirs.stories, STORY_MUSIC_FILE_NAME));
+  router.get("/dishes/:file", serve(dirs.dishes, DISH_PHOTO_FILE_NAME));
 
   // Иначе несуществующий файл достанется SPA-заглушке панели с кодом 200
   router.use((_req, res) => {

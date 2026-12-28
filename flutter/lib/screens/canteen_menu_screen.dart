@@ -475,7 +475,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
       color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
     );
     // Панель сохраняет незаполненный состав пустой строкой
-    final composition = item.description?.trim() ?? '';
+    final composition = item.descriptionFor(loc.locale.languageCode)?.trim() ?? '';
 
     if (MediaQuery.sizeOf(context).width < _wideWidth) {
       return [
@@ -504,6 +504,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
       value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
 
   Widget _buildMenuItem(CanteenMenuItem item) {
+    final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
@@ -558,7 +559,7 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          item.name,
+                          item.nameFor(loc.locale.languageCode),
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
@@ -583,9 +584,9 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _buildNutritionBadge('${item.calories} ккал', LucideIcons.flame),
+                      _buildNutritionBadge('${item.calories} ${loc.translate('calories')}', LucideIcons.flame),
                       if (item.weight != null)
-                        _buildNutritionBadge('${item.weight} г', LucideIcons.scale),
+                        _buildNutritionBadge('${item.weight} ${loc.translate('portionWeight')}', LucideIcons.scale),
                       if (item.isVegetarian)
                         _buildIconBadge(LucideIcons.leaf, Colors.green),
                       if (item.isVegan)

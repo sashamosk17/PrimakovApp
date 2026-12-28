@@ -18,6 +18,8 @@ export const parsePublicBaseUrl = (raw: string | undefined): string | null | und
 
 export const getPublicBaseUrl = (): string | undefined => parsePublicBaseUrl(process.env.PUBLIC_BASE_URL) ?? undefined;
 
-/** Каталог файлов музыки. По умолчанию `backend/uploads` (в образе — `/app/uploads`, том Docker). */
-export const getStoryMusicDir = (): string =>
-  path.join(process.env.UPLOADS_DIR || path.join(__dirname, "..", "..", "..", "uploads"), "stories");
+/** Каталоги файлов музыки и фото блюд. По умолчанию `backend/uploads` (в образе — `/app/uploads`, том Docker). */
+const uploadsDir = (kind: string): string =>
+  path.join(process.env.UPLOADS_DIR || path.join(__dirname, "..", "..", "..", "uploads"), kind);
+export const getStoryMusicDir = (): string => uploadsDir("stories");
+export const getDishPhotoDir = (): string => uploadsDir("dishes");

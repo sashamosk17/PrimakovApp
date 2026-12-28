@@ -52,6 +52,12 @@
 | backend/src/application/story/storyImport.ts, storyImportSheet.ts | Импорт историй: шаблон, проверка строки, ключ повтора. | `storyImport()` |
 | backend/src/application/quote/quoteImport.ts, quoteImportSheet.ts | BE-283: импорт цитат. | `quoteImport()` |
 | backend/src/application/house/houseImport.ts, houseImportSheet.ts | BE-284: импорт баллов Лиги домов из Excel. | `houseImport()` |
+| backend/src/application/canteen/ManageDishesUseCase.ts, UploadDishPhotoUseCase.ts, PurgeUnusedDishPhotosUseCase.ts | BE-290: список блюд, фото и удаление неиспользуемых фото. | `ManageDishesUseCase` |
+| backend/src/application/canteen/ManageMenuPresetsUseCase.ts, ManageCanteenWeeksUseCase.ts, weekDates.ts | BE-291, BE-292: готовые меню и заполнение недель. | `ManageCanteenWeeksUseCase` |
+| backend/src/application/canteen/menuImport.ts, menuImportSheet.ts | BE-293: импорт меню из Excel. | `menuImport()` |
+| backend/src/application/import/cells.ts | Разбор ячеек импорта: текст, дата, значение перечисления. | `cellDay()`, `cellCode()` |
+| backend/src/infrastructure/database/postgres/PostgresDishRepository.ts, PostgresCanteenPlanRepository.ts, linkDish.ts | SQL блюд, готовых меню и недель; `linkDish` находит или заводит блюдо для пункта меню. | `PostgresCanteenPlanRepository` |
+| backend/src/presentation/routes/dishRoutes.ts, dishPhotoUpload.ts, canteenPlanRoutes.ts | Маршруты `/api/admin/canteen/{dishes,presets,weeks}`. | `addDishRoutes()` |
 | backend/src/application/boarding/MarkDepartureUseCase.ts, GetDepartureHistoryUseCase.ts, departureSheet.ts, recordBoardingAudit.ts | BE-285: отметки отъезда, их история, лист выгрузки, запись в журнал. | `MarkDepartureUseCase`, `GetDepartureHistoryUseCase` |
 | backend/src/domain/entities/BoardingDeparture.ts, presentation/controllers/BoardingDepartureController.ts | BE-285: тип отметки и обработчики `/api/boarding/admin/departures`. | `BoardingDepartureController` |
 | backend/src/application/audit/describeAudit.ts, ExportAuditLogsUseCase.ts, presentation/controllers/AuditLogController.ts | BE-288: подписи действий и объектов журнала RU/EN, лист выгрузки, обработчики `/api/admin/audit-logs*`. | `describeAudit`, `ExportAuditLogsUseCase`, `AuditLogController` |
@@ -480,7 +486,7 @@
 | `src/pages/DashboardView.tsx` | Главный экран: бенто-сетка метрик, график недельной активности, заявки и анонсы. | `DashboardView` |
 | `src/pages/UsersView.tsx` | Управление пользователями: фильтры ролей, таблица, переключатели активности, пагинация. | `UsersView` |
 | `src/pages/ScheduleView.tsx` | Расписание всех 24 параллелей гимназии (1–11), поддержка ИУП, поиск любого ученика по фамилии, карточки-аккордеоны, «Раскрыть для всех», замена учителей, справочник предметов и матрица закрепления. | `ScheduleView` |
-| `src/pages/CanteenView.tsx` | Управление столовой: меню дней, рационы (Завтрак/Обед/Полдник/Ужин), КБЖУ, аллергены, копирование недель. | `CanteenView` |
+| `src/features/canteen/` | Столовая: `CanteenView` (вкладки), `CalendarTab`, `AssignDialog`, `DishesTab`, `DishDialog`, `PhotoField`, `PresetsTab`, `MenuEditor`, `DishPickerDialog`, `WeekGrid`; `api.ts` и `demoApi.ts` — сервер и демо-режим, `week.ts` — даты недель. Тесты — `tests/canteen.browser.mjs`. | `CanteenView` |
 | `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): фильтр по умолчанию «Открытые» (`src/features/requests/filter.ts`), канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/features/ratings/summary.ts` | Средняя и число опубликованных оценок по учителям, склонение «по N оценкам». | `summarizeTeachers`, `ratingsCountLabel` |
