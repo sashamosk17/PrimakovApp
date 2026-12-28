@@ -1,0 +1,127 @@
+/** BE-295, BE-296: правила СОП. Опрос идёт 20–27.12.2026. */
+import { ManageSurveysUseCase, SURVEY_ENDS_IN_PAST, SURVEY_NOT_CLOSED, SURVEY_STARTED } from "../../src/application/survey/ManageSurveysUseCase";
+import { SurveyResultsUseCase } from "../../src/application/survey/SurveyResultsUseCase";
+import { INVALID_ANSWERS, NOT_MY_TEACHER, SURVEY_NOT_OPEN, TakeSurveyUseCase } from "../../src/application/survey/TakeSurveyUseCase";
+import { SURVEY_ALREADY_SUBMITTED } from "../../src/domain/repositories/ISurveyRepository";
+import { SurveyInput } from "../../src/domain/validation/surveySchemas";
+import { MockSurveyRepository } from "../../src/infrastructure/database/memory/MockSurveyRepository";
+
+const BEFORE = new Date("2026-12-19T20:00:00Z");
+const OPEN = new Date("2026-12-27T20:59:00Z");
+const CLOSED = new Date("2026-12-27T21:01:00Z");
+const INPUT: SurveyInput = {
+  title: "Осень", titleEn: "Autumn", startsOn: "2026-12-20", endsOn: "2026-12-27",
+  questions: [
+    { kind: "RATING", text: "Ясность требований", textEn: "Clear requirements" },
+    { kind: "RATING", text: "Ясность объяснения", textEn: null },
+    { kind: "TEXT", text: "Что было полезно?", textEn: null },
+  ],
+};
+const MATH = { id: "math", name: "Соколова Анна", subjects: ["Алгебра"] };
+const PHYS = { id: "phys", name: "Смирнов Олег", subjects: ["Физика"] };
+const STUDENTS = ["s1", "s2", "s3", "s4", "s5", "s6"];
+
+async function setup() {
+  const repo = new MockSurveyRepository(Object.fromEntries(STUDENTS.map((id) => [id, [MATH, PHYS]])));
+  const manage = new ManageSurveysUseCase(repo);
+  const take = new TakeSurveyUseCase(repo);
+  const results = new SurveyResultsUseCase(repo);
+  const survey = (await manage.create(INPUT, BEFORE)).value;
+  const [first, second, open] = survey.questions.map(({ id }) => id);
+  const answers = (a: number | null, b: number | null, comment = "") => [
+    { questionId: first, rating: a }, { questionId: second, rating: b }, { questionId: open, comment },
+  ];
+  const submit = (student: string, form = answers(5, 4), teacherId = "math", now = OPEN) =>
+    take.submit(survey.id, student, { teacherId, answers: form }, now);
+  return { repo, manage, take, results, survey, first, second, open, answers, submit };
+}
+
+describe("Прохождение анкет", () => {
+  it("ученик видит по анкете на каждого учителя и отметку о прохождении", async () => {
+    const { take, submit } = await setup();
+    await submit("s1");
+    const [open] = (await take.listOpen("s1", OPEN)).value;
+    expect(open.teachers.map(({ id, isCompleted }) => [id, isCompleted])).toEqual([["math", true], ["phys", false]]);
+    expect(open.questions).toHaveLength(3);
+  });
+
+  it("до начала и после конца последнего дня по Москве опроса у ученика нет", async () => {
+    const { take, submit, answers } = await setup();
+    expect((await take.listOpen("s1", BEFORE)).value).toEqual([]);
+    expect((await take.listOpen("s1", CLOSED)).value).toEqual([]);
+    expect((await submit("s1", answers(5, 5), "math", CLOSED)).error).toBe(SURVEY_NOT_OPEN);
+  });
+
+  it("вторая анкета на того же учителя не принимается, чужой учитель — отказ", async () => {
+    const { submit, answers } = await setup();
+    expect((await submit("s1")).isSuccess).toBe(true);
+    expect((await submit("s1")).error).toBe(SURVEY_ALREADY_SUBMITTED);
+    expect((await submit("s1", answers(5, 5), "other")).error).toBe(NOT_MY_TEACHER);
+  });
+
+  it("ответ нужен на каждый вопрос с оценкой, лишних и повторных быть не может", async () => {
+    const { submit, first, second, open } = await setup();
+    const bad = [
+      [{ questionId: first, rating: 5 }],
+      [{ questionId: first, rating: 5 }, { questionId: first, rating: 1 }, { questionId: second, rating: 5 }],
+      [{ questionId: first, rating: 5 }, { questionId: second, rating: 5 }, { questionId: "unknown", rating: 5 }],
+      [{ questionId: first, rating: 5 }, { questionId: second, comment: "текст" }],
+      [{ questionId: first, rating: 5 }, { questionId: second, rating: 5 }, { questionId: open, rating: 5 }],
+    ];
+    for (const form of bad) expect((await submit("s1", form as never)).error).toBe(INVALID_ANSWERS);
+    expect((await submit("s1", [{ questionId: first, rating: null }, { questionId: second, rating: 5 }] as never)).isSuccess).toBe(true);
+  });
+});
+
+describe("Результаты", () => {
+  it("до закрытия опроса результатов нет и у администрации", async () => {
+    const { results, survey } = await setup();
+    expect((await results.forAdmin(survey.id, OPEN)).error).toBe(SURVEY_NOT_CLOSED);
+  });
+
+  it("«затрудняюсь ответить» не входит в среднее; меньше пяти оценок — среднего нет", async () => {
+    const { results, survey, submit, answers } = await setup();
+    for (const [index, student] of STUDENTS.entries()) await submit(student, answers(index === 0 ? null : 4, index < 2 ? null : 5));
+    const [teacher] = (await results.forAdmin(survey.id, CLOSED)).value.teachers;
+    expect(teacher).toMatchObject({ teacherName: MATH.name, forms: 6, isWithheld: false });
+    expect(teacher.questions.map(({ average, rated, unsure }) => [average, rated, unsure])).toEqual([[4, 5, 1], [null, 4, 2]]);
+  });
+
+  it("меньше пяти анкет — ни оценок, ни комментариев, только их число", async () => {
+    const { results, survey, submit, answers } = await setup();
+    for (const student of STUDENTS.slice(0, 4)) await submit(student, answers(1, 1, "Узнаваемый текст"));
+    const result = (await results.forAdmin(survey.id, CLOSED)).value;
+    expect(result.teachers).toEqual([{ teacherId: "math", teacherName: MATH.name, forms: 4, isWithheld: true, questions: [], comments: [] }]);
+    expect(JSON.stringify((await results.exportSheets(survey.id, "ru", CLOSED)).value)).not.toContain("Узнаваемый");
+  });
+
+  it("учитель видит только себя, только после открытия и без скрытых комментариев", async () => {
+    const { manage, results, survey, submit, answers } = await setup();
+    for (const student of STUDENTS) {
+      await submit(student, answers(5, 5, `Комментарий ${student}`));
+      await submit(student, answers(1, 1, "О физике"), "phys");
+    }
+    expect((await results.forTeacher("math")).value).toEqual([]);
+    expect((await manage.publish(survey.id, OPEN)).error).toBe(SURVEY_NOT_CLOSED);
+
+    const admin = (await results.forAdmin(survey.id, CLOSED)).value;
+    const hidden = admin.teachers.find(({ teacherId }) => teacherId === "math")!.comments[0];
+    await results.setCommentHidden(survey.id, hidden.id, true);
+    await manage.publish(survey.id, CLOSED);
+
+    const [mine] = (await results.forTeacher("math")).value;
+    expect(mine.teachers.map(({ teacherId }) => teacherId)).toEqual(["math"]);
+    expect(mine.teachers[0].comments).toHaveLength(5);
+    expect(mine.teachers[0].comments.map(({ text }) => text)).not.toContain(hidden.text);
+    expect((await results.forTeacher("stranger")).value).toEqual([]);
+  });
+});
+
+describe("Управление опросом", () => {
+  it("начавшийся опрос изменить нельзя, до начала — можно", async () => {
+    const { manage, survey } = await setup();
+    expect((await manage.update(survey.id, { ...INPUT, title: "Зима" }, BEFORE)).value.title).toBe("Зима");
+    expect((await manage.update(survey.id, INPUT, OPEN)).error).toBe(SURVEY_STARTED);
+    expect((await manage.create(INPUT, CLOSED)).error).toBe(SURVEY_ENDS_IN_PAST);
+  });
+});

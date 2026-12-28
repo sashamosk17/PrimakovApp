@@ -93,6 +93,8 @@ import { NotifySubstitutionUseCase } from "./application/notification/NotifySubs
 import { PurgeExpiredNotificationsUseCase } from "./application/notification/PurgeExpiredNotificationsUseCase";
 import { maskPath } from "./shared/maskPath";
 import { describeError } from "./shared/describeError";
+import { PostgresSurveyRepository } from "./infrastructure/database/postgres/PostgresSurveyRepository";
+import { surveyRoutes } from "./presentation/routes/surveyRoutes";
 import { PostgresCanteenPlanRepository } from "./infrastructure/database/postgres/PostgresCanteenPlanRepository";
 import { PostgresDishRepository } from "./infrastructure/database/postgres/PostgresDishRepository";
 import { PurgeUnusedDishPhotosUseCase } from "./application/canteen/PurgeUnusedDishPhotosUseCase";
@@ -283,6 +285,8 @@ async function startServer() {
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
     app.use("/api/grades", gradeRoutes(gradeRepository));
+    const surveyRepository = new PostgresSurveyRepository(pool);
+    app.use("/api/surveys", surveyRoutes(surveyRepository));
     app.use("/api/houses", houseRoutes(houseRepository, {
       audit: auditRepository,
       spreadsheet: new XlsxSpreadsheet(),
@@ -308,6 +312,7 @@ async function startServer() {
         subjectRepository,
         scheduleRepository,
         canteenMenuRepository,
+        surveyRepository,
         dishRepository,
         canteenPlanRepository: new PostgresCanteenPlanRepository(pool),
         dishPhotos: { storage: dishPhotoStorage, publicBaseUrl: getPublicBaseUrl() },

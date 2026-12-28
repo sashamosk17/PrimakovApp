@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Dialog } from "../../components/ui/Dialog";
 import { useLanguage } from "../../context/LanguageContext";
 import type { Dish } from "../../types";
-import { INPUT, PRIMARY, SECONDARY } from "./styles";
+import { INPUT, PRIMARY, SECONDARY } from "../../components/ui/styles";
 
 interface Props {
   /** «Понедельник, обед». */

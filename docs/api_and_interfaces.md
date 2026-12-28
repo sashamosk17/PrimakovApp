@@ -329,6 +329,16 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 ---
 
+### 2.4a. Модуль СОП: оценка преподавания (`/api/surveys`, BE-295, BE-296)
+
+| Метод | Путь | Доступ | Описание |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/surveys/open` | Student | Идущие опросы: вопросы и `teachers[]` (`id`, `name`, `subjects`, `isCompleted`) — кто ведёт уроки в классе ученика по расписанию за 120 дней до начала опроса и до его конца, без замен |
+| `POST` | `/api/surveys/:id/forms` | Student | `{ teacherId, answers: [{ questionId, rating: 1…5 или null } или { questionId, comment }] }`; `null` — «затрудняюсь ответить». На каждый вопрос с оценкой нужен ответ → иначе `400 INVALID_ANSWERS`; чужой учитель → `403 NOT_MY_TEACHER`; повтор → `409 SURVEY_ALREADY_SUBMITTED`; опрос не идёт → `409 SURVEY_NOT_OPEN` |
+| `GET` | `/api/surveys/my-results` | Teacher | Свои результаты по опросам, которые администрация открыла; без скрытых комментариев |
+
+Отправка анкеты не пишется в журнал аудита. СОП не заменяет рейтинг: рейтинг — отзыв в любое время, его видит только администрация, СОП — анонимный опрос с датами.
+
 ### 2.5. Модуль рейтингов преподавателей (`/api/ratings`)
 Реализация: [ratingRoutes.ts](../backend/src/presentation/routes/ratingRoutes.ts) | [RatingController.ts](../backend/src/presentation/controllers/RatingController.ts)
 
@@ -604,6 +614,12 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/admin/canteen/weeks/assign` | Да (Admin, Staff) | `{ from, to, presetIds, overwrite? }`: готовые меню по кругу на каждую неделю периода. Недели, изменённые вручную, пропускаются без `overwrite: true`, но место в очереди занимают. Ответ `{ filled, skipped }` |
 | `GET`, `POST` | `/api/admin/canteen/import/template`, `/import/preview`, `/import` | Да (Admin, Staff) | Импорт меню по общему правилу импорта. Блюда добавляются к уже составленному меню, неделя становится изменённой вручную. У строки с незнакомым блюдом `note: "new_dish"`: оно попадает в список только при подтверждении. Дубль — та же дата, приём пищи и блюдо (BE-293) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
+| `GET`, `POST` | `/api/admin/surveys` | Да (Admin) | Опросы СОП с вопросами, `status` (`SCHEDULED`, `OPEN`, `CLOSED` по московской дате) и числом анкет `forms`. Тело: `{ title, titleEn?, startsOn, endsOn, questions: [{ kind: RATING или TEXT, text, textEn? }] }`, до 30 вопросов, хотя бы один `RATING`; последний день в прошлом → `400 SURVEY_ENDS_IN_PAST` (BE-295) |
+| `PUT`, `DELETE` | `/api/admin/surveys/:id` | Да (Admin) | Правка только до начала, иначе `409 SURVEY_STARTED`. Удаление стирает и ответы |
+| `GET` | `/api/admin/surveys/:id/results` | Да (Admin) | Результаты по учителям; до закрытия опроса → `409 SURVEY_NOT_CLOSED`. Меньше 5 анкет — `isWithheld: true` без оценок и комментариев; меньше 5 оценок у вопроса — `average: null` (BE-296) |
+| `GET` | `/api/admin/surveys/:id/results/export?lang=` | Да (Admin) | То же в Excel, листы «Оценки» и «Комментарии» |
+| `POST` | `/api/admin/surveys/:id/publish` | Да (Admin) | Открывает результаты учителям, только после закрытия опроса |
+| `PATCH` | `/api/admin/surveys/:id/comments/:commentId` | Да (Admin) | `{ isHidden }`: скрытый комментарий учителю не отдаётся |
 | `GET` | `/api/admin/announcements` | Да (Admin) | Все объявления, включая истёкшие: `data[]` с `publishedAt`, `audienceRoles`, `audienceClasses`, `expiresOn`, `expired`; рядом `classes` — классы, где есть ученики (BE-275) |
 | `POST` | `/api/admin/announcements` | Да (Admin) | Создание объявления. Необязательные `audienceRoles` (роли), `audienceClasses` (до 100 имён по ≤ 50 знаков), `expiresOn` (не раньше сегодняшнего дня по Москве) (BE-275) |
 | `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (`audienceRoles: []` / `audienceClasses: []` снимают аудиторию, `expiresOn: null` — срок; прошедшая дата разрешена и скрывает объявление; Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |

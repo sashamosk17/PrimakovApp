@@ -5,7 +5,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import type { Dish, DishInput } from "../../types";
 import { canteenError } from "./api";
 import { PhotoField } from "./PhotoField";
-import { ALERT, INPUT, PRIMARY, SECONDARY } from "./styles";
+import { ALERT, INPUT, PRIMARY, SECONDARY } from "../../components/ui/styles";
 
 const ALLERGENS = ["глютен", "молоко", "яйца", "орехи", "рыба", "соя", "морепродукты", "сельдерей"];
 const CATEGORIES = [

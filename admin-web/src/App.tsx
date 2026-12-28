@@ -20,6 +20,7 @@ import { RatingsView } from "./pages/RatingsView";
 import { AnnouncementsView } from "./features/announcements/AnnouncementsView";
 import { StoriesView } from "./pages/StoriesView";
 import { storyImportApi } from "./api/importApi";
+import { SurveysView } from "./features/survey/SurveysView";
 import { QuotesView } from "./features/quotes/QuotesView";
 import { HousesView } from "./pages/HousesView";
 import { BoardingView } from "./pages/BoardingView";
@@ -1025,6 +1026,8 @@ function Workspace() {
                 onImported={loadStoriesData}
               />
             )}
+
+            {activeTab === "surveys" && <SurveysView isDemoMode={isDemoMode} />}
 
             {activeTab === "quotes" && <QuotesView isDemoMode={isDemoMode} />}
 

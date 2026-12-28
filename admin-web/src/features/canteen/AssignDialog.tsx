@@ -6,7 +6,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useToast } from "../../context/ToastContext";
 import type { MenuPreset } from "../../types";
 import { canteenError, type CanteenApi } from "./api";
-import { ALERT, INPUT, PRIMARY, SECONDARY } from "./styles";
+import { ALERT, INPUT, PRIMARY, SECONDARY } from "../../components/ui/styles";
 import { addDays, mondayOf, weekLabel } from "./week";
 
 /** Предел сервера: на столько недель вперёд заполняется календарь. */

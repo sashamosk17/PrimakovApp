@@ -110,11 +110,14 @@ class _CustomButtonState extends State<CustomButton> {
                       widget.icon!,
                       const SizedBox(width: 8),
                     ],
-                    Text(
-                      widget.text,
-                      style: AppTypography.button.copyWith(
-                        color: _getTextColor(isDark),
-                        letterSpacing: -0.2,
+                    Flexible(
+                      child: Text(
+                        widget.text,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.button.copyWith(
+                          color: _getTextColor(isDark),
+                          letterSpacing: -0.2,
+                        ),
                       ),
                     ),
                   ],

@@ -25,6 +25,7 @@ const ENTITIES: Record<string, { of: string; en: string; name: Pair }> = {
   ANNOUNCEMENT: { of: "объявления", en: "Announcement", name: ["Объявление", "Announcement"] },
   STORY: { of: "истории", en: "Story", name: ["История", "Story"] },
   QUOTE: { of: "цитаты", en: "Quote", name: ["Мысль дня", "Quote of the day"] },
+  SURVEY: { of: "опроса СОП", en: "Teaching survey", name: ["Опрос СОП", "Teaching survey"] },
   HOUSE: { of: "баллов Дома", en: "House points", name: ["Лига Домов", "House League"] },
   BOARDING: { of: "записи пансиона", en: "Boarding record", name: ["Пансион", "Boarding"] },
   GRADE: { of: "оценки", en: "Grade", name: ["Оценки", "Grades"] },
@@ -68,6 +69,8 @@ const ROUTE_ACTIONS: Array<[RegExp, Pair]> = [
   [/\/quotes\/import$/, ["Импорт цитат", "Quote import"]],
   [/\/houses?\/import$/, ["Импорт баллов Лиги", "House points import"]],
   [/\/campus\/import$/, ["Загрузка плана карты", "Map plan upload"]],
+  [/\/surveys\/[^/]+\/publish$/, ["Открытие результатов СОП учителям", "Teaching survey results release"]],
+  [/\/surveys\/[^/]+\/comments\/[^/]+$/, ["Скрытие или показ комментария СОП", "Teaching survey comment visibility"]],
   [/\/publish$/, ["Публикация плана карты", "Map plan publication"]],
   [/\/rollback$/, ["Откат плана карты", "Map plan rollback"]],
   [/\/canteen\/dishes$/, ["Добавление блюда", "Dish creation"]],
@@ -110,6 +113,7 @@ const FILTER_LABELS: Record<string, Pair> = {
   CREATE_SCHEDULE: ["Добавление в расписание", "Schedule additions"],
   CREATE_CAMPUS_MAP: ["Загрузка, публикация и откат плана карты", "Map plan upload, publication and rollback"],
   CREATE_CANTEEN: ["Столовая: добавление, расстановка и импорт меню", "Canteen: menu additions, assignment and import"],
+  CREATE_SURVEY: ["Создание опроса СОП и открытие результатов", "Teaching survey creation and results release"],
   DELETE_CANTEEN: ["Удаление из меню столовой", "Canteen menu deletion"],
   DELETE_SCHEDULE: ["Удаление из расписания", "Schedule deletion"],
 };
@@ -138,6 +142,7 @@ const SUBJECTS: Record<AuditSubjectKind, Pair> = {
   DISH: ["Блюдо", "Dish"],
   MENU: ["Меню на", "Menu for"],
   PRESET: ["Готовое меню", "Menu preset"],
+  SURVEY: ["Опрос", "Survey"],
   LESSON: ["Урок", "Lesson"],
   SCHEDULE: ["Расписание класса", "Schedule of class"],
   RATING: ["Отзыв об учителе", "Review of teacher"],
@@ -147,7 +152,7 @@ const SUBJECTS: Record<AuditSubjectKind, Pair> = {
 };
 
 /** Названия записей берутся в кавычки, имена людей и даты — после двоеточия. */
-const QUOTED: AuditSubjectKind[] = ["REQUEST", "ANNOUNCEMENT", "STORY", "QUOTE", "SUBJECT", "DISH", "PRESET", "LESSON", "DEADLINE", "MAP", "HOUSE_POINTS"];
+const QUOTED: AuditSubjectKind[] = ["REQUEST", "ANNOUNCEMENT", "STORY", "QUOTE", "SUBJECT", "DISH", "PRESET", "SURVEY", "LESSON", "DEADLINE", "MAP", "HOUSE_POINTS"];
 const PLAIN: AuditSubjectKind[] = ["MENU", "SCHEDULE"];
 
 const MEALS: Record<string, Pair> = {

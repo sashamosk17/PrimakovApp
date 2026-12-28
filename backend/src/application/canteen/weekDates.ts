@@ -1,11 +1,11 @@
+import { addDaysToDateKey as addDays } from "../../shared/utils/moscowTime";
+
 /** Дальше календарь не заполняется: по этому же числу недель расходится правка готового меню. */
 export const MAX_WEEKS_AHEAD = 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Календарные дни строкой YYYY-MM-DD; счёт в UTC, часовой пояс процесса не влияет. */
-export const addDays = (date: string, days: number): string =>
-  new Date(Date.parse(date) + days * DAY_MS).toISOString().slice(0, 10);
+export { addDays };
 
 /** Понедельник недели, в которую входит день. */
 export const mondayOf = (date: string): string => addDays(date, -((new Date(date).getUTCDay() + 6) % 7));

@@ -167,6 +167,10 @@ enum UserRole {
   /// Отзыв учителю сервер принимает только от ученика.
   bool get canRateTeachers => this == UserRole.STUDENT;
 
+  /// СОП: анкеты заполняет ученик, свои результаты видит учитель.
+  bool get canTakeSurveys => this == UserRole.STUDENT;
+  bool get hasSurveyResults => this == UserRole.TEACHER;
+
   /// Экран пансиона (отметка, заявка на выезд): сервер принимает их только от ученика.
   bool get canUseBoarding => this == UserRole.STUDENT;
 }

@@ -6,7 +6,7 @@ import { useToast } from "../../context/ToastContext";
 import type { Dish, MenuPreset } from "../../types";
 import { canteenError, type CanteenApi, type PresetInput } from "./api";
 import { MenuEditor } from "./MenuEditor";
-import { ALERT, DANGER, INPUT, PRIMARY, SECONDARY } from "./styles";
+import { ALERT, DANGER, INPUT, PRIMARY, SECONDARY } from "../../components/ui/styles";
 
 interface Props {
   api: CanteenApi;

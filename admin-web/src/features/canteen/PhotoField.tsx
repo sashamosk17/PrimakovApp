@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
-import { ALERT, SECONDARY } from "./styles";
+import { ALERT, SECONDARY } from "../../components/ui/styles";
 
 /** Совпадает с MAX_DISH_PHOTO_BYTES на сервере: большой файл не отправляем впустую. */
 const MAX_BYTES = 5 * 1024 * 1024;

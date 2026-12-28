@@ -169,6 +169,16 @@ void main() {
     }
   });
 
+  // BE-295, BE-296: анкеты заполняет ученик, свои результаты видит учитель
+  for (final (role, forms, results) in [('STUDENT', true, false), ('TEACHER', false, true), ('STAFF', false, false), ('ADMIN', false, false)]) {
+    testWidgets('survey tiles for $role', (tester) async {
+      await pumpScreen(tester, role, const ServicesScreen());
+
+      expect(find.text('Анкеты', skipOffstage: false), forms ? findsOneWidget : findsNothing);
+      expect(find.text('Мои результаты', skipOffstage: false), results ? findsOneWidget : findsNothing);
+    });
+  }
+
   for (final (role, shown) in [('STUDENT', true), ('TEACHER', false), ('STAFF', false), ('ADMIN', false)]) {
     testWidgets('rating a teacher from a lesson is offered to $role: $shown', (tester) async {
       final lesson = Lesson.fromJson({

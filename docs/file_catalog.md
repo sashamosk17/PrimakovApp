@@ -54,6 +54,7 @@
 | backend/src/application/house/houseImport.ts, houseImportSheet.ts | BE-284: импорт баллов Лиги домов из Excel. | `houseImport()` |
 | backend/src/application/canteen/ManageDishesUseCase.ts, UploadDishPhotoUseCase.ts, PurgeUnusedDishPhotosUseCase.ts | BE-290: список блюд, фото и удаление неиспользуемых фото. | `ManageDishesUseCase` |
 | backend/src/application/canteen/ManageMenuPresetsUseCase.ts, ManageCanteenWeeksUseCase.ts, weekDates.ts | BE-291, BE-292: готовые меню и заполнение недель. | `ManageCanteenWeeksUseCase` |
+| backend/src/application/survey/ManageSurveysUseCase.ts, TakeSurveyUseCase.ts, SurveyResultsUseCase.ts | BE-295, BE-296: опросы СОП, анкеты учеников, результаты и Excel. | `SurveyResultsUseCase` |
 | backend/src/application/canteen/menuImport.ts, menuImportSheet.ts | BE-293: импорт меню из Excel. | `menuImport()` |
 | backend/src/application/import/cells.ts | Разбор ячеек импорта: текст, дата, значение перечисления. | `cellDay()`, `cellCode()` |
 | backend/src/infrastructure/database/postgres/PostgresDishRepository.ts, PostgresCanteenPlanRepository.ts, linkDish.ts | SQL блюд, готовых меню и недель; `linkDish` находит или заводит блюдо для пункта меню. | `PostgresCanteenPlanRepository` |
@@ -430,6 +431,7 @@
 | `main/house_cup_screen.dart` | Экран Лиги Домов: турнирная таблица (Север, Юг, Восток, Запад), баланс очков, карточки и аудит начислений. |
 | `main/boarding_screen.dart` | Сервис пансиона: цифровой QR-пропуск, вечерний чек-ин переклички с геолокацией, подача заявки на выезд. |
 | `canteen_menu_screen.dart` | Меню столовой: вкладки приёмов пищи следуют за прокруткой, на широком экране — состав, БЖУ и аллергены. Тесты — `flutter/test/canteen_menu_test.dart`. |
+| `survey/` | СОП: список анкет, анкета, результаты учителя; данные — `models/survey.dart`, `survey_service.dart`, `survey_provider.dart`. |
 | `teacher_ratings_screen.dart` | Экран со списком учителей, средними оценками и диалогом анонимного отзыва. |
 | `features/campus_map/` | Карта кампуса: `domain`, `data`, `state`, `rendering`, `camera`, `ui`. Территория — `assets/campus/campus_map.json`, её собирает `tool/campus_map/build_campus_map.py`; планы этажей приходят с сервера, демонстрационные собирает `tool/campus_map/build_demo_indoor.py` (корпус B — `demo_building_b.py`, общее — `indoor_builder.py`), их проверяют `test/campus_map/demo_plans_test.dart` и `demo_plans_screen_test.dart`. |
 | `../lib/services/diagnostics/app_log.dart`, `../test/app_log_test.dart` | Единственный выход в системный лог и запрет обхода — [logging.md](engineering/logging.md) |
@@ -487,6 +489,7 @@
 | `src/pages/UsersView.tsx` | Управление пользователями: фильтры ролей, таблица, переключатели активности, пагинация. | `UsersView` |
 | `src/pages/ScheduleView.tsx` | Расписание всех 24 параллелей гимназии (1–11), поддержка ИУП, поиск любого ученика по фамилии, карточки-аккордеоны, «Раскрыть для всех», замена учителей, справочник предметов и матрица закрепления. | `ScheduleView` |
 | `src/features/canteen/` | Столовая: `CanteenView` (вкладки), `CalendarTab`, `AssignDialog`, `DishesTab`, `DishDialog`, `PhotoField`, `PresetsTab`, `MenuEditor`, `DishPickerDialog`, `WeekGrid`; `api.ts` и `demoApi.ts` — сервер и демо-режим, `week.ts` — даты недель. Тесты — `tests/canteen.browser.mjs`. | `CanteenView` |
+| `src/features/survey/` | СОП: `SurveysView`, `SurveyDialog`, `SurveyResultsPage`; `api.ts` и `demoApi.ts`, `defaultQuestions.ts` — базовый набор вопросов. | `SurveysView` |
 | `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): фильтр по умолчанию «Открытые» (`src/features/requests/filter.ts`), канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/features/ratings/summary.ts` | Средняя и число опубликованных оценок по учителям, склонение «по N оценкам». | `summarizeTeachers`, `ratingsCountLabel` |

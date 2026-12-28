@@ -11,7 +11,7 @@ import { CalendarTab } from "./CalendarTab";
 import { createDemoApi } from "./demoApi";
 import { DishesTab } from "./DishesTab";
 import { PresetsTab } from "./PresetsTab";
-import { ALERT, SECONDARY } from "./styles";
+import { ALERT, SECONDARY } from "../../components/ui/styles";
 import { mondayOf } from "./week";
 
 const TABS = ["calendar", "dishes", "presets"] as const;

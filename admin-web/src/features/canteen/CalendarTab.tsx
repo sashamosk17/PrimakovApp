@@ -7,7 +7,7 @@ import type { CanteenWeek, Dish, MenuPreset, PlanItem } from "../../types";
 import { AssignDialog } from "./AssignDialog";
 import { canteenError, type CanteenApi } from "./api";
 import { MenuEditor } from "./MenuEditor";
-import { ALERT, PRIMARY, SECONDARY } from "./styles";
+import { ALERT, PRIMARY, SECONDARY } from "../../components/ui/styles";
 import { addDays, mondayOf, weekLabel } from "./week";
 import { WeekGrid } from "./WeekGrid";
 

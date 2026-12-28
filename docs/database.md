@@ -357,6 +357,14 @@
 - `menu_preset_items` — его блюда: `preset_id`, `day` (1 — понедельник), `meal_type`, `dish_id`, `display_order`.
 - `canteen_weeks` — чем заполнена неделя: `week_start` (понедельник, уникален), `preset_id`, `is_customized` (изменена вручную). Недели с меню, но без строки здесь, составлены до появления календаря и считаются изменёнными вручную. Приложение читает только `canteen_menu` и `menu_items`.
 
+#### Таблицы `surveys`, `survey_questions`, `survey_completions`, `survey_answers` (СОП, BE-295, BE-296)
+- `surveys` — опрос: `title`, `title_en`, `starts_on`, `ends_on`, `published_at` (когда результаты открыты учителям).
+- `survey_questions` — вопросы опроса: `position`, `kind` (`RATING` или `TEXT`), `text`, `text_en`.
+- `survey_completions` — факт прохождения: ключ `(survey_id, teacher_id, student_id)`. Времени нет намеренно.
+- `survey_answers` — ответы: `question_id`, `teacher_id`, `rating` (пусто — «затрудняюсь ответить»), `comment`, `is_hidden`. Ученика, времени и номера анкеты нет намеренно.
+
+При отправке отметки о прохождении об этом учителе переписываются заново вперемешку: иначе порядок строк и номер транзакции (`xmin`) связали бы ученика с ответами. От администратора БД с журналом WAL или резервными копиями за каждый момент это не защищает.
+
 ### 2.11. Таблица `audit_logs` (Журнал аудита действий администрации)
 Миграции: `019_CreateAuditLogsTable.sql`, `037_RemoveRatingBodyFromAuditLogs.sql`, `048_RemoveBodiesFromAuditLogs.sql`, `052_AnonymisePurgedUserRecords.sql`.
 
@@ -656,4 +664,5 @@
 | `067` | `067_CreateBoardingDepartureMarks.sql` | BE-285: история отметок «уехал / не уехал». |
 | `068` | `068_CreateDishes.sql` | BE-290: список блюд `dishes`, ссылка и перевод в `menu_items`; блюда заводятся из существующих меню. |
 | `069` | `069_CreateMenuPresets.sql` | BE-291, BE-292: готовые меню и сведения о неделях календаря. |
+| `070` | `070_CreateTeachingSurveys.sql` | BE-295, BE-296: опросы СОП, вопросы, факт прохождения и анонимные ответы. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

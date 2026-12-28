@@ -68,6 +68,8 @@ import { SheetImport } from "../../application/import/SheetImport";
 import { menuImport } from "../../application/canteen/menuImport";
 import { menuImportTemplate } from "../../application/canteen/menuImportSheet";
 import { ICanteenPlanRepository } from "../../domain/repositories/ICanteenPlanRepository";
+import type { ISurveyRepository } from "../../domain/repositories/ISurveyRepository";
+import { addSurveyAdminRoutes } from "./surveyRoutes";
 import { addCanteenPlanRoutes } from "./canteenPlanRoutes";
 import { BoardingHours } from "../../application/boarding/curfewClock";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
@@ -95,6 +97,8 @@ export interface AdminRoutesDependencies {
   dishRepository?: IDishRepository;
   /** Без него фото блюда не загрузить. */
   dishPhotos?: DishPhotoUploadOptions;
+  /** Без него маршрутов СОП нет. */
+  surveyRepository?: ISurveyRepository;
   /** Без него маршрутов готовых меню и недель нет. */
   canteenPlanRepository?: ICanteenPlanRepository;
   /** Без него маршрутов планов этажей нет. */
@@ -208,6 +212,8 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
       asyncHandler(campus.rollback)
     );
   }
+
+  if (deps.surveyRepository) addSurveyAdminRoutes(router, deps.surveyRepository, deps.spreadsheet);
 
   // Dashboard Overview
   router.get("/dashboard", controller.getDashboard);

@@ -329,3 +329,43 @@ export interface AuditLogEntry {
   objectText: string;
   changesText: string;
 }
+
+export interface SurveyQuestionInput {
+  kind: "RATING" | "TEXT";
+  text: string;
+  textEn: string | null;
+}
+export type SurveyQuestion = SurveyQuestionInput & { id: string };
+
+export interface SurveyInput {
+  title: string;
+  titleEn: string | null;
+  /** Первый и последний день по Москве, YYYY-MM-DD. */
+  startsOn: string;
+  endsOn: string;
+  questions: SurveyQuestionInput[];
+}
+
+export interface Survey extends Omit<SurveyInput, "questions"> {
+  id: string;
+  status: "SCHEDULED" | "OPEN" | "CLOSED";
+  publishedAt: string | null;
+  /** Сколько анкет заполнено. */
+  forms: number;
+  questions: SurveyQuestion[];
+}
+
+export interface TeacherSurveyResults {
+  teacherId: string;
+  teacherName: string;
+  forms: number;
+  /** Анкет меньше пяти: сервер отдаёт только их число. */
+  isWithheld: boolean;
+  /** average: null — оценок меньше пяти. */
+  questions: (Omit<SurveyQuestion, "kind"> & { rated: number; unsure: number; average: number | null })[];
+  comments: { id: string; questionId: string; text: string; isHidden: boolean }[];
+}
+
+export type SurveyResults = Pick<Survey, "id" | "title" | "titleEn" | "startsOn" | "endsOn" | "publishedAt" | "questions"> & {
+  teachers: TeacherSurveyResults[];
+};

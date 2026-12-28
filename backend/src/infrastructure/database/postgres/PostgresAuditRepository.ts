@@ -26,6 +26,7 @@ const SUBJECTS_SQL = `
   UNION ALL SELECT id, 'SUBJECT', name, NULL FROM subjects WHERE id = ANY($1::uuid[])
   UNION ALL SELECT id, 'DISH', name, NULL FROM menu_items WHERE id = ANY($1::uuid[])
   UNION ALL SELECT id, 'DISH', name, NULL FROM dishes WHERE id = ANY($1::uuid[])
+  UNION ALL SELECT id, 'SURVEY', title, NULL FROM surveys WHERE id = ANY($1::uuid[])
   UNION ALL SELECT id, 'PRESET', name, NULL FROM menu_presets WHERE id = ANY($1::uuid[])
   UNION ALL SELECT id, 'MENU', to_char(date, 'DD.MM.YYYY'), meal_type FROM canteen_menu WHERE id = ANY($1::uuid[])
   UNION ALL SELECT l.id, 'LESSON', l.subject, CONCAT_WS(', ', s.group_id, to_char(s.date, 'DD.MM.YYYY'))
