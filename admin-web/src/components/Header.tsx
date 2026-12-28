@@ -134,7 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
 
-              <div className="py-2 space-y-2 max-h-72 overflow-y-auto">
+              <div className="py-2 space-y-2 max-h-72 overflow-y-auto menu-scroll">
                 {urgentRequests.length === 0 ? (
                   <div className="text-center py-6 text-slate-400 text-xs">
                     {t("header.noUrgentAlerts")}
