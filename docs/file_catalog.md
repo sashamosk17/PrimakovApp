@@ -48,8 +48,11 @@
 | admin-web/src/components/StoryMusicField.tsx | Поле «Музыка» формы истории: файл или ссылка. | — |
 | backend/src/domain/spreadsheet/ISpreadsheet.ts, infrastructure/spreadsheet/XlsxSpreadsheet.ts, readSheetIsolated.ts, repackZip.ts | BE-279: чтение и запись `.xlsx`; разбор — в отдельном процессе с пределом памяти и времени. | — |
 | backend/src/application/import/sheetTable.ts | Общий разбор листа импорта: шапка, строки, пределы. | — |
-| backend/src/application/story/ImportStoriesUseCase.ts, storyImportSheet.ts, presentation/routes/storyImport.ts | Импорт историй: шаблон, предпросмотр, подтверждение. | — |
-| admin-web/src/components/ExcelImportDialog.tsx, src/api/storyImport.ts | Диалог импорта из Excel. | — |
+| backend/src/application/import/SheetImport.ts, presentation/routes/excelImport.ts | Общий импорт: предпросмотр, подтверждение, повтор без дублей; маршруты шаблона и загрузки. | `SheetImport`, `addImportRoutes()` |
+| backend/src/application/story/storyImport.ts, storyImportSheet.ts | Импорт историй: шаблон, проверка строки, ключ повтора. | `storyImport()` |
+| backend/src/application/quote/quoteImport.ts, quoteImportSheet.ts | BE-283: импорт цитат. | `quoteImport()` |
+| backend/tests/api/quoteBilingual.test.ts, admin-web/tests/quote-import.browser.mjs | BE-283: два языка и импорт цитат. | — |
+| admin-web/src/components/ExcelImportDialog.tsx, src/api/importApi.ts | Диалог импорта из Excel. | — |
 | backend/tests/api/storyImport.test.ts, admin-web/tests/story-import.browser.mjs | BE-279: проверки импорта. | — |
 | backend/tests/api/storyLikes.test.ts | BE-265: лайк только за себя, число и имена по ролям, 401/403/404. | — |
 | backend/tests/api/quotes.test.ts | BE-270: цитата дня для всех ролей, список только администрации, 400/401/403/404, аудит. | — |

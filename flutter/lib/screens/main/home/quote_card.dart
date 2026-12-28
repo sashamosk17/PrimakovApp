@@ -15,8 +15,10 @@ class QuoteCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // valueOrNull: при обновлении и его сбое остаётся прежняя цитата
-    final quote = ref.watch(quoteProvider).valueOrNull;
-    if (quote == null) return const SizedBox.shrink();
+    final stored = ref.watch(quoteProvider).valueOrNull;
+    if (stored == null) return const SizedBox.shrink();
+    final loc = AppLocalizations.of(context);
+    final quote = stored.localized(loc.locale.languageCode);
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? AppColors.darkPrimary : AppColors.primary;
@@ -45,7 +47,7 @@ class QuoteCard extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  AppLocalizations.of(context).quoteThought,
+                  loc.quoteThought,
                   style: AppTypography.microBadge.copyWith(color: accent),
                 ),
               ),

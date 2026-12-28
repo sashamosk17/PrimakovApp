@@ -319,15 +319,18 @@ test('BE-270 quotes: retry a failed load, add, edit, delete', async t => {
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { hidden: true });
   await visible('Глаза боятся, а руки делают.');
-  assert.deepEqual(sent('POST').at(-1).body, { text: 'Глаза боятся, а руки делают.', author: '' });
+  assert.deepEqual(sent('POST').at(-1).body, { text: 'Глаза боятся, а руки делают.', textEn: '', author: '', authorEn: '' });
 
   await click('Изменить цитату: Век живи — век учись.');
   await page.waitForSelector('dialog textarea');
   assert.equal(await page.$eval('dialog input', el => el.value), 'Пословица');
   await fill('dialog input', '');
+  await page.type('dialog textarea[lang=en]', 'Live and learn.');
   await page.click('dialog button[type=submit]');
   await page.waitForSelector('dialog', { hidden: true });
-  assert.deepEqual([sent('PUT')[0].path, sent('PUT')[0].body], ['/api/quotes/q1', { text: 'Век живи — век учись.', author: '' }]);
+  assert.deepEqual([sent('PUT')[0].path, sent('PUT')[0].body], ['/api/quotes/q1', { text: 'Век живи — век учись.', textEn: 'Live and learn.', author: '', authorEn: '' }]);
+  await visible('EN · Live and learn.');
+  await visible('Нет перевода на английский');
 
   await click('Удалить цитату: Век живи — век учись.');
   await page.waitForFunction(() => !document.body.innerText.includes('Век живи'));

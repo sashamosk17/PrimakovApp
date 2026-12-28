@@ -407,13 +407,16 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/quotes/today` | Да (любая роль) | Цитата пользователя на сегодня: `{ id, text, author }`; список пуст → `data: null` |
+| `GET` | `/api/quotes/today` | Да (любая роль) | Цитата пользователя на сегодня: `{ id, text, textEn, author, authorEn }`; список пуст → `data: null` |
 | `GET` | `/api/quotes` | `ADMIN`, `SUPERADMIN` | Весь список в порядке добавления, с `createdAt` |
 | `POST` | `/api/quotes` | `ADMIN`, `SUPERADMIN` | Добавить цитату → `201` |
-| `PUT` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Заменить текст и автора |
+| `PUT` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Заменить цитату целиком |
 | `DELETE` | `/api/quotes/:id` | `ADMIN`, `SUPERADMIN` | Удалить |
+| `GET` | `/api/quotes/import/template` | `ADMIN`, `SUPERADMIN` | Шаблон `.xlsx` (BE-283): колонки `Цитата`, `Цитата (англ.)`, `Автор`, `Автор (англ.)` |
+| `POST` | `/api/quotes/import/preview` | `ADMIN`, `SUPERADMIN` | Разбор без записи, тело и пределы — как у импорта историй |
+| `POST` | `/api/quotes/import` | `ADMIN`, `SUPERADMIN` | Подтверждение: `201 { created, skipped }`; повтор — тот же русский текст. Аудит `CREATE_QUOTE` на каждую цитату |
 
-Тело `POST` и `PUT`: `text` — 1–500 символов, `author` — до 120, необязателен (пусто, `null` или нет поля → `null`). Лишние поля и `:id` не UUID → `400`, неизвестная цитата → `404`. Изменения пишутся в аудит (`CREATE_QUOTE`, `UPDATE_QUOTE`, `DELETE_QUOTE`) без текста.
+Тело `POST` и `PUT`: `text` — 1–500 символов; `textEn` (до 500), `author` и `authorEn` (до 120) необязательны (пусто, `null` или нет поля → `null`). `PUT` без `textEn` убирает перевод. Лишние поля и `:id` не UUID → `400`, неизвестная цитата → `404`. Изменения пишутся в аудит (`CREATE_QUOTE`, `UPDATE_QUOTE`, `DELETE_QUOTE`) без текста.
 
 Какая цитата выпадет: номер дня по московскому времени плюс постоянный сдвиг пользователя, по кругу. Поэтому каждый день цитата следующая, при неизменном списке повторов нет до его конца, а у разных пользователей в один день цитаты обычно разные. Добавление или удаление цитаты сдвигает круг: сегодняшняя может смениться, а показанная — повториться. Тесты — `backend/tests/api/quotes.test.ts`, `tests/unit/GetDailyQuote.test.ts`.
 

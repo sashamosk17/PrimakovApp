@@ -20,7 +20,10 @@ import type { IStoryRepository } from "../../domain/repositories/IStoryRepositor
 import type { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import type { StoryMusicUploadOptions } from "../../application/story/UploadStoryMusicUseCase";
 import { storyMusicUpload } from "./storyMusicUpload";
-import { addStoryImportRoutes } from "./storyImport";
+import { addImportRoutes } from "./excelImport";
+import { SheetImport } from "../../application/import/SheetImport";
+import { storyImport } from "../../application/story/storyImport";
+import { storyImportTemplate } from "../../application/story/storyImportSheet";
 import type { ISpreadsheet } from "../../domain/spreadsheet/ISpreadsheet";
 
 export const storyRoutes = (
@@ -62,7 +65,15 @@ export const storyRoutes = (
   router.get("/:storyId/likes", requireRoles("ADMIN", "SUPERADMIN"), storyId, controller.getLikes);
 
   // Управление — администрация и учителя
-  if (spreadsheet) addStoryImportRoutes(router, storyRepository, spreadsheet, managers, audit);
+  if (spreadsheet) {
+    addImportRoutes(router, {
+      importer: new SheetImport(spreadsheet, storyImport(storyRepository)),
+      templateName: "stories-template.xlsx",
+      template: () => storyImportTemplate(spreadsheet),
+      managers,
+      audit,
+    });
+  }
   if (musicUpload) router.post("/music", storyManagers, storyMusicUpload(musicUpload));
   router.post("/", storyManagers, validate(createStorySchema), controller.createStory);
   router.put("/:storyId", storyManagers, storyId, validate(updateStorySchema), controller.updateStory);

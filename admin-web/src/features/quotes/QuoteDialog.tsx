@@ -20,7 +20,9 @@ interface Props {
 export function QuoteDialog({ quote, onSave, onClose }: Props) {
   const { t } = useLanguage();
   const [text, setText] = useState(quote?.text ?? "");
+  const [textEn, setTextEn] = useState(quote?.textEn ?? "");
   const [author, setAuthor] = useState(quote?.author ?? "");
+  const [authorEn, setAuthorEn] = useState(quote?.authorEn ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -30,7 +32,7 @@ export function QuoteDialog({ quote, onSave, onClose }: Props) {
     setSaving(true);
     setError(undefined);
     try {
-      await onSave({ text: text.trim(), author: author.trim() });
+      await onSave({ text: text.trim(), textEn: textEn.trim(), author: author.trim(), authorEn: authorEn.trim() });
       onClose();
     } catch (err) {
       setError(getFriendlyErrorMessage(err));
@@ -42,15 +44,21 @@ export function QuoteDialog({ quote, onSave, onClose }: Props) {
 
   return (
     <Dialog titleId="quote-title" onDismiss={() => { if (!saving) onClose(); }}>
-      <form onSubmit={event => void submit(event)} className="glass-modal rounded-3xl p-4 sm:p-6 w-[28rem] max-w-full space-y-4">
+      <form onSubmit={event => void submit(event)} className="glass-modal rounded-3xl p-4 sm:p-6 w-[28rem] max-w-full max-h-[90dvh] overflow-y-auto space-y-4">
         <h3 id="quote-title" className="font-bold text-base text-slate-800">
           {t(quote ? "quotes.editTitle" : "quotes.newTitle")}
         </h3>
         <Field label={t("quotes.text")}>
-          <textarea required rows={4} maxLength={TEXT_MAX} value={text} onChange={e => setText(e.target.value)} className={input} />
+          <textarea required rows={3} maxLength={TEXT_MAX} value={text} onChange={e => setText(e.target.value)} className={input} />
+        </Field>
+        <Field label={t("quotes.textEn")}>
+          <textarea lang="en" rows={3} maxLength={TEXT_MAX} value={textEn} onChange={e => setTextEn(e.target.value)} className={input} />
         </Field>
         <Field label={t("quotes.author")}>
           <input type="text" maxLength={AUTHOR_MAX} value={author} onChange={e => setAuthor(e.target.value)} className={input} />
+        </Field>
+        <Field label={t("quotes.authorEn")}>
+          <input type="text" lang="en" maxLength={AUTHOR_MAX} value={authorEn} onChange={e => setAuthorEn(e.target.value)} className={input} />
         </Field>
         {error && <p role="alert" className="p-3 rounded-xl bg-red-50 text-red-800 text-xs">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">

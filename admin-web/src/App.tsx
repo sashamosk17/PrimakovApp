@@ -19,7 +19,7 @@ import { RequestsView } from "./pages/RequestsView";
 import { RatingsView } from "./pages/RatingsView";
 import { AnnouncementsView } from "./features/announcements/AnnouncementsView";
 import { StoriesView } from "./pages/StoriesView";
-import { storyImportApi } from "./api/storyImport";
+import { storyImportApi } from "./api/importApi";
 import { QuotesView } from "./features/quotes/QuotesView";
 import { HousesView } from "./pages/HousesView";
 import { BoardingView } from "./pages/BoardingView";

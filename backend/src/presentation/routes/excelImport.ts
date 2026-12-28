@@ -1,11 +1,8 @@
-/* Импорт историй из Excel: тело запроса — сам файл .xlsx. */
+/* Маршруты импорта из Excel: тело запроса — сам файл .xlsx. */
 import express, { Request, RequestHandler, Response, Router } from "express";
 import rateLimit from "express-rate-limit";
+import { IMPORT_HAS_ERRORS, SheetImport } from "../../application/import/SheetImport";
 import * as sheet from "../../application/import/sheetTable";
-import { IMPORT_HAS_ERRORS, ImportStoriesUseCase } from "../../application/story/ImportStoriesUseCase";
-import { storyImportTemplate } from "../../application/story/storyImportSheet";
-import { IStoryRepository } from "../../domain/repositories/IStoryRepository";
-import { ISpreadsheet } from "../../domain/spreadsheet/ISpreadsheet";
 import { AppError } from "../../shared/errors/AppError";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { recordAuditCreated } from "../middleware/auditMiddleware";
@@ -29,15 +26,21 @@ const failure = (error: string): AppError =>
 
 const fileOf = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
 
-/** `managers` — проверка роли, `audit` — журнал: предпросмотр ничего не меняет и в него не пишется. */
-export function addStoryImportRoutes(
+export interface ImportRoutes<K extends string, Data> {
+  importer: SheetImport<K, Data>;
+  templateName: string;
+  template: () => Promise<Buffer>;
+  /** Проверка роли. */
+  managers: RequestHandler;
+  /** Журнал: предпросмотр ничего не меняет и в него не пишется. */
+  audit: RequestHandler[];
+}
+
+/** Добавляет `/import/template`, `/import/preview` и `/import`; вход проверяет роутер. */
+export function addImportRoutes<K extends string, Data>(
   router: Router,
-  storyRepository: IStoryRepository,
-  spreadsheet: ISpreadsheet,
-  managers: RequestHandler,
-  audit: RequestHandler[]
+  { importer, templateName, template, managers, audit }: ImportRoutes<K, Data>
 ): void {
-  const useCase = new ImportStoriesUseCase(storyRepository, spreadsheet);
   const upload: RequestHandler[] = [
     rateLimit({
       windowMs: 10 * 60 * 1000,
@@ -58,7 +61,7 @@ export function addStoryImportRoutes(
     "/import/template",
     managers,
     asyncHandler(async (_req: Request, res: Response) => {
-      res.attachment("stories-template.xlsx").type(XLSX_TYPE).send(await storyImportTemplate(spreadsheet));
+      res.attachment(templateName).type(XLSX_TYPE).send(await template());
     })
   );
 
@@ -67,7 +70,7 @@ export function addStoryImportRoutes(
     managers,
     upload,
     asyncHandler(async (req, res) => {
-      const result = await useCase.preview(fileOf(req));
+      const result = await importer.preview(fileOf(req));
       if (result.isFailure) throw failure(result.error!);
       res.json({ status: "success", data: result.value });
     })
@@ -80,7 +83,7 @@ export function addStoryImportRoutes(
     upload,
     asyncHandler(async (req, res) => {
       const { userId } = (req as AuthenticatedRequest).user!;
-      const result = await useCase.execute(fileOf(req), userId, (id) => recordAuditCreated(res, id));
+      const result = await importer.execute(fileOf(req), userId, (id) => recordAuditCreated(res, id));
       if (result.isFailure) throw failure(result.error!);
       res.status(201).json({ status: "success", data: result.value });
     })

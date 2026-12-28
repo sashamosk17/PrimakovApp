@@ -293,8 +293,8 @@ export const MOCK_SCHEDULES: Schedule[] = [
 ];
 
 export const MOCK_QUOTES: Quote[] = [
-  { id: "quote-1", text: "Учиться побеждать, оставаясь человеком — главная цель гимназиста.", author: "Гимназия им. Е.М. Примакова", createdAt: "2026-09-01T09:00:00Z" },
-  { id: "quote-2", text: "Век живи — век учись.", author: "Русская пословица", createdAt: "2026-09-02T09:00:00Z" },
+  { id: "quote-1", text: "Учиться побеждать, оставаясь человеком — главная цель гимназиста.", textEn: null, author: "Гимназия им. Е.М. Примакова", authorEn: null, createdAt: "2026-09-01T09:00:00Z" },
+  { id: "quote-2", text: "Век живи — век учись.", textEn: "Live and learn.", author: "Русская пословица", authorEn: "Russian proverb", createdAt: "2026-09-02T09:00:00Z" },
 ];
 
 export const MOCK_STORIES: Story[] = [

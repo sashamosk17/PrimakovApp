@@ -268,7 +268,7 @@ async function startServer() {
         new XlsxSpreadsheet()
       )
     );
-    app.use("/api/quotes", quoteRoutes(quoteRepository, auditRepository));
+    app.use("/api/quotes", quoteRoutes(quoteRepository, auditRepository, new XlsxSpreadsheet()));
     app.use("/api/announcements", announcementRoutes(announcementRepository, userRepository));
     app.use("/api/rooms", roomRoutes(roomRepository, { demoMode, schedule: { scheduleRepository, userRepository } }));
     app.use("/api/campus", campusRoutes(indoorMapRepository, { demoMode }));

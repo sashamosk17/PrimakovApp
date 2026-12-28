@@ -399,7 +399,9 @@ erDiagram
     quotes {
         uuid id PK
         varchar text
+        varchar text_en
         varchar author
+        varchar author_en
         timestamptz created_at
     }
 

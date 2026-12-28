@@ -3,7 +3,7 @@ import { apiClient, getFriendlyErrorMessage } from "../../api/client";
 import { MOCK_QUOTES } from "../../data/mockData";
 import type { Quote } from "../../types";
 
-export type QuoteInput = { text: string; author: string };
+export type QuoteInput = { text: string; textEn: string; author: string; authorEn: string };
 
 // Ошибку показывает сам экран, поэтому всплывающее сообщение отключено
 const silent = { silent: true };
@@ -28,7 +28,9 @@ export function useQuotes(isDemoMode: boolean) {
 
   const save = async (id: string | undefined, input: QuoteInput): Promise<void> => {
     if (isDemoMode) {
-      const fields = { text: input.text, author: input.author || null };
+      const fields = {
+        text: input.text, textEn: input.textEn || null, author: input.author || null, authorEn: input.authorEn || null,
+      };
       setQuotes((prev = []) => id
         ? prev.map(quote => quote.id === id ? { ...quote, ...fields } : quote)
         : [...prev, { id: `quote-${Date.now()}`, createdAt: new Date().toISOString(), ...fields }]);

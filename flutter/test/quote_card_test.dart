@@ -76,6 +76,36 @@ void main() {
     });
   }
 
+  for (final (lang, text, author) in [
+    ('en', 'Live and learn.', '— Proverb'),
+    ('ru', 'Век живи — век учись.', '— Пословица'),
+  ]) {
+    testWidgets('shows the text of the interface language ($lang)', (tester) async {
+      await pumpCard(
+          tester,
+          _Quotes(() async => Quote(
+              id: 'q',
+              text: 'Век живи — век учись.',
+              textEn: 'Live and learn.',
+              author: 'Пословица',
+              authorEn: 'Proverb')),
+          lang: lang);
+      await _settle(tester);
+
+      expect(find.text(text), findsOneWidget);
+      expect(find.text(author), findsOneWidget);
+    });
+  }
+
+  testWidgets('without a translation the English screen keeps Russian', (tester) async {
+    await pumpCard(tester, _Quotes(() async => _quote('Только по-русски', author: 'Автор')),
+        lang: 'en');
+    await _settle(tester);
+
+    expect(find.text('Только по-русски'), findsOneWidget);
+    expect(find.text('— Автор'), findsOneWidget);
+  });
+
   testWidgets('without an author there is no dash', (tester) async {
     await pumpCard(tester, _Quotes(() async => _quote('Текст')));
     await _settle(tester);
@@ -153,10 +183,10 @@ void main() {
         expect(options.path, '/quotes/today');
         return jsonReply(200, {
           'status': 'success',
-          'data': {'id': 'q1', 'text': 'Текст', 'author': null}
+          'data': {'id': 'q1', 'text': 'Текст', 'textEn': 'Text', 'author': null}
         });
       }).getToday();
-      expect((quote!.id, quote.text, quote.author), ('q1', 'Текст', null));
+      expect((quote!.id, quote.text, quote.textEn, quote.author), ('q1', 'Текст', 'Text', null));
     });
 
     test('empty list is null, a server error is thrown', () async {

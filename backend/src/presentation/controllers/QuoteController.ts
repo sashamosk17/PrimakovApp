@@ -17,7 +17,9 @@ export class QuoteController {
       const result = await this.getDailyQuote.execute((req as AuthenticatedRequest).user!.userId);
       if (result.isFailure) return respondWithError(res, next, result.error);
       const quote = result.value;
-      return res.json({ status: "success", data: quote && { id: quote.id, text: quote.text, author: quote.author } });
+      if (!quote) return res.json({ status: "success", data: null });
+      const { id, text, textEn, author, authorEn } = quote;
+      return res.json({ status: "success", data: { id, text, textEn, author, authorEn } });
     } catch (error) {
       return next(error);
     }

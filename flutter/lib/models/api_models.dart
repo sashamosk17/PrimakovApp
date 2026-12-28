@@ -561,26 +561,45 @@ class News {
 class Quote {
   final String id;
   final String text;
+  final String? textEn;
   final String? author;
+  final String? authorEn;
 
   Quote({
     required this.id,
     required this.text,
+    this.textEn,
     this.author,
+    this.authorEn,
   });
+
+  /// Цитата на языке интерфейса; без перевода остаётся русский текст.
+  Quote localized(String languageCode) => languageCode != 'en'
+      ? this
+      : Quote(
+          id: id,
+          text: textEn ?? text,
+          textEn: textEn,
+          author: authorEn ?? author,
+          authorEn: authorEn,
+        );
 
   factory Quote.fromJson(Map<String, dynamic> json) {
     return Quote(
       id: json['id'] as String,
       text: json['text'] as String,
+      textEn: json['textEn'] as String?,
       author: json['author'] as String?,
+      authorEn: json['authorEn'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'text': text,
+    'textEn': textEn,
     'author': author,
+    'authorEn': authorEn,
   };
 }
 

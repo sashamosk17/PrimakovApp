@@ -195,13 +195,15 @@
 ---
 
 ### 2.6а. Таблица `quotes` («Мысль дня»)
-Миграция: `062_CreateQuotes.sql`.
+Миграции: `062_CreateQuotes.sql`, `066_AddQuoteEnglish.sql` (BE-283: английские текст и автор).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY` | Идентификатор |
 | `text` | `VARCHAR(500)` | Нет | — | Текст цитаты |
+| `text_en` | `VARCHAR(500)` | Да | `NULL` | Английский текст; `NULL` — перевода нет |
 | `author` | `VARCHAR(120)` | Да | `NULL` | Автор; `NULL` — не указан |
+| `author_en` | `VARCHAR(120)` | Да | `NULL` | Автор по-английски |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Порядок в списке: `created_at, id` |
 
 Удаление настоящее, не мягкое. Кому какая цитата показана, не хранится: выбор вычисляется (BE-270).
@@ -634,4 +636,5 @@
 | `063` | `063_AddOtherRequestType.sql` | BE-271: в `requests_type_check` добавлена категория `OTHER` («Другое»). |
 | `064` | `064_AddAnnouncementAudience.sql` | BE-275: аудитория (`audience_roles`, `audience_classes`) и срок (`expires_on`) объявлений. |
 | `065` | `065_AddAnnouncementEnglish.sql` | BE-276: английские заголовок и текст объявления (`title_en`, `content_en`, оба NULL). |
+| `066` | `066_AddQuoteEnglish.sql` | BE-283: английские текст и автор цитаты (`text_en`, `author_en`, оба NULL). |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

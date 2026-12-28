@@ -243,7 +243,9 @@ export interface Story {
 export interface Quote {
   id: string;
   text: string;
+  textEn: string | null;
   author: string | null;
+  authorEn: string | null;
   createdAt: string;
 }
 
