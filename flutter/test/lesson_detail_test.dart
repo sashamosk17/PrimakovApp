@@ -224,7 +224,7 @@ void main() {
     await tester.tap(find.text('Оценить учителя'));
     await settle(tester);
     expect(find.text('Петрова Анна'), findsOneWidget);
-    expect(find.text('Комментарий:'), findsOneWidget);
+    expect(find.text('Комментарий'), findsOneWidget);
   });
 
   testWidgets('английский интерфейс', (tester) async {

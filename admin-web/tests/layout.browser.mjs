@@ -192,3 +192,11 @@ test('AW-25 login can be used on a low screen', async t => {
   }), 'кнопка входа видна при переходе с клавиатуры');
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none');
 });
+
+test('BE-273 ratings show the 5-point scale and how many answers the average has', async t => {
+  const { page, visible } = await openPanel(t, { section: 'ratings' });
+  await visible('по 1 оценке');
+  const text = await page.evaluate(() => document.body.innerText);
+  assert.match(text, /4,0\s*из 5/);
+  assert.doesNotMatch(text, /\/ 10|8 и выше/);
+});

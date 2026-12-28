@@ -180,7 +180,6 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
 
     // Ratings
     "ratings.title": "Модерация Рейтингов Учителей",
-    "ratings.subtitle": "Контроль отзывов учеников и обратной связи",
     "ratings.teacher": "Преподаватель",
     "ratings.author": "Автор (Класс)",
     "ratings.score": "Оценка",
@@ -191,6 +190,11 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "ratings.delete": "Удалить",
     "ratings.allRatings": "Все оценки",
     "ratings.filterTeacher": "Все преподаватели",
+    "ratings.scaleNote": "Оценки учеников по шкале от 1 до 5 (5 — отлично). Средняя — по опубликованным отзывам",
+    "ratings.total": "Всего отзывов",
+    "ratings.outOf5": "из 5",
+    "ratings.from4": "★ 4 и выше",
+    "ratings.from3": "★ 3 и выше",
 
     // Announcements
     "ann.title": "Школьные Объявления и Новости",
@@ -542,7 +546,6 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
 
     // Ratings
     "ratings.title": "Teacher Feedback Moderation",
-    "ratings.subtitle": "Review anonymous student feedback and moderate responses",
     "ratings.teacher": "Faculty Member",
     "ratings.author": "Student (Class)",
     "ratings.score": "Score",
@@ -553,6 +556,11 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "ratings.delete": "Delete",
     "ratings.allRatings": "All Scores",
     "ratings.filterTeacher": "All Faculty",
+    "ratings.scaleNote": "Student scores from 1 to 5 (5 is excellent). Averages use published reviews",
+    "ratings.total": "Total reviews",
+    "ratings.outOf5": "out of 5",
+    "ratings.from4": "★ 4 and up",
+    "ratings.from3": "★ 3 and up",
 
     // Announcements
     "ann.title": "School Announcements & Stories",

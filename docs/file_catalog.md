@@ -459,6 +459,7 @@
 | `src/pages/CanteenView.tsx` | Управление столовой: меню дней, рационы (Завтрак/Обед/Полдник/Ужин), КБЖУ, аллергены, копирование недель. | `CanteenView` |
 | `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): фильтр по умолчанию «Открытые» (`src/features/requests/filter.ts`), канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
+| `src/features/ratings/summary.ts` | Средняя и число опубликованных оценок по учителям, склонение «по N оценкам». | `summarizeTeachers`, `ratingsCountLabel` |
 | `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
 | `src/components/StoryLikesDialog.tsx` | Окно «Кто поставил лайк»: загрузка, повтор после ошибки, пустой список (BE-265). | `StoryLikesDialog` |
 | `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, музыкой, редактирование, удаление. | `StoriesView` |
