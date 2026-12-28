@@ -51,6 +51,7 @@
 | backend/src/application/import/SheetImport.ts, presentation/routes/excelImport.ts | Общий импорт: предпросмотр, подтверждение, повтор без дублей; маршруты шаблона и загрузки. | `SheetImport`, `addImportRoutes()` |
 | backend/src/application/story/storyImport.ts, storyImportSheet.ts | Импорт историй: шаблон, проверка строки, ключ повтора. | `storyImport()` |
 | backend/src/application/quote/quoteImport.ts, quoteImportSheet.ts | BE-283: импорт цитат. | `quoteImport()` |
+| backend/src/application/house/houseImport.ts, houseImportSheet.ts | BE-284: импорт баллов Лиги домов из Excel. | `houseImport()` |
 | backend/tests/api/quoteBilingual.test.ts, admin-web/tests/quote-import.browser.mjs | BE-283: два языка и импорт цитат. | — |
 | admin-web/src/components/ExcelImportDialog.tsx, src/api/importApi.ts | Диалог импорта из Excel. | — |
 | backend/tests/api/storyImport.test.ts, admin-web/tests/story-import.browser.mjs | BE-279: проверки импорта. | — |
@@ -262,7 +263,7 @@
 | `presentation/routes/requestRoutes.ts` | Роуты сервисных заявок (`/api/requests`, `/:id/status`, `/:id/comments`). | `requestRoutes()` |
 | `presentation/routes/canteenRoutes.ts` | Роуты меню столовой (`/api/canteen/menu/today`, `/:date`). | `canteenRoutes()` |
 | `presentation/routes/gradeRoutes.ts` | Роуты успеваемости (`/api/grades/my`). | `gradeRoutes()` |
-| `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`). | `houseRoutes()` |
+| `presentation/routes/houseRoutes.ts` | Роуты Лиги Домов (`/api/houses/standings`, `/award`, `/import*`). | `houseRoutes()` |
 | `presentation/routes/boardingRoutes.ts`| Роуты пансиона (`/api/boarding/my-status`; `/check-in`, `/leave-request` — только STUDENT, BE-78; у `/leave-request` — `writeRateLimiter`, BE-206); служебные `/admin/roster`, `/admin/leave-requests*` — `requireRoles` STAFF/ADMIN/SUPERADMIN (BE-24a, BE-83). | `boardingRoutes()` |
 | `presentation/routes/notificationRoutes.ts` | Роуты списка уведомлений (`/api/notifications`), все роли, только свои; запись — с `writeRateLimiter` (BE-176). | `notificationRoutes` |
 | `presentation/routes/adminRoutes.ts` | Маршруты административной панели (`/api/admin/*`, RBAC guard, CSV импорт ведомостей, модерация анонсов). | `adminRoutes()` |

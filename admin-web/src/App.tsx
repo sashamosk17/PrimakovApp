@@ -1055,6 +1055,8 @@ function Workspace() {
                 standings={houseStandings}
                 transactions={houseTransactions}
                 onAwardPoints={handleAwardHousePoints}
+                canImport={role === "ADMIN" || role === "SUPERADMIN"}
+                onImported={() => void loadHousesData()}
               />
             )}
 

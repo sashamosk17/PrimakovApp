@@ -4,6 +4,7 @@ import {
   HOUSE_AWARD_REPEAT_WINDOW_MS,
   HouseAwardOutcome,
   HouseStanding,
+  HouseStudent,
   IHouseRepository,
 } from "../../../domain/repositories/IHouseRepository";
 
@@ -80,6 +81,14 @@ export class PostgresHouseRepository implements IHouseRepository {
       transaction.studentId || null,
       transaction.createdAt,
     ]);
+  }
+
+  async getStudents(): Promise<HouseStudent[]> {
+    const res = await this.pool.query<HouseStudent>(
+      `SELECT id, email, house FROM users
+       WHERE role = 'STUDENT' AND house IS NOT NULL AND is_active AND deleted_at IS NULL`
+    );
+    return res.rows;
   }
 
   async getRecentTransactions(limit: number = 20): Promise<HousePointTransaction[]> {

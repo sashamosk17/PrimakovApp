@@ -35,6 +35,8 @@ export interface ImportSpec<K extends string, Data> {
   parse(values: Record<K, SheetCell>): ParsedRow<Data>;
   /** Одинаковый ключ — повтор: в базе или выше в файле. */
   keyOf(data: Data): string;
+  /** Проверка по данным из базы: загружается раз на файл, дополняет строку или находит в ней ошибки. */
+  checker?(): Promise<Result<(data: Data) => { data: Data; errors: ImportError[] }>>;
   takenKeys(): Promise<Result<string[]>>;
   create(data: Data, author: string): Promise<Result<{ id: string }>>;
   /** Писать с конца файла: список показывает новые записи первыми, и порядок строк сохраняется. */
@@ -98,14 +100,20 @@ export class SheetImport<K extends string, Data> {
     const table = await readTable(this.spreadsheet, file, this.spec.columns);
     if (table.isFailure) return Result.fail(table.error!);
 
+    const check = await this.spec.checker?.();
+    if (check?.isFailure) return Result.fail(check.error!);
+
     const stored = await this.spec.takenKeys();
     if (stored.isFailure) return Result.fail(stored.error!);
     const taken = new Set(stored.value!);
 
     return Result.ok(
       table.value!.map(({ row, values }): Planned<Data> => {
-        const { data, title, errors } = this.spec.parse(values);
-        if (!data) return { row, title, status: "error", errors };
+        const parsed = this.spec.parse(values);
+        const { title } = parsed;
+        if (!parsed.data) return { row, title, status: "error", errors: parsed.errors };
+        const { data, errors } = check ? check.value!(parsed.data) : { data: parsed.data, errors: parsed.errors };
+        if (errors.length > 0) return { row, title, status: "error", errors };
         const key = this.spec.keyOf(data);
         const status = taken.has(key) ? "duplicate" : "new";
         taken.add(key);

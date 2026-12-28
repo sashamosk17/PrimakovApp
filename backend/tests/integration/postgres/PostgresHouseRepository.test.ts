@@ -9,6 +9,10 @@ import {
   HouseName,
   HousePointTransaction,
 } from "../../../src/domain/entities/HousePointTransaction";
+import { houseImport } from "../../../src/application/house/houseImport";
+import { HOUSE_IMPORT_COLUMNS } from "../../../src/application/house/houseImportSheet";
+import { SheetImport } from "../../../src/application/import/SheetImport";
+import { XlsxSpreadsheet } from "../../../src/infrastructure/spreadsheet/XlsxSpreadsheet";
 import { createTestDatabase, describeWithDb, PgTestDatabase } from "../helpers/pg";
 
 async function insertUser(
@@ -65,6 +69,31 @@ describeWithDb("PostgresHouseRepository (Postgres)", () => {
   afterAll(async () => {
     await db?.drop();
   }, 180_000);
+
+  describe("импорт из Excel (BE-284)", () => {
+    const spreadsheet = new XlsxSpreadsheet();
+
+    it("принимает ученика своего Дома по почте, а повторная загрузка ничего не добавляет", async () => {
+      const studentId = await insertUser(db.pool, "STUDENT", { house: "WEST" });
+      const file = await spreadsheet.write([
+        {
+          name: "Баллы",
+          rows: [
+            Object.values(HOUSE_IMPORT_COLUMNS),
+            ["Запад", "5", "Спорт", "Кросс", `${studentId}@PRIMAKOV.school`, "01.09.2026"],
+          ],
+        },
+      ]);
+      const importer = new SheetImport(spreadsheet, houseImport(repo));
+
+      const first = await importer.execute(file, teacherId, async () => undefined);
+      const second = await importer.execute(file, teacherId, async () => undefined);
+
+      expect(first.value).toEqual({ created: 1, skipped: 0 });
+      expect(second.value).toEqual({ created: 0, skipped: 1 });
+      expect((await repo.getRecentTransactions(10))[0].studentId).toBe(studentId);
+    });
+  });
 
   describe("addPoints", () => {
     it("сохраняет все поля начисления", async () => {

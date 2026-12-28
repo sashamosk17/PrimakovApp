@@ -695,6 +695,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/houses/standings` | Да | Текущая турнирная таблица 4 Домов (Север, Юг, Восток, Запад) и последние 20 начислений: `id`, `house`, `points`, `category`, `reason`, `createdAt` — без id ученика и начислившего для любой роли (BE-155) |
 | `POST` | `/api/houses/award` | Да (Staff/Teacher/Admin) | Начисление баллов Дому за академические успехи, олимпиады, спорт, благотворительность |
+| `GET` | `/api/houses/import/template` | `ADMIN`, `SUPERADMIN` | Шаблон `.xlsx` (BE-284): `Дом`, `Баллы`, `Категория`, `Причина`, `Ученик (email)`, `Дата` |
+| `POST` | `/api/houses/import/preview` | `ADMIN`, `SUPERADMIN` | Разбор без записи, тело и пределы — как у импорта историй. Коды ошибок строк: `house`, `points`, `category`, `required`, `too_long`, `student`, `date` |
+| `POST` | `/api/houses/import` | `ADMIN`, `SUPERADMIN` | Подтверждение: `201 { created, skipped }`. Дата начисления — из файла, не позже сегодняшней; повтор — тот же день, Дом, баллы, категория, причина и ученик. Аудит `CREATE_HOUSE` |
 
 #### Пример тела запроса `/api/houses/award`:
 ```json

@@ -275,7 +275,10 @@ async function startServer() {
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
     app.use("/api/grades", gradeRoutes(gradeRepository));
-    app.use("/api/houses", houseRoutes(houseRepository));
+    app.use("/api/houses", houseRoutes(houseRepository, {
+      audit: auditRepository,
+      spreadsheet: new XlsxSpreadsheet(),
+    }));
     app.use(
       "/api/boarding",
       boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours, campus: getCampusZone() }, notifyLeaveDecision)

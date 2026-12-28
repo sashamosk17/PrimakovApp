@@ -3,6 +3,8 @@ import React, { useId, useState } from "react";
 import type { HouseStanding, HouseTransaction } from "../types";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
+import { ExcelImportDialog } from "../components/ExcelImportDialog";
+import { houseImportApi } from "../api/importApi";
 
 interface HousesViewProps {
   standings: HouseStanding[];
@@ -14,6 +16,9 @@ interface HousesViewProps {
     reason: string;
     studentId?: string;
   }) => Promise<void>;
+  /** Импорт из Excel — только администрации; проверяет и сервер. */
+  canImport: boolean;
+  onImported: () => void;
 }
 
 const HOUSE_THEMES: Record<string, { name: string; emblem: string; gradient: string; border: string; text: string; bg: string }> = {
@@ -55,7 +60,10 @@ export const HousesView: React.FC<HousesViewProps> = ({
   standings,
   transactions,
   onAwardPoints,
+  canImport,
+  onImported,
 }) => {
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const { showToast } = useToast();
   const { t, language } = useLanguage();
   const fieldId = useId();
@@ -137,6 +145,16 @@ export const HousesView: React.FC<HousesViewProps> = ({
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-3">
+          {canImport && (
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              className="px-5 py-3 rounded-2xl bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold text-xs cursor-pointer"
+            >
+              {t("houses.import")}
+            </button>
+          )}
         <button
           onClick={() => setIsModalOpen(true)}
           className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-red-800 to-red-600 hover:from-red-700 hover:to-red-500 text-white font-bold rounded-2xl text-xs shadow-md shadow-red-950/20 cursor-pointer transition-all hover:scale-[1.02]"
@@ -144,7 +162,20 @@ export const HousesView: React.FC<HousesViewProps> = ({
           <Icon className="text-base" name="military_tech" />
           {t("houses.awardPoints")}
         </button>
+        </div>
       </div>
+
+      {isImportOpen && (
+        <ExcelImportDialog
+          title={t("houses.importTitle")}
+          templateName="league-template.xlsx"
+          api={houseImportApi}
+          describeResult={({ created, skipped }) =>
+            `${t("houses.importDone")}: ${created}. ${t("houses.importSkipped")}: ${skipped}.`}
+          onImported={onImported}
+          onClose={() => setIsImportOpen(false)}
+        />
+      )}
 
       {/* 4 Houses Standings Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

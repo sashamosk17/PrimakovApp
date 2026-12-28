@@ -15,6 +15,8 @@ export interface AwardHousePointsRequest {
   reason: string;
   awardedBy: string;
   studentId?: string;
+  /** Задаёт только сервер (импорт из файла); по умолчанию — сейчас. */
+  createdAt?: Date;
 }
 
 export class AwardHousePointsUseCase {
@@ -43,7 +45,7 @@ export class AwardHousePointsUseCase {
         request.reason.trim(),
         request.awardedBy,
         request.studentId,
-        new Date()
+        request.createdAt ?? new Date()
       );
 
       const outcome = await this.houseRepository.addPoints(transaction);

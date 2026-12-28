@@ -14,3 +14,4 @@ const importApi = (base: string): ImportApi => ({
 
 export const storyImportApi = importApi("/stories");
 export const quoteImportApi = importApi("/quotes");
+export const houseImportApi = importApi("/houses");
