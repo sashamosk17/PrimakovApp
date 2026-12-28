@@ -84,6 +84,15 @@ void main() {
     if (tempDir.existsSync()) await tempDir.delete(recursive: true);
   });
 
+  testWidgets('FL-59: текст новости показан как пришёл с сервера', (tester) async {
+    const content = 'Запись в лагерь откроется позже...';
+    await _pump(tester, [
+      Announcement(id: '1', title: 'Летний лагерь', content: content, createdAt: '2026-12-01'),
+    ]);
+
+    expect(find.text(content), findsOneWidget);
+  });
+
   testWidgets('short news has no expand button', (tester) async {
     await _pump(tester, [_item(1, _short)]);
 
