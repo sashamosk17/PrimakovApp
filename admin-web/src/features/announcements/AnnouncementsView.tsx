@@ -4,17 +4,21 @@ import React, { useId, useState, useMemo } from "react";
 import type { Announcement } from "../../types";
 import { useLanguage } from "../../context/LanguageContext";
 import { useToast } from "../../context/ToastContext";
+import { AudienceFields } from "./AudienceFields";
+import { audienceSummary, everyone, formatDay, schoolToday, type Audience } from "./audience";
 
 interface AnnouncementsViewProps {
   announcements: Announcement[];
+  classes: string[];
   isDemoMode: boolean;
-  onCreateAnnouncement: (title: string, category: string, content: string) => Promise<void>;
-  onUpdateAnnouncement?: (id: string, title: string, category: string, content: string) => Promise<void>;
+  onCreateAnnouncement: (title: string, category: string, content: string, audience: Audience) => Promise<void>;
+  onUpdateAnnouncement?: (id: string, title: string, category: string, content: string, audience: Audience) => Promise<void>;
   onDeleteAnnouncement?: (id: string) => Promise<void>;
 }
 
 export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   announcements,
+  classes,
   isDemoMode,
   onCreateAnnouncement,
   onUpdateAnnouncement,
@@ -23,7 +27,9 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   const { t, language } = useLanguage();
   const fieldId = useId();
   const { showToast } = useToast();
-  const { title, setTitle, category, setCategory, content, setContent, resetDraft } = useDraft();
+  const { title, setTitle, category, setCategory, content, setContent, resetDraft,
+    roles, classes: draftClasses, expiresOn, setAudience } = useDraft();
+  const audience = { roles, classes: draftClasses, expiresOn };
   const [searchQuery, setSearchQuery] = useState("");
 
   // Editing state
@@ -31,6 +37,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   const [editTitle, setEditTitle] = useState("");
   const [editCategory, setEditCategory] = useState("");
   const [editContent, setEditContent] = useState("");
+  const [editAudience, setEditAudience] = useState<Audience>(everyone);
   const [isUpdating, setIsUpdating] = useState(false);
 
   const [publishing, setPublishing] = useState(false);
@@ -42,7 +49,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     setPublishing(true);
     setPublishError("");
     try {
-      await onCreateAnnouncement(title, category, content);
+      await onCreateAnnouncement(title, category, content, audience);
       showToast(isDemoMode ? "Объявление добавлено в демо" : "Объявление успешно опубликовано", "success");
       resetDraft();
     } catch {
@@ -57,6 +64,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     setEditTitle(a.title);
     setEditCategory(a.category);
     setEditContent(a.content);
+    setEditAudience({ roles: a.audienceRoles ?? [], classes: a.audienceClasses ?? [], expiresOn: a.expiresOn ?? "" });
   };
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -64,7 +72,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     if (!editingAnnouncement || !onUpdateAnnouncement) return;
     try {
       setIsUpdating(true);
-      await onUpdateAnnouncement(editingAnnouncement.id, editTitle, editCategory, editContent);
+      await onUpdateAnnouncement(editingAnnouncement.id, editTitle, editCategory, editContent, editAudience);
       showToast("Объявление успешно обновлено", "success");
       setEditingAnnouncement(null);
     } catch (err: any) {
@@ -131,7 +139,6 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor={`${fieldId}-2`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                   {t("ann.category")}
@@ -151,8 +158,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 </select>
               </div>
 
-              <p className="self-end py-2 text-sm font-bold text-on-surface">{t("ann.visibility")}</p>
-            </div>
+            <AudienceFields value={audience} classes={classes} minDate={schoolToday()} onChange={setAudience} />
 
             <div>
               <label htmlFor={`${fieldId}-3`} className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
@@ -217,6 +223,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                     <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-primary text-[10px] font-black uppercase tracking-wider">
                       {a.category}
                     </span>
+                    {a.expired && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-wider">
+                        {language === "en" ? "Expired" : "Истекло"}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -248,6 +259,11 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 
                 <h5 className="font-bold text-sm text-on-surface">{a.title}</h5>
                 <p className="text-xs text-secondary leading-relaxed whitespace-pre-line">{a.content}</p>
+                <p className="text-[11px] text-slate-500">
+                  {language === "en" ? "Audience: " : "Кто видит: "}
+                  {audienceSummary(a.audienceRoles ?? [], a.audienceClasses ?? [], language)}
+                  {a.expiresOn && (language === "en" ? " · until " : " · до ") + formatDay(a.expiresOn)}
+                </p>
               </div>
             ))
           )}
@@ -317,6 +333,8 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-1 focus:ring-primary font-body leading-relaxed"
                 />
               </div>
+
+              <AudienceFields value={editAudience} classes={classes} onChange={setEditAudience} />
 
               <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
                 <button

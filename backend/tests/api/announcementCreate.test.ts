@@ -25,7 +25,7 @@ function createApp() {
     ratingRepository: new MockRatingRepository(),
     announcementRepository: announcementRepo,
   }));
-  app.use("/api/announcements", announcementRoutes(announcementRepo));
+  app.use("/api/announcements", announcementRoutes(announcementRepo, new MockUserRepository()));
   app.use(errorHandlerMiddleware);
   return { app, announcementRepo };
 }

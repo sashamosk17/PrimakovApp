@@ -1,6 +1,8 @@
 const key = "primakov_announcement_draft";
 export const emptyDraft = {
   title: "", category: "Кампус", content: "",
+  // аудитория хранится вместе с текстом: иначе восстановленный черновик ушёл бы всем
+  roles: [] as string[], classes: [] as string[], expiresOn: "",
 };
 export type Draft = typeof emptyDraft;
 
@@ -13,9 +15,12 @@ export function readDraft(): Draft {
   if (!raw) return emptyDraft;
   try {
     const { owner, draft } = JSON.parse(raw);
+    const { title, category, content, roles = [], classes = [], expiresOn = "" } = draft;
+    const strings = (list: unknown) => Array.isArray(list) && list.every(item => typeof item === "string");
     if (owner === localStorage.getItem("primakov_admin_user")
-      && Object.keys(emptyDraft).every(field => typeof draft[field] === "string")) {
-      return { title: draft.title, category: draft.category, content: draft.content };
+      && [title, category, content, expiresOn].every(value => typeof value === "string")
+      && strings(roles) && strings(classes)) {
+      return { title, category, content, roles, classes, expiresOn };
     }
   } catch {
     // Ignore damaged data from a previous page load.
@@ -25,7 +30,8 @@ export function readDraft(): Draft {
 }
 
 export function saveDraft(draft: Draft) {
-  if (!draft.title && !draft.content && draft.category === emptyDraft.category) return clearDraft();
+  if (!draft.title && !draft.content && draft.category === emptyDraft.category
+    && !draft.roles.length && !draft.classes.length && !draft.expiresOn) return clearDraft();
   const owner = localStorage.getItem("primakov_admin_user");
   sessionStorage.setItem(key, JSON.stringify({ owner, draft }));
 }

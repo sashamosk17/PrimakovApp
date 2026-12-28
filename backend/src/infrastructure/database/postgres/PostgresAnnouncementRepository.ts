@@ -11,13 +11,17 @@ import { IAnnouncementRepository } from "../../../domain/repositories/IAnnouncem
 import { Result } from "../../../shared/Result";
 import { describeError } from "../../../shared/describeError";
 
+// DATE читается текстом: pg превратил бы его в полночь местного времени
+const COLUMNS = `id, title, description, content, image_url, date, category, author_id, created_at,
+  audience_roles, audience_classes, expires_on::text AS expires_on`;
+
 export class PostgresAnnouncementRepository implements IAnnouncementRepository {
   constructor(private readonly pool: Pool) {}
 
   async getAll(): Promise<Result<Announcement[]>> {
     try {
       const query = `
-        SELECT id, title, description, content, image_url, date, category, author_id, created_at
+        SELECT ${COLUMNS}
         FROM announcements
         WHERE deleted_at IS NULL
         ORDER BY date DESC, created_at DESC
@@ -36,7 +40,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
   async getById(id: string): Promise<Result<Announcement | null>> {
     try {
       const query = `
-        SELECT id, title, description, content, image_url, date, category, author_id, created_at
+        SELECT ${COLUMNS}
         FROM announcements
         WHERE id = $1 AND deleted_at IS NULL
       `;
@@ -58,7 +62,7 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
   async getByCategory(category: string): Promise<Result<Announcement[]>> {
     try {
       const query = `
-        SELECT id, title, description, content, image_url, date, category, author_id, created_at
+        SELECT ${COLUMNS}
         FROM announcements
         WHERE category = $1 AND deleted_at IS NULL
         ORDER BY date DESC, created_at DESC
@@ -90,7 +94,10 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
               image_url = $5,
               date = $6,
               category = $7,
-              author_id = $8
+              author_id = $8,
+              audience_roles = $9,
+              audience_classes = $10,
+              expires_on = $11
           WHERE id = $1
         `;
 
@@ -103,12 +110,16 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
           announcement.date,
           announcement.category,
           announcement.authorId,
+          announcement.audienceRoles ?? [],
+          announcement.audienceClasses ?? [],
+          announcement.expiresOn ?? null,
         ]);
       } else {
         // Insert new announcement
         const insertQuery = `
-          INSERT INTO announcements (id, title, description, content, image_url, date, category, author_id, created_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          INSERT INTO announcements (id, title, description, content, image_url, date, category, author_id, created_at,
+            audience_roles, audience_classes, expires_on)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         `;
 
         await this.pool.query(insertQuery, [
@@ -121,6 +132,9 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
           announcement.category,
           announcement.authorId,
           announcement.createdAt,
+          announcement.audienceRoles ?? [],
+          announcement.audienceClasses ?? [],
+          announcement.expiresOn ?? null,
         ]);
       }
 
@@ -159,6 +173,9 @@ export class PostgresAnnouncementRepository implements IAnnouncementRepository {
       date: new Date(row.date),
       category: row.category as "EVENT" | "NEWS" | "MAINTENANCE" | "IMPORTANT",
       authorId: row.author_id,
+      audienceRoles: row.audience_roles?.length ? row.audience_roles : undefined,
+      audienceClasses: row.audience_classes?.length ? row.audience_classes : undefined,
+      expiresOn: row.expires_on ?? undefined,
     };
   }
 }

@@ -40,7 +40,7 @@ async function createContext() {
   });
   const app = express();
   app.use(express.json());
-  app.use("/api/announcements", announcementRoutes(announcements));
+  app.use("/api/announcements", announcementRoutes(announcements, new MockUserRepository()));
   app.use("/api/canteen", canteenRoutes(canteen));
   app.use("/api/ratings", ratingRoutes(ratings, new MockUserRepository()));
   app.use("/api/rooms", roomRoutes(rooms));

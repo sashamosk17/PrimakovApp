@@ -209,7 +209,7 @@
 ---
 
 ### 2.7. Таблица `announcements` (Объявления гимназии)
-Миграции: `005_CreateAnnouncementsTable.sql`, `014_AlignAnnouncementsSchema.sql`.
+Миграции: `005_CreateAnnouncementsTable.sql`, `014_AlignAnnouncementsSchema.sql`, `064_AddAnnouncementAudience.sql` (BE-275: `audience_roles TEXT[]` и `audience_classes TEXT[]`, по умолчанию пустые, — видят все; `expires_on DATE` — последний день показа, `NULL` — без срока).
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -632,4 +632,5 @@
 | `061` | `061_AddMusicToStories.sql` | BE-266: необязательный столбец `stories.music_url`. Существующие данные не меняются. |
 | `062` | `062_CreateQuotes.sql` | BE-270: таблица `quotes` и одна цитата — та, что была зашита в приложении. |
 | `063` | `063_AddOtherRequestType.sql` | BE-271: в `requests_type_check` добавлена категория `OTHER` («Другое»). |
+| `064` | `064_AddAnnouncementAudience.sql` | BE-275: аудитория (`audience_roles`, `audience_classes`) и срок (`expires_on`) объявлений. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

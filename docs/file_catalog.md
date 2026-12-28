@@ -183,6 +183,8 @@
 | `application/quote/ManageQuotesUseCase.ts` | Список цитат: просмотр, добавление, правка, удаление. | `class ManageQuotesUseCase` |
 | `application/announcement/GetAnnouncementsUseCase.ts` | Сценарий выборки объявлений гимназии. | `class GetAnnouncementsUseCase` |
 | `application/announcement/GetAnnouncementByCategoryUseCase.ts` | Сценарий выборки объявлений по категории. | `class GetAnnouncementByCategoryUseCase` |
+| `application/announcement/visibleAnnouncements.ts` | Фильтр по аудитории и сроку для маршрутов чтения (BE-275). | `visibleAnnouncements()` |
+| `application/announcement/GetAdminAnnouncementsUseCase.ts` | Все объявления с пометкой `expired` и классы для панели (BE-275). | `class GetAdminAnnouncementsUseCase` |
 | `application/announcement/UpdateAnnouncementUseCase.ts` | Сценарий редактирования существующего объявления. | `class UpdateAnnouncementUseCase` |
 | `application/grades/AdminImportMeshGradesUseCase.ts` | Сценарий парсинга CSV отчетов МЭШ, сопоставления учеников и замены оценок троек «ученик, предмет, период» из файла (BE-204). | `class AdminImportMeshGradesUseCase` |
 | `application/grades/meshCsv.ts` | Чтение CSV ведомости: разделитель файла, колонки, ячейка оценок целиком, признаки сдвига колонок (BE-204). | `detectDelimiter()`, `parseCsvLine()`, `parseGradeTokens()`, `hasShiftedColumns()` |
@@ -460,7 +462,7 @@
 | `src/pages/RequestsView.tsx` | Служба заявок (Helpdesk): фильтр по умолчанию «Открытые» (`src/features/requests/filter.ts`), канбан/реестр тикетов, смена статусов и добавление заметок; у закрытых заявок статус не меняется, отказ сервера показывается в тосте. | `RequestsView` |
 | `src/pages/RatingsView.tsx` | Модерация рейтингов учителей; автора отзыва API отдаёт только `SUPERADMIN` (BE-57). | `RatingsView` |
 | `src/features/ratings/summary.ts` | Средняя и число опубликованных оценок по учителям, склонение «по N оценкам». | `summarizeTeachers`, `ratingsCountLabel` |
-| `src/pages/AnnouncementsView.tsx`| Полный CRUD общешкольных объявлений (создание, модальное редактирование с целевой аудиторией, удаление). | `AnnouncementsView` |
+| `src/features/announcements/` | Объявления панели: `AnnouncementsView.tsx` (создание, правка, удаление), `AudienceFields.tsx` и `audience.ts` (аудитория и срок, BE-275), `useAnnouncements.ts`, `api.ts`. | `AnnouncementsView`, `AudienceFields` |
 | `src/components/StoryLikesDialog.tsx` | Окно «Кто поставил лайк»: загрузка, повтор после ошибки, пустой список (BE-265). | `StoryLikesDialog` |
 | `src/pages/StoriesView.tsx` | Полный CRUD историй гимназии: создание с пресетами картинок, ссылками, музыкой, редактирование, удаление. | `StoriesView` |
 | `src/features/quotes/QuotesView.tsx` | Раздел «Мысль дня»; окно — `QuoteDialog.tsx`, данные — `useQuotes.ts` (BE-270). | `QuotesView` |

@@ -118,6 +118,12 @@ export interface Announcement {
   category: string;
   publishedAt: string;
   imageUrl?: string;
+  /** Оба списка пусты — видят все. */
+  audienceRoles?: string[];
+  audienceClasses?: string[];
+  expiresOn?: string | null;
+  /** Считает сервер: срок прошёл, в приложении не показывается. */
+  expired?: boolean;
 }
 
 export interface Subject {

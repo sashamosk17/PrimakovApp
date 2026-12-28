@@ -63,7 +63,7 @@ function fixture(pathname, url) {
     case '/api/admin/ratings':
       return [{ id: 'r1', teacherId: 't1', userId: 's1', teacherName: 'Фамилияt1 Имяt1', userName: 'Фамилияs1 Имяs1',
         value: 4, comment: 'Подробно объясняет сложные темы и отвечает на вопросы после урока', status: 'APPROVED', createdAt: '2026-03-01' }];
-    case '/api/announcements':
+    case '/api/admin/announcements':
       return [{ id: 'a1', title: 'Собрание', content: 'Актовый зал', category: 'NEWS', publishedAt: '2026-01-02' }];
     default: break;
   }

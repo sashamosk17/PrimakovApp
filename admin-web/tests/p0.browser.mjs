@@ -36,7 +36,7 @@ async function open(t, { missing = false, demo = false, temporary = false, csv =
     }
     let status = 200, data = [];
     if (req.method() === 'GET') reads.push(new URL(req.url()));
-    if (pathname === '/api/announcements') {
+    if (pathname === '/api/admin/announcements') {
       if (unauthorized) status=401;
       data=Array.from({length:7},(_,i)=>({id:String(i),title:'Item '+i,content:'Text',category:'NEWS',publishedAt:'2026-01-02'}));
     }

@@ -1,5 +1,6 @@
 import request from "supertest";
 import express from "express";
+import { MockUserRepository } from "../../src/infrastructure/database/mock/MockUserRepository";
 import { announcementRoutes } from "../../src/presentation/routes/announcementRoutes";
 import { MockAnnouncementRepository } from "../../src/infrastructure/database/mock/MockAnnouncementRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
@@ -20,7 +21,7 @@ function createApp() {
   const repo = new MockAnnouncementRepository();
   const app = express();
   app.use(express.json());
-  app.use("/api/announcements", announcementRoutes(repo));
+  app.use("/api/announcements", announcementRoutes(repo, new MockUserRepository()));
   app.use(errorHandlerMiddleware);
   return { app, repo };
 }

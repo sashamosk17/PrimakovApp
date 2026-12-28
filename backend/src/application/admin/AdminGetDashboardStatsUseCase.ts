@@ -4,7 +4,7 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IRequestRepository, Request } from "../../domain/repositories/IRequestRepository";
 import { IRatingRepository } from "../../domain/repositories/IRatingRepository";
 import { ISessionRepository } from "../../domain/repositories/ISessionRepository";
-import { Announcement } from "../../domain/entities/Announcement";
+import { Announcement, isExpired } from "../../domain/entities/Announcement";
 import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncementRepository";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { Result } from "../../shared/Result";
@@ -139,7 +139,7 @@ export class AdminGetDashboardStatsUseCase {
         systemUptime: null,
       };
       const recentAnnouncements = this.announcementRepo
-        ? unwrap(await this.announcementRepo.getAll()).slice(0, RECENT_LIMIT)
+        ? unwrap(await this.announcementRepo.getAll()).filter((a) => !isExpired(a, new Date())).slice(0, RECENT_LIMIT)
         : [];
 
       return Result.ok({

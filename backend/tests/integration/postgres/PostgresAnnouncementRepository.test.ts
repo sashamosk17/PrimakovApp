@@ -57,6 +57,18 @@ describeWithDb("PostgresAnnouncementRepository (Postgres)", () => {
     expect((await repo.getById(announcement.id)).value).toEqual(announcement);
   });
 
+  it("аудитория и срок сохраняются, правятся и снимаются (BE-275)", async () => {
+    const targeted = await save(makeAnnouncement({
+      audienceRoles: ["TEACHER"], audienceClasses: ["10-А"], expiresOn: "2026-12-30",
+    }));
+    expect((await repo.getById(targeted.id)).value).toEqual(targeted);
+
+    await save({ ...targeted, audienceRoles: [], audienceClasses: [], expiresOn: undefined });
+
+    const cleared = (await repo.getById(targeted.id)).value!;
+    expect([cleared.audienceRoles, cleared.audienceClasses, cleared.expiresOn]).toEqual([undefined, undefined, undefined]);
+  });
+
   it("без content отдаёт description, без картинки — пустое значение", async () => {
     const { id } = await save(makeAnnouncement({ content: undefined, imageUrl: undefined }));
 

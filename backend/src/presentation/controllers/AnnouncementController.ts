@@ -2,7 +2,8 @@
  * Handles HTTP requests for announcement management
  */
 
-import { Request, Response, NextFunction } from "express";
+import { Response, NextFunction } from "express";
+import { AuthenticatedRequest } from "../types";
 import { GetAnnouncementsUseCase } from "../../application/announcement/GetAnnouncementsUseCase";
 import { GetAnnouncementByCategoryUseCase } from "../../application/announcement/GetAnnouncementByCategoryUseCase";
 import { respondWithError } from "./respondWithError";
@@ -13,9 +14,9 @@ export class AnnouncementController {
     private readonly getAnnouncementByCategoryUseCase: GetAnnouncementByCategoryUseCase
   ) {}
 
-  public getAnnouncements = async (req: Request, res: Response, next: NextFunction) => {
+  public getAnnouncements = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const result = await this.getAnnouncementsUseCase.execute();
+      const result = await this.getAnnouncementsUseCase.execute(req.user!);
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }
@@ -38,7 +39,7 @@ export class AnnouncementController {
     }
   };
 
-  public getByCategory = async (req: Request, res: Response, next: NextFunction) => {
+  public getByCategory = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const category = (req.params.category || req.query.category) as string;
       if (!category || typeof category !== "string") {
@@ -48,7 +49,7 @@ export class AnnouncementController {
         });
       }
 
-      const result = await this.getAnnouncementByCategoryUseCase.execute(category);
+      const result = await this.getAnnouncementByCategoryUseCase.execute(category, req.user!);
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }

@@ -269,6 +269,7 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   );
 
   // Announcements Management
+  router.get("/announcements", controller.getAnnouncements);
   router.post(
     "/announcements",
     validate(createAnnouncementSchema),

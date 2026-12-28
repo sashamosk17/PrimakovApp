@@ -419,8 +419,10 @@ Middleware смонтирован на `/api` до всех роутов (кро
 
 | Метод | Путь | Auth | Назначение |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/announcements` | Да (любая роль) | Получение списка всех актуальных объявлений |
+| `GET` | `/api/announcements` | Да (любая роль) | Объявления, которые положено видеть вызывающему: срок не прошёл, аудитория ему подходит (BE-275) |
 | `GET` | `/api/announcements/category/:category` | Да (любая роль) | Фильтрация объявлений (`ACADEMIC`, `EVENT`, `GENERAL`, `URGENT`, `Кампус` и др.) |
+
+Аудитория и срок (BE-275) проверяются на сервере в обоих маршрутах чтения. `audienceRoles` и `audienceClasses` складываются; оба пусты — видят все. Класс сверяется только у ученика, без учёта регистра и знаков (`10-А` = `10а`). `expiresOn` (`YYYY-MM-DD`) — последний день показа по Москве. Поля аудитории и срока эти маршруты не отдают. Администратор в приложении проходит тот же фильтр; все объявления он видит в панели.
 
 Создание объявлений — только через `POST /api/admin/announcements` (прежний `POST /api/announcements` был заглушкой без сохранения и удалён).
 
@@ -578,8 +580,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `DELETE`| `/api/admin/canteen/items/:id` | Да (Admin, Staff) | Удаление блюда из меню; неизвестный id и повторное удаление → `404` (BE-173) |
 | `POST` | `/api/admin/canteen/copy-week` | Да (Admin, Staff) | Копирование меню целой учебной недели (`fromWeekStart`, `toWeekStart`). Обе даты — разные понедельники `YYYY-MM-DD`, иначе `400 VALIDATION_ERROR`. Приём пищи, уже заведённый на целевую дату (даже скрытый), не меняется и не дублируется. Ответ: `copiedMenusCount`, `copiedItemsCount`, `skippedMenusCount` (BE-94) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
-| `POST` | `/api/admin/announcements` | Да (Admin) | Создание нового объявления администратором |
-| `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |
+| `GET` | `/api/admin/announcements` | Да (Admin) | Все объявления, включая истёкшие: `data[]` с `publishedAt`, `audienceRoles`, `audienceClasses`, `expiresOn`, `expired`; рядом `classes` — классы, где есть ученики (BE-275) |
+| `POST` | `/api/admin/announcements` | Да (Admin) | Создание объявления. Необязательные `audienceRoles` (роли), `audienceClasses` (до 100 имён по ≤ 50 знаков), `expiresOn` (не раньше сегодняшнего дня по Москве) (BE-275) |
+| `PUT` | `/api/admin/announcements/:id` | Да (Admin) | Редактирование существующего объявления (`audienceRoles: []` / `audienceClasses: []` снимают аудиторию, `expiresOn: null` — срок; прошедшая дата разрешена и скрывает объявление; Zod; `imageUrl` — только `https://`, как и при создании; лишнее поле или пустое тело → `400`, BE-93) |
 | `DELETE`| `/api/admin/announcements/:id` | Да (Admin) | Мягкое удаление объявления (`deleted_at`): исчезает из всех чтений; повтор и несуществующий id → `200` (BE-110) |
 | `POST` | `/api/admin/grades/import` | Да (Admin) | Пакетный импорт ведомости оценок МЭШ из CSV |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Полная ведомость вечерней переклички пансиона (какие отметки засчитываются — см. 2.14) |

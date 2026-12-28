@@ -108,7 +108,7 @@ function Workspace() {
   const [weeklyActivity, setWeeklyActivity] = useState<ActivityPoint[]>(() => isDemoMode ? MOCK_WEEKLY_ACTIVITY : []);
   const [recentRequests, setRecentRequests] = useState<ServiceRequest[]>(() => isDemoMode ? MOCK_REQUESTS : []);
   const [recentAnnouncements, setRecentAnnouncements] = useState<Announcement[]>([]);
-  const { announcements, setAnnouncements, handleCreateAnnouncement, handleUpdateAnnouncement,
+  const { announcements, classes: announcementClasses, setAnnouncements, handleCreateAnnouncement, handleUpdateAnnouncement,
     handleDeleteAnnouncement, failed: announcementsFailed, retry: retryAnnouncements } =
     useAnnouncements(Boolean(token) && activeTab === "announcements", isDemoMode);
 
@@ -1016,6 +1016,7 @@ function Workspace() {
               <AnnouncementsView
                 isDemoMode={isDemoMode}
                 announcements={announcements}
+                classes={announcementClasses}
                 onCreateAnnouncement={handleCreateAnnouncement}
                 onUpdateAnnouncement={handleUpdateAnnouncement}
                 onDeleteAnnouncement={handleDeleteAnnouncement}

@@ -2,6 +2,7 @@ import { IAnnouncementRepository } from "../../domain/repositories/IAnnouncement
 import { Announcement } from "../../domain/entities/Announcement";
 import { Result } from "../../shared/Result";
 import { storageFailure } from "../../shared/storageFailure";
+import { Role } from "../../shared/types";
 
 export interface UpdateAnnouncementInput {
   id: string;
@@ -10,6 +11,10 @@ export interface UpdateAnnouncementInput {
   content?: string;
   description?: string;
   imageUrl?: string;
+  audienceRoles?: Role[];
+  audienceClasses?: string[];
+  /** null — снять срок. */
+  expiresOn?: string | null;
 }
 
 export class UpdateAnnouncementUseCase {
@@ -52,6 +57,10 @@ export class UpdateAnnouncementUseCase {
     if (input.imageUrl !== undefined) {
       announcement.imageUrl = input.imageUrl;
     }
+
+    if (input.audienceRoles !== undefined) announcement.audienceRoles = input.audienceRoles;
+    if (input.audienceClasses !== undefined) announcement.audienceClasses = input.audienceClasses;
+    if (input.expiresOn !== undefined) announcement.expiresOn = input.expiresOn ?? undefined;
 
     const saveRes = await this.announcementRepo.save(announcement);
     if (saveRes.isFailure) {

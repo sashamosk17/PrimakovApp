@@ -203,7 +203,6 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "ann.published": "Опубликованные объявления",
     "ann.delete": "Удалить новость",
     "ann.category": "Категория",
-    "ann.visibility": "Увидят все",
     "ann.publishBtn": "Опубликовать",
 
     // Schedule
@@ -569,7 +568,6 @@ const translations: Record<AdminLanguage, Record<string, string>> = {
     "ann.published": "Published Announcements",
     "ann.delete": "Delete Notice",
     "ann.category": "Category",
-    "ann.visibility": "Visible to everyone",
     "ann.publishBtn": "Publish Now",
 
     // Schedule
