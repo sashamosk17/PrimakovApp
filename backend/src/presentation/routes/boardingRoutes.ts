@@ -9,18 +9,24 @@ import { validate, validateParams, validateQuery } from "../middleware/validatio
 import {
   boardingCheckInSchema,
   createLeaveRequestSchema,
+  departureExportQuerySchema,
+  departureHistoryQuerySchema,
+  departureMarkSchema,
   leaveRequestIdParamsSchema,
   leaveRequestsQuerySchema,
   updateLeaveRequestStatusSchema,
 } from "../../domain/validation/boardingSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { BoardingDepartureController } from "../controllers/BoardingDepartureController";
+import { ISpreadsheet } from "../../domain/spreadsheet/ISpreadsheet";
 
 export function boardingRoutes(
   boardingRepository: IBoardingRepository,
   auditRepository?: IAuditRepository,
   settings?: BoardingSettings,
-  notifyLeaveDecision?: NotifyLeaveDecisionUseCase
+  notifyLeaveDecision?: NotifyLeaveDecisionUseCase,
+  spreadsheet?: ISpreadsheet
 ): Router {
   const router = Router();
   const controller = new BoardingController(boardingRepository, auditRepository, settings, notifyLeaveDecision);
@@ -65,6 +71,24 @@ export function boardingRoutes(
     validate(updateLeaveRequestStatusSchema),
     asyncHandler(controller.updateLeaveRequestStatus)
   );
+
+  // Отметки «уехал / не уехал» и их история (BE-285). Без writeRateLimiter: вечером отмечают весь пансион подряд
+  const departures = new BoardingDepartureController(boardingRepository, auditRepository);
+  router.post("/admin/departures", boardingStaffOnly, validate(departureMarkSchema), asyncHandler(departures.mark));
+  router.get(
+    "/admin/departures",
+    boardingStaffOnly,
+    validateQuery(departureHistoryQuerySchema),
+    asyncHandler(departures.history)
+  );
+  if (spreadsheet) {
+    router.get(
+      "/admin/departures/export",
+      boardingStaffOnly,
+      validateQuery(departureExportQuerySchema),
+      asyncHandler(departures.exportXlsx(spreadsheet))
+    );
+  }
 
   return router;
 }

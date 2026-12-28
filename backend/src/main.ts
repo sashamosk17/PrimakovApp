@@ -281,7 +281,13 @@ async function startServer() {
     }));
     app.use(
       "/api/boarding",
-      boardingRoutes(boardingRepository, auditRepository, { hours: boardingHours, campus: getCampusZone() }, notifyLeaveDecision)
+      boardingRoutes(
+        boardingRepository,
+        auditRepository,
+        { hours: boardingHours, campus: getCampusZone() },
+        notifyLeaveDecision,
+        new XlsxSpreadsheet()
+      )
     );
     app.use(
       "/api/admin",

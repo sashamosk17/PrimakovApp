@@ -531,6 +531,12 @@
 
 ---
 
+#### Таблица `boarding_departure_marks` (отметки «уехал / не уехал», BE-285)
+
+Записи только добавляются. Колонки: `id`, `student_id` (→ `users`, `ON DELETE CASCADE`), `group_name` (класс на момент отметки), `departed`, `marked_by` (→ `users`, `ON DELETE SET NULL`), `marked_at`. Индексы: по времени, по ученику и времени, по автору.
+
+---
+
 ### 2.19. Таблица `requests` (Заявки Service Desk / Helpdesk кампуса)
 Миграции: `028_CreateServiceRequestsTable.sql`, `029_SeedComprehensiveSyntheticData.sql`.
 
@@ -637,4 +643,5 @@
 | `064` | `064_AddAnnouncementAudience.sql` | BE-275: аудитория (`audience_roles`, `audience_classes`) и срок (`expires_on`) объявлений. |
 | `065` | `065_AddAnnouncementEnglish.sql` | BE-276: английские заголовок и текст объявления (`title_en`, `content_en`, оба NULL). |
 | `066` | `066_AddQuoteEnglish.sql` | BE-283: английские текст и автор цитаты (`text_en`, `author_en`, оба NULL). |
+| `067` | `067_CreateBoardingDepartureMarks.sql` | BE-285: история отметок «уехал / не уехал». |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

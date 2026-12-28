@@ -729,6 +729,9 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (какие отметки засчитываются — ниже) |
 | `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за период (`?status=&days=&limit=`, BE-81, BE-183) |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
+| `POST` | `/api/boarding/admin/departures` | Да (Staff/Admin) | Отметка «уехал / не уехал» `{ studentId, departed }` → `201`; не воспитанник пансиона → `404` (BE-285) |
+| `GET` | `/api/boarding/admin/departures` | Да (Staff/Admin) | История отметок, новые первыми: `from`, `to`, `group`, `limit`; ответ `{ from, to, items, truncated }` |
+| `GET` | `/api/boarding/admin/departures/export` | Да (Staff/Admin) | Та же выборка в `.xlsx` (`lang` — `ru`/`en`), `Cache-Control: no-store` |
 
 Валидация мутаций (Zod, `backend/src/domain/validation/boardingSchemas.ts`, BE-26). Все тела `.strict()`: лишние поля (`studentId`, `status` и т.п.) → `400 VALIDATION_ERROR`. RBAC проверяется до валидации (STUDENT на `PATCH` получает 403). `POST /check-in` и `/leave-request` доступны только STUDENT, остальным ролям — 403 (BE-78). Служебные маршруты `/admin/*` пансиона закрыты `requireRoles("STAFF", "ADMIN", "SUPERADMIN")` (BE-24a): STUDENT и TEACHER получают 403 (BE-83), STAFF видит всех воспитанников; отдельного эндпоинта нарушений комендантского часа нет — отсутствующие после отбоя видны в реестре `/admin/roster`, сами нарушения воркер пишет в журнал аудита (доступен только ADMIN/SUPERADMIN). Тест — `backend/tests/api/boardingStaffAccess.test.ts`.
 
@@ -738,6 +741,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST /leave-request` | `departureDate`, `returnDate` — обязательные строки до 50 символов (как `VARCHAR(50)` в БД) в формате ISO 8601: `YYYY-MM-DD` или дата со временем (час 00–23, BE-207), без смещения — московское время; `returnDate` позже `departureDate` (дата без времени — до конца дня); возвращение в будущем, выезд не позже чем через 180 дней, длительность не больше 100 дней (BE-206) и не меньше часа, а если выезд уже начался — не меньше часа от момента подачи (BE-232); `transportType` — `SHUTTLE` / `PARENTS` / `INDEPENDENT`; `guardianConfirmed` — boolean, необязателен. |
 | `GET /admin/leave-requests` (query) | `status` — `PENDING` / `APPROVED` / `REJECTED`, необязателен; `days` — целое 1…365, по умолчанию 30; `limit` — целое 1…100, по умолчанию 100. |
 | `PATCH /admin/leave-requests/:id/status` | `:id` — UUID (иначе 400); тело — только `status`: `APPROVED` или `REJECTED`. |
+| `POST /admin/departures` | `studentId` — UUID, `departed` — boolean. Время и автора задаёт сервер, лишние поля → 400. |
+| `GET /admin/departures[/export]` (query) | `from`, `to` — московские дни `YYYY-MM-DD`, обе границы включены, период до 366 дней; без `to` — по сегодня, без `from` — 30 дней. `group` — класс на момент отметки. `limit` 1…1000, по умолчанию 200 (только список). В выгрузке не больше 5000 строк, иначе `400 EXPORT_TOO_LARGE`. |
 
 Каждое заявление содержит `studentName` («Фамилия Имя»); у удалённой учётки поля нет (BE-258).
 
@@ -756,6 +761,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 `hasActiveLeave` в `GET /admin/roster` и `activeLeave` в `GET /my-status` учитывают только действующий отъезд: заявление `APPROVED`, выезд уже наступил, возвращение — ещё нет (BE-82). Время без часового пояса считается московским, дата возвращения без времени — до конца дня. Ученик, не отметившийся после возвращения, снова попадает в нарушения комендантского часа. Правило — `WeekendLeaveRequest.isActiveAt()`, тест — `backend/tests/unit/WeekendLeaveRequest.test.ts`.
 
 Сбой БД при чтении `GET /admin/roster` и `GET /admin/leave-requests` → `500 INTERNAL_ERROR` без текста ошибки БД, причина — в серверном логе (BE-80). Тест — `backend/tests/api/boardingReadErrors.test.ts`.
+
+Отметки «уехал / не уехал» только добавляются: исправление — новая запись, прежние не меняются (BE-285). `GET /admin/roster` отдаёт поле `departure` (`departed`, `markedAt`, `markedByName`) — последнюю отметку за сегодняшний московский день. В журнал пишутся `BOARDING_DEPARTURE_MARKED` (без имени и id ученика) и `BOARDING_DEPARTURES_EXPORTED` (применённый период, класс и число строк).
 
 ### 2.14а. Модуль уведомлений (`/api/notifications`, BE-176)
 Реализация: [notificationRoutes.ts](../backend/src/presentation/routes/notificationRoutes.ts) | [NotificationController.ts](../backend/src/presentation/controllers/NotificationController.ts)
@@ -801,7 +808,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | `GET /api/requests/:id/comments` | только своей заявки, иначе 404; без имён | только своей заявки, иначе 404; без имён | 200 | 200 | BE-131 |
 | Заявки (admin-web) | STAFF входит в панель и видит только «Заявки»: `GET /api/requests/active` + `PATCH /api/requests/:id/status`; `/api/admin/requests*` ему закрыт | вход закрыт | вход закрыт | только очередь | все разделы | BE-76 |
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
-| Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status` | 403 | 403 | 200 | 200 | BE-24a, BE-83 |
+| Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status`, `GET`/`POST /api/boarding/admin/departures[/export]` | 403 | 403 | 200 | 200 | BE-24a, BE-83, BE-285 |
 | Пансион (ученик) | `POST /api/boarding/check-in`, `POST /api/boarding/leave-request` | 200 | 403 | 403 | 403 | BE-78 |
 | Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200, уроки без ДЗ | 200 | BE-24e, BE-96 |
 | Объявления (чтение) | `GET /api/announcements`, `GET /api/announcements/category/:category` | 200 | 200 | 200 | 200 | BE-24e |

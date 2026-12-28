@@ -52,6 +52,10 @@
 | backend/src/application/story/storyImport.ts, storyImportSheet.ts | Импорт историй: шаблон, проверка строки, ключ повтора. | `storyImport()` |
 | backend/src/application/quote/quoteImport.ts, quoteImportSheet.ts | BE-283: импорт цитат. | `quoteImport()` |
 | backend/src/application/house/houseImport.ts, houseImportSheet.ts | BE-284: импорт баллов Лиги домов из Excel. | `houseImport()` |
+| backend/src/application/boarding/MarkDepartureUseCase.ts, GetDepartureHistoryUseCase.ts, departureSheet.ts, recordBoardingAudit.ts | BE-285: отметки отъезда, их история, лист выгрузки, запись в журнал. | `MarkDepartureUseCase`, `GetDepartureHistoryUseCase` |
+| backend/src/domain/entities/BoardingDeparture.ts, presentation/controllers/BoardingDepartureController.ts | BE-285: тип отметки и обработчики `/api/boarding/admin/departures`. | `BoardingDepartureController` |
+| admin-web/src/components/boarding/DepartureMark.tsx, DepartureHistory.tsx | BE-285: кнопки отметки и вкладка истории. | — |
+| backend/tests/api/boardingDepartures.test.ts, admin-web/tests/boarding-history.browser.mjs | BE-285: тесты. | — |
 | backend/tests/api/quoteBilingual.test.ts, admin-web/tests/quote-import.browser.mjs | BE-283: два языка и импорт цитат. | — |
 | admin-web/src/components/ExcelImportDialog.tsx, src/api/importApi.ts | Диалог импорта из Excel. | — |
 | backend/tests/api/storyImport.test.ts, admin-web/tests/story-import.browser.mjs | BE-279: проверки импорта. | — |

@@ -928,4 +928,64 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await expect(repo.getStudentNames([])).resolves.toEqual(new Map());
     });
   });
+
+  describe("отметки «уехал / не уехал» (BE-285)", () => {
+    const mark = (departed: boolean, at: string, id = studentId) => ({
+      id: randomUUID(),
+      studentId: id,
+      departed,
+      markedBy: staffId,
+      markedAt: new Date(at),
+    });
+    const all = { since: new Date("2026-10-01T00:00:00Z"), before: new Date("2026-10-10T00:00:00Z"), limit: 100 };
+
+    beforeEach(async () => {
+      staffId = await insertUser(db.pool, { role: "STAFF", lastName: "Петрова", firstName: "Ольга", boarding: false });
+    });
+
+    it("добавляет записи, не меняя прежние, и отдаёт их от новых к старым с именами", async () => {
+      await repo.addDepartureMark(mark(true, "2026-10-02T13:00:00Z"));
+      const second = await repo.addDepartureMark(mark(false, "2026-10-02T14:00:00Z"));
+
+      expect(second).toMatchObject({ studentName: "Петров Иван", groupName: "10-А", markedByName: "Петрова Ольга" });
+      const found = await repo.findDepartures(all);
+      expect(found.map((d) => d.departed)).toEqual([false, true]);
+    });
+
+    it.each([
+      ["не живёт в пансионе", { boarding: false }],
+      ["не ученик", { role: "TEACHER" }],
+      ["удалён", { deleted: true }],
+    ])("не отмечает того, кто %s", async (_name, options) => {
+      const other = await insertUser(db.pool, options);
+      await expect(repo.addDepartureMark(mark(true, "2026-10-02T13:00:00Z", other))).resolves.toBeNull();
+      await expect(repo.findDepartures(all)).resolves.toEqual([]);
+    });
+
+    it("фильтрует по периоду [since, before), классу на момент отметки и лимиту", async () => {
+      await repo.addDepartureMark(mark(true, "2026-10-02T13:00:00Z"));
+      await db.pool.query("UPDATE users SET group_name = '11-А' WHERE id = $1", [studentId]);
+      await repo.addDepartureMark(mark(false, "2026-10-03T13:00:00Z"));
+
+      await expect(repo.findDepartures({ ...all, groupName: "10-А" })).resolves.toHaveLength(1);
+      await expect(
+        repo.findDepartures({ ...all, since: new Date("2026-10-02T13:00:00Z"), before: new Date("2026-10-03T13:00:00Z") })
+      ).resolves.toHaveLength(1);
+      await expect(repo.findDepartures({ ...all, limit: 1 })).resolves.toHaveLength(1);
+    });
+
+    it("реестр берёт последнюю отметку только за сегодняшний московский день", async () => {
+      await repo.addDepartureMark(mark(true, "2026-10-02T13:00:00Z"));
+      const departure = async (now: string) =>
+        (await repo.getBoardingRoster(SINCE, new Date(now))).find((r) => r.studentId === studentId)!.departure;
+
+      await expect(departure("2026-10-02T20:00:00Z")).resolves.toEqual({
+        departed: true,
+        markedAt: "2026-10-02T13:00:00.000Z",
+        markedByName: "Петрова Ольга",
+      });
+      // 00:30 3 октября по Москве
+      await expect(departure("2026-10-02T21:30:00Z")).resolves.toBeUndefined();
+    });
+  });
 });

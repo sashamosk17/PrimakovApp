@@ -11,12 +11,26 @@ import {
   LeaveDecisionOutcome,
   LeaveRequestFilter,
 } from "../../../domain/repositories/IBoardingRepository";
+import { BoardingDeparture, DepartureFilter, NewDepartureMark } from "../../../domain/entities/BoardingDeparture";
+import { moscowDateKey, moscowWallTime } from "../../../shared/utils/moscowTime";
 
 export class MockBoardingRepository implements IBoardingRepository {
   private checkIns: BoardingCheckIn[] = [];
   private leaveRequests: WeekendLeaveRequest[] = [];
   /** id заявки → решила ли её система. */
   private unnotified = new Map<string, boolean>();
+  /** Новые первыми. */
+  private departures: BoardingDeparture[] = [];
+  private boarders = new Map<string, { name: string; groupName: string }>();
+  private staffNames = new Map<string, string>();
+
+  addBoardingStudent(id: string, name: string, groupName: string): void {
+    this.boarders.set(id, { name, groupName });
+  }
+
+  setStaffName(id: string, name: string): void {
+    this.staffNames.set(id, name);
+  }
 
   async checkIn(checkIn: BoardingCheckIn): Promise<void> {
     this.checkIns.push(checkIn);
@@ -111,7 +125,7 @@ export class MockBoardingRepository implements IBoardingRepository {
 
   async getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]> {
     // Demo student while nobody has ever checked in.
-    if (this.checkIns.length === 0) {
+    if (this.checkIns.length === 0 && this.boarders.size === 0) {
       return [
         {
           studentId: "student-b-1",
@@ -125,24 +139,55 @@ export class MockBoardingRepository implements IBoardingRepository {
       ];
     }
 
-    const studentIds = [...new Set(this.checkIns.map((c) => c.studentId))];
+    const studentIds = [...new Set([...this.boarders.keys(), ...this.checkIns.map((c) => c.studentId)])];
+    const today = moscowWallTime(moscowDateKey(now), "00:00");
     return studentIds.map((studentId) => {
       const latest = this.checkIns
         .filter((c) => c.studentId === studentId && c.checkInTime >= checkedInSince)
         .sort((a, b) => b.checkInTime.getTime() - a.checkInTime.getTime())[0];
       return {
         studentId,
-        studentName: "Ученик Пансиона",
-        groupName: "10А",
+        studentName: this.boarders.get(studentId)?.name ?? "Ученик Пансиона",
+        groupName: this.boarders.get(studentId)?.groupName ?? "10А",
         status: latest?.status ?? "ABSENT",
         lastCheckInTime: latest?.checkInTime.toISOString(),
         campusPresence: latest?.campusPresence,
         hasActiveLeave: this.leaveRequests.some((l) => l.studentId === studentId && l.isActiveAt(now)),
+        departure: this.departureSince(studentId, today),
       };
     });
   }
 
+  private departureSince(studentId: string, since: Date): BoardingRosterItem["departure"] {
+    const mark = this.departures.find((d) => d.studentId === studentId && d.markedAt >= since);
+    if (!mark) return undefined;
+    return { departed: mark.departed, markedAt: mark.markedAt.toISOString(), markedByName: mark.markedByName };
+  }
+
+  async addDepartureMark(mark: NewDepartureMark): Promise<BoardingDeparture | null> {
+    const student = this.boarders.get(mark.studentId);
+    if (!student) return null;
+    const saved: BoardingDeparture = {
+      ...mark,
+      studentName: student.name,
+      groupName: student.groupName,
+      markedByName: this.staffNames.get(mark.markedBy) ?? null,
+    };
+    this.departures.unshift(saved);
+    return saved;
+  }
+
+  async findDepartures({ since, before, groupName, limit }: DepartureFilter): Promise<BoardingDeparture[]> {
+    return this.departures
+      .filter((d) => d.markedAt >= since && d.markedAt < before && (!groupName || d.groupName === groupName))
+      .sort((a, b) => b.markedAt.getTime() - a.markedAt.getTime())
+      .slice(0, limit);
+  }
+
   clear(): void {
+    this.departures = [];
+    this.boarders.clear();
+    this.staffNames.clear();
     this.checkIns = [];
     this.leaveRequests = [];
     this.unnotified.clear();

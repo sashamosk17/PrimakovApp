@@ -663,6 +663,16 @@ function Workspace() {
     await loadBoardingData();
   };
 
+  const handleMarkDeparture = async (studentId: string, departed: boolean) => {
+    if (isDemoMode) {
+      const departure = { departed, markedAt: new Date().toISOString(), markedByName: null };
+      setBoardingRoster((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, departure } : r)));
+      return;
+    }
+    await apiClient.post("/boarding/admin/departures", { studentId, departed }, { silent: true });
+    await loadBoardingData();
+  };
+
   const handleModerateRating = async (id: string, status: "APPROVED" | "HIDDEN") => {
     if (isDemoMode) {
       setRatings((prev) =>
@@ -1066,6 +1076,8 @@ function Workspace() {
                 leaveRequests={boardingLeaves}
                 onUpdateLeaveStatus={handleUpdateLeaveStatus}
                 onRefresh={loadBoardingData}
+                onMarkDeparture={handleMarkDeparture}
+                isDemoMode={isDemoMode}
               />
             )}
 

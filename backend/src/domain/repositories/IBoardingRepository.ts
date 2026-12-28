@@ -1,4 +1,5 @@
 import { BoardingCheckIn } from "../entities/BoardingCheckIn";
+import { BoardingDeparture, DepartureFilter, NewDepartureMark } from "../entities/BoardingDeparture";
 import { CampusPresence } from "../value-objects/CampusZone";
 import { LeaveCreationRefusal, LeaveStatus, WeekendLeaveRequest } from "../entities/WeekendLeaveRequest";
 
@@ -19,6 +20,8 @@ export interface BoardingRosterItem {
   campusPresence?: CampusPresence;
   hasActiveLeave: boolean;
   transportType?: string;
+  /** Последняя отметка «уехал / не уехал» за сегодняшний московский день; нет — не отмечали. */
+  departure?: { departed: boolean; markedAt: string; markedByName: string | null };
 }
 
 export type LeaveCreationOutcome = "CREATED" | LeaveCreationRefusal;
@@ -83,5 +86,9 @@ export interface IBoardingRepository {
   markDecisionsNotified(requestIds: string[]): Promise<void>;
   /** Status, check-in time and `campusPresence` come from the latest check-in not older than `checkedInSince`; `hasActiveLeave` is true only during the leave at `now`. */
   getBoardingRoster(checkedInSince: Date, now: Date): Promise<BoardingRosterItem[]>;
+  /** Добавляет запись, прежние не трогает. null — ученик не воспитанник пансиона. */
+  addDepartureMark(mark: NewDepartureMark): Promise<BoardingDeparture | null>;
+  /** От новых к старым. */
+  findDepartures(filter: DepartureFilter): Promise<BoardingDeparture[]>;
 }
 

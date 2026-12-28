@@ -1,5 +1,7 @@
 import { Icon } from "../components/ui/Icon";
 import React, { useState, useMemo } from "react";
+import { DepartureHistory } from "../components/boarding/DepartureHistory";
+import { DepartureMark } from "../components/boarding/DepartureMark";
 import type { BoardingRosterItem, WeekendLeaveRequest } from "../types";
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -9,6 +11,8 @@ interface BoardingViewProps {
   leaveRequests: WeekendLeaveRequest[];
   onUpdateLeaveStatus: (requestId: string, status: "APPROVED" | "REJECTED") => Promise<void>;
   onRefresh: () => Promise<void>;
+  onMarkDeparture: (studentId: string, departed: boolean) => Promise<void>;
+  isDemoMode: boolean;
 }
 
 export const BoardingView: React.FC<BoardingViewProps> = ({
@@ -16,10 +20,13 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
   leaveRequests,
   onUpdateLeaveStatus,
   onRefresh,
+  onMarkDeparture,
+  isDemoMode,
 }) => {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
-  const [activeTab, setActiveTab] = useState<"roster" | "leaves">("roster");
+  const [activeTab, setActiveTab] = useState<"roster" | "leaves" | "history">("roster");
+  const [reloadKey, setReloadKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
 
@@ -81,7 +88,10 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
         </div>
 
         <button
-          onClick={() => onRefresh()}
+          onClick={() => {
+            setReloadKey((n) => n + 1);
+            onRefresh();
+          }}
           className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs cursor-pointer transition-colors"
         >
           <Icon className="text-base" name="refresh" />
@@ -151,9 +161,30 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
             <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
           )}
         </button>
+
+        <button
+          onClick={() => setActiveTab("history")}
+          className={`pb-3 text-sm font-bold flex items-center gap-2 cursor-pointer transition-colors relative ${
+            activeTab === "history"
+              ? "text-primary border-b-2 border-primary"
+              : "text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <Icon className="text-lg" name="history" />
+          {t("boarding.tabHistory")}
+        </button>
       </div>
 
+      {activeTab === "history" && (
+        <DepartureHistory
+          groups={roster.map((r) => r.groupName)}
+          isDemoMode={isDemoMode}
+          reloadKey={reloadKey}
+        />
+      )}
+
       {/* Search Input */}
+      {activeTab !== "history" && (
       <div className="flex justify-between items-center bg-surface-container-lowest p-4 rounded-2xl border border-slate-100 shadow-xs">
         <div className="relative w-80">
           <input
@@ -166,6 +197,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
           <Icon className="absolute left-2.5 top-2.5 text-slate-400 text-sm" name="search" />
         </div>
       </div>
+      )}
 
       {/* Tab 1: Roster Table */}
       {activeTab === "roster" && (
@@ -180,6 +212,7 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
                   <th className="py-3 px-4">{t("boarding.colStatus")}</th>
                   <th className="py-3 px-4">{t("boarding.colTime")}</th>
                   <th className="py-3 px-4">{t("boarding.colWeekendPass")}</th>
+                  <th className="py-3 px-4">{t("boarding.colDeparture")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -234,6 +267,9 @@ export const BoardingView: React.FC<BoardingViewProps> = ({
                         ) : (
                           <span className="text-[11px] text-slate-400">—</span>
                         )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <DepartureMark student={r} onMark={onMarkDeparture} />
                       </td>
                     </tr>
                   );

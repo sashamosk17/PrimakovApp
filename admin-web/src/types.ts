@@ -275,6 +275,18 @@ export interface BoardingRosterItem {
   lastCheckInTime?: string;
   hasActiveLeave: boolean;
   transportType?: string;
+  /** Последняя отметка «уехал / не уехал» за сегодня; нет — не отмечали. */
+  departure?: { departed: boolean; markedAt: string; markedByName: string | null };
+}
+
+export interface BoardingDeparture {
+  id: string;
+  studentId: string;
+  studentName: string;
+  groupName: string;
+  departed: boolean;
+  markedByName: string | null;
+  markedAt: string;
 }
 
 export interface WeekendLeaveRequest {
