@@ -307,6 +307,7 @@ async function startServer() {
         deadlineRepository,
         notifySubstitution,
         indoorMapRepository,
+        spreadsheet: new XlsxSpreadsheet(),
         demoMode,
       })
     );

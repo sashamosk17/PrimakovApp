@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient } from "../../api/client";
+import { downloadXlsx } from "../../api/downloadXlsx";
 import { logFailure } from "../../app/logFailure";
 import type { BoardingDeparture } from "../../types";
 import { useToast } from "../../context/ToastContext";
@@ -25,17 +26,6 @@ interface Loaded {
   items: BoardingDeparture[];
   truncated: boolean;
   failed: boolean;
-}
-
-/** Файл ответа приходит как Blob, и текст ошибки тоже. */
-async function errorCode(error: unknown): Promise<string | undefined> {
-  const data = (error as { response?: { data?: unknown } }).response?.data;
-  if (!(data instanceof Blob)) return undefined;
-  try {
-    return JSON.parse(await data.text()).error?.code;
-  } catch {
-    return undefined;
-  }
 }
 
 export function DepartureHistory({ groups, isDemoMode, reloadKey }: Props) {
@@ -72,26 +62,13 @@ export function DepartureHistory({ groups, isDemoMode, reloadKey }: Props) {
   }, [request, isDemoMode]);
 
   const download = async () => {
-    try {
-      setIsExporting(true);
-      const { data } = await apiClient.get(`${URL_PATH}/export`, {
-        params: { ...filters, lang: language },
-        responseType: "blob",
-        silent: true,
-      });
-      const url = URL.createObjectURL(data);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "boarding-departures.xlsx";
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      logFailure("departure export", error);
-      const tooLarge = (await errorCode(error)) === "EXPORT_TOO_LARGE";
-      showToast(t(tooLarge ? "boarding.exportTooLarge" : "boarding.exportError"), "error");
-    } finally {
-      setIsExporting(false);
+    setIsExporting(true);
+    const result = await downloadXlsx(`${URL_PATH}/export`, { ...filters, lang: language }, "boarding-departures.xlsx");
+    if (!result.ok) {
+      logFailure("departure export", result.error);
+      showToast(t(result.tooLarge ? "boarding.exportTooLarge" : "boarding.exportError"), "error");
     }
+    setIsExporting(false);
   };
 
   const field = "block mt-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-700";

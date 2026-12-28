@@ -54,6 +54,8 @@
 | backend/src/application/house/houseImport.ts, houseImportSheet.ts | BE-284: импорт баллов Лиги домов из Excel. | `houseImport()` |
 | backend/src/application/boarding/MarkDepartureUseCase.ts, GetDepartureHistoryUseCase.ts, departureSheet.ts, recordBoardingAudit.ts | BE-285: отметки отъезда, их история, лист выгрузки, запись в журнал. | `MarkDepartureUseCase`, `GetDepartureHistoryUseCase` |
 | backend/src/domain/entities/BoardingDeparture.ts, presentation/controllers/BoardingDepartureController.ts | BE-285: тип отметки и обработчики `/api/boarding/admin/departures`. | `BoardingDepartureController` |
+| backend/src/application/audit/describeAudit.ts, ExportAuditLogsUseCase.ts, presentation/controllers/AuditLogController.ts | BE-288: подписи действий и объектов журнала RU/EN, лист выгрузки, обработчики `/api/admin/audit-logs*`. | `describeAudit`, `ExportAuditLogsUseCase`, `AuditLogController` |
+| admin-web/src/api/downloadXlsx.ts | Скачивание Excel с сервера с разбором `EXPORT_TOO_LARGE`. | `downloadXlsx` |
 | admin-web/src/components/boarding/DepartureMark.tsx, DepartureHistory.tsx | BE-285: кнопки отметки и вкладка истории. | — |
 | backend/tests/api/boardingDepartures.test.ts, admin-web/tests/boarding-history.browser.mjs | BE-285: тесты. | — |
 | backend/tests/api/quoteBilingual.test.ts, admin-web/tests/quote-import.browser.mjs | BE-283: два языка и импорт цитат. | — |

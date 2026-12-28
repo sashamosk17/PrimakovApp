@@ -449,6 +449,9 @@ export const MOCK_LEAVE_REQUESTS: WeekendLeaveRequest[] = [
 export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   {
     id: "audit-1",
+    actionText: "Изменение расписания",
+    objectText: "Урок «Математика», 10-А",
+    changesText: "",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",
@@ -465,6 +468,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-2",
+    actionText: "Изменение заявки",
+    objectText: "Заявка «Проектор»: не включается",
+    changesText: "статус: в работе",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",
@@ -481,6 +487,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-3",
+    actionText: "Создание пользователя",
+    objectText: "Пользователь: Иванов Пётр",
+    changesText: "роль: ученик",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",
@@ -496,6 +505,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-4",
+    actionText: "Решение по заявке на выезд",
+    objectText: "Выезд ученика: Волков Артём",
+    changesText: "новая → одобрено",
     userId: "usr-admin-2",
     userEmail: "dean@primakov.school",
     userName: "Татьяна Воронина",
@@ -512,6 +524,9 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   },
   {
     id: "audit-5",
+    actionText: "Изменение меню столовой",
+    objectText: "Меню на 28.12.2026, обед",
+    changesText: "",
     userId: "usr-admin-1",
     userEmail: "admin@primakov.school",
     userName: "Александр Москалевич",

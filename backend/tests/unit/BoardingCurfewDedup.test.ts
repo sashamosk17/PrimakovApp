@@ -137,6 +137,8 @@ describe("BoardingCurfewWorker: one violation per student per night", () => {
       getRecent: (o) => auditRepo.getRecent(o),
       count: (o) => auditRepo.count(o),
       deleteOlderThan: (c) => auditRepo.deleteOlderThan(c),
+      getFilterOptions: () => auditRepo.getFilterOptions(),
+      getSubjects: (ids) => auditRepo.getSubjects(ids),
     };
     const worker = newWorker(flakyAudit);
     clock = new Date("2026-12-08T19:00:00Z");

@@ -30,7 +30,12 @@ import {
   teacherSubjectParamsSchema,
   userIdParamsSchema,
 } from "../../domain/validation/adminParamsSchemas";
-import { adminUsersQuerySchema, auditLogsQuerySchema } from "../../domain/validation/adminQuerySchemas";
+import {
+  adminUsersQuerySchema,
+  auditExportQuerySchema,
+  auditFilterOptionsQuerySchema,
+  auditLogsQuerySchema,
+} from "../../domain/validation/adminQuerySchemas";
 import { dateParamsSchema, profileQuerySchema } from "../../domain/validation/readParamsSchemas";
 import { adminUpdateRequestSchema, requestIdParamsSchema, requestListQuerySchema } from "../../domain/validation/requestSchemas";
 import { importMapQuerySchema, mapVersionIdParamsSchema, rollbackMapQuerySchema } from "../../domain/validation/campusSchemas";
@@ -57,6 +62,8 @@ import { authMiddleware } from "../middleware/authMiddleware";
 import { requireRoles } from "../middleware/rbacMiddleware";
 import { BoardingHours } from "../../application/boarding/curfewClock";
 import { createAuditMiddleware } from "../middleware/auditMiddleware";
+import { AuditLogController } from "../controllers/AuditLogController";
+import { ISpreadsheet } from "../../domain/spreadsheet/ISpreadsheet";
 import { validate, validateParams, validateQuery } from "../middleware/validationMiddleware";
 
 export interface AdminRoutesDependencies {
@@ -77,6 +84,8 @@ export interface AdminRoutesDependencies {
   sessionRepository?: ISessionRepository;
   /** Без него маршрутов планов этажей нет. */
   indoorMapRepository?: IIndoorMapRepository;
+  /** Без него нет выгрузки журнала в Excel. */
+  spreadsheet?: ISpreadsheet;
   /** Разрешает публикацию демонстрационных планов. */
   demoMode?: boolean;
 }
@@ -169,7 +178,19 @@ export function adminRoutes(deps: AdminRoutesDependencies): Router {
   router.get("/dashboard", controller.getDashboard);
 
   // Audit Logs (Security & Compliance)
-  router.get("/audit-logs", validateQuery(auditLogsQuerySchema), controller.getAuditLogs);
+  if (deps.auditRepository) {
+    const auditLogs = new AuditLogController(deps.auditRepository);
+    router.get("/audit-logs", validateQuery(auditLogsQuerySchema), asyncHandler(auditLogs.list));
+    router.get("/audit-logs/filters", validateQuery(auditFilterOptionsQuerySchema), asyncHandler(auditLogs.filters));
+    if (deps.spreadsheet) {
+      router.get(
+        "/audit-logs/export",
+        writeRateLimiter,
+        validateQuery(auditExportQuerySchema),
+        asyncHandler(auditLogs.exportXlsx(deps.spreadsheet))
+      );
+    }
+  }
 
   // Users Management
   router.get("/users", validateQuery(adminUsersQuerySchema), controller.getUsers);

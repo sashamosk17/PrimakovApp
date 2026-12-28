@@ -77,9 +77,8 @@ import { GetAdminAnnouncementsUseCase } from "../../application/announcement/Get
 import { GetUserProfileUseCase } from "../../application/user/GetUserProfileUseCase";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { MockAuditRepository } from "../../infrastructure/database/memory/MockAuditRepository";
-import { GetAuditLogsUseCase } from "../../application/admin/GetAuditLogsUseCase";
 import { Actor, ACCOUNT_MANAGEMENT_FORBIDDEN, SELF_ACCOUNT_FORBIDDEN } from "../../application/admin/userManagementPolicy";
-import { AdminUsersQuery, AuditLogsQuery } from "../../domain/validation/adminQuerySchemas";
+import { AdminUsersQuery } from "../../domain/validation/adminQuerySchemas";
 import { recordAuditCreated, recordAuditUnconfirmed, setAuditEntityId } from "../middleware/auditMiddleware";
 import { respondWithError } from "./respondWithError";
 
@@ -129,7 +128,6 @@ export class AdminController {
   private gradeRepo: IGradeRepository;
   private boardingRepo: IBoardingRepository;
   private auditRepo: IAuditRepository;
-  private getAuditLogsUseCase: GetAuditLogsUseCase;
 
   constructor(
     private readonly userRepo: IUserRepository,
@@ -153,7 +151,6 @@ export class AdminController {
     this.gradeRepo = gradeRepository || new MockGradeRepository();
     this.boardingRepo = boardingRepository || new MockBoardingRepository();
     this.auditRepo = auditRepository || new MockAuditRepository();
-    this.getAuditLogsUseCase = new GetAuditLogsUseCase(this.auditRepo);
 
     this.getDashboardStatsUseCase = new AdminGetDashboardStatsUseCase(
       userRepo,
@@ -213,20 +210,6 @@ export class AdminController {
   getDashboard = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await this.getDashboardStatsUseCase.execute();
-      if (result.isFailure) {
-        return respondWithError(res, next, result.error);
-      }
-      return res.status(200).json({ status: "success", data: result.value });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  getAuditLogs = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    try {
-      // Проверено auditLogsQuerySchema в adminRoutes
-      const query = req.query as unknown as AuditLogsQuery;
-      const result = await this.getAuditLogsUseCase.execute(query);
       if (result.isFailure) {
         return respondWithError(res, next, result.error);
       }

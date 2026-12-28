@@ -312,4 +312,8 @@ export interface AuditLogEntry {
   details?: Record<string, any>;
   ipAddress?: string;
   createdAt: string;
+  /** Действие, объект и изменения словами — готовит сервер на языке запроса. */
+  actionText: string;
+  objectText: string;
+  changesText: string;
 }

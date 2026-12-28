@@ -48,9 +48,7 @@ import {
   MOCK_HOUSES_STANDINGS,
   MOCK_HOUSE_TRANSACTIONS,
   MOCK_BOARDING_ROSTER,
-  MOCK_LEAVE_REQUESTS,
-  MOCK_AUDIT_LOGS,
-} from "./data/mockData";
+  MOCK_LEAVE_REQUESTS,} from "./data/mockData";
 import type {
   User,
   DashboardMetrics,
@@ -68,9 +66,7 @@ import type {
   HouseStanding,
   HouseTransaction,
   BoardingRosterItem,
-  WeekendLeaveRequest,
-  AuditLogEntry,
-} from "./types";
+  WeekendLeaveRequest,} from "./types";
 
 export function App() {
   const [generation, reset] = useState(0);
@@ -137,11 +133,6 @@ function Workspace() {
   // Boarding Life Data
   const [boardingRoster, setBoardingRoster] = useState<BoardingRosterItem[]>(() => isDemoMode ? MOCK_BOARDING_ROSTER : []);
   const [boardingLeaves, setBoardingLeaves] = useState<WeekendLeaveRequest[]>(() => isDemoMode ? MOCK_LEAVE_REQUESTS : []);
-
-  // Audit Logs Data
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => isDemoMode ? MOCK_AUDIT_LOGS : []);
-  const [isAuditLoading, setIsAuditLoading] = useState(false);
-
   // Modals
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -353,28 +344,7 @@ function Workspace() {
     } catch (err) {
       logFailure("boarding data", err);
     }
-  }, [isDemoMode]);
-
-  // Fetch Audit Logs Data
-  const loadAuditLogsData = useCallback(async () => {
-    if (isDemoMode) {
-      setAuditLogs(MOCK_AUDIT_LOGS);
-      return;
-    }
-    setIsAuditLoading(true);
-    try {
-      const res = await apiClient.get("/admin/audit-logs", { params: { limit: 100 } });
-      if (res.data.status === "success" && res.data.data?.logs) {
-        setAuditLogs(res.data.data.logs);
-      }
-    } catch (err) {
-      logFailure("audit logs", err);
-    } finally {
-      setIsAuditLoading(false);
-    }
-  }, [isDemoMode]);
-
-  // Initial load when token is present
+  }, [isDemoMode]);  // Initial load when token is present
   useEffect(() => {
     if (token) void loadRequestsData();
   }, [token, loadRequestsData]);
@@ -387,11 +357,9 @@ function Workspace() {
       case "schedule": void loadScheduleData(); break;
       case "stories": void loadStoriesData(); break;
       case "houses": void loadHousesData(); break;
-      case "boarding": void loadBoardingData(); break;
-      case "audit": void loadAuditLogsData(); break;
-    }
+      case "boarding": void loadBoardingData(); break;    }
   }, [token, isDemoMode, activeTab, loadDashboardData, loadRatingsData, loadScheduleData,
-      loadStoriesData, loadHousesData, loadBoardingData, loadAuditLogsData]);
+      loadStoriesData, loadHousesData, loadBoardingData]);
 
   // Actions
   const handleAddUser = async (data: any) => {
@@ -1082,11 +1050,7 @@ function Workspace() {
             )}
 
             {activeTab === "audit" && (
-              <AuditLogView
-                logs={auditLogs}
-                onRefresh={loadAuditLogsData}
-                isLoading={isAuditLoading}
-              />
+              <AuditLogView isDemoMode={isDemoMode} />
             )}
           </ErrorBoundary>
         </div>
