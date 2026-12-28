@@ -254,7 +254,7 @@ class _PendingDeadlinesTab extends StatelessWidget {
     final endOfThisWeek = now.add(Duration(days: 7 - now.weekday));
 
     for (final deadline in deadlines) {
-      final dueDate = DateTime.parse(deadline.dueDate);
+      final dueDate = deadline.dueAt;
       if (dueDate.isBefore(endOfThisWeek) || dueDate.isAtSameMomentAs(endOfThisWeek)) {
         thisWeek.add(deadline);
       } else {
@@ -526,7 +526,7 @@ class _DeadlineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final dueDate = DateTime.parse(deadline.dueDate);
+    final dueDate = deadline.dueAt;
     final dateFormat = DateFormat('d MMM', 'ru');
     final timeFormat = DateFormat('HH:mm');
     final isCompleted = deadline.status == DeadlineStatus.COMPLETED;

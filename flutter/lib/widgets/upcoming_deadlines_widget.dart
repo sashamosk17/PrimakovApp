@@ -96,7 +96,7 @@ class _DeadlineCompactCard extends StatelessWidget {
 
     DateTime? dueDate;
     try {
-      dueDate = DateTime.parse(deadline.dueDate);
+      dueDate = deadline.dueAt;
     } catch (_) {}
 
     final dateFormat = DateFormat('d MMM', 'ru');

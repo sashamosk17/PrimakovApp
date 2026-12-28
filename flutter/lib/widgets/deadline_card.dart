@@ -27,7 +27,7 @@ class DeadlineCard extends StatelessWidget {
 
     try {
       final now = DateTime.now();
-      final dueDate = DateTime.parse(deadline.dueDate);
+      final dueDate = deadline.dueAt;
       final daysLeft = dueDate.difference(now).inDays;
 
       if (daysLeft > 5) return AppColors.success;
@@ -45,7 +45,7 @@ class DeadlineCard extends StatelessWidget {
 
     try {
       final now = DateTime.now();
-      final dueDate = DateTime.parse(deadline.dueDate);
+      final dueDate = deadline.dueAt;
       final diff = dueDate.difference(now);
       final daysLeft = diff.inDays;
 
@@ -236,7 +236,7 @@ class DeadlineCard extends StatelessWidget {
 
   String _formatDate(String dateStr) {
     try {
-      final date = DateTime.parse(dateStr);
+      final date = DateTime.parse(dateStr).toLocal();
       final day = date.day.toString().padLeft(2, '0');
       final month = date.month.toString().padLeft(2, '0');
       return '$day.$month.${date.year}';

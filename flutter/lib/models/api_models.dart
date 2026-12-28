@@ -51,15 +51,7 @@ class User {
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
-    UserRole roleVal = UserRole.STUDENT;
-    final roleStr = json['role'] as String? ?? 'STUDENT';
-    if (roleStr == 'TEACHER') {
-      roleVal = UserRole.TEACHER;
-    } else if (roleStr == 'STAFF') {
-      roleVal = UserRole.STAFF;
-    } else if (roleStr == 'ADMIN' || roleStr == 'SUPERADMIN') {
-      roleVal = UserRole.ADMIN;
-    }
+    final roleVal = UserRole.parse(json['role'] as String?);
 
     return User(
       id: json['id'] as String,
@@ -154,6 +146,14 @@ enum UserRole {
   TEACHER,
   STAFF,
   ADMIN;
+
+  /// Роль из ответа API или кэша. SUPERADMIN в приложении видит то же, что ADMIN; неизвестная роль прав не даёт.
+  static UserRole parse(String? name) => switch (name) {
+        'TEACHER' => TEACHER,
+        'STAFF' => STAFF,
+        'ADMIN' || 'SUPERADMIN' => ADMIN,
+        _ => STUDENT,
+      };
 
   /// Дедлайны: STAFF они не показываются.
   bool get hasStudentFeatures => this != UserRole.STAFF;
@@ -332,6 +332,9 @@ class Deadline {
     required this.createdAt,
     this.completedAt,
   });
+
+  /// Срок по местному времени: сервер отдаёт его в UTC.
+  DateTime get dueAt => DateTime.parse(dueDate).toLocal();
 
   factory Deadline.fromJson(Map<String, dynamic> json) {
     return Deadline(
