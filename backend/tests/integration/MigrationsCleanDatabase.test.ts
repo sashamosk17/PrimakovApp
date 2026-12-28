@@ -5,6 +5,7 @@
  * есть право CREATE DATABASE, например postgres://primakov:primakov@localhost:5433/postgres.
  * Без переменной тесты пропускаются (обычный `npm test` БД не требует).
  */
+import { randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
 import { Pool, PoolClient, QueryConfig, QueryResult } from "pg";
@@ -20,6 +21,8 @@ import { AutoHomeworkSyncUseCase } from "../../src/application/schedule/AutoHome
 import { Schedule } from "../../src/domain/entities/Schedule";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { PostgresSessionRepository } from "../../src/infrastructure/database/postgres/PostgresSessionRepository";
+import { PostgresAuditRepository } from "../../src/infrastructure/database/postgres/PostgresAuditRepository";
+import { PostgresCanteenPlanRepository } from "../../src/infrastructure/database/postgres/PostgresCanteenPlanRepository";
 import { AuthService, INVALID_CREDENTIALS } from "../../src/domain/services/AuthService";
 import { Password } from "../../src/domain/value-objects/Password";
 import { listUserForeignKeys } from "./helpers/userForeignKeys";
@@ -587,6 +590,28 @@ describeWithDb("Миграции поверх БД из старого init.sql 
   it("059: планы этажей и номер кабинета в пределах корпуса — и на прод-томе из init.sql", async () => {
     await pool.query("INSERT INTO rooms (number, building, floor) SELECT '101', 'A', 1 WHERE NOT EXISTS (SELECT 1 FROM rooms)");
     await expectIndoorMaps(pool);
+  });
+
+  it("BE-300: объекты журнала действий читаются и на прод-томе из init.sql (enum meal_type)", async () => {
+    const id = randomUUID();
+    await pool.query("INSERT INTO canteen_menu (id, date, meal_type) VALUES ($1, '2099-01-15', 'LUNCH')", [id]);
+
+    const result = await new PostgresAuditRepository(pool).getSubjects([id]);
+
+    expect(result.error).toBeFalsy();
+    expect(result.value).toEqual({ [id]: { kind: "MENU", title: "15.01.2099", detail: "LUNCH" } });
+  });
+
+  it("BE-300: неделя меню заполняется и на прод-томе из init.sql (enum meal_type)", async () => {
+    const dishId = randomUUID();
+    await pool.query("INSERT INTO dishes (id, name) VALUES ($1, 'Суп BE-300')", [dishId]);
+    const repo = new PostgresCanteenPlanRepository(pool);
+    const items = [{ day: 1, mealType: "LUNCH" as const, dishId }];
+
+    const filled = await repo.fillWeeks([{ weekStart: "2099-02-02", presetId: null, isCustomized: true, items }], "2099-02-02");
+
+    expect(filled.error).toBeFalsy();
+    expect((await repo.getWeeks("2099-02-02", 1)).value[0].items).toMatchObject(items);
   });
 
   it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {
