@@ -14,6 +14,8 @@ export interface UpdateProfileInput {
   birthDate?: string | null;
   phone?: string | null;
   telegram?: string | null;
+  showPhone?: boolean;
+  showTelegram?: boolean;
 }
 
 const clearedIfEmpty = (value: string | null | undefined): string | null | undefined =>
@@ -23,7 +25,7 @@ export class UpdateProfileUseCase {
   constructor(private readonly userRepository: IUserRepository) {}
 
   public async execute(input: UpdateProfileInput): Promise<Result<User>> {
-    const { userId, firstName, lastName, avatarUrl, twoFactorEnabled, birthDate, phone, telegram } = input;
+    const { userId, firstName, lastName, avatarUrl, twoFactorEnabled, birthDate, phone, telegram, showPhone, showTelegram } = input;
 
     // Проверяем что хотя бы одно поле передано
     if (
@@ -33,7 +35,9 @@ export class UpdateProfileUseCase {
       twoFactorEnabled === undefined &&
       birthDate === undefined &&
       phone === undefined &&
-      telegram === undefined
+      telegram === undefined &&
+      showPhone === undefined &&
+      showTelegram === undefined
     ) {
       return Result.fail("At least one field to update must be provided");
     }
@@ -74,6 +78,8 @@ export class UpdateProfileUseCase {
       birthDate: clearedIfEmpty(birthDate),
       phone: clearedIfEmpty(phone),
       telegram: clearedIfEmpty(telegram),
+      showPhone,
+      showTelegram,
     });
     if (updated.isFailure && updated.error !== USER_NOT_FOUND) {
       return storageFailure("Failed to update profile", updated.error);

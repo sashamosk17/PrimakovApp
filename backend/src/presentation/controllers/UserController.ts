@@ -75,7 +75,7 @@ export class UserController {
   public updateProfile = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const userId = req.user!.userId;
-      const { firstName, lastName, avatarUrl, twoFactorEnabled, birthDate, phone, telegram } = req.body;
+      const { firstName, lastName, avatarUrl, twoFactorEnabled, birthDate, phone, telegram, showPhone, showTelegram } = req.body;
 
       const result = await this.updateProfileUseCase.execute({
         userId,
@@ -86,6 +86,8 @@ export class UserController {
         birthDate,
         phone,
         telegram,
+        showPhone,
+        showTelegram,
       });
 
       if (result.isFailure) {

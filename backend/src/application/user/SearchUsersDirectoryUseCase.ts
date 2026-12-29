@@ -103,7 +103,7 @@ export class SearchUsersDirectoryUseCase {
           isActive: u.isActive,
           isBirthdayToday,
         };
-        return applyContactVisibility(dto, input.viewer, u.id) as DirectoryUserDTO;
+        return applyContactVisibility(dto, input.viewer, u);
       });
 
       return Result.ok({

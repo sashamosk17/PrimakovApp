@@ -13,6 +13,9 @@ export class User {
   public tempPasswordExpiresAt?: Date;
   /** Фото есть, но не прочитано: списки его не загружают (BE-254). Такую учётку нельзя передавать в save. */
   public avatarOmitted = false;
+  /** Владелец открыл телефон и Telegram другим вошедшим пользователям (BE-307). */
+  public showPhone = false;
+  public showTelegram = false;
 
   constructor(
     public readonly id: string,
@@ -145,6 +148,8 @@ export class User {
       birthDate: this.birthDate || null,
       phone: this.phone || null,
       telegram: this.telegram || null,
+      showPhone: this.showPhone,
+      showTelegram: this.showTelegram,
       house: this.house || null,
       isBoarding: this.isBoarding ?? false,
       roomNumber: this.roomNumber || null,
