@@ -45,14 +45,13 @@ void main() {
 
       await pumpApp(tester, const ServicesScreen(), width: 320);
       // Подпись плитки занимает одну или две строки, поэтому в ряду заголовки чуть смещены
-      expect(top('Заявки'), closeTo(top('Столовая'), 30));
-      expect(top('Расписание'), greaterThan(top('Заявки') + 100));
-      await tester.scrollUntilVisible(find.text('Успеваемость'), 200, scrollable: find.byType(Scrollable).last);
+      expect(top('Успеваемость'), closeTo(top('Расписание'), 30));
+      expect(top('Анкеты'), greaterThan(top('Успеваемость') + 100));
       expect(tester.getSize(find.text('Успеваемость')).height, lessThan(30));
       await tester.pumpWidget(const SizedBox());
 
       await pumpApp(tester, const ServicesScreen(), width: 1440);
-      expect(top('Расписание'), closeTo(top('Заявки'), 30));
+      expect(top('Анкеты'), closeTo(top('Успеваемость'), 30));
     });
   });
 

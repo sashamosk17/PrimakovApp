@@ -50,6 +50,134 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
     super.dispose();
   }
 
+  void _open(Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (context) => screen));
+  }
+
+  /// Разделы и плитки, доступные роли.
+  List<({String title, List<Widget> tiles})> _groups(UserRole? role, bool isDark) {
+    final l10n = AppLocalizations.of(context);
+    return [
+      (
+        title: l10n.translate('servicesStudy'),
+        tiles: [
+          if (role?.hasPersonalGrades ?? true)
+            _InteractiveBentoTile(
+              icon: LucideIcons.graduationCap,
+              title: l10n.translate('tileGrades'),
+              subtitle: l10n.translate('tileGradesInfo'),
+              pastelBg: isDark ? AppColors.darkPastelAmber : const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+              onTap: () => _open(const GradesScreen()),
+            ),
+          _InteractiveBentoTile(
+            icon: LucideIcons.calendar,
+            title: l10n.translate('schedule'),
+            subtitle: l10n.translate('tileScheduleInfo'),
+            pastelBg: isDark ? AppColors.darkPastelIndigo : AppColors.pastelIndigo,
+            iconColor: const Color(0xFF3F51B5),
+            onTap: () => _open(const ScheduleScreen()),
+          ),
+          if (role?.hasTeachingStatistics ?? false)
+            _InteractiveBentoTile(
+              icon: LucideIcons.barChart2,
+              title: l10n.translate('tileTeaching'),
+              subtitle: l10n.translate('tileTeachingInfo'),
+              pastelBg: isDark ? AppColors.darkPastelBlue : AppColors.pastelBlue,
+              iconColor: AppColors.pastelBlueIcon,
+              onTap: () => _open(const TeachingStatisticsScreen()),
+            ),
+          if (role?.hasSurveyResults ?? false)
+            _InteractiveBentoTile(
+              icon: LucideIcons.clipboardList,
+              title: l10n.translate('tileSurveyResults'),
+              subtitle: l10n.translate('tileSurveysInfo'),
+              pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
+              iconColor: AppColors.pastelGreenIcon,
+              onTap: () => _open(const SurveyResultsScreen()),
+            ),
+          if (role?.canTakeSurveys ?? false)
+            _InteractiveBentoTile(
+              icon: LucideIcons.clipboardList,
+              title: l10n.translate('tileSurveys'),
+              subtitle: l10n.translate('tileSurveysInfo'),
+              pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
+              iconColor: AppColors.pastelGreenIcon,
+              onTap: () => _open(const SurveysScreen()),
+            ),
+          if (role?.canOpenRatings ?? true)
+            _InteractiveBentoTile(
+              icon: LucideIcons.star,
+              title: l10n.translate('tileRatings'),
+              subtitle: l10n.translate('tileRatingsInfo'),
+              pastelBg: isDark ? AppColors.darkPastelBlue : AppColors.pastelBlue,
+              iconColor: const Color(0xFF0288D1),
+              onTap: () => _open(const TeacherRatingsScreen()),
+            ),
+        ],
+      ),
+      (
+        title: l10n.translate('servicesLife'),
+        tiles: [
+          _InteractiveBentoTile(
+            icon: LucideIcons.utensils,
+            title: l10n.translate('tileFood'),
+            subtitle: l10n.translate('tileFoodInfo'),
+            pastelBg: isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber,
+            iconColor: const Color(0xFFE65100),
+            onTap: () => _open(const CanteenMenuScreen()),
+          ),
+          _InteractiveBentoTile(
+            icon: LucideIcons.map,
+            title: l10n.translate('tileMap'),
+            subtitle: l10n.translate('tileMapInfo'),
+            pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
+            iconColor: const Color(0xFF2E7D32),
+            onTap: () => _open(const CampusMapScreen()),
+          ),
+          if (role?.canUseBoarding ?? true)
+            _InteractiveBentoTile(
+              icon: LucideIcons.building,
+              title: l10n.translate('tileBoarding'),
+              subtitle: l10n.translate('tileBoardingInfo'),
+              pastelBg: isDark ? AppColors.darkPastelIndigo : AppColors.pastelIndigo,
+              iconColor: const Color(0xFF3F51B5),
+              onTap: () => _open(const BoardingScreen()),
+            ),
+          _InteractiveBentoTile(
+            icon: LucideIcons.shield,
+            title: l10n.translate('tileHouse'),
+            subtitle: l10n.translate('tileHouseInfo'),
+            pastelBg: isDark ? AppColors.darkPastelRed : AppColors.pastelRed,
+            iconColor: AppColors.primary,
+            onTap: () => _open(const HouseCupScreen()),
+          ),
+        ],
+      ),
+      (
+        title: l10n.translate('servicesContact'),
+        tiles: [
+          _InteractiveBentoTile(
+            icon: LucideIcons.lifeBuoy,
+            title: l10n.translate('tileRequests'),
+            subtitle: l10n.translate('tileRequestsInfo'),
+            pastelBg: isDark ? AppColors.darkPastelRed : AppColors.pastelRed,
+            iconColor: isDark ? AppColors.darkPrimary : AppColors.pastelRedIcon,
+            onTap: () => _open(const RequestsScreen()),
+          ),
+          _InteractiveBentoTile(
+            icon: LucideIcons.megaphone,
+            title: l10n.translate('tileAnnouncements'),
+            subtitle: l10n.translate('tileAnnouncementsInfo'),
+            pastelBg: isDark ? AppColors.darkPastelPink : AppColors.pastelPink,
+            iconColor: const Color(0xFFC2185B),
+            onTap: () => _open(const AnnouncementsScreen()),
+          ),
+        ],
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -62,9 +190,6 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
     final role = ref.watch(currentUserProvider)?.role;
-    final hasPersonalGrades = role?.hasPersonalGrades ?? true;
-    final canOpenRatings = role?.canOpenRatings ?? true;
-    final canUseBoarding = role?.canUseBoarding ?? true;
 
     return Scaffold(
       backgroundColor: scaffoldBg,
@@ -270,234 +395,42 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                       ),
                 ),
               ] else ...[
-                // Services Grid 2x3 (Bento Tiles)
-                Text(
-                  AppLocalizations.of(context).translate('campusAll'),
-                  style: TextStyle(
-                    fontFamily: 'Manrope',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Expanded(
-                  child: GridView.count(
-                    padding: const EdgeInsets.only(bottom: 90),
-                    // На телефоне две колонки, шире — столько, чтобы плитка не растягивалась
-                    crossAxisCount: (MediaQuery.sizeOf(context).width / 260).floor().clamp(2, 4),
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    mainAxisExtent:
-                        104 + MediaQuery.textScalerOf(context).scale(72),
-                    children: [
-                      _InteractiveBentoTile(
-                        icon: LucideIcons.lifeBuoy,
-                        title: AppLocalizations.of(context)
-                            .translate('tileRequests'),
-                        subtitle: AppLocalizations.of(context)
-                            .translate('tileRequestsInfo'),
-                        pastelBg: isDark
-                            ? AppColors.darkPastelRed
-                            : AppColors.pastelRed,
-                        iconColor: isDark
-                            ? AppColors.darkPrimary
-                            : AppColors.pastelRedIcon,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const RequestsScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      _InteractiveBentoTile(
-                        icon: LucideIcons.utensils,
-                        title:
-                            AppLocalizations.of(context).translate('tileFood'),
-                        subtitle: AppLocalizations.of(context)
-                            .translate('tileFoodInfo'),
-                        pastelBg: isDark
-                            ? AppColors.darkPastelAmber
-                            : AppColors.pastelAmber,
-                        iconColor: const Color(0xFFE65100),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const CanteenMenuScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      _InteractiveBentoTile(
-                        icon: LucideIcons.calendar,
-                        title:
-                            AppLocalizations.of(context).translate('schedule'),
-                        subtitle: AppLocalizations.of(context)
-                            .translate('tileScheduleInfo'),
-                        pastelBg: isDark
-                            ? AppColors.darkPastelIndigo
-                            : AppColors.pastelIndigo,
-                        iconColor: const Color(0xFF3F51B5),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const ScheduleScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      _InteractiveBentoTile(
-                        icon: LucideIcons.map,
-                        title:
-                            AppLocalizations.of(context).translate('tileMap'),
-                        subtitle: AppLocalizations.of(context)
-                            .translate('tileMapInfo'),
-                        pastelBg: isDark
-                            ? AppColors.darkPastelGreen
-                            : AppColors.pastelGreen,
-                        iconColor: const Color(0xFF2E7D32),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const CampusMapScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      _InteractiveBentoTile(
-                        icon: LucideIcons.megaphone,
-                        title: AppLocalizations.of(context)
-                            .translate('tileAnnouncements'),
-                        subtitle: AppLocalizations.of(context)
-                            .translate('tileAnnouncementsInfo'),
-                        pastelBg: isDark
-                            ? AppColors.darkPastelPink
-                            : AppColors.pastelPink,
-                        iconColor: const Color(0xFFC2185B),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const AnnouncementsScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      if (canOpenRatings) _InteractiveBentoTile(
-                        icon: LucideIcons.star,
-                        title: AppLocalizations.of(context)
-                            .translate('tileRatings'),
-                        subtitle: AppLocalizations.of(context)
-                            .translate('tileRatingsInfo'),
-                        pastelBg: isDark
-                            ? AppColors.darkPastelBlue
-                            : AppColors.pastelBlue,
-                        iconColor: const Color(0xFF0288D1),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const TeacherRatingsScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      if (role?.canTakeSurveys ?? false)
-                        _InteractiveBentoTile(
-                          icon: LucideIcons.clipboardList,
-                          title: AppLocalizations.of(context).translate('tileSurveys'),
-                          subtitle: AppLocalizations.of(context).translate('tileSurveysInfo'),
-                          pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
-                          iconColor: AppColors.pastelGreenIcon,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(builder: (context) => const SurveysScreen()),
-                            );
-                          },
-                        ),
-                      if (role?.hasSurveyResults ?? false)
-                        _InteractiveBentoTile(
-                          icon: LucideIcons.clipboardList,
-                          title: AppLocalizations.of(context).translate('tileSurveyResults'),
-                          subtitle: AppLocalizations.of(context).translate('tileSurveysInfo'),
-                          pastelBg: isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen,
-                          iconColor: AppColors.pastelGreenIcon,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(builder: (context) => const SurveyResultsScreen()),
-                            );
-                          },
-                        ),
-                      if (role?.hasTeachingStatistics ?? false)
-                        _InteractiveBentoTile(
-                          icon: LucideIcons.barChart2,
-                          title: AppLocalizations.of(context).translate('tileTeaching'),
-                          subtitle: AppLocalizations.of(context).translate('tileTeachingInfo'),
-                          pastelBg: isDark ? AppColors.darkPastelBlue : AppColors.pastelBlue,
-                          iconColor: AppColors.pastelBlueIcon,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(builder: (context) => const TeachingStatisticsScreen()),
-                            );
-                          },
-                        ),
-                      if (hasPersonalGrades)
-                        _InteractiveBentoTile(
-                          icon: LucideIcons.graduationCap,
-                          title: AppLocalizations.of(context)
-                              .translate('tileGrades'),
-                          subtitle: AppLocalizations.of(context)
-                              .translate('tileGradesInfo'),
-                          pastelBg: isDark
-                              ? AppColors.darkPastelAmber
-                              : const Color(0xFFFFF3E0),
-                          iconColor: const Color(0xFFE65100),
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) => const GradesScreen(),
+                  child: CustomScrollView(
+                    slivers: [
+                      for (final (index, group) in _groups(role, isDark).indexed) ...[
+                        SliverPadding(
+                          padding: EdgeInsets.only(top: index == 0 ? 0 : 20, bottom: 12),
+                          sliver: SliverToBoxAdapter(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                group.title,
+                                style: TextStyle(
+                                  fontFamily: 'Manrope',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  color: textPrimary,
+                                ),
                               ),
-                            );
-                          },
-                        ),
-                      _InteractiveBentoTile(
-                        icon: LucideIcons.shield,
-                        title:
-                            AppLocalizations.of(context).translate('tileHouse'),
-                        subtitle: AppLocalizations.of(context)
-                            .translate('tileHouseInfo'),
-                        pastelBg: isDark
-                            ? AppColors.darkPastelRed
-                            : AppColors.pastelRed,
-                        iconColor: AppColors.primary,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const HouseCupScreen(),
                             ),
-                          );
-                        },
-                      ),
-                      if (canUseBoarding)
-                        _InteractiveBentoTile(
-                          icon: LucideIcons.building,
-                          title: AppLocalizations.of(context)
-                              .translate('tileBoarding'),
-                          subtitle: AppLocalizations.of(context)
-                              .translate('tileBoardingInfo'),
-                          pastelBg: isDark
-                              ? AppColors.darkPastelIndigo
-                              : AppColors.pastelIndigo,
-                          iconColor: const Color(0xFF3F51B5),
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) => const BoardingScreen(),
-                              ),
-                            );
-                          },
+                          ),
                         ),
+                        SliverGrid.list(
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            // В разделе не больше четырёх плиток: на планшете они встают в один ряд.
+                            // Крупному шрифту нужно больше места, иначе «Успеваемость» рвётся
+                            crossAxisCount:
+                                MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(720) ? 2 : 4,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            mainAxisExtent: 104 + MediaQuery.textScalerOf(context).scale(72),
+                          ),
+                          children: group.tiles,
+                        ),
+                      ],
+                      const SliverPadding(padding: EdgeInsets.only(bottom: 90)),
                     ],
                   ),
                 ),

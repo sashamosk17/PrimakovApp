@@ -92,11 +92,11 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(app(const ServicesScreen(), 'ru'));
     await tester.pumpAndSettle();
-    expect(find.text('Заявки'), findsOneWidget);
+    expect(find.text('Расписание'), findsOneWidget);
     await tester.pumpWidget(app(const ServicesScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Requests'), findsOneWidget);
-    expect(find.text('Заявки'), findsNothing);
+    expect(find.text('Timetable'), findsOneWidget);
+    expect(find.text('Расписание'), findsNothing);
   });
   testWidgets('F7 and P2A service search at 320dp, long result and error',
       (tester) async {
