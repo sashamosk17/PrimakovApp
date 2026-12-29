@@ -462,14 +462,16 @@ class _AcademicGpaCard extends ConsumerWidget {
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
+    final accent = isDark ? AppColors.inversePrimary : AppColors.primary;
+
     final overallGpa = ref.read(gradesProvider.notifier).overallGpa;
     final displayGpa = overallGpa > 0 ? overallGpa.toStringAsFixed(2) : '—';
 
     String statusText = overallGpa > 0 ? loc.translate('medalCandidate') : '—';
-    Color statusColor = const Color(0xFF2E7D32);
+    Color statusColor = isDark ? const Color(0xFF81C784) : const Color(0xFF1B5E20);
     if (overallGpa > 0 && overallGpa < 4.5) {
       statusText = loc.translate('goodStudent');
-      statusColor = const Color(0xFF1E88E5);
+      statusColor = isDark ? const Color(0xFF90CAF9) : const Color(0xFF1565C0);
     }
 
     return Container(
@@ -500,12 +502,12 @@ class _AcademicGpaCard extends ConsumerWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.12),
+                    color: accent.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     LucideIcons.graduationCap,
-                    color: AppColors.primary,
+                    color: accent,
                     size: 24,
                   ),
                 ),
@@ -568,22 +570,22 @@ class _AcademicGpaCard extends ConsumerWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.08),
+                    color: accent.withOpacity(0.08),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(LucideIcons.slidersHorizontal,
-                          size: 14, color: AppColors.primary),
+                      Icon(LucideIcons.slidersHorizontal,
+                          size: 14, color: accent),
                       const SizedBox(width: 4),
                       Text(
                         loc.translate('calculator'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Manrope',
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
+                          color: accent,
                         ),
                       ),
                     ],
