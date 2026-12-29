@@ -37,9 +37,12 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'home/news_card.dart';
 import 'home/quote_card.dart';
 import '../../widgets/tap_target.dart';
-import '../../widgets/centered_sliver.dart';
 
 part 'home/cards.dart';
+
+/// С этой ширины плитки стоят в две колонки: каждая не уже, чем на телефоне 360 dp.
+const double _twoColumnsWidth = 720;
+const double _threeColumnsWidth = 1100;
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -49,6 +52,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// При повороте планшета карточка переходит в другую колонку, открытая новость остаётся.
+  late final _news = NewsCard(key: GlobalKey());
+
   @override
   void initState() {
     super.initState();
@@ -100,6 +106,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final lesson = lessonAt(lessons, minute);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final width = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
+    final columns = width >= _threeColumnsWidth ? 3 : width >= _twoColumnsWidth ? 2 : 1;
+    final hasStories = ref.watch(allStoriesProvider).isNotEmpty;
+    final glance = _buildDynamicDayGlance(hasStudentFeatures, now, lesson);
+    final schedule = _ScheduleCard(lesson, minute);
+    final dayPair = IntrinsicHeight(child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasStudentFeatures) ...[
+          Expanded(child: _buildDeadlinesCard()),
+          const SizedBox(width: 14),
+        ],
+        const Expanded(child: _CafeteriaCard()),
+      ],
+    ));
+    final stories = [if (hasStories) _buildStoriesSection()];
+    final grades = [if (hasPersonalGrades) const _AcademicGpaCard()];
+    final boarding = [if (canUseBoarding && currentUser?.isBoarding == true) _buildBoardingHomeWidget()];
+    const quote = QuoteCard();
+    final wideColumns = columns == 2
+        ? [
+            [glance, ...boarding, schedule, dayPair],
+            [...stories, _news, ...grades, quote],
+          ]
+        : [
+            [glance, ...stories, ...boarding, ...grades],
+            [schedule, dayPair],
+            [_news, quote],
+          ];
+
     return Scaffold(
       backgroundColor: isDark ? AppColors.darkBackgroundPrimary : AppColors.backgroundPrimary,
       body: SafeArea(
@@ -108,87 +144,65 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           color: isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed,
           child: CustomScrollView(
             slivers: [
-              // Top App Bar
-              CenteredSliver(
-                sliver: SliverToBoxAdapter(
-                  child: _buildTopAppBar(userName, userRole, currentUser, loc),
-                ),
+              SliverToBoxAdapter(
+                child: _buildTopAppBar(userName, userRole, currentUser, loc),
               ),
-
-              // Dynamic Day Glance (Contextual Card)
-              CenteredSliver(
-                sliver: SliverToBoxAdapter(
-                  child: _buildDynamicDayGlance(hasStudentFeatures, now, lesson),
-                ),
-              ),
-
-              // Stories Section
-              CenteredSliver(
-                sliver: SliverToBoxAdapter(
-                  child: _buildStoriesSection(),
-                ),
-              ),
-
-              // Bento Grid Content
-              CenteredSliver(
-                sliver: SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    children: [
-                      // Row 1: Schedule Hero Card (full width)
-                      _ScheduleCard(lesson, minute),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Row 2: Deadlines + Cafeteria (2-column Bento)
-                      IntrinsicHeight(child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+              SliverToBoxAdapter(child: columns == 1
+                  ? Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+                          child: glance,
+                        ),
+                        // Лента историй на телефоне прокручивается от края до края экрана
+                        if (hasStories) Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: _buildStoriesSection(edge: AppSpacing.md),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
+                          child: _tileColumn([schedule, dayPair, ...grades, ...boarding, _news, quote]),
+                        ),
+                      ],
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (hasStudentFeatures) ...[
-                            Expanded(
-                              child: _buildDeadlinesCard(),
-                            ),
-                            const SizedBox(width: 14),
+                          for (final (index, tiles) in wideColumns.indexed) ...[
+                            if (index > 0) const SizedBox(width: AppSpacing.md),
+                            // Диктор и клавиатура проходят колонку целиком, а не строками через весь экран
+                            Expanded(child: FocusTraversalGroup(
+                              child: Semantics(
+                                container: true,
+                                explicitChildNodes: true,
+                                child: _tileColumn(tiles),
+                              ),
+                            )),
                           ],
-                          Expanded(
-                            child: const _CafeteriaCard(),
-                          ),
                         ],
-                      )),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Row 2.5: Academic GPA Simulator Bento Card
-                      if (hasPersonalGrades) ...[
-                        const _AcademicGpaCard(),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-
-                      // Optional Row: Boarding Life Widget (for boarding students)
-                      if (canUseBoarding && currentUser?.isBoarding == true) ...[
-                        _buildBoardingHomeWidget(),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-
-                      // Row 3: News Carousel (full width)
-                      _buildNewsCard(),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Row 4: Quote Card
-                      const QuoteCard(),
-
-                      // Spacing for Floating Frosted BottomBar
-                      const SizedBox(height: 90),
-                    ],
-                  ),
-                ),
-                ),
+                      ),
+                    ),
               ),
+              // Место под плавающую нижнюю панель
+              const SliverToBoxAdapter(child: SizedBox(height: 90)),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _tileColumn(List<Widget> tiles) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, tile) in tiles.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpacing.md),
+            tile,
+          ],
+        ],
+      );
 
   String _roleLabel(UserRole role, AppLocalizations loc) {
     switch (role) {
@@ -411,9 +425,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
-      child: Material(
+    return Material(
         color: isDark ? AppColors.darkSurfaceContainerHigh : Colors.white,
         borderRadius: BorderRadius.circular(AppSpacing.radiusXL),
         child: InkWell(
@@ -511,22 +523,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 
-  Widget _buildStoriesSection() {
-    final stories = ref.watch(allStoriesProvider);
+  Widget _buildStoriesSection({double edge = 0}) {
+    final displayStories = ref.watch(allStoriesProvider);
 
-    if (stories.isEmpty) return const SizedBox.shrink();
-    final displayStories = stories;
-
-    return Container(
+    return SizedBox(
       height: 114,
-      margin: const EdgeInsets.only(top: 8, bottom: 8),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: edge),
         itemCount: displayStories.length,
         itemBuilder: (context, index) {
           final story = displayStories[index];
@@ -808,10 +815,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
 
-
-  Widget _buildNewsCard() {
-    return const NewsCard();
-  }
 
   Widget _buildBoardingHomeWidget() {
     final loc = AppLocalizations.of(context);

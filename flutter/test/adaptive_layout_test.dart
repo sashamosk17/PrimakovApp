@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:primakov_app/config/app_localizations.dart';
-import 'package:primakov_app/main.dart';
 import 'package:primakov_app/screens/auth/login_screen.dart';
 import 'package:primakov_app/screens/canteen_menu_screen.dart';
 import 'package:primakov_app/screens/requests/requests_screen.dart';
@@ -34,12 +33,7 @@ void main() {
     });
 
     for (final role in ['STUDENT', 'STAFF']) {
-      testWidgets('на ПК главная и расписание не растянуты: $role', (tester) async {
-        await pumpApp(tester, const MainNavigator(), role: role, width: 1440);
-        final home = tester.getRect(find.byType(InkWell).at(1));
-        expect(home.left, greaterThan(300));
-        expect(home.right, lessThan(1140));
-
+      testWidgets('на ПК расписание не растянуто: $role', (tester) async {
         await pumpApp(tester, const ScheduleScreen(), role: role, width: 1440);
         final lesson = tester.getRect(find.text(subject).first);
         expect(lesson.left, greaterThan(340));

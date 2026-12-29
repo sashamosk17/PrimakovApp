@@ -163,13 +163,14 @@ Object _data(String path) {
   return <Object>[];
 }
 
-User _user(String role) => User.fromJson({
+User _user(String role, {bool boarding = false}) => User.fromJson({
       'id': 'u1',
       'email': 'u1@primakov.school',
       'firstName': 'Ольга',
       'lastName': 'Смирнова',
       'role': role,
       'groupName': '10-А',
+      'isBoarding': boarding,
     });
 
 class _SignedIn extends AuthNotifier {
@@ -244,7 +245,7 @@ Future<void> loadFonts() async {
   }
 }
 
-Future<void> pumpApp(WidgetTester tester, Widget screen, {String role = 'STUDENT', String lang = 'ru', double width = 390, bool dark = false, bool signedIn = true, StubReply? reply}) async {
+Future<void> pumpApp(WidgetTester tester, Widget screen, {String role = 'STUDENT', String lang = 'ru', double width = 390, bool dark = false, bool signedIn = true, bool boarding = false, StubReply? reply}) async {
   reply == null ? installServer() : ApiStub.install(reply);
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1.0;
@@ -252,7 +253,7 @@ Future<void> pumpApp(WidgetTester tester, Widget screen, {String role = 'STUDENT
   await tester.pumpWidget(ProviderScope(
     overrides: [
       if (signedIn) authProvider.overrideWith((ref) => _SignedIn(role)),
-      currentUserProvider.overrideWithValue(_user(role)),
+      currentUserProvider.overrideWithValue(_user(role, boarding: boarding)),
       offlineCacheServiceProvider.overrideWithValue(_NoCache()),
       sessionClientProvider.overrideWithValue(ApiConfig.createDio()),
     ],
