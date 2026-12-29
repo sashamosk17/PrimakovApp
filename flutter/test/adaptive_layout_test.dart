@@ -33,7 +33,7 @@ void main() {
     });
 
     for (final role in ['STUDENT', 'STAFF']) {
-      testWidgets('на ПК расписание не растянуто: $role', (tester) async {
+      testWidgets('на ПК уроки справа от столбца дней: $role', (tester) async {
         await pumpApp(tester, const ScheduleScreen(), role: role, width: 1440);
         final lesson = tester.getRect(find.text(subject).first);
         expect(lesson.left, greaterThan(340));
