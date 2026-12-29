@@ -19,9 +19,14 @@ class AppTheme {
         ),
       );
 
+  /// Стандартная для Android InkSparkle сыплет белые искры поверх любого цвета, даже прозрачного:
+  /// в тёмной теме при нажатии на вкладку это выглядело вспышкой.
+  static const InteractiveInkFeatureFactory _splash = InkRipple.splashFactory;
+
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
+      splashFactory: _splash,
       brightness: Brightness.light,
 
       // Complete Material 3 Color Scheme
@@ -175,6 +180,7 @@ class AppTheme {
   static ThemeData get darkTheme {
     return ThemeData(
       useMaterial3: true,
+      splashFactory: _splash,
       brightness: Brightness.dark,
 
       // Color Scheme

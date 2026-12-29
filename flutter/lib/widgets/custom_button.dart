@@ -7,7 +7,7 @@ import '../config/app_typography.dart';
 enum ButtonType { primary, secondary, tertiary }
 
 /// CustomButton styled according to "The Academic Curator" (Stitch):
-/// - Primary: 16px radius, subtle vertical gradient, diffused ambient shadow, no border.
+/// - Primary: 16px radius, subtle vertical gradient, no shadow, no border.
 /// - Secondary: surface-container-highest background, on-surface-variant text, NO border (No-Line Rule).
 /// - Tertiary: text-only in primary red, transparent background, for "See All" / "Cancel".
 /// - Minimum touch target 48dp enforced.
@@ -62,7 +62,6 @@ class _CustomButtonState extends State<CustomButton> {
                       )
                     : AppColors.primaryGradient,
                 borderRadius: borderRadius,
-                boxShadow: AppColors.buttonShadow,
               )
             : null,
         child: Material(

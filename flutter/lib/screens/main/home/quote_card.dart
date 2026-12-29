@@ -36,7 +36,6 @@ class QuoteCard extends ConsumerWidget {
               ? AppColors.darkSubtleBorder
               : AppColors.primary.withOpacity(0.12),
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

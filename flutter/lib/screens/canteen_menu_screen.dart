@@ -515,7 +515,6 @@ class _CanteenMenuScreenState extends ConsumerState<CanteenMenuScreen> {
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),

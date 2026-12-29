@@ -184,13 +184,6 @@ Column(
                                     : primaryColor.withOpacity(0.3)),
                             width: isUrgent ? 1.5 : 1,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.04),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
                         ),
                         child: Material(
                           color: Colors.transparent,

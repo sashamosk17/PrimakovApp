@@ -86,13 +86,6 @@ class _GlobalErrorWidgetState extends State<GlobalErrorWidget> {
             color: accentRed.withOpacity(0.25),
             width: 1.5,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.4 : 0.08),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

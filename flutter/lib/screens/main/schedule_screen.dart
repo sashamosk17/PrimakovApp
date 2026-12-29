@@ -230,15 +230,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                                       : (isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder),
                                   width: 1,
                                 ),
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: primaryColor.withOpacity(0.25),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ]
-                              : (isDark ? AppColors.darkCardShadow : AppColors.cardShadow),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -601,15 +592,6 @@ class _LessonCard extends StatelessWidget {
                   : (isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder),
               width: isActive ? 1.5 : 1.0,
             ),
-            boxShadow: isActive
-                ? [
-                    BoxShadow(
-                      color: primaryColor.withOpacity(0.12),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : (isDark ? AppColors.darkCardShadow : AppColors.cardShadow),
           ),
           child: Row(
             children: [
@@ -695,13 +677,6 @@ class _LessonCard extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: primaryColor,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: primaryColor.withOpacity(0.6),
-                                        blurRadius: 4,
-                                        spreadRadius: 1,
-                                      ),
-                                    ],
                                   ),
                                 ),
                                 const SizedBox(width: 4),

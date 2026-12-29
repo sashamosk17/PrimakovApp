@@ -266,13 +266,6 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: (isDark ? Colors.black : AppColors.primary).withOpacity(0.25),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
       ),
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -507,13 +500,6 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
         border: Border.all(
           color: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.05),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.2 : 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -561,13 +547,6 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                     decoration: BoxDecoration(
                       color: markColor,
                       shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: markColor.withOpacity(0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
                     ),
                     alignment: Alignment.center,
                     child: Text(

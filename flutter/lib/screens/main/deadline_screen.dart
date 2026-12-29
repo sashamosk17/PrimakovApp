@@ -205,13 +205,6 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
             end: Alignment.bottomRight,
             colors: [AppColors.primaryRed, AppColors.primaryRedLight],
           ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x4D6C0C08),
-              blurRadius: 20,
-              offset: Offset(0, 10),
-            ),
-          ],
         ),
         child: Material(
           color: Colors.transparent,
@@ -568,7 +561,6 @@ class _DeadlineCard extends StatelessWidget {
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -737,7 +729,6 @@ class _TipCard extends StatelessWidget {
           ],
         ),
         borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-        boxShadow: AppColors.floatingShadow,
       ),
       child: Stack(
         children: [

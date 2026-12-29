@@ -33,7 +33,6 @@ import '../../providers/boarding_provider.dart';
 import '../../widgets/notification_bell_icon.dart';
 import 'notification_center_screen.dart';
 import '../../config/app_localizations.dart';
-import '../../widgets/appear.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'home/news_card.dart';
 import 'home/quote_card.dart';
@@ -138,11 +137,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Column(
                     children: [
                       // Row 1: Schedule Hero Card (full width)
-                      Appear(delay: const Duration(milliseconds: 40), child: _ScheduleCard(lesson, minute)),
+                      _ScheduleCard(lesson, minute),
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2: Deadlines + Cafeteria (2-column Bento)
-                      Appear(delay: const Duration(milliseconds: 80), child: IntrinsicHeight(child: Row(
+                      IntrinsicHeight(child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (hasStudentFeatures) ...[
@@ -155,27 +154,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             child: const _CafeteriaCard(),
                           ),
                         ],
-                      ))),
+                      )),
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 2.5: Academic GPA Simulator Bento Card
                       if (hasPersonalGrades) ...[
-                        Appear(delay: const Duration(milliseconds: 120), child: const _AcademicGpaCard()),
+                        const _AcademicGpaCard(),
                         const SizedBox(height: AppSpacing.md),
                       ],
 
                       // Optional Row: Boarding Life Widget (for boarding students)
                       if (canUseBoarding && currentUser?.isBoarding == true) ...[
-                        Appear(delay: const Duration(milliseconds: 160), child: _buildBoardingHomeWidget()),
+                        _buildBoardingHomeWidget(),
                         const SizedBox(height: AppSpacing.md),
                       ],
 
                       // Row 3: News Carousel (full width)
-                      Appear(delay: const Duration(milliseconds: 200), child: _buildNewsCard()),
+                      _buildNewsCard(),
                       const SizedBox(height: AppSpacing.md),
 
                       // Row 4: Quote Card
-                      Appear(delay: const Duration(milliseconds: 240), child: const QuoteCard()),
+                      const QuoteCard(),
 
                       // Spacing for Floating Frosted BottomBar
                       const SizedBox(height: 90),
@@ -234,15 +233,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: isDark ? const Color(0x33FFFFFF) : const Color(0x1A8B0000),
                 width: 1,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: isDark
-                      ? Colors.black.withOpacity(0.3)
-                      : AppColors.primary.withOpacity(0.18),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
             ),
             child: Center(
               child: Text(
@@ -442,7 +432,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
                 width: 1.0,
               ),
-              boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
             ),
             child: Row(
               children: [
@@ -585,15 +574,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: isViewed
                     ? (isDark ? AppColors.darkStoryViewed : AppColors.storyViewed)
                     : null,
-                boxShadow: isViewed
-                    ? null
-                    : [
-                        const BoxShadow(
-                          color: Color(0x33BA1A1A),
-                          blurRadius: 10,
-                          offset: Offset(0, 3),
-                        ),
-                      ],
               ),
               child: Container(
                 padding: const EdgeInsets.all(2),
@@ -695,7 +675,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -848,13 +827,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1565C0).withOpacity(0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       padding: const EdgeInsets.all(18),
       child: Column(

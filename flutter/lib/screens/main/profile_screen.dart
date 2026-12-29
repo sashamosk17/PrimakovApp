@@ -1312,13 +1312,6 @@ class _ProfileHeader extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(24),
                   color: surfaceColor,
-                  boxShadow: [
-                    BoxShadow(
-                      color: (houseConfig?.color ?? primaryColor).withAlpha((0.25 * 255).round()),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
                   border: Border.all(
                     color: borderColor,
                     width: houseConfig != null ? 3.5 : 4,
@@ -1344,13 +1337,6 @@ class _ProfileHeader extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: houseConfig?.color ?? primaryColor,
                     borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withAlpha((0.2 * 255).round()),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
                   ),
                   child: const Icon(
                     Icons.camera_alt,
@@ -1368,13 +1354,6 @@ class _ProfileHeader extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: houseConfig.color,
                       shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: houseConfig.color.withOpacity(0.4),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
                     child: Icon(
                       houseConfig.icon,
@@ -1513,16 +1492,9 @@ class _StatsCard extends StatelessWidget {
         color: surfaceColor,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: AppColors.borderPrimary.withAlpha((0.1 * 255).round()),
+          color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha((0.02 * 255).round()),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1909,13 +1881,6 @@ class _ThemeCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: iconBg,
                 shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha((0.05 * 255).round()),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
               ),
               child: Icon(
                 icon,

@@ -259,9 +259,10 @@ graph TD
   - Сборка `ThemeData` для `lightTheme` и `darkTheme` с отказом от базового Material Design в пользу академической эстетики, настройкой AppBar, BottomNavigationBar, CardTheme, DialogTheme и InputDecorationTheme.
 
 ### 6.1. Фирменные компоненты Primakov Design System
-- **[primakov_card.dart](../flutter/lib/widgets/primakov_card.dart)**: Унифицированная карточка с тонкой контурной каймой (`subtleBorder`), минималистичной тенью без резких перепадов и поддержкой интерактивного отклика (InkWell/HapticFeedback).
+- **[primakov_card.dart](../flutter/lib/widgets/primakov_card.dart)**: Унифицированная карточка с тонкой контурной каймой (`subtleBorder`), без тени и поддержкой интерактивного отклика (InkWell/HapticFeedback).
 - **[primakov_badge.dart](../flutter/lib/widgets/primakov_badge.dart)**: Микро-бейджи для статусных состояний (СЕЙЧАС, ВЫХОДНОЙ, ПЕРЕМЕНА, УРОКИ ОКОНЧЕНЫ) с пастельными подложками.
-- **Иконография и микроанимации**: Библиотека `lucide_icons` для консистентных тонких иконок, библиотека `flutter_animate` для плавного входа карточек со скольжением и прозрачностью.
+- **Иконография и микроанимации**: Библиотека `lucide_icons` для консистентных тонких иконок.
+- **Тени и анимации (FL-68)**: карточки и кнопки отделяет рамка или цвет, теней и цветных ореолов у них нет. Тень остаётся только у того, что лежит поверх экрана: нижняя панель, шторки, окна, панели карты. Нажатие — `InkRipple` в обеих темах: стандартная для Android `InkSparkle` сыплет белые искры даже при прозрачном цвете. Вкладки открываются сразу, карточки не появляются по одной. Проверка — `test/calm_ui_test.dart`.
 
 ### 6.2. Локализация и мультиязычность мобильного приложения (Bilingual RU / EN)
 - **[app_localizations.dart](../flutter/lib/config/app_localizations.dart)**:

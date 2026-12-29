@@ -105,7 +105,7 @@ class MainNavigator extends ConsumerStatefulWidget {
   ConsumerState<MainNavigator> createState() => _MainNavigatorState();
 }
 
-class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProviderStateMixin {
+class _MainNavigatorState extends ConsumerState<MainNavigator> {
   static const List<Widget> _tabs = [
     HomeScreen(),        // Tab 0: Главная
     ScheduleScreen(),    // Tab 1: Расписание
@@ -117,26 +117,6 @@ class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProvid
 
   /// Вкладка строится и запрашивает данные при первом открытии, а дальше живёт со своим состоянием.
   final Set<int> _opened = {0};
-  late AnimationController _animationController;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 200),
-      vsync: this,
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.9).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
 
   void _onItemTapped(int index) {
     HapticFeedback.lightImpact();
@@ -144,10 +124,6 @@ class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProvid
       setState(() {
         _selectedIndex = index;
         _opened.add(index);
-      });
-      // Панель пружинит одновременно со сменой вкладки: ждать её незачем
-      _animationController.forward().then((_) {
-        if (mounted) _animationController.reverse();
       });
     }
   }
@@ -170,62 +146,59 @@ class _MainNavigatorState extends ConsumerState<MainNavigator> with TickerProvid
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: ScaleTransition(
-            scale: _scaleAnimation,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                boxShadow: isDarkMode ? AppColors.darkFloatingShadow : AppColors.floatingShadow,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(28),
-                // Без размытия фона: на него уходило 60 МиБ и лишний проход всего экрана в каждом кадре (FL-41)
-                child: Container(
-                  decoration: BoxDecoration(
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: isDarkMode ? AppColors.darkFloatingShadow : AppColors.floatingShadow,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              // Без размытия фона: на него уходило 60 МиБ и лишний проход всего экрана в каждом кадре (FL-41)
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isDarkMode
+                      ? const Color(0xF5161B22)
+                      : const Color(0xF7FFFFFF),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
                     color: isDarkMode
-                        ? const Color(0xF5161B22)
-                        : const Color(0xF7FFFFFF),
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: isDarkMode
-                          ? const Color(0x26FFFFFF)
-                          : const Color(0x14000000),
-                      width: 1,
-                    ),
+                        ? const Color(0x26FFFFFF)
+                        : const Color(0x14000000),
+                    width: 1,
                   ),
-                  child: Theme(
-                    data: theme.copyWith(
-                      splashColor: Colors.transparent,
-                      highlightColor: Colors.transparent,
+                ),
+                child: Theme(
+                  data: theme.copyWith(
+                    splashColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
+                  ),
+                  child: BottomNavigationBar(
+                    currentIndex: _selectedIndex,
+                    onTap: _onItemTapped,
+                    type: BottomNavigationBarType.fixed,
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    selectedItemColor: theme.colorScheme.primary,
+                    unselectedItemColor: isDarkMode
+                        ? const Color(0xFF8B949E)
+                        : AppColors.textSecondary,
+                    selectedLabelStyle: const TextStyle(
+                      fontFamily: 'Manrope',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                      letterSpacing: 0.3,
                     ),
-                    child: BottomNavigationBar(
-                      currentIndex: _selectedIndex,
-                      onTap: _onItemTapped,
-                      type: BottomNavigationBarType.fixed,
-                      backgroundColor: Colors.transparent,
-                      elevation: 0,
-                      selectedItemColor: theme.colorScheme.primary,
-                      unselectedItemColor: isDarkMode
-                          ? const Color(0xFF8B949E)
-                          : AppColors.textSecondary,
-                      selectedLabelStyle: const TextStyle(
-                        fontFamily: 'Manrope',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
-                        letterSpacing: 0.3,
-                      ),
-                      unselectedLabelStyle: const TextStyle(
-                        fontFamily: 'Manrope',
-                        fontWeight: FontWeight.w500,
-                        fontSize: 11,
-                      ),
-                      items: [
-                        _buildNavItem(LucideIcons.newspaper, LucideIcons.newspaper, loc.navHome, 0),
-                        _buildNavItem(LucideIcons.calendarDays, LucideIcons.calendar, loc.navSchedule, 1),
-                        _buildNavItem(LucideIcons.layoutGrid, LucideIcons.layoutGrid, loc.navServices, 2),
-                        _buildNavItem(LucideIcons.user, LucideIcons.user, loc.navProfile, 3),
-                      ],
+                    unselectedLabelStyle: const TextStyle(
+                      fontFamily: 'Manrope',
+                      fontWeight: FontWeight.w500,
+                      fontSize: 11,
                     ),
+                    items: [
+                      _buildNavItem(LucideIcons.newspaper, LucideIcons.newspaper, loc.navHome, 0),
+                      _buildNavItem(LucideIcons.calendarDays, LucideIcons.calendar, loc.navSchedule, 1),
+                      _buildNavItem(LucideIcons.layoutGrid, LucideIcons.layoutGrid, loc.navServices, 2),
+                      _buildNavItem(LucideIcons.user, LucideIcons.user, loc.navProfile, 3),
+                    ],
                   ),
                 ),
               ),

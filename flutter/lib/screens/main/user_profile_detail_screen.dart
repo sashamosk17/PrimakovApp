@@ -226,13 +226,6 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
               decoration: BoxDecoration(
                 color: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
                 borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(isDark ? 40 : 12),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               child: Column(
                 children: [
@@ -248,16 +241,6 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                             : (isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed),
                         width: 3,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (user.role == UserRole.TEACHER
-                                  ? const Color(0xFF7C3AED)
-                                  : AppColors.primaryRed)
-                              .withAlpha(50),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
                     ),
                     child: ClipOval(
                       child: UserAvatar(
@@ -339,13 +322,6 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                           colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
                         ),
                         borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.amber.withAlpha(40),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,

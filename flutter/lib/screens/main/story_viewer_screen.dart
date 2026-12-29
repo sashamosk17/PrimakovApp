@@ -414,13 +414,6 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                                           color: Colors.white,
                                           borderRadius:
                                               BorderRadius.circular(3),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color:
-                                                  Colors.white.withOpacity(0.5),
-                                              blurRadius: 4,
-                                            ),
-                                          ],
                                         ),
                                       ),
                                     ),
@@ -520,13 +513,6 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                           color: Colors.white.withOpacity(0.18),
                           width: 1,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.3),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -593,9 +579,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
                                       vertical: 13, horizontal: 16),
-                                  elevation: 4,
-                                  shadowColor:
-                                      const Color(0xFFBA1A1A).withOpacity(0.4),
+                                  elevation: 0,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16),
                                   ),

@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../providers/announcement_provider.dart';
 import '../config/app_colors.dart';
 import '../models/api_models.dart';
@@ -392,7 +391,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                             textSecondary: textSecondary,
                             isDark: isDark,
                             onTap: () => _showAnnouncementDetails(context, announcement, isDark),
-                          ).animate().fadeIn(duration: 250.ms, delay: (index * 40).ms).slideY(begin: 0.04, end: 0);
+                          );
                         },
                       ),
                     ),

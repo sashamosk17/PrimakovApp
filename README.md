@@ -74,7 +74,7 @@ An enterprise-grade, cross-platform digital campus assistant and administrative 
 ### 🎨 11. Primakov Noble Design System
 - Signature Primakov visual language: Noble Crimson, Deep Navy, and Warm Alabaster palette.
 - Modern vector iconography via **Lucide Icons**.
-- Smooth transitions powered by `flutter_animate` and celebration micro-interactions with `confetti`.
+- Native platform transitions and celebration micro-interactions with `confetti`.
 - Native Light and Dark themes with strict WCAG contrast compliance.
 
 ---

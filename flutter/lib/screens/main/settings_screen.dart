@@ -317,13 +317,7 @@ class _SettingsTile extends ConsumerWidget {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withAlpha(((isDarkMode ? 0.3 : 0.08) * 255).round()),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            border: Border.all(color: isDarkMode ? AppColors.darkSubtleBorder : AppColors.subtleBorder),
           ),
           child: Row(
             children: [

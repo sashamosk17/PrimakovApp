@@ -26,7 +26,6 @@ class _ScheduleCard extends ConsumerWidget {
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -328,7 +327,6 @@ class _CafeteriaCard extends ConsumerWidget {
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -482,7 +480,6 @@ class _AcademicGpaCard extends ConsumerWidget {
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,

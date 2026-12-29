@@ -633,16 +633,7 @@ class _RatingCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: BorderRadius.circular(16),
-        border: isDark ? Border.all(color: AppColors.darkBorderPrimary) : null,
-        boxShadow: isDark
-            ? null
-            : [
-                const BoxShadow(
-                  color: Color(0x08000000),
-                  blurRadius: 10,
-                  offset: Offset(0, 2),
-                ),
-              ],
+        border: Border.all(color: isDark ? AppColors.darkBorderPrimary : AppColors.subtleBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
