@@ -44,6 +44,13 @@ part 'home/cards.dart';
 const double _twoColumnsWidth = 720;
 const double _threeColumnsWidth = 1100;
 
+/// С 22:00 до 5:00 карточка дня напоминает о сне.
+const int _nightStartHour = 22;
+const int _nightEndHour = 5;
+
+String _tomorrow(DateTime now) =>
+    DateTime.utc(now.year, now.month, now.day + 1).toIso8601String().split('T').first;
+
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
 
@@ -81,8 +88,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if(initial)return;
     ref.invalidate(quoteProvider);
     final date=ref.read(schoolDayProvider);
+    final now=schoolNow();
+    final tomorrow=_tomorrow(now);
     await Future.wait([
       ref.read(scheduleDayProvider(date).notifier).fetchSchedule(userId,date),
+      if(now.hour>=_nightStartHour)ref.read(scheduleDayProvider(tomorrow).notifier).fetchSchedule(userId,tomorrow),
       ref.read(canteenProvider.notifier).fetchTodayMenu(),
       if(role?.hasPersonalGrades ?? true)ref.read(gradesProvider.notifier).loadGrades(),
       if(canUseBoarding)ref.read(boardingProvider.notifier).loadStatus(),
@@ -334,7 +344,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     VoidCallback? onTap;
 
     final lessons = schedule?.lessons ?? [];
-    if (schedule == null && (daily.isLoading || daily.error != null)) {
+    final start = lesson == null ? null : _minutes(lesson.startTime);
+    // Первый урок ищем по времени: порядок в ответе сервера не гарантирован
+    final untilFirst = lesson != null && lesson == lessonAt(lessons, -1) ? start! - nowMinutes : null;
+    final isLateEvening = now.hour >= _nightStartHour && lesson == null;
+    final isBeforeDawn = now.hour < _nightEndHour && (lesson == null || (untilFirst ?? 0) >= 60);
+
+    if (isLateEvening || isBeforeDawn) {
+      badgeText = loc.translate('badgeNight');
+      badgeColor = isDark ? const Color(0xFF9FA8DA) : const Color(0xFF3F51B5);
+      badgeBg = isDark ? AppColors.darkPastelIndigo : AppColors.pastelIndigo;
+      icon = LucideIcons.moon;
+      headline = loc.translate('timeToSleep');
+      if (isLateEvening) {
+        final next = ref.watch(scheduleDayProvider(_tomorrow(now))).currentSchedule;
+        final first = next == null ? null : lessonAt(next.lessons, -1);
+        // Расписание на завтра не загрузилось: время не выдумываем
+        detail = next == null
+            ? ''
+            : first == null
+                ? loc.translate('noLessonsTomorrow')
+                : '${loc.translate('firstLessonTomorrowAt')} ${first.startTime}';
+      } else {
+        detail = lesson == null
+            ? (schedule == null ? '' : loc.noLessonsTodayTitle)
+            : '${loc.translate('firstLessonAt')} ${lesson.startTime}';
+      }
+      onTap = () {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (context) => const ScheduleScreen()),
+        );
+      };
+    } else if (schedule == null && (daily.isLoading || daily.error != null)) {
       headline = daily.isLoading ? loc.loading : loc.translate('dayUnavailable');
       detail = '';
     } else if (lessons.isEmpty && now.weekday == DateTime.sunday) {
@@ -362,17 +403,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         };
       }
     } else {
-      final start = lesson == null ? null : _minutes(lesson.startTime);
       final currentLesson = start != null && start <= nowMinutes ? lesson : null;
       final nextLesson = currentLesson == null ? lesson : null;
       final minutesUntilNext = start == null ? null : start - nowMinutes;
-      if (nextLesson != null && nextLesson == lessons.first) {
-        badgeText = loc.badgeSoon;
-        badgeColor = isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100);
-        badgeBg = isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber;
-        icon = LucideIcons.sun;
-        final mins = minutesUntilNext!;
-        headline = '${loc.translate('untilFirstLesson')} ${mins > 0 ? '$mins ${loc.translate('minutesShort')}' : loc.translate('lessThanMinute')}';
+      if (nextLesson != null && untilFirst != null) {
+        final isSoon = untilFirst < 60;
+        badgeText = isSoon ? loc.badgeSoon : loc.translate('badgeToday');
+        badgeColor = isSoon
+            ? (isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100))
+            : (isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32));
+        badgeBg = isSoon
+            ? (isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber)
+            : (isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen);
+        icon = isSoon ? LucideIcons.clock : LucideIcons.calendar;
+        headline = isSoon
+            ? '${loc.translate('untilFirstLesson')} $untilFirst ${loc.translate('minutesShort')}'
+            : '${loc.translate('firstLessonAt')} ${nextLesson.startTime}';
         detail = '${nextLesson.subject} • ${loc.room} ${nextLesson.room}';
         onTap = () {
           Navigator.of(context).push(
@@ -501,11 +547,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           letterSpacing: -0.4,
                           color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
+                      if (detail.isNotEmpty) const SizedBox(height: 2),
+                      if (detail.isNotEmpty) Text(
                         detail,
                         style: TextStyle(
                           fontFamily: 'Inter',
@@ -513,7 +559,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           fontWeight: FontWeight.w400,
                           color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
