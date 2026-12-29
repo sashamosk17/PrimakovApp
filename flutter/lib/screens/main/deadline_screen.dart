@@ -250,19 +250,22 @@ class _PendingDeadlinesTab extends StatelessWidget {
     // Группировка дедлайнов по неделям
     final thisWeek = <Deadline>[];
     final nextWeek = <Deadline>[];
+    final undated = <Deadline>[];
     final now = DateTime.now();
-    final endOfThisWeek = now.add(Duration(days: 7 - now.weekday));
+    final nextMonday = DateTime(now.year, now.month, now.day + 8 - now.weekday);
 
     for (final deadline in deadlines) {
       final dueDate = deadline.dueAt;
-      if (dueDate.isBefore(endOfThisWeek) || dueDate.isAtSameMomentAs(endOfThisWeek)) {
+      if (dueDate == null) {
+        undated.add(deadline);
+      } else if (dueDate.isBefore(nextMonday)) {
         thisWeek.add(deadline);
       } else {
         nextWeek.add(deadline);
       }
     }
 
-    if (thisWeek.isEmpty && nextWeek.isEmpty) {
+    if (deadlines.isEmpty) {
       return RefreshIndicator(
         onRefresh: onRefresh,
         child: LayoutBuilder(
@@ -314,12 +317,10 @@ class _PendingDeadlinesTab extends StatelessWidget {
               )),
         ],
 
-        // Совет дня - показываем всегда если есть хоть какие-то дедлайны
-        if (thisWeek.isNotEmpty || nextWeek.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          const _TipCard(),
-          const SizedBox(height: 32),
-        ],
+        // Совет дня
+        const SizedBox(height: 24),
+        const _TipCard(),
+        const SizedBox(height: 32),
 
         // Следующая неделя
         if (nextWeek.isNotEmpty) ...[
@@ -329,6 +330,17 @@ class _PendingDeadlinesTab extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           ...nextWeek.map((deadline) => _AnimatedDeadlineCard(
+                key: ValueKey(deadline.id),
+                deadline: deadline,
+                onToggle: () => onToggle(deadline.id),
+              )),
+        ],
+
+        if (undated.isNotEmpty) ...[
+          if (nextWeek.isNotEmpty) const SizedBox(height: 16),
+          _SectionHeader(title: AppLocalizations.of(context).translate('dlNoDate')),
+          const SizedBox(height: 24),
+          ...undated.map((deadline) => _AnimatedDeadlineCard(
                 key: ValueKey(deadline.id),
                 deadline: deadline,
                 onToggle: () => onToggle(deadline.id),
@@ -474,11 +486,11 @@ class _CompletedDeadlinesTab extends StatelessWidget {
 
 // Section Header Widget
 class _SectionHeader extends StatelessWidget {
-  final String label;
+  final String? label;
   final String title;
 
   const _SectionHeader({
-    required this.label,
+    this.label,
     required this.title,
   });
 
@@ -490,14 +502,16 @@ class _SectionHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-            letterSpacing: 2,
+        if (label case final label?) ...[
+          Text(
+            label,
+            style: TextStyle(
+              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+              letterSpacing: 2,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
+          const SizedBox(height: 4),
+        ],
         Text(
           title,
           style: TextStyle(
@@ -611,21 +625,23 @@ class _DeadlineCard extends StatelessWidget {
                               height: 1.3,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            deadline.description,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: descColor,
-                              height: 1.5,
+                          if (deadline.description.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              deadline.description,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: descColor,
+                                height: 1.5,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    if (dueDate != null) const SizedBox(width: 12),
                     // Date Badge
-                    Container(
+                    if (dueDate != null) Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
@@ -650,8 +666,8 @@ class _DeadlineCard extends StatelessWidget {
                 // Meta info
                 Row(
                   children: [
-                    if (deadline.subject != null) ...[
-                      Container(
+                    if (deadline.subject case final subject? when subject.isNotEmpty) ...[
+                      Flexible(child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 4,
@@ -661,10 +677,12 @@ class _DeadlineCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          deadline.subject!.toUpperCase(),
+                          subject.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: textSecondary, letterSpacing: 1.2),
                         ),
-                      ),
+                      )),
                       const SizedBox(width: 8),
                       Container(
                         width: 4,
@@ -683,7 +701,7 @@ class _DeadlineCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      timeFormat.format(dueDate),
+                      dueDate == null ? AppLocalizations.of(context).translate('dlNoDate') : timeFormat.format(dueDate),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w500,

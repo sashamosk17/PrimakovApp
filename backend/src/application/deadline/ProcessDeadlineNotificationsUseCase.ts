@@ -1,3 +1,4 @@
+import { Deadline } from "../../domain/entities/Deadline";
 import { IDeadlineRepository } from "../../domain/repositories/IDeadlineRepository";
 import { INotificationRepository } from "../../domain/repositories/INotificationRepository";
 import { IDeadlineNotificationLogRepository } from "../../domain/repositories/IDeadlineNotificationLogRepository";
@@ -55,7 +56,7 @@ export class ProcessDeadlineNotificationsUseCase {
       }
 
       const pendingDeadlines = deadlinesRes.value.filter(
-        (d) => d.status === DeadlineStatus.PENDING
+        (d): d is Deadline & { dueDate: Date } => d.status === DeadlineStatus.PENDING && d.dueDate !== null
       );
 
       const reminders: DeadlineReminder[] = [];

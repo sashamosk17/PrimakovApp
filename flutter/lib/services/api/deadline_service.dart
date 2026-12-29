@@ -56,7 +56,7 @@ class DeadlineService {
         'title': deadline.title,
         if (deadline.description.isNotEmpty) 'description': deadline.description,
         // Строку без смещения сервер прочитал бы как московское время
-        'dueDate': DateTime.parse(deadline.dueDate).toUtc().toIso8601String(),
+        if (deadline.dueDate case final date?) 'dueDate': DateTime.parse(date).toUtc().toIso8601String(),
         if (deadline.subject != null && deadline.subject!.isNotEmpty) 'subject': deadline.subject,
       };
 

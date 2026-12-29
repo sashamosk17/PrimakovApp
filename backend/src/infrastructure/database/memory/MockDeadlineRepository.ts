@@ -190,7 +190,7 @@ export class MockDeadlineRepository implements IDeadlineRepository {
       } else if (
         existing.status !== DeadlineStatus.COMPLETED &&
         (existing.title !== planned.title || existing.description !== planned.description ||
-          existing.subject !== planned.subject || existing.dueDate.getTime() !== planned.dueDate.getTime())
+          existing.subject !== planned.subject || existing.dueDate?.getTime() !== planned.dueDate.getTime())
       ) {
         Object.assign(existing, planned, { updatedAt: new Date() });
         counts.updated++;

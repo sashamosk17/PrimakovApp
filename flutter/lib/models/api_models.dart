@@ -314,7 +314,8 @@ class Deadline {
   final String id;
   final String title;
   final String description;
-  final String dueDate;
+  /// null — без срока.
+  final String? dueDate;
   final String userId;
   final DeadlineStatus status;
   final String? subject;
@@ -325,7 +326,7 @@ class Deadline {
     required this.id,
     required this.title,
     required this.description,
-    required this.dueDate,
+    this.dueDate,
     required this.userId,
     required this.status,
     this.subject,
@@ -333,15 +334,18 @@ class Deadline {
     this.completedAt,
   });
 
-  /// Срок по местному времени: сервер отдаёт его в UTC.
-  DateTime get dueAt => DateTime.parse(dueDate).toLocal();
+  /// Срок по местному времени: сервер отдаёт его в UTC. null — без срока.
+  DateTime? get dueAt => switch (dueDate) {
+        final date? => DateTime.parse(date).toLocal(),
+        null => null,
+      };
 
   factory Deadline.fromJson(Map<String, dynamic> json) {
     return Deadline(
       id: json['id'] as String,
       title: json['title'] as String,
       description: json['description'] as String,
-      dueDate: json['dueDate'] as String,
+      dueDate: json['dueDate'] as String?,
       userId: json['userId'] as String,
       status: DeadlineStatus.values.byName(json['status'] as String? ?? 'PENDING'),
       subject: json['subject'] as String?,

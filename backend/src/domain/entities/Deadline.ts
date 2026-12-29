@@ -8,7 +8,8 @@ export class Deadline {
     public readonly id: string,
     public title: string,
     public description: string,
-    public dueDate: Date,
+    /** null — дедлайн без срока (BE-302). */
+    public dueDate: Date | null,
     public userId: string,
     public status: DeadlineStatus,
     public createdAt: Date,
@@ -40,10 +41,11 @@ export class Deadline {
   }
 
   public isOverdue(): boolean {
-    return this.status !== DeadlineStatus.COMPLETED && new Date() > this.dueDate;
+    return this.dueDate !== null && this.status !== DeadlineStatus.COMPLETED && new Date() > this.dueDate;
   }
 
-  public getDaysLeft(): number {
+  public getDaysLeft(): number | null {
+    if (!this.dueDate) return null;
     const diff = this.dueDate.getTime() - new Date().getTime();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
   }
@@ -57,7 +59,7 @@ export class Deadline {
   }
 
   public extend(newDate: Date): Result<void> {
-    if (newDate <= this.dueDate) {
+    if (this.dueDate && newDate <= this.dueDate) {
       return Result.fail("New date must be later than current date");
     }
     this.dueDate = newDate;

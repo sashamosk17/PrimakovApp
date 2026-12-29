@@ -60,7 +60,7 @@ async function dueDateFor(schedules: Schedule[], lessonDay: string): Promise<Dat
   expect(result.isSuccess).toBe(true);
   const deadlines = (await deadlineRepo.getByUser("student-due")).value!;
   expect(deadlines).toHaveLength(1);
-  return deadlines[0].dueDate;
+  return deadlines[0].dueDate!;
 }
 
 describe("AutoHomeworkSyncUseCase: due date by Moscow time", () => {

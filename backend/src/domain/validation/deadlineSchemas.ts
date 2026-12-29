@@ -27,9 +27,10 @@ const dueDate = z.string().transform((value, ctx) => {
 });
 
 export const createDeadlineSchema = z.object({
-  title: z.string().min(1, 'Title is required').max(200, 'Title too long'),
+  title: z.string().trim().min(1, 'Title is required').max(200, 'Title too long'),
   description: z.string().max(1000, 'Description too long').optional(),
-  dueDate,
+  /** Не передан или null — дедлайн без срока (BE-302). */
+  dueDate: dueDate.nullish(),
   subject: z.string().max(100, 'Subject too long').optional(),
 });
 

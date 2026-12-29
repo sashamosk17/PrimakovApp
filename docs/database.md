@@ -109,7 +109,7 @@
 
 ### 2.4. Таблица `deadlines` (Дедлайны по заданиям)
 Индивидуальный трекер учебных задач учащегося.
-Миграции: `003_CreateDeadlinesTable.sql`, `054_AddDeadlineSourceLesson.sql`.
+Миграции: `003_CreateDeadlinesTable.sql`, `054_AddDeadlineSourceLesson.sql`, `073_AllowDeadlinesWithoutDueDate.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -118,7 +118,7 @@
 | `title` | `VARCHAR(255)`| Нет | — | Заголовок учебного задания |
 | `description` | `TEXT` | Да | — | Детали и критерии сдачи |
 | `subject` | `VARCHAR(100)`| Да | — | Привязка к школьному предмету |
-| `due_date` | `TIMESTAMPTZ` | Нет | — | Дедлайн (дата и время сдачи) |
+| `due_date` | `TIMESTAMPTZ` | Да | — | Дата и время сдачи; `NULL` — без срока (BE-302) |
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PENDING', 'COMPLETED', 'OVERDUE')` | Текущий статус выполнения |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Момент фактической отметки выполнения |
 | `source_lesson_id` | `UUID` | Да | `REFERENCES lessons(id) ON DELETE SET NULL` | Урок, из ДЗ которого создан дедлайн (BE-153); `NULL` — создан вручную или урок удалён |
@@ -671,4 +671,5 @@
 | `070` | `070_CreateTeachingSurveys.sql` | BE-295, BE-296: опросы СОП, вопросы, факт прохождения и анонимные ответы. |
 | `071` | `071_CreateUserActivityDays.sql` | BE-297: дни с заходом пользователей; начальные строки — из последней активности существующих сессий. |
 | `072` | `072_AlignCanteenMealType.sql` | BE-300: на старой базе сервера `canteen_menu.meal_type` был ENUM; становится `VARCHAR(20)` с CHECK, как в `009`. На чистой базе ничего не меняет. |
+| `073` | `073_AllowDeadlinesWithoutDueDate.sql` | BE-302: `deadlines.due_date` может быть `NULL` — дедлайн без срока. Существующие строки не меняются. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

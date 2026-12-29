@@ -309,7 +309,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
     "dueDate": "2026-05-18T18:00:00.000Z"
   }
   ```
-  `description` и `subject` необязательны; без `description` сохраняется и возвращается пустая строка.
+  Обязателен только `title`: 1–200 символов, пробелы по краям обрезаются. Без `description` сохраняется и возвращается пустая строка.
+  Без `dueDate` или с `null` дедлайн создаётся без срока (BE-302): в ответах `dueDate: null`, в списке он последний, напоминаний по нему нет.
   `dueDate` — ISO 8601: `YYYY-MM-DD` или дата со временем. Строка без смещения читается как московское время (дата без времени — 00:00 МСК), в ответе — всегда UTC. Другой формат, несуществующая дата, час больше 23 (в том числе `24:00`, BE-207), срок раньше года назад или позже пяти лет вперёд — `400 VALIDATION_ERROR` (BE-150).
 - **Успешный ответ (HTTP 201)**:
   ```json
@@ -929,7 +930,7 @@ export interface IRatingRepository {
 - `User`: Поля `id`, `email`, `firstName`, `lastName`, `role` (`UserRole`), `isActive`, `groupName`, `birthDate`, `phone`, `telegram`, `vkId`.
 - `Lesson`: Поля `id`, `subject`, `teacherId`, `teacherName`, `startTime`, `endTime`, `room`, `floor`, `hasHomework`, `homeworkDescription`; `substitutionComment` (комментарий к замене) получают только `TEACHER`, `ADMIN` и `SUPERADMIN`; у `STUDENT` и `STAFF` поля в ответе нет (BE-213). `hasHomework` и `homeworkDescription` получают все, кроме `STAFF` (BE-96).
 - `Schedule`: Поля `id`, `groupId`, `date`, `List<Lesson> lessons`.
-- `Deadline`: Поля `id`, `title`, `description`, `dueDate`, `userId`, `status` (`DeadlineStatus`), `subject`, `createdAt`, `completedAt`.
+- `Deadline`: Поля `id`, `title`, `description`, `dueDate` (`null` — без срока), `userId`, `status` (`DeadlineStatus`), `subject`, `createdAt`, `completedAt`.
 - `Rating`: Поля `id`, `teacherId`, `studentId`, `rate` (double), `comment`, `createdAt`.
 - `Story`: Поля `id`, `title`, `description`, `imageUrl`, `videoUrl`, `musicUrl`, `viewed`, `viewedBy` (только свой id), `viewCount` (TEACHER, ADMIN, SUPERADMIN), `linkUrl`, `linkText`.
 - `CanteenMenu`: Поля `id`, `date`, `mealType` (`MealType`), `List<CanteenMenuItem> items`.

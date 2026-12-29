@@ -1,29 +1,52 @@
-import 'dart:ui';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../config/app_colors.dart';
+import '../../config/app_localizations.dart';
+import '../../config/app_spacing.dart';
 import '../../config/app_typography.dart';
-import '../../widgets/custom_text_field.dart';
-import '../../widgets/custom_dropdown.dart';
-import '../../widgets/custom_button.dart';
-import '../../widgets/priority_toggle.dart';
-import '../../providers/deadline_provider.dart';
-import '../../providers/auth_provider.dart';
 import '../../models/api_models.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/deadline_provider.dart';
+import '../../services/diagnostics/app_log.dart';
 
-/// Shows the add deadline modal bottom sheet
+/// Открывает форму нового дедлайна.
 void showAddDeadlineModal(BuildContext context) {
-  showModalBottomSheet(
+  showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    constraints: const BoxConstraints(maxWidth: 560),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.radiusLG))),
     builder: (context) => const AddDeadlineScreen(),
   );
 }
 
+/// Подсказки, пока у ученика нет своих предметов. Можно ввести и любой другой.
+const _commonSubjects = [
+  'Алгебра',
+  'Английский язык',
+  'Биология',
+  'Вероятность и статистика',
+  'География',
+  'Геометрия',
+  'Информатика',
+  'История',
+  'Литература',
+  'Математика',
+  'Обществознание',
+  'Русский язык',
+  'Физика',
+  'Физкультура',
+  'Химия',
+];
+
+/// Обязательно только название (FL-66).
 class AddDeadlineScreen extends ConsumerStatefulWidget {
   const AddDeadlineScreen({super.key});
 
@@ -32,360 +55,451 @@ class AddDeadlineScreen extends ConsumerStatefulWidget {
 }
 
 class _AddDeadlineScreenState extends ConsumerState<AddDeadlineScreen> {
+  static const _endOfDay = TimeOfDay(hour: 23, minute: 59);
+
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
+  final _titleKey = GlobalKey();
+  final _title = TextEditingController();
+  final _subject = TextEditingController();
+  final _description = TextEditingController();
+  final _subjectFocus = FocusNode();
 
-  String? _selectedSubject;
-  DateTime? _selectedDate;
-  bool _isHighPriority = false;
-  bool _isLoading = false;
+  DateTime? _date;
+  TimeOfDay _time = _endOfDay;
+  bool _isSaving = false;
+  bool _hasFailed = false;
 
-  final List<String> _subjects = [
-    'Математика',
-    'Русский язык',
-    'Литература',
-    'Английский язык',
-    'История',
-    'Обществознание',
-    'Физика',
-    'Химия',
-    'Биология',
-    'География',
-    'Информатика',
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _subject.addListener(_rebuild);
+    _subjectFocus.addListener(_rebuild);
+  }
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _descriptionController.dispose();
+    _title.dispose();
+    _subject.dispose();
+    _description.dispose();
+    _subjectFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _selectDate() async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  void _rebuild() => setState(() {});
 
-    final DateTime? picked = await showDatePicker(
+  String _text(String key) => AppLocalizations.of(context).translate(key);
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate ?? DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: isDark
-                ? ColorScheme.dark(
-                    primary: AppColors.primaryRed,
-                    onPrimary: Colors.white,
-                    surface: AppColors.darkSurfaceContainerHigh,
-                    onSurface: AppColors.darkTextPrimary,
-                    surfaceContainerHighest: AppColors.darkBackgroundSecondary,
-                  )
-                : ColorScheme.light(
-                    primary: AppColors.primaryRed,
-                    onPrimary: Colors.white,
-                    surface: Colors.white,
-                    onSurface: AppColors.textPrimary,
-                  ),
-            dialogBackgroundColor: isDark
-                ? AppColors.darkSurfaceContainerHigh
-                : Colors.white,
-            textButtonTheme: TextButtonThemeData(
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primaryRed,
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
+      initialDate: _date ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
     );
-
-    if (picked != null) {
-      setState(() {
-        _selectedDate = picked;
-      });
-    }
+    if (picked != null && mounted) setState(() => _date = picked);
   }
 
-  Future<void> _saveDeadline() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_selectedSubject == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Выберите предмет')),
-      );
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _time = picked);
+  }
+
+  void _clearDate() => setState(() {
+        _date = null;
+        _time = _endOfDay;
+      });
+
+  void _selectSubject(String subject) {
+    _subject.text = subject;
+    _subjectFocus.unfocus();
+  }
+
+  List<String> _suggestions() {
+    final query = _subject.text.trim().toLowerCase();
+    final own = ref.watch(allDeadlinesProvider).map((d) => d.subject?.trim() ?? '').where((s) => s.isNotEmpty);
+    final matches = {...own, ..._commonSubjects}.where((s) => s.toLowerCase().contains(query)).toList();
+    // Совпадения с начала названия — выше
+    return [
+      ...matches.where((s) => s.toLowerCase().startsWith(query)),
+      ...matches.where((s) => !s.toLowerCase().startsWith(query)),
+    ].take(4).toList();
+  }
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      // На низком экране ошибка под названием может быть выше видимой части
+      final field = _titleKey.currentContext;
+      if (field != null) unawaited(Scrollable.ensureVisible(field, duration: const Duration(milliseconds: 200)));
       return;
     }
-    if (_selectedDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Выберите дату сдачи')),
-      );
-      return;
-    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSaving = true;
+      _hasFailed = false;
+    });
 
-    setState(() => _isLoading = true);
-
+    final date = _date;
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      final userId = ref.read(userIdProvider);
-      if (userId == null) {
-        throw Exception('User not authenticated');
-      }
-
-      final newDeadline = Deadline(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: _titleController.text,
-        description: _descriptionController.text.isEmpty
-            ? ''
-            : _descriptionController.text,
-        dueDate: _selectedDate!.toIso8601String(),
-        userId: userId,
-        status: DeadlineStatus.PENDING,
-        subject: _selectedSubject ?? '',
-        createdAt: DateTime.now().toIso8601String(),
-        completedAt: null,
-      );
-
-      await ref.read(deadlineProvider.notifier).createDeadline(newDeadline);
-
+      await ref.read(deadlineProvider.notifier).createDeadline(Deadline(
+            id: '',
+            title: _title.text.trim(),
+            description: _description.text.trim(),
+            dueDate: date == null
+                ? null
+                : DateTime(date.year, date.month, date.day, _time.hour, _time.minute).toIso8601String(),
+            userId: ref.read(userIdProvider) ?? '',
+            status: DeadlineStatus.PENDING,
+            subject: _subject.text.trim(),
+            createdAt: '',
+          ));
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(_text('dlSaved'))));
+      // Шторку могли закрыть, пока шёл запрос: второй pop снял бы экран под ней
+      if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
+    } on Exception catch (e, stack) {
+      AppLog.failure('deadline form', e, stack);
+      // Сообщение внутри формы: SnackBar остался бы под шторкой
       if (mounted) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Дедлайн создан')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось сохранить задание')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isSaving = false;
+          _hasFailed = true;
+        });
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.darkBackgroundSecondary : AppColors.backgroundSecondary;
+    final colors = Theme.of(context).colorScheme;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.9,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            boxShadow: AppColors.cardShadow,
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Form(
+        key: _formKey,
+        // Прокручивается всё, вместе с кнопкой: в альбомной ориентации с клавиатурой места почти нет
+        child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(_text('dlNew'), style: AppTypography.headlineMedium.copyWith(color: colors.onSurface)),
+                  ),
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                    icon: Icon(LucideIcons.x, color: colors.onSurface),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            AbsorbPointer(
+              absorbing: _isSaving,
+              child: Padding(padding: const EdgeInsets.fromLTRB(24, 4, 24, 8), child: _buildFields()),
+            ),
+            if (_hasFailed)
+              Semantics(
+                liveRegion: true,
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+                  ),
+                  child: Text(_text('dlFailed'), style: AppTypography.bodyMedium.copyWith(color: colors.onErrorContainer)),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+              child: FilledButton(
+                onPressed: _isSaving ? null : _save,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  textStyle: AppTypography.button,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusButton)),
+                ),
+                child: _isSaving
+                    ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(_text('save')),
+              ),
+            ),
+          ],
+        )),
+      ),
+    );
+  }
+
+  Widget _buildFields() {
+    final date = _date;
+    final lang = Localizations.localeOf(context).languageCode;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Labeled(
+          key: _titleKey,
+          label: _text('dlName'),
+          child: TextFormField(
+            controller: _title,
+            maxLength: 200,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            validator: (value) => (value ?? '').trim().isEmpty ? _text('dlNameRequired') : null,
+            decoration: _decoration(hint: _text('dlNameHint')),
           ),
-          child: Stack(
-            children: [
-              // Sketch Background Watermark
-              Positioned(
-                top: -38.79,
-                right: -12.37,
-                child: Transform.rotate(
-                  angle: 0.2094,
-                  child: Opacity(
-                    opacity: 0.03,
-                    child: Image.asset(
-                      'assets/images/sketch_bg.png',
-                      width: 390,
-                      height: 160,
-                      fit: BoxFit.cover,
+        ),
+        const SizedBox(height: 20),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _Labeled(
+                label: _text('dlDate'),
+                child: _PickerField(
+                  icon: LucideIcons.calendarDays,
+                  label: _text('dlDate'),
+                  value: date == null ? null : DateFormat('d MMM', lang).format(date),
+                  placeholder: _text('dlNoDate'),
+                  onTap: _pickDate,
+                  onClear: date == null ? null : _clearDate,
+                  clearLabel: _text('dlClearDate'),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _Labeled(
+                label: _text('dlTime'),
+                child: _PickerField(
+                  icon: LucideIcons.clock,
+                  label: _text('dlTime'),
+                  value: date == null
+                      ? null
+                      : MaterialLocalizations.of(context).formatTimeOfDay(_time, alwaysUse24HourFormat: true),
+                  placeholder: '—',
+                  onTap: date == null ? null : _pickTime,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _buildSubject(),
+        const SizedBox(height: 20),
+        _Labeled(
+          label: _text('dlDetails'),
+          child: TextFormField(
+            controller: _description,
+            maxLength: 1000,
+            minLines: 3,
+            maxLines: 6,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: _decoration(hint: _text('dlDetailsHint')),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSubject() {
+    final colors = Theme.of(context).colorScheme;
+    final suggestions = _subjectFocus.hasFocus ? _suggestions() : const <String>[];
+
+    // TapRegion: на ПК и планшете с мышью нажатие на подсказку не считается нажатием мимо поля
+    return TextFieldTapRegion(
+      child: _Labeled(
+        label: _text('subject'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _subject,
+              focusNode: _subjectFocus,
+              // Запас снизу, чтобы клавиатура не закрывала подсказки
+              scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 220),
+              maxLength: 100,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              decoration: _decoration(
+                hint: _text('dlNoSubject'),
+                icon: LucideIcons.bookOpen,
+                suffix: _subject.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: _text('dlNoSubject'),
+                        icon: const Icon(LucideIcons.x, size: 18),
+                        onPressed: () => _selectSubject(''),
+                      ),
+              ),
+            ),
+            if (suggestions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Material(
+                  color: colors.surfaceContainerLowest,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+                    side: BorderSide(color: colors.surfaceContainerHighest),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_subject.text.isEmpty) _suggestion(_text('dlNoSubject'), ''),
+                      for (final subject in suggestions) _suggestion(subject, subject),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _suggestion(String label, String subject) => InkWell(
+        onTap: () => _selectSubject(subject),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AppSpacing.minTouchTarget),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          alignment: Alignment.centerLeft,
+          child: Text(label, style: AppTypography.bodyLarge.copyWith(color: Theme.of(context).colorScheme.onSurface)),
+        ),
+      );
+
+  InputDecoration _decoration({required String hint, IconData? icon, Widget? suffix}) {
+    final colors = Theme.of(context).colorScheme;
+    OutlineInputBorder border(Color? color) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+          borderSide: color == null ? BorderSide.none : BorderSide(color: color, width: 1.5),
+        );
+    final muted = _mutedColor(context);
+
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: AppTypography.bodyLarge.copyWith(color: muted),
+      counterText: '',
+      errorMaxLines: 2,
+      filled: true,
+      fillColor: colors.surfaceContainerLow,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      prefixIcon: icon == null ? null : Icon(icon, size: 20, color: muted),
+      suffixIcon: suffix,
+      border: border(null),
+      enabledBorder: border(null),
+      focusedBorder: border(colors.primary),
+      errorBorder: border(colors.error),
+      focusedErrorBorder: border(colors.error),
+    );
+  }
+}
+
+Color _mutedColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
+/// Подпись над полем.
+class _Labeled extends StatelessWidget {
+  const _Labeled({super.key, required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: AppTypography.labelMedium.copyWith(color: _mutedColor(context))),
+          const SizedBox(height: 6),
+          child,
+        ],
+      );
+}
+
+/// Поле, которое открывает выбор даты или времени. Без [onTap] недоступно.
+class _PickerField extends StatelessWidget {
+  const _PickerField({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.placeholder,
+    required this.onTap,
+    this.onClear,
+    this.clearLabel,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final String placeholder;
+  final VoidCallback? onTap;
+  final VoidCallback? onClear;
+  final String? clearLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final muted = _mutedColor(context);
+
+    return Opacity(
+      opacity: onTap == null ? 0.5 : 1,
+      child: Material(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                enabled: onTap != null,
+                label: label,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    padding: EdgeInsets.fromLTRB(12, 14, onClear == null ? 12 : 0, 14),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 20, color: muted),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            value ?? placeholder,
+                            style: AppTypography.bodyLarge.copyWith(color: value == null ? muted : colors.onSurface),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
-              // Content
-              Column(
-                children: [
-                  // Drag Handle
-                  Container(
-                    margin: const EdgeInsets.only(top: 12),
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.darkBorderPrimary
-                          : AppColors.borderPrimary,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  // Header
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                          icon: Icon(
-                            LucideIcons.x,
-                            size: 20,
-                            color: isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.textPrimary,
-                          ),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Новый дедлайн',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.textPrimary,
-                          ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? AppColors.darkSurfaceContainerHigh
-                                : AppColors.backgroundSecondary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Opacity(
-                              opacity: 0.8,
-                              child: Image.asset(
-                                'assets/images/primakov_logo.png',
-                                width: 24,
-                                height: 24,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Form Area
-                  Expanded(
-                    child: SingleChildScrollView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          children: [
-                            // Task Title Field
-                            CustomTextField(
-                              label: 'Название задачи',
-                              placeholder: 'Например: Курсовая работа',
-                              controller: _titleController,
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Введите название';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 32),
-                            // Subject Selection
-                            CustomDropdown<String>(
-                              label: 'Предмет',
-                              placeholder: 'Выберите предмет',
-                              value: _selectedSubject,
-                              items: _subjects
-                                  .map((subject) => DropdownMenuItem(
-                                        value: subject,
-                                        child: Text(subject),
-                                      ))
-                                  .toList(),
-                              onChanged: (value) {
-                                setState(() {
-                                  _selectedSubject = value;
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 32),
-                            // Date Picker Field
-                            CustomTextField(
-                              label: 'Дата сдачи',
-                              placeholder: _selectedDate == null
-                                  ? 'mm/dd/yyyy'
-                                  : DateFormat('MM/dd/yyyy')
-                                      .format(_selectedDate!),
-                              readOnly: true,
-                              onTap: _selectDate,
-                              suffixIcon: Padding(
-                                padding: const EdgeInsets.all(10),
-                                child: SvgPicture.asset(
-                                  'assets/icons/calendar_icon.svg',
-                                  width: 18,
-                                  height: 20,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 32),
-                            // Description Multi-line
-                            CustomTextField(
-                              label: 'Описание',
-                              placeholder:
-                                  'Добавьте детали задачи, ссылки или\nтребования...',
-                              controller: _descriptionController,
-                              maxLines: 4,
-                            ),
-                            const SizedBox(height: 32),
-                            // Priority Toggle
-                            PriorityToggle(
-                              isHighPriority: _isHighPriority,
-                              onChanged: (value) {
-                                setState(() {
-                                  _isHighPriority = value;
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Footer Action
-                  Container(
-                    color: bgColor,
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      children: [
-                        CustomButton(
-                          text: 'Сохранить',
-                          onPressed: _saveDeadline,
-                          isLoading: _isLoading,
-                          icon: SvgPicture.asset(
-                            'assets/icons/checkmark_icon.svg',
-                            width: 9.5,
-                            height: 7,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'ACADEMIC CURATOR SYSTEM V2.4',
-                          style: AppTypography.labelSmall.copyWith(
-                            color: isDark
-                                ? AppColors.darkTextSecondary
-                                : AppColors.textSecondary,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            ),
+            if (onClear != null)
+              IconButton(
+                tooltip: clearLabel,
+                icon: Icon(LucideIcons.x, size: 18, color: muted),
+                onPressed: onClear,
               ),
-            ],
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 }

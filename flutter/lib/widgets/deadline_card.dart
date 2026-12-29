@@ -28,6 +28,7 @@ class DeadlineCard extends StatelessWidget {
     try {
       final now = DateTime.now();
       final dueDate = deadline.dueAt;
+      if (dueDate == null) return AppColors.success;
       final daysLeft = dueDate.difference(now).inDays;
 
       if (daysLeft > 5) return AppColors.success;
@@ -46,6 +47,7 @@ class DeadlineCard extends StatelessWidget {
     try {
       final now = DateTime.now();
       final dueDate = deadline.dueAt;
+      if (dueDate == null) return 'БЕЗ СРОКА';
       final diff = dueDate.difference(now);
       final daysLeft = diff.inDays;
 
@@ -177,7 +179,7 @@ class DeadlineCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    'До: ${_formatDate(deadline.dueDate)}',
+                    'До: ${_formatDate(deadline.dueDate ?? '—')}',
                     style: AppTypography.bodySmall.copyWith(
                       color: isDarkMode ? AppColors.darkTextSecondary : AppColors.secondary,
                     ),

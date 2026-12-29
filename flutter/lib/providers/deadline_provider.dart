@@ -28,6 +28,14 @@ class DeadlineState {
   }
 }
 
+/// Порядок сервера: ближайшие сначала, без срока — в конце.
+int _byDueDate(Deadline a, Deadline b) => switch ((a.dueAt, b.dueAt)) {
+      (final first?, final second?) => first.compareTo(second),
+      (null, null) => 0,
+      (null, _) => 1,
+      (_, null) => -1,
+    };
+
 /// Deadline Notifier
 class DeadlineNotifier extends StateNotifier<DeadlineState> {
   final DeadlineService _service;
@@ -51,15 +59,9 @@ class DeadlineNotifier extends StateNotifier<DeadlineState> {
   }
 
   Future<void> createDeadline(Deadline deadline) async {
-    try {
-      final newDeadline = await _service.createDeadline(deadline);
-      state = state.copyWith(
-        items: [...state.items, newDeadline],
-      );
-    } catch (e) {
-      state = state.copyWith(error: uiError(e));
-      rethrow;
-    }
+    // Ошибку показывает сама форма: загруженный список остаётся верным
+    final newDeadline = await _service.createDeadline(deadline);
+    state = state.copyWith(items: [...state.items, newDeadline]..sort(_byDueDate));
   }
 
   /// Меняет статус на противоположный показанному.

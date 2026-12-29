@@ -33,6 +33,17 @@ describe("ProcessDeadlineNotificationsUseCase (Push Alerts for 24h and 2h)", () 
     );
   });
 
+  it("не напоминает о дедлайне без срока (BE-302)", async () => {
+    await deadlineRepo.save(
+      new Deadline(randomUUID(), "Купить тетради", "", null, randomUUID(), DeadlineStatus.PENDING, now)
+    );
+
+    const result = await useCase.execute({ referenceTime: now });
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.value).toEqual({ checkedCount: 0, sentCount: 0 });
+  });
+
   it("should send a 24h alert for a pending deadline due in 24 hours", async () => {
     const userId = randomUUID();
     const deadlineId = randomUUID();
