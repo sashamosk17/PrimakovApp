@@ -18,6 +18,7 @@ import { PostgresRoomRepository } from "../../src/infrastructure/database/postgr
 import { PostgresScheduleRepository } from "../../src/infrastructure/database/postgres/PostgresScheduleRepository";
 import { PostgresDeadlineRepository } from "../../src/infrastructure/database/postgres/PostgresDeadlineRepository";
 import { AutoHomeworkSyncUseCase } from "../../src/application/schedule/AutoHomeworkSyncUseCase";
+import { AddLessonToScheduleUseCase } from "../../src/application/admin/AddLessonToScheduleUseCase";
 import { Schedule } from "../../src/domain/entities/Schedule";
 import { PostgresUserRepository } from "../../src/infrastructure/database/postgres/PostgresUserRepository";
 import { PostgresSessionRepository } from "../../src/infrastructure/database/postgres/PostgresSessionRepository";
@@ -55,6 +56,32 @@ async function expectStaffRoleAccepted(pool: Pool): Promise<void> {
 
   expect(staff.value?.role).toBe("STAFF");
   await expect(insert("parent.be23@primakov.school", "PARENT")).rejects.toThrow();
+}
+
+/** BE-301: предмет, кабинет и корпус предельной для API длины сохраняются, ДЗ доходит до ученика. */
+async function expectLongLessonCreated(pool: Pool): Promise<void> {
+  const [scheduleId, teacherId, studentId] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const [id, role] of [[teacherId, "TEACHER"], [studentId, "STUDENT"]]) {
+    await pool.query(
+      `INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, is_active, created_at, updated_at)
+       VALUES ($1, $2, 'x', 'Имя', 'Фамилия', $3, '7-Щ', true, NOW(), NOW())`,
+      [id, `${id}@primakov.school`, role]
+    );
+  }
+  await pool.query("INSERT INTO schedules (id, group_id, date) VALUES ($1, '7-Щ', '2099-03-02')", [scheduleId]);
+  const deadlines = new PostgresDeadlineRepository(pool);
+  const [subject, roomNumber, building] = ["Я".repeat(255), "К".repeat(50), "Б".repeat(100)];
+
+  const added = await new AddLessonToScheduleUseCase(
+    new PostgresScheduleRepository(pool), new PostgresUserRepository(pool), undefined, new AutoHomeworkSyncUseCase(deadlines)
+  ).execute({
+    scheduleId, subject, teacherId, startTime: "10:00", endTime: "10:45", roomNumber, building, homeworkDescription: "Параграф 3",
+  });
+
+  expect(added.error).toBeFalsy();
+  const { rows } = await pool.query("SELECT subject, room_number, room_building FROM lessons WHERE id = $1", [added.value.id]);
+  expect(rows).toEqual([{ subject, room_number: roomNumber, room_building: building }]);
+  expect((await deadlines.getByUser(studentId)).value).toEqual([expect.objectContaining({ description: "Параграф 3" })]);
 }
 
 /** BE-105: допустимые значения заявки проходят, неизвестные `type`/`status`/`priority` БД отклоняет. */
@@ -540,6 +567,10 @@ describeWithDb("Миграции на чистой БД", () => {
     expect(saved.isSuccess).toBe(true);
     expect(read.value?.id).toBe(schedule.id);
   });
+
+  it("BE-301: урок с длинным предметом и ДЗ создаётся на чистой базе", async () => {
+    await expectLongLessonCreated(pool);
+  });
 });
 
 describeWithDb("Миграции поверх БД из старого init.sql (прод-том docker-compose)", () => {
@@ -612,6 +643,10 @@ describeWithDb("Миграции поверх БД из старого init.sql 
 
     expect(filled.error).toBeFalsy();
     expect((await repo.getWeeks("2099-02-02", 1)).value[0].items).toMatchObject(items);
+  });
+
+  it("BE-301: урок с длинным предметом и ДЗ создаётся и на прод-томе из init.sql", async () => {
+    await expectLongLessonCreated(pool);
   });
 
   it("BE-106: view active_requests и service_requests удалены и на прод-томе из init.sql", async () => {

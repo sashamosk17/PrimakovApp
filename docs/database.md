@@ -85,7 +85,7 @@
 
 ### 2.3. Таблица `lessons` (Уроки / Занятия)
 Конкретные уроки, входящие в расписание дня.
-Миграции: `002a_CreateLessonsTable.sql`, `015_AddHomeworkDescriptionToLessons.sql`, `038_AddLessonTeacherForeignKey.sql`.
+Миграции: `002a_CreateLessonsTable.sql`, `015_AddHomeworkDescriptionToLessons.sql`, `038_AddLessonTeacherForeignKey.sql`, `077_WidenLegacyLessonColumns.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -672,4 +672,5 @@
 | `071` | `071_CreateUserActivityDays.sql` | BE-297: дни с заходом пользователей; начальные строки — из последней активности существующих сессий. |
 | `072` | `072_AlignCanteenMealType.sql` | BE-300: на старой базе сервера `canteen_menu.meal_type` был ENUM; становится `VARCHAR(20)` с CHECK, как в `009`. На чистой базе ничего не меняет. |
 | `073` | `073_AllowDeadlinesWithoutDueDate.sql` | BE-302: `deadlines.due_date` может быть `NULL` — дедлайн без срока. Существующие строки не меняются. |
+| `077` | `077_WidenLegacyLessonColumns.sql` | BE-301: на старой базе сервера `lessons.subject`, `room_number` и `room_building` были короче, чем принимает API (100/20/20 знаков); становятся 255/50/100, как в `002a`. На чистой базе ничего не меняет. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |
