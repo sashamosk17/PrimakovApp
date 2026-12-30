@@ -1,6 +1,8 @@
 /// Unified Profile Screen - Combines profile info, academic metrics, and security settings
 /// Material Design 3 aesthetic with iOS-style grouped lists and Primakov Gymnasium branding
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,8 +19,14 @@ import '../../models/api_models.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/ui_provider.dart';
 import '../../providers/user_provider.dart';
+import '../../providers/deadline_provider.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
+import 'profile/deadlines_summary.dart';
+import 'profile/notification_settings_sheet.dart';
+import 'profile/personal_data_card.dart';
+import 'profile/profile_section.dart';
+import 'profile/public_profile_card.dart';
 import 'user_profile_detail_screen.dart';
 import '../../widgets/tap_target.dart';
 
@@ -48,6 +56,10 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(authProvider.notifier).fetchCurrentUser();
       ref.read(profileProvider.notifier).loadProfile();
+      final deadlines = ref.read(deadlineProvider);
+      if (ref.read(authProvider).userRole == UserRole.STUDENT && deadlines.items.isEmpty && !deadlines.isLoading) {
+        _loadDeadlines();
+      }
     });
   }
 
@@ -101,43 +113,20 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
     );
   }
 
-  Widget _buildNotificationButton(BuildContext context, WidgetRef ref) {
-    final notificationSettings = ref.watch(notificationSettingsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return IconButton(
-      tooltip: 'Настройки уведомлений',
-      icon: Icon(
-        notificationSettings.pushEnabled
-            ? Icons.notifications_active
-            : Icons.notifications_outlined,
-      ),
-      color: notificationSettings.pushEnabled
-          ? (isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed)
-          : (isDark ? AppColors.darkTextSecondary : const Color(0xFF64748B)),
-      onPressed: () {
-        _showNotificationQuickSettings(context, ref);
-      },
-    );
+  void _loadDeadlines() {
+    final userId = ref.read(authProvider).userId;
+    if (userId != null) ref.read(deadlineProvider.notifier).fetchDeadlines(userId);
   }
 
-  void _showNotificationQuickSettings(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+  Future<void> _editProfile() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (context) => const EditProfileScreen()));
+    if (mounted) ref.read(authProvider.notifier).fetchCurrentUser();
+  }
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        expand: false,
-        builder: (context, scrollController) => _NotificationSettingsContent(
-          scrollController: scrollController,
-          theme: theme,
-        ),
-      ),
+  void _openPublicProfile(User? user) {
+    if (user == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (context) => UserProfileDetailScreen(initialUser: user)),
     );
   }
 
@@ -748,29 +737,15 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
         userName = prefix;
       }
     } else if (authState.isAuthenticated) {
-      userName = userRole == UserRole.STUDENT
-          ? 'Иван Петров'
-          : (userRole == UserRole.STAFF ? loc.roleStaff : loc.roleTeacher);
+      userName = switch (userRole) {
+        UserRole.STUDENT => loc.roleStudent,
+        UserRole.STAFF => loc.roleStaff,
+        _ => loc.roleTeacher,
+      };
     }
     final userClass = currentUser?.groupName != null
         ? '${currentUser!.groupName} ${currentLocale.languageCode == 'en' ? 'Grade' : 'класс'}'
-        : (userRole == UserRole.STUDENT
-            ? (currentLocale.languageCode == 'en' ? '10-A Grade' : '10-А класс')
-            : (userRole == UserRole.STAFF ? loc.roleStaff : loc.roleTeacher));
-
-    final rawBirth = currentUser?.birthDate;
-    final missing = loc.locale.languageCode == 'en' ? 'Not specified' : 'Не указано';
-    String contact(String? value) => value == null || value.trim().isEmpty ? missing : value;
-    final effectiveBirth = contact(rawBirth?.split('T').first);
-    final effectivePhone = contact(currentUser?.phone);
-    final effectiveTelegram = contact(currentUser?.telegram);
-
-    String effectiveBirthDateStr = effectiveBirth;
-    try {
-      final dt = DateTime.parse(effectiveBirth);
-      final age = DateTime.now().year - dt.year - ((DateTime.now().month < dt.month || (DateTime.now().month == dt.month && DateTime.now().day < dt.day)) ? 1 : 0);
-      effectiveBirthDateStr = '$effectiveBirth ($age ${loc.translate('yearsOld')})';
-    } catch (_) {}
+        : null;
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -779,11 +754,10 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
         ? AppColors.darkBackgroundPrimary.withAlpha((0.8 * 255).round())
         : AppColors.backgroundPrimary.withAlpha((0.8 * 255).round());
 
-    final statsAsync = ref.watch(userStatsProvider);
     final sessionsAsync = ref.watch(sessionsProvider);
 
     final sessionsSubtitle = sessionsAsync.when(
-      data: (sessions) => '${sessions.length} ${loc.translate('devicesOnline')}',
+      data: (sessions) => '${loc.translate('devicesOnline')}: ${sessions.length}',
       loading: () => loc.loading,
       error: (_, __) => loc.activeSessions,
     );
@@ -828,317 +802,131 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
             ),
           ],
         ),
-        actions: [
-          _buildNotificationButton(context, ref),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
           await ref.read(authProvider.notifier).fetchCurrentUser();
           await ref.read(profileProvider.notifier).loadProfile();
-          ref.invalidate(userStatsProvider);
+          if (userRole == UserRole.STUDENT) _loadDeadlines();
           await ref.read(sessionsProvider.notifier).loadSessions();
         },
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-          child: Column(
-            children: [
-              // Hero Profile Section with Editable Avatar
-              const SizedBox(height: 24),
-              _ProfileHeader(
-                userName: userName,
-                userRole: userRole,
-                userClass: userClass,
-                avatarUrl: currentUser?.avatarUrl,
-                onEditAvatar: () => _showAvatarSelectionSheet(currentUser),
-                house: currentUser?.house,
-                isBoarding: currentUser?.isBoarding ?? false,
-              ),
-
-              // Academic Stats Grid (only for students)
-              if (userRole == UserRole.STUDENT) ...[
-                const SizedBox(height: 36),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatsCard(
-                        label: loc.translate('studentGpa'),
-                        value: statsAsync.when(
-                          data: (s) => s.gpa?.toStringAsFixed(2) ?? '—',
-                          loading: () => '...',
-                          error: (_, __) => '—',
-                        ),
-                        isPrimary: true,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: _StatsCard(
-                        label: loc.translate('attendance'),
-                        value: statsAsync.when(
-                          data: (s) => s.attendanceRate == null ? '—' : '${s.attendanceRate!.round()}%',
-                          loading: () => '...',
-                          error: (_, __) => '—',
-                        ),
-                        isPrimary: false,
-                      ),
-                    ),
-                  ],
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.symmetric(
+              horizontal: math.max(20, (constraints.maxWidth - 640) / 2),
+              vertical: 8,
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 24),
+                _ProfileHeader(
+                  userName: userName,
+                  userRole: userRole,
+                  userClass: userClass,
+                  avatarUrl: currentUser?.avatarUrl,
+                  onEditAvatar: () => _showAvatarSelectionSheet(currentUser),
+                  house: currentUser?.house,
+                  isBoarding: currentUser?.isBoarding ?? false,
                 ),
-                if (statsAsync.valueOrNull != null) ...[
-                  const SizedBox(height: 12),
-                  Row(
+                const SizedBox(height: 28),
+                for (final section in <Widget>[
+                  if (userRole == UserRole.STUDENT) DeadlinesSummary(onRetry: _loadDeadlines),
+                  PersonalDataCard(
+                    user: currentUser,
+                    onEdit: _editProfile,
+                    onCopyEmail: (email) async {
+                      await Clipboard.setData(ClipboardData(text: email));
+                      _showFloatingSnackBar(loc.translate('emailCopied'));
+                    },
+                  ),
+                  PublicProfileCard(
+                    user: currentUser,
+                    onPreview: () => _openPublicProfile(currentUser),
+                    onError: () => _showFloatingSnackBar(loc.translate('settingNotSaved'), isError: true),
+                  ),
+                  ProfileSection(
                     children: [
-                      Expanded(
-                        child: _MiniStatChip(
-                          icon: LucideIcons.checkCircle2,
-                          label: '${loc.translate('deadlinesDone')}: ${statsAsync.value!.completedDeadlines}',
-                          color: const Color(0xFF2E7D32),
-                        ),
+                      ProfileNavRow(
+                        icon: LucideIcons.bell,
+                        title: loc.translate('notifications'),
+                        subtitle: notificationSummary(loc, ref.watch(notificationSettingsProvider)),
+                        onTap: () => showNotificationSettings(context),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _MiniStatChip(
-                          icon: LucideIcons.clock,
-                          label: '${loc.translate('deadlinesPending')}: ${statsAsync.value!.pendingDeadlines}',
-                          color: const Color(0xFFE65100),
+                      ProfileNavRow(
+                        icon: LucideIcons.globe,
+                        title: loc.appLanguage,
+                        subtitle: currentLocale.languageCode == 'en' ? 'English (US)' : 'Русский',
+                        onTap: _showLanguageSelectionSheet,
+                      ),
+                    ],
+                  ),
+                  ProfileSection(
+                    children: [
+                      ProfileSwitchRow(
+                        icon: LucideIcons.shieldCheck,
+                        title: loc.twoFactorAuth,
+                        subtitle: loc.translate('twoFactorSubtitle'),
+                        value: currentUser?.twoFactorEnabled ?? false,
+                        onChanged: (value) async {
+                          try {
+                            await ref.read(profileProvider.notifier).updateProfile(twoFactorEnabled: value);
+                            ref.read(authProvider.notifier).fetchCurrentUser();
+                            _showFloatingSnackBar(
+                              value ? loc.translate('twoFactorEnabledMsg') : loc.translate('twoFactorDisabledMsg'),
+                            );
+                          } catch (e) {
+                            _showFloatingSnackBar(loc.translate('twoFactorErrorMsg'), isError: true);
+                          }
+                        },
+                      ),
+                      ProfileNavRow(
+                        icon: LucideIcons.laptop,
+                        title: loc.activeSessions,
+                        subtitle: sessionsSubtitle,
+                        onTap: _showActiveSessionsSheet,
+                      ),
+                      ProfileNavRow(
+                        icon: LucideIcons.lock,
+                        title: loc.changePassword,
+                        subtitle: loc.translate('changePasswordSubtitle'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (context) => const ChangePasswordScreen()),
                         ),
                       ),
                     ],
                   ),
-                ],
-              ],
-
-              const SizedBox(height: 36),
-
-              // Personal Info & Contacts Group
-              _SettingsGroup(
-                children: [
-                  _SettingsRow(
-                    icon: LucideIcons.cake,
-                    title: loc.birthDate,
-                    subtitle: effectiveBirthDateStr,
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(builder: (context) => const EditProfileScreen()),
-                      );
-                      ref.read(authProvider.notifier).fetchCurrentUser();
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingsRow(
-                    icon: LucideIcons.phone,
-                    title: loc.phone,
-                    subtitle: effectivePhone,
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(builder: (context) => const EditProfileScreen()),
-                      );
-                      ref.read(authProvider.notifier).fetchCurrentUser();
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingsRow(
-                    icon: LucideIcons.send,
-                    title: loc.telegram,
-                    subtitle: effectiveTelegram,
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(builder: (context) => const EditProfileScreen()),
-                      );
-                      ref.read(authProvider.notifier).fetchCurrentUser();
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingsRow(
-                    icon: LucideIcons.mail,
-                    title: loc.corporateEmail,
-                    subtitle: currentUser?.email ?? 'ivan.petrov@primakov.school',
-                    onTap: () {
-                      _showFloatingSnackBar(loc.translate('emailBoundMsg'));
-                    },
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Security & Authentication Group
-              _SettingsGroup(
-                children: [
-                  _SettingToggleRow(
-                    icon: LucideIcons.shieldCheck,
-                    title: loc.twoFactorAuth,
-                    subtitle: loc.translate('twoFactorSubtitle'),
-                    value: currentUser?.twoFactorEnabled ?? false,
-                    onChanged: (value) async {
-                      try {
-                        await ref
-                            .read(profileProvider.notifier)
-                            .updateProfile(twoFactorEnabled: value);
-                        ref.read(authProvider.notifier).fetchCurrentUser();
-                        _showFloatingSnackBar(
-                          value ? loc.translate('twoFactorEnabledMsg') : loc.translate('twoFactorDisabledMsg'),
-                        );
-                      } catch (e) {
-                        _showFloatingSnackBar('${loc.translate('twoFactorErrorMsg')}', isError: true);
-                      }
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingsRow(
-                    icon: LucideIcons.laptop,
-                    title: loc.activeSessions,
-                    subtitle: sessionsSubtitle,
-                    onTap: _showActiveSessionsSheet,
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Admin Panel Group (Only for ADMIN role)
-              if (userRole == UserRole.ADMIN) ...[
-                _SettingsGroup(
-                  children: [
-                    _SettingNavigationRow(
-                      icon: LucideIcons.shieldAlert,
-                      title: loc.translate('adminPanel'),
-                      subtitle: loc.translate('adminPanelSubtitle'),
-                      onTap: () async {
-                        final uri = Uri.parse('http://152.234.214.123:3000');
-                        try {
-                          await launchUrl(uri, mode: LaunchMode.externalApplication);
-                        } catch (e) {
-                          _showFloatingSnackBar(loc.translate('cannotOpenWebPanel'), isError: true);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              // Profile Management Group
-              _SettingsGroup(
-                children: [
-                  _SettingNavigationRow(
-                    icon: LucideIcons.badgeCheck,
-                    title: loc.publicProfile,
-                    subtitle: loc.translate('publicProfileSubtitle'),
-                    onTap: () {
-                      final u = ref.read(currentUserProvider) ?? currentUser;
-                      if (u != null) {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => UserProfileDetailScreen(initialUser: u),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingNavigationRow(
-                    icon: LucideIcons.pencil,
-                    title: loc.editProfile,
-                    subtitle: loc.translate('editProfileSubtitle'),
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const EditProfileScreen(),
-                        ),
-                      );
-                      ref.read(authProvider.notifier).fetchCurrentUser();
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingNavigationRow(
-                    icon: LucideIcons.lock,
-                    title: loc.changePassword,
-                    subtitle: loc.translate('changePasswordSubtitle'),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const ChangePasswordScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Appearance Group
-              _SettingsGroup(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  if (userRole == UserRole.ADMIN)
+                    ProfileSection(
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary.withAlpha((0.08 * 255).round()),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                LucideIcons.palette,
-                                color: theme.colorScheme.primary,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Text(
-                              loc.appearance,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
+                        ProfileNavRow(
+                          icon: LucideIcons.shieldAlert,
+                          title: loc.translate('adminPanel'),
+                          subtitle: loc.translate('adminPanelSubtitle'),
+                          onTap: () async {
+                            final uri = Uri.parse('http://152.234.214.123:3000');
+                            try {
+                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            } catch (e) {
+                              _showFloatingSnackBar(loc.translate('cannotOpenWebPanel'), isError: true);
+                            }
+                          },
                         ),
-                        const SizedBox(height: 16),
-                        Row(
+                      ],
+                    ),
+                  ProfileSection(
+                    title: loc.appearance,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: Row(
                           children: [
                             Expanded(
                               child: _ThemeCard(
                                 icon: LucideIcons.sun,
                                 label: loc.lightMode,
                                 isSelected: !isDarkMode,
-                                onTap: () {
-                                  ref.read(uiProvider.notifier).setDarkMode(false);
-                                },
+                                onTap: () => ref.read(uiProvider.notifier).setDarkMode(false),
                               ),
                             ),
                             const SizedBox(width: 16),
@@ -1147,119 +935,92 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                                 icon: LucideIcons.moon,
                                 label: loc.darkMode,
                                 isSelected: isDarkMode,
-                                onTap: () {
-                                  ref.read(uiProvider.notifier).setDarkMode(true);
-                                },
+                                onTap: () => ref.read(uiProvider.notifier).setDarkMode(true),
                                 isDark: true,
                               ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Language Group
-              _SettingsGroup(
-                children: [
-                  _SettingNavigationRow(
-                    icon: LucideIcons.globe,
-                    title: loc.appLanguage,
-                    subtitle: currentLocale.languageCode == 'en' ? 'English (US)' : 'Русский',
-                    onTap: _showLanguageSelectionSheet,
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Support & Official Documents Group
-              _SettingsGroup(
-                children: [
-                  _SettingsRow(
-                    icon: LucideIcons.helpCircle,
-                    title: loc.helpAndSupport,
-                    subtitle: loc.translate('helpAndSupportSubtitle'),
-                    onTap: _showHelpAndSupportModal,
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingsRow(
-                    icon: LucideIcons.fileText,
-                    title: loc.documentsAndRegulations,
-                    subtitle: loc.translate('documentsAndRegulationsSubtitle'),
-                    onTap: _showDocumentsModal,
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 66,
-                    color: isDark ? AppColors.darkBorderSecondary : const Color(0xFFEEEEF0),
-                  ),
-                  _SettingsRow(
-                    icon: LucideIcons.info,
-                    title: loc.aboutApp,
-                    subtitle: '${loc.translate('version')} $_appVersion • ${loc.translate('licenses')}',
-                    onTap: () => _showAboutDialog(context),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 48),
-
-              // Logout Button
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: _showLogoutDialog,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFBA1A1A),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(LucideIcons.logOut, size: 20),
-                      const SizedBox(width: 12),
-                      Text(
-                        loc.logout,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
                       ),
                     ],
                   ),
+                  ProfileSection(
+                    children: [
+                      ProfileNavRow(
+                        icon: LucideIcons.helpCircle,
+                        title: loc.helpAndSupport,
+                        subtitle: loc.translate('helpAndSupportSubtitle'),
+                        onTap: _showHelpAndSupportModal,
+                      ),
+                      ProfileNavRow(
+                        icon: LucideIcons.fileText,
+                        title: loc.documentsAndRegulations,
+                        subtitle: loc.translate('documentsAndRegulationsSubtitle'),
+                        onTap: _showDocumentsModal,
+                      ),
+                      ProfileNavRow(
+                        icon: LucideIcons.info,
+                        title: loc.aboutApp,
+                        subtitle: '${loc.translate('version')} $_appVersion • ${loc.translate('licenses')}',
+                        onTap: () => _showAboutDialog(context),
+                      ),
+                    ],
+                  ),
+                ]) ...[
+                  section,
+                  const SizedBox(height: 16),
+                ],
+                const SizedBox(height: 16),
+                // Logout Button
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _showLogoutDialog,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFBA1A1A),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      minimumSize: const Size.fromHeight(56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(LucideIcons.logOut, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            loc.logout,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
 
-              const SizedBox(height: 36),
+                const SizedBox(height: 36),
 
-              // Footer
-              Text(
-                '${loc.translate('version').toUpperCase()} $_appVersion\nhttps://primakov.school/',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface.withAlpha((0.4 * 255).round()),
-                  letterSpacing: 1.5,
+                // Footer
+                Text(
+                  '${loc.translate('version').toUpperCase()} $_appVersion\nhttps://primakov.school/',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurface.withAlpha((0.4 * 255).round()),
+                    letterSpacing: 1.5,
+                  ),
                 ),
-              ),
 
-              const SizedBox(height: 32),
-            ],
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
         ),
       ),
@@ -1271,7 +1032,7 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
 class _ProfileHeader extends StatelessWidget {
   final String userName;
   final UserRole userRole;
-  final String userClass;
+  final String? userClass;
   final String? avatarUrl;
   final VoidCallback onEditAvatar;
   final String? house;
@@ -1380,6 +1141,7 @@ class _ProfileHeader extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           _getRoleBadge(userRole, userClass),
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: 'Inter',
             fontSize: 12,
@@ -1410,13 +1172,15 @@ class _ProfileHeader extends StatelessWidget {
                     children: [
                       Icon(houseConfig.icon, size: 14, color: houseConfig.color),
                       const SizedBox(width: 5),
-                      Text(
-                        'Дом ${houseConfig.displayName} • «${houseConfig.motto}»',
-                        style: TextStyle(
-                          fontFamily: 'Manrope',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: houseConfig.color,
+                      Flexible(
+                        child: Text(
+                          'Дом ${houseConfig.displayName} • «${houseConfig.motto}»',
+                          style: TextStyle(
+                            fontFamily: 'Manrope',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: houseConfig.color,
+                          ),
                         ),
                       ),
                     ],
@@ -1454,10 +1218,10 @@ class _ProfileHeader extends StatelessWidget {
     );
   }
 
-  String _getRoleBadge(UserRole role, String className) {
+  String _getRoleBadge(UserRole role, String? className) {
     switch (role) {
       case UserRole.STUDENT:
-        return 'СТУДЕНТ • $className';
+        return className == null ? 'СТУДЕНТ' : 'СТУДЕНТ • $className';
       case UserRole.TEACHER:
         return 'УЧИТЕЛЬ';
       case UserRole.STAFF:
@@ -1465,364 +1229,6 @@ class _ProfileHeader extends StatelessWidget {
       case UserRole.ADMIN:
         return 'АДМИНИСТРАТОР';
     }
-  }
-}
-
-// Stats Card Widget
-class _StatsCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool isPrimary;
-
-  const _StatsCard({
-    required this.label,
-    required this.value,
-    required this.isPrimary,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final surfaceColor = isDark ? AppColors.darkBackgroundSecondary : AppColors.backgroundSecondary;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: 'Manrope',
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: isPrimary ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniStatChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  const _MiniStatChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withAlpha((0.1 * 255).round()),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withAlpha((0.2 * 255).round())),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isDark ? theme.colorScheme.onSurface : color,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// Settings Group Widget
-class _SettingsGroup extends StatelessWidget {
-  final List<Widget> children;
-
-  const _SettingsGroup({Key? key, required this.children}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark
-        ? AppColors.darkBackgroundSecondary
-        : AppColors.backgroundSecondary;
-
-    return Material(
-      color: surfaceColor,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
-    );
-  }
-}
-
-// Settings Row Widget
-class _SettingsRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final VoidCallback? onTap;
-
-  const _SettingsRow({
-    Key? key,
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.onTap,
-  }) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final effectiveIconColor = theme.colorScheme.primary;
-
-    return InkWell(
-      onTap: onTap,
-      splashColor: isDark
-          ? AppColors.darkPrimaryRed.withAlpha((0.12 * 255).round())
-          : AppColors.primaryRed.withAlpha((0.08 * 255).round()),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: effectiveIconColor.withAlpha((0.08 * 255).round()),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                icon,
-                color: effectiveIconColor,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Icon(
-              LucideIcons.chevronRight,
-              color: isDark ? AppColors.darkOutline : AppColors.borderPrimary,
-              size: 18,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// Setting Toggle Row Widget
-class _SettingToggleRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _SettingToggleRow({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final effectiveIconColor = theme.colorScheme.primary;
-
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: effectiveIconColor.withAlpha((0.08 * 255).round()),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              icon,
-              color: effectiveIconColor,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle!,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SettingNavigationRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final VoidCallback onTap;
-
-  const _SettingNavigationRow({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final effectiveIconColor = theme.colorScheme.primary;
-
-    return InkWell(
-      onTap: onTap,
-      splashColor: isDark
-          ? AppColors.darkPrimaryRed.withAlpha((0.12 * 255).round())
-          : AppColors.primaryRed.withAlpha((0.08 * 255).round()),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: effectiveIconColor.withAlpha((0.08 * 255).round()),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                icon,
-                color: effectiveIconColor,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: theme.colorScheme.onSurface.withAlpha((0.6 * 255).round()),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Icon(
-              LucideIcons.chevronRight,
-              color: theme.colorScheme.onSurface.withAlpha((0.4 * 255).round()),
-              size: 18,
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -2295,144 +1701,6 @@ class _HelpContactCard extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// Notification Settings Modal Content
-class _NotificationSettingsContent extends ConsumerWidget {
-  final ScrollController scrollController;
-  final ThemeData theme;
-
-  const _NotificationSettingsContent({
-    required this.scrollController,
-    required this.theme,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final notificationSettings = ref.watch(notificationSettingsProvider);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            margin: const EdgeInsets.only(top: 8),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.onSurface.withAlpha((0.3 * 255).round()),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: scrollController,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.notifications,
-                          color: theme.colorScheme.primary,
-                          size: 24,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Быстрые настройки уведомлений',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: SwitchListTile(
-                      value: notificationSettings.pushEnabled,
-                      onChanged: (value) async {
-                        await ref.read(uiProvider.notifier).togglePushNotifications();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                value ? 'Уведомления включены' : 'Уведомления выключены',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      title: Text(
-                        'Push-уведомления',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      subtitle: Text(
-                        'Получать важные уведомления гимназии',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurface.withAlpha((0.7 * 255).round()),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (notificationSettings.pushEnabled) ...[
-                    const Divider(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: SwitchListTile(
-                        value: notificationSettings.deadlineNotifications,
-                        onChanged: (value) async {
-                          await ref.read(uiProvider.notifier).toggleDeadlineNotifications();
-                        },
-                        title: const Text('Дедлайны'),
-                        subtitle: const Text('Напоминания о приближающихся дедлайнах'),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: SwitchListTile(
-                        value: notificationSettings.scheduleNotifications,
-                        onChanged: (value) async {
-                          await ref.read(uiProvider.notifier).toggleScheduleNotifications();
-                        },
-                        title: const Text('Расписание'),
-                        subtitle: const Text('Изменения в расписании занятий'),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: SwitchListTile(
-                        value: notificationSettings.announcementNotifications,
-                        onChanged: (value) async {
-                          await ref.read(uiProvider.notifier).toggleAnnouncementNotifications();
-                        },
-                        title: const Text('Объявления'),
-                        subtitle: const Text('Важные объявления и новости гимназии'),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                ],
-              ),
-            ),
           ),
         ],
       ),

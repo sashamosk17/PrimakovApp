@@ -79,6 +79,8 @@ class UserService {
     String? birthDate,
     String? phone,
     String? telegram,
+    bool? showPhone,
+    bool? showTelegram,
   }) async {
     try {
       final response = await _dio.put(
@@ -91,6 +93,8 @@ class UserService {
           if (birthDate != null) 'birthDate': birthDate,
           if (phone != null) 'phone': phone,
           if (telegram != null) 'telegram': telegram,
+          if (showPhone != null) 'showPhone': showPhone,
+          if (showTelegram != null) 'showTelegram': showTelegram,
         },
       );
 
@@ -135,23 +139,6 @@ class UserService {
       }
     } on DioException catch (e) {
       throw Exception('Failed to revoke session: ${e.message}');
-    }
-  }
-
-  // GET /api/users/me/stats
-  Future<UserStats> getStats() async {
-    try {
-      final response = await _dio.get('/users/me/stats');
-      final responseData = response.data as Map<String, dynamic>;
-
-      if (responseData['status'] == 'error') {
-        throw Exception(responseData['error']?['message'] ?? 'Failed to load stats');
-      }
-
-      final data = responseData['data'] as Map<String, dynamic>;
-      return UserStats.fromJson(data);
-    } on DioException catch (e) {
-      throw Exception('Failed to load stats: ${e.message}');
     }
   }
 

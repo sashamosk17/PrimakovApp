@@ -59,6 +59,8 @@ const UPDATE_COLUMNS: Record<keyof UserChanges, string> = {
   birthDate: "birth_date",
   phone: "phone",
   telegram: "telegram",
+  showPhone: "show_phone",
+  showTelegram: "show_telegram",
   avatarUrl: "avatar_url",
   twoFactorEnabled: "two_factor_enabled",
   isBoarding: "is_boarding",
@@ -67,7 +69,7 @@ const UPDATE_COLUMNS: Record<keyof UserChanges, string> = {
 /** Столбцы, которые читает mapRowToUser. */
 const USER_COLUMN_NAMES = [
   "id", "email", "password_hash", "first_name", "last_name", "role", "group_name", "is_boarding",
-  "birth_date", "phone", "telegram",
+  "birth_date", "phone", "telegram", "show_phone", "show_telegram",
   "must_change_password", "password_changed_at", "temp_password_expires_at",
   "is_active", "vk_id", "avatar_url", "two_factor_enabled", "created_at", "updated_at",
 ];
@@ -570,6 +572,8 @@ export class PostgresUserRepository implements IUserRepository {
       row.is_boarding ?? false
     );
     user.avatarOmitted = row.avatar_omitted ?? false;
+    user.showPhone = row.show_phone;
+    user.showTelegram = row.show_telegram;
     user.mustChangePassword = row.must_change_password ?? false;
     user.passwordChangedAt = row.password_changed_at ? new Date(row.password_changed_at) : undefined;
     user.tempPasswordExpiresAt = row.temp_password_expires_at ? new Date(row.temp_password_expires_at) : undefined;

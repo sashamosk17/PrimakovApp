@@ -113,8 +113,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         firstName: _firstNameController.text.trim(),
         lastName: _lastNameController.text.trim(),
         birthDate: _birthDateController.text.trim().isNotEmpty ? _birthDateController.text.trim() : null,
-        phone: _phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : null,
-        telegram: tg.isNotEmpty ? tg : null,
+        // Пустая строка стирает контакт на сервере
+        phone: _phoneController.text.trim(),
+        telegram: tg,
       );
 
       if (mounted) {

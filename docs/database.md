@@ -39,6 +39,7 @@
 | `birth_date` | `DATE` | Да | `NULL` | Дата рождения пользователя (для именинников и возраста) |
 | `phone` | `VARCHAR(50)` | Да | `NULL` | Контактный номер телефона |
 | `telegram` | `VARCHAR(100)` | Да | `NULL` | Telegram username (@username) для быстрой связи |
+| `show_phone`, `show_telegram` | `BOOLEAN` | Нет | `DEFAULT false` | Показывать ли телефон и Telegram другим вошедшим пользователям; меняет только владелец (BE-307) |
 | `two_factor_enabled` | `BOOLEAN` | Нет | `DEFAULT false` | Флаг двухфакторной аутентификации |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время регистрации |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время последнего обновления профиля |
@@ -672,5 +673,6 @@
 | `071` | `071_CreateUserActivityDays.sql` | BE-297: дни с заходом пользователей; начальные строки — из последней активности существующих сессий. |
 | `072` | `072_AlignCanteenMealType.sql` | BE-300: на старой базе сервера `canteen_menu.meal_type` был ENUM; становится `VARCHAR(20)` с CHECK, как в `009`. На чистой базе ничего не меняет. |
 | `073` | `073_AllowDeadlinesWithoutDueDate.sql` | BE-302: `deadlines.due_date` может быть `NULL` — дедлайн без срока. Существующие строки не меняются. |
+| `075` | `075_AddContactVisibility.sql` | BE-307: `users.show_phone` и `users.show_telegram`, у всех существующих учёток — `false`. |
 | `077` | `077_WidenLegacyLessonColumns.sql` | BE-301: на старой базе сервера `lessons.subject`, `room_number` и `room_building` были короче, чем принимает API (100/20/20 знаков); становятся 255/50/100, как в `002a`. На чистой базе ничего не меняет. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

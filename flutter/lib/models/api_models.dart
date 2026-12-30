@@ -22,6 +22,10 @@ class User {
   final String? birthDate;
   final String? phone;
   final String? telegram;
+
+  /// Видят ли другие телефон и Telegram; сервер отдаёт это только самому пользователю (BE-307).
+  final bool showPhone;
+  final bool showTelegram;
   final bool isBirthdayToday;
   final String? house;
   final bool isBoarding;
@@ -44,6 +48,8 @@ class User {
     this.birthDate,
     this.phone,
     this.telegram,
+    this.showPhone = false,
+    this.showTelegram = false,
     this.isBirthdayToday = false,
     this.house,
     this.isBoarding = false,
@@ -68,6 +74,8 @@ class User {
       birthDate: json['birthDate'] as String?,
       phone: json['phone'] as String?,
       telegram: json['telegram'] as String?,
+      showPhone: json['showPhone'] as bool? ?? false,
+      showTelegram: json['showTelegram'] as bool? ?? false,
       isBirthdayToday: json['isBirthdayToday'] as bool? ?? false,
       house: json['house'] as String?,
       isBoarding: json['isBoarding'] as bool? ?? false,
@@ -90,6 +98,8 @@ class User {
     'birthDate': birthDate,
     'phone': phone,
     'telegram': telegram,
+    'showPhone': showPhone,
+    'showTelegram': showTelegram,
     'isBirthdayToday': isBirthdayToday,
     'house': house,
     'isBoarding': isBoarding,
@@ -111,6 +121,8 @@ class User {
     String? birthDate,
     String? phone,
     String? telegram,
+    bool? showPhone,
+    bool? showTelegram,
     bool? isBirthdayToday,
     String? house,
     bool? isBoarding,
@@ -131,6 +143,8 @@ class User {
       birthDate: birthDate ?? this.birthDate,
       phone: phone ?? this.phone,
       telegram: telegram ?? this.telegram,
+      showPhone: showPhone ?? this.showPhone,
+      showTelegram: showTelegram ?? this.showTelegram,
       isBirthdayToday: isBirthdayToday ?? this.isBirthdayToday,
       house: house ?? this.house,
       isBoarding: isBoarding ?? this.isBoarding,

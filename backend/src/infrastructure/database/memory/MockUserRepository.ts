@@ -288,6 +288,8 @@ export class MockUserRepository implements IUserRepository {
       undefined,
       changes.isBoarding
     );
+    if (changes.showPhone !== undefined) stored.showPhone = changes.showPhone;
+    if (changes.showTelegram !== undefined) stored.showTelegram = changes.showTelegram;
     if (changes.avatarUrl !== undefined) stored.avatarUrl = changes.avatarUrl || undefined;
     return Result.ok(stored);
   }

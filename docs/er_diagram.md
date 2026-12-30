@@ -22,6 +22,8 @@ erDiagram
         date birth_date "Дата рождения"
         varchar phone "Контактный телефон"
         varchar telegram "Telegram handle"
+        boolean show_phone "Phone visible to other users"
+        boolean show_telegram "Telegram visible to other users"
         varchar avatar_url "Аватар профиля"
         varchar house "NORTH, SOUTH, EAST, WEST"
         boolean is_boarding "Флаг проживания в пансионе"

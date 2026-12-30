@@ -30,6 +30,8 @@ export interface UserChanges {
   birthDate?: string | null;
   phone?: string | null;
   telegram?: string | null;
+  showPhone?: boolean;
+  showTelegram?: boolean;
   avatarUrl?: string | null;
   twoFactorEnabled?: boolean;
   isBoarding?: boolean;

@@ -77,7 +77,7 @@ export class GetUserProfileUseCase {
     private readonly scheduleRepository: IScheduleRepository
   ) {}
 
-  /** Профиль пользователя; личные контакты — только самому пользователю и администрации (VIS-01). */
+  /** Профиль пользователя; личные контакты — по правилам contactVisibility (VIS-01, BE-307). */
   public async execute(input: GetUserProfileInput): Promise<Result<UserProfileDTO>> {
     try {
       if (!input.targetUserId) {
@@ -139,7 +139,7 @@ export class GetUserProfileUseCase {
         todayLessons,
       };
 
-      return Result.ok(applyContactVisibility(profile, input.viewer, user.id) as UserProfileDTO);
+      return Result.ok(applyContactVisibility(profile, input.viewer, user));
     } catch (error) {
       return storageFailure("Error in GetUserProfileUseCase", error);
     }
