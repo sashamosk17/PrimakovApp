@@ -127,7 +127,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       const { rows } = await this.pool.query(
         `SELECT l.id, l.subject, l.teacher_id, l.start_time, l.end_time,
                 l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment,
-                NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
+                NULLIF(CONCAT_WS(' ', u.last_name, u.first_name, u.middle_name), '') AS teacher_name
          FROM lessons l
          JOIN schedules s ON s.id = l.schedule_id
          LEFT JOIN users u ON u.id = l.teacher_id
@@ -152,7 +152,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
       const { rows } = await this.pool.query(
         `SELECT to_char(s.date, 'YYYY-MM-DD') AS date, s.group_id, l.id, l.subject, l.teacher_id, l.start_time, l.end_time,
                 l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment,
-                NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
+                NULLIF(CONCAT_WS(' ', u.last_name, u.first_name, u.middle_name), '') AS teacher_name
            FROM schedules s
            JOIN lessons l ON l.schedule_id = s.id
            LEFT JOIN users u ON u.id = l.teacher_id
@@ -458,7 +458,7 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     const query = `
       SELECT l.id, l.schedule_id, l.subject, l.teacher_id, l.start_time, l.end_time,
              l.room_number, l.room_building, l.floor, l.has_homework, l.homework_description, l.substitution_comment, l.created_at,
-             NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS teacher_name
+             NULLIF(CONCAT_WS(' ', u.last_name, u.first_name, u.middle_name), '') AS teacher_name
       FROM lessons l
       LEFT JOIN users u ON l.teacher_id = u.id
       WHERE l.schedule_id = $1

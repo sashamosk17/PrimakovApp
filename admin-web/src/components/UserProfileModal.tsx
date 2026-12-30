@@ -1,4 +1,5 @@
 import { schoolDate } from "../api/snapshot";
+import { formalName } from "../features/users/names";
 import { Icon } from "./ui/Icon";
 import { logFailure } from "../app/logFailure";
 import React, { useEffect, useState } from "react";
@@ -59,7 +60,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             email: user.email,
             firstName: user.firstName,
             lastName: user.lastName,
-            fullName: `${user.lastName} ${user.firstName}`,
+            fullName: formalName(user),
             role: user.role,
             isActive: user.isActive,
             avatarUrl: user.avatarUrl,
@@ -74,7 +75,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 id: "lesson-1",
                 subject: user.role === "TEACHER" ? "Математика (Профиль)" : "Алгебра и начала анализа",
                 teacherId: user.id,
-                teacherName: user.role === "TEACHER" ? `${user.lastName} ${user.firstName}` : "Соколова Е.М.",
+                teacherName: user.role === "TEACHER" ? formalName(user) : "Соколова Е.М.",
                 startTime: "09:00",
                 endTime: "09:45",
                 room: "305",
@@ -86,7 +87,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 id: "lesson-2",
                 subject: user.role === "TEACHER" ? "Геометрия (10-Б)" : "Русский язык",
                 teacherId: user.id,
-                teacherName: user.role === "TEACHER" ? `${user.lastName} ${user.firstName}` : "Ковалева А.С.",
+                teacherName: user.role === "TEACHER" ? formalName(user) : "Ковалева А.С.",
                 startTime: "10:00",
                 endTime: "10:45",
                 room: "201",
@@ -209,7 +210,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </div>
 
               <h2 className="text-xl font-extrabold text-white font-display tracking-tight truncate">
-                {user.lastName} {user.firstName}
+                {formalName(user)}
               </h2>
 
               <p className="text-xs text-slate-300 flex items-center gap-1.5 mt-0.5">

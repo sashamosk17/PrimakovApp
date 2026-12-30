@@ -20,6 +20,7 @@ export interface CreateUserInput {
   email: string;
   firstName: string;
   lastName: string;
+  middleName?: string | null;
   role: Role;
   isActive?: boolean;
   /** Живёт в пансионе; только у ученика (BE-259). */
@@ -69,6 +70,7 @@ export class AdminCreateUserUseCase {
       now,
       input.isActive !== undefined ? input.isActive : true
     );
+    user.middleName = input.middleName || undefined;
     user.isBoarding = input.isBoarding ?? false;
     const credentials = await assignTemporaryPassword(user, now);
 

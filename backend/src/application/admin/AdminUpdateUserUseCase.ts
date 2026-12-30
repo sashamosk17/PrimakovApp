@@ -24,6 +24,7 @@ export interface AdminUpdateUserInput {
   userId: string;
   firstName?: string;
   lastName?: string;
+  middleName?: string | null;
   email?: string;
   role?: Role;
   groupName?: string;
@@ -78,6 +79,7 @@ export class AdminUpdateUserUseCase {
         email,
         firstName: input.firstName,
         lastName: input.lastName,
+        middleName: input.middleName,
         role: input.role,
         // Форма присылает и прежний статус: не пишем его, чтобы не снять параллельную блокировку
         isActive: input.isActive === user.isActive ? undefined : input.isActive,

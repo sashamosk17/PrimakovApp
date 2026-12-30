@@ -43,7 +43,8 @@ export class UserController {
         id: teacher.id,
         firstName: teacher.firstName,
         lastName: teacher.lastName,
-        fullName: `${teacher.lastName} ${teacher.firstName}`,
+        middleName: teacher.middleName ?? null,
+        fullName: teacher.fullName,
       })) || [];
 
       return res.json({ status: "success", data: teachers });

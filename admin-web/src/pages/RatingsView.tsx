@@ -1,4 +1,5 @@
 import { Icon } from "../components/ui/Icon";
+import { formalName } from "../features/users/names";
 import React, { useState, useMemo } from "react";
 import type { TeacherRating, User } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -28,7 +29,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
 
   const getTeacherName = (teacherId: string) => {
     const t = teachers.find((teach) => teach.id === teacherId);
-    if (t) return `${t.firstName} ${t.lastName}`;
+    if (t) return formalName(t);
     return teacherId.slice(0, 8);
   };
 
@@ -125,7 +126,7 @@ export const RatingsView: React.FC<RatingsViewProps> = ({
               <option value="ALL">{t("ratings.filterTeacher")}</option>
               {teachers.map((teach) => (
                 <option key={teach.id} value={teach.id}>
-                  {teach.firstName} {teach.lastName}
+                  {formalName(teach)}
                 </option>
               ))}
               {/* Оценённый учитель не из списка: без пункта выбор по карточке не виден в фильтре. */}

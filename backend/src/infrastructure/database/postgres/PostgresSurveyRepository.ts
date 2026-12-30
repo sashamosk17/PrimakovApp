@@ -8,7 +8,7 @@ import { describeError } from "../../../shared/describeError";
 import { isUniqueViolation } from "./pgErrors";
 
 /** Имя преподавателя собирается только здесь; таблица users — под псевдонимом `t`. */
-const TEACHER_NAME = "concat_ws(' ', t.last_name, t.first_name)";
+const TEACHER_NAME = "concat_ws(' ', t.last_name, t.first_name, t.middle_name)";
 const ACTIVE_TEACHER = "t.role = 'TEACHER' AND t.is_active AND t.deleted_at IS NULL";
 
 const SELECT_SURVEY = `

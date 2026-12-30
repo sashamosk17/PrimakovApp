@@ -70,7 +70,7 @@ void main() {
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<_FakeRatingService> selectTeacher(
+  Future<_FakeRatingService> openScreen(
     WidgetTester tester,
     UserRole role, {
     List<int> rates = const [],
@@ -88,12 +88,9 @@ void main() {
         ratingServiceProvider.overrideWithValue(ratings),
         teachersProvider.overrideWith(
           (ref) async => [
-            Teacher(
-              id: 't1',
-              firstName: 'Анна',
-              lastName: 'Петрова',
-              fullName: 'Анна Петрова',
-            ),
+            Teacher(id: 't1', firstName: 'Анна', lastName: 'Петрова', fullName: 'Петрова Анна'),
+            Teacher(id: 't2', firstName: 'Семён', lastName: 'Королёв', fullName: 'Королёв Семён Петрович'),
+            Teacher(id: 't3', firstName: 'Ольга', lastName: 'Быстрова', fullName: 'Быстрова Ольга Игоревна'),
           ],
         ),
       ],
@@ -111,12 +108,80 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(DropdownButton<String>));
+    return ratings;
+  }
+
+  Future<void> search(WidgetTester tester, String query) async {
+    await tester.enterText(find.byType(TextField).first, query);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Анна Петрова').last);
+  }
+
+  Future<_FakeRatingService> selectTeacher(
+    WidgetTester tester,
+    UserRole role, {
+    List<int> rates = const [],
+    Locale locale = const Locale('ru'),
+    bool failList = false,
+  }) async {
+    final ratings = await openScreen(tester, role, rates: rates, locale: locale, failList: failList);
+    await search(tester, 'петрова');
+    await tester.tap(find.text('Петрова Анна'));
     await tester.pumpAndSettle();
     return ratings;
   }
+
+  testWidgets('учитель находится по фамилии, имени и отчеству без учёта регистра и ё', (tester) async {
+    await openScreen(tester, UserRole.STUDENT);
+
+    for (final query in ['КОРОЛЕ', 'семен', 'Королёв С', 'семён королев', ' петрови ']) {
+      await search(tester, query);
+      expect(find.text('Королёв Семён Петрович'), findsOneWidget, reason: query);
+      expect(find.text('Быстрова Ольга Игоревна'), findsNothing, reason: query);
+    }
+  });
+
+  testWidgets('совпадение по фамилии стоит выше совпадения по отчеству', (tester) async {
+    await openScreen(tester, UserRole.STUDENT);
+    await search(tester, 'петр');
+
+    expect(tester.getTopLeft(find.text('Петрова Анна')).dy, lessThan(tester.getTopLeft(find.text('Королёв Семён Петрович')).dy));
+  });
+
+  testWidgets('если никто не найден, экран говорит об этом', (tester) async {
+    await openScreen(tester, UserRole.STUDENT);
+    await search(tester, 'ъъъ');
+
+    expect(find.text('Никого не нашли'), findsOneWidget);
+    expect(find.text('Отправить оценку'), findsNothing);
+  });
+
+  testWidgets('правка имени снимает выбор: оценка не уйдёт прежнему учителю', (tester) async {
+    await selectTeacher(tester, UserRole.STUDENT);
+    expect(find.text('Отправить оценку'), findsOneWidget);
+
+    await search(tester, 'Быст');
+
+    expect(find.text('Отправить оценку'), findsNothing);
+  });
+
+  testWidgets('крестик очищает выбор и снова показывает весь список', (tester) async {
+    await selectTeacher(tester, UserRole.STUDENT);
+    await tester.tap(find.byTooltip('Очистить'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Отправить оценку'), findsNothing);
+    expect(find.text('Быстрова Ольга Игоревна'), findsOneWidget);
+    expect(find.text('Королёв Семён Петрович'), findsOneWidget);
+  });
+
+  testWidgets('выбранные звёзды залиты, остальные — только контур', (tester) async {
+    await selectTeacher(tester, UserRole.STUDENT);
+    await tester.tap(find.byTooltip('Оценка 4 из 5'));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(4));
+    expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+  });
 
   testWidgets('администратор получает список отзывов', (tester) async {
     final ratings = await selectTeacher(tester, UserRole.ADMIN);
@@ -139,7 +204,7 @@ void main() {
     expect(find.textContaining('анонимно'), findsNothing);
     expect(find.text('Учителя и другие ученики не увидят, кто написал отзыв'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'Отличные уроки');
+    await tester.enterText(find.byType(TextField).last, 'Отличные уроки');
     await tester.tap(find.text('Отправить оценку'));
     await tester.pumpAndSettle();
 

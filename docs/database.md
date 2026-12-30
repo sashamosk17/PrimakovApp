@@ -19,7 +19,7 @@
 
 ### 2.1. Таблица `users` (Пользователи)
 Основная таблица учетных записей учащихся, преподавателей и администраторов гимназии.
-Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`, `051_RemoveExternalAvatars.sql`.
+Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`, `051_RemoveExternalAvatars.sql`, `074_AddUserMiddleName.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -31,6 +31,7 @@
 | `temp_password_expires_at` | `TIMESTAMPTZ` | Да | — | Срок действия временного пароля (7 дней с выдачи) |
 | `first_name` | `VARCHAR(100)` | Нет | — | Имя пользователя |
 | `last_name` | `VARCHAR(100)` | Нет | — | Фамилия пользователя |
+| `middle_name` | `VARCHAR(100)` | Да | `NULL` | Отчество (BE-304); при мягком удалении стирается сразу |
 | `role` | `VARCHAR(20)` | Нет | `CHECK in ('STUDENT', 'TEACHER', 'STAFF', 'ADMIN', 'SUPERADMIN')` (`STAFF` — миграция `035`; на томе из `init.sql` — enum `user_role`) | Роль в системе для RBAC |
 | `group_name` | `VARCHAR(50)` | Да | `NULL` | Название учебного класса (например, `10A`), только для учеников |
 | `is_active` | `BOOLEAN` | Нет | `DEFAULT true` | Флаг активности учетной записи |

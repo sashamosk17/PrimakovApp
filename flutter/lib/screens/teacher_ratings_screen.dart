@@ -12,6 +12,7 @@ import '../providers/user_provider.dart';
 import '../services/api/user_service.dart';
 import '../config/app_colors.dart';
 import '../config/app_localizations.dart';
+import '../widgets/teacher_picker.dart';
 
 class TeacherRatingsScreen extends ConsumerStatefulWidget {
   const TeacherRatingsScreen({Key? key, this.teacherId}) : super(key: key);
@@ -259,39 +260,13 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: surfaceColor,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: borderColor),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  value: _selectedTeacherId,
-                  hint: Text(
-                    _text('trPickTeacherHint'),
-                    style: TextStyle(color: textSecondary),
-                  ),
-                  dropdownColor: surfaceColor,
-                  style: TextStyle(color: textPrimary, fontSize: 16),
-                  items: teachers.map((teacher) {
-                    return DropdownMenuItem<String>(
-                      value: teacher.id,
-                      child: Text(teacher.fullName),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedTeacherId = value;
-                    });
-                    if (value != null) {
-                      _loadTeacherRatings(value);
-                    }
-                  },
-                ),
-              ),
+            TeacherPicker(
+              teachers: teachers,
+              selectedId: _selectedTeacherId,
+              onChanged: (id) {
+                setState(() => _selectedTeacherId = id);
+                if (id != null) _loadTeacherRatings(id);
+              },
             ),
 
             const SizedBox(height: 24),
@@ -327,11 +302,7 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
                         return IconButton(
                           tooltip: AppLocalizations.of(context).translate('starOf').replaceFirst('{n}', '${index + 1}'),
                           isSelected: _currentRating == index + 1,
-                          icon: Icon(
-                            LucideIcons.star,
-                            color: index < _currentRating ? const Color(0xFFFFB300) : Colors.grey.shade400,
-                            size: 28,
-                          ),
+                          icon: _Star(isFilled: index < _currentRating, size: 32),
                           onPressed: () {
                             HapticFeedback.selectionClick();
                             setState(() {
@@ -514,6 +485,21 @@ class _TeacherRatingsScreenState extends ConsumerState<TeacherRatingsScreen> {
   }
 }
 
+/// Выбранная звезда залита, остальные — контуром: число видно и без цвета.
+class _Star extends StatelessWidget {
+  const _Star({required this.isFilled, required this.size});
+
+  final bool isFilled;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+        isFilled ? Icons.star_rounded : Icons.star_outline_rounded,
+        size: size,
+        color: isFilled ? AppColors.warning : Theme.of(context).colorScheme.onSurfaceVariant,
+      );
+}
+
 class _Stars extends StatelessWidget {
   const _Stars({required this.value, required this.size});
 
@@ -525,13 +511,7 @@ class _Stars extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < 5; i++)
-            Icon(
-              LucideIcons.star,
-              size: size,
-              color: i < value.round()
-                  ? const Color(0xFFFFB300)
-                  : Colors.grey.shade400,
-            ),
+            _Star(isFilled: i < value.round(), size: size),
         ],
       );
 }

@@ -46,6 +46,20 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   { id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31", email: "admin@primakov.school", firstName: "Администратор", lastName: "Примаков", role: "ADMIN", groupName: null },
 ];
 
+/** Вымышленные отчества всех учителей сидов 007 и 023 (BE-304), ключ — начало email до «@». */
+export const DEMO_MIDDLE_NAMES: Readonly<Record<string, string>> = {
+  "teacher.ivanov": "Петрович", "teacher.sidorov": "Алексеевич",
+  "elena.sokolova": "Андреевна", "mikhail.vinogradov": "Сергеевич", "olga.kuznetsova": "Викторовна",
+  "sergey.polyakov": "Николаевич", "tatiana.voronina": "Павловна", "anna.kovaleva": "Дмитриевна",
+  "victor.sidorov": "Олегович", "natalia.belova": "Игоревна", "evgeniy.orlov": "Борисович",
+  "marina.chernova": "Юрьевна", "dmitriy.smirnov": "Александрович", "irina.vasilieva": "Михайловна",
+  "konstantin.lebedev": "Ильич", "svetlana.zhukova": "Романовна", "artyom.kozlov": "Денисович",
+  "yulia.morozova": "Евгеньевна", "alexander.davydov": "Львович", "elizabeth.clark": "Джеймсовна",
+  "olga.novikova": "Степановна", "denis.tarasov": "Владимирович", "ivan.ivanov": "Максимович",
+  "gleb.nikolaev": "Аркадьевич", "polina.zaytseva": "Константиновна", "roman.fedorov": "Валерьевич",
+  "vadim.stepanov": "Григорьевич", "marina.karpova": "Анатольевна", "igor.matveev": "Васильевич",
+};
+
 export interface DemoSeedOptions {
   /** Брать уже существующую учётку с демо-email, если роль совпадает; её id сохраняется. */
   readonly useExistingAccounts?: boolean;
@@ -89,6 +103,12 @@ const RESTORE_DISABLED = `
   UPDATE users SET password_hash = $1, password_changed_at = NOW(), updated_at = NOW()
   WHERE password_hash = $2 AND deleted_at IS NULL`;
 
+// Введённое в панели отчество не перезаписывается
+const FILL_MIDDLE_NAMES = `
+  UPDATE users u SET middle_name = demo.middle_name, updated_at = NOW()
+  FROM unnest($1::text[], $2::text[]) AS demo(email, middle_name)
+  WHERE u.email = demo.email AND u.role = 'TEACHER' AND u.middle_name IS NULL AND u.deleted_at IS NULL`;
+
 async function upsertDemoAccounts(
   client: PoolClient,
   useExistingAccounts: boolean
@@ -102,6 +122,7 @@ async function upsertDemoAccounts(
     }
     ids.set(a.email, upserted.rows[0].id);
   }
+  await client.query(FILL_MIDDLE_NAMES, [Object.keys(DEMO_MIDDLE_NAMES).map((name) => `${name}@primakov.school`), Object.values(DEMO_MIDDLE_NAMES)]);
   const restored = await client.query(RESTORE_DISABLED, [DEMO_PASSWORD_HASH, DISABLED_DEMO_PASSWORD_HASH]);
   return { summary: { accounts: DEMO_ACCOUNTS.length, restored: restored.rowCount ?? 0 }, ids };
 }

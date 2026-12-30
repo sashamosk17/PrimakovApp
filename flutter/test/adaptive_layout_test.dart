@@ -135,9 +135,9 @@ void main() {
 
     testWidgets('рейтинг: у звёзд есть имя', (tester) async {
       await pumpApp(tester, const TeacherRatingsScreen());
-      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.enterText(find.byType(TextField), 'петрова');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Петрова Анна').last);
+      await tester.tap(find.text('Петрова Анна'));
       await tester.pumpAndSettle();
 
       expect(find.byTooltip('Оценка 3 из 5'), findsOneWidget);

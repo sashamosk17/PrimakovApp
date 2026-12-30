@@ -12,6 +12,7 @@ import '../../models/api_models.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/deadline_provider.dart';
 import '../../services/diagnostics/app_log.dart';
+import '../../widgets/suggestion_list.dart';
 
 /// Открывает форму нового дедлайна.
 void showAddDeadlineModal(BuildContext context) {
@@ -319,7 +320,6 @@ class _AddDeadlineScreenState extends ConsumerState<AddDeadlineScreen> {
   }
 
   Widget _buildSubject() {
-    final colors = Theme.of(context).colorScheme;
     final suggestions = _subjectFocus.hasFocus ? _suggestions() : const <String>[];
 
     // TapRegion: на ПК и планшете с мышью нажатие на подсказку не считается нажатием мимо поля
@@ -352,20 +352,12 @@ class _AddDeadlineScreenState extends ConsumerState<AddDeadlineScreen> {
             if (suggestions.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Material(
-                  color: colors.surfaceContainerLowest,
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-                    side: BorderSide(color: colors.surfaceContainerHighest),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_subject.text.isEmpty) _suggestion(_text('dlNoSubject'), ''),
-                      for (final subject in suggestions) _suggestion(subject, subject),
-                    ],
-                  ),
+                child: SuggestionList(
+                  options: [
+                    if (_subject.text.isEmpty) (label: _text('dlNoSubject'), value: ''),
+                    for (final subject in suggestions) (label: subject, value: subject),
+                  ],
+                  onSelected: _selectSubject,
                 ),
               ),
           ],
@@ -373,16 +365,6 @@ class _AddDeadlineScreenState extends ConsumerState<AddDeadlineScreen> {
       ),
     );
   }
-
-  Widget _suggestion(String label, String subject) => InkWell(
-        onTap: () => _selectSubject(subject),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: AppSpacing.minTouchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          alignment: Alignment.centerLeft,
-          child: Text(label, style: AppTypography.bodyLarge.copyWith(color: Theme.of(context).colorScheme.onSurface)),
-        ),
-      );
 
   InputDecoration _decoration({required String hint, IconData? icon, Widget? suffix}) {
     final colors = Theme.of(context).colorScheme;

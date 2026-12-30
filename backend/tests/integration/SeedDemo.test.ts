@@ -105,6 +105,17 @@ describeWithDb("seedDemo на чистой БД", () => {
     expect(login.value!.user.role).toBe("ADMIN");
   });
 
+  it("у всех демо-учителей есть отчество, введённое в панели не перезаписывается (BE-304)", async () => {
+    const { rows } = await pool.query("SELECT email FROM users WHERE role = 'TEACHER' AND middle_name IS NULL");
+    expect(rows).toEqual([]);
+
+    await pool.query("UPDATE users SET middle_name = 'Своё' WHERE email = 'elena.sokolova@primakov.school'");
+    await seedDemo(pool, true, today);
+
+    const elena = await pool.query("SELECT middle_name FROM users WHERE email = 'elena.sokolova@primakov.school'");
+    expect(elena.rows[0].middle_name).toBe("Своё");
+  });
+
   it("восстанавливает учётки, отключённые миграцией 033, и не трогает сменивших пароль", async () => {
     await pool.query("UPDATE users SET password_hash = $1 WHERE email = 'elena.sokolova@primakov.school'", [DISABLED_DEMO_PASSWORD_HASH]);
     await pool.query("UPDATE users SET password_hash = 'own-hash' WHERE email = 'anna.kovaleva@primakov.school'");
