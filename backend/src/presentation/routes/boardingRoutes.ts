@@ -14,6 +14,7 @@ import {
   departureMarkSchema,
   leaveRequestIdParamsSchema,
   leaveRequestsQuerySchema,
+  myLeaveRequestsQuerySchema,
   updateLeaveRequestStatusSchema,
 } from "../../domain/validation/boardingSchemas";
 import { writeRateLimiter } from "../../infrastructure/config/rateLimiter";
@@ -50,6 +51,14 @@ export function boardingRoutes(
     writeRateLimiter,
     validate(createLeaveRequestSchema),
     asyncHandler(controller.createLeaveRequest)
+  );
+
+  // GET /api/boarding/my-leave-requests?limit= — только свои заявки (BE-306)
+  router.get(
+    "/my-leave-requests",
+    studentOnly,
+    validateQuery(myLeaveRequestsQuerySchema),
+    asyncHandler(controller.getMyLeaveRequests)
   );
 
   // GET /api/boarding/admin/roster — реестр отметок, в т.ч. отсутствующие после отбоя

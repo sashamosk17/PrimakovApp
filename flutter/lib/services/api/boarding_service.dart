@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../config/ui_error.dart';
 import '../../models/api_models.dart';
 
 class BoardingService {
@@ -35,6 +36,22 @@ class BoardingService {
       throw Exception('Failed to get boarding status');
     } on DioException catch (e) {
       throw Exception(_extractErrorMessage(e, 'Ошибка загрузки статуса пансиона'));
+    }
+  }
+
+  /// Свои заявки на выезд, новые сверху.
+  Future<List<WeekendLeaveRequestItem>> getMyLeaveRequests() async {
+    if (_dio == null) {
+      throw Exception('Dio client not configured');
+    }
+
+    try {
+      final response = await _dio!.get('/boarding/my-leave-requests');
+      return [
+        for (final item in response.data['data'] as List<dynamic>) WeekendLeaveRequestItem.fromJson(item as Map<String, dynamic>),
+      ];
+    } on DioException catch (e) {
+      throw ApiFailure.fromDio(e, _extractErrorMessage(e, 'Failed to load leave requests'));
     }
   }
 
@@ -88,7 +105,7 @@ class BoardingService {
       }
       throw Exception('Failed to create leave request');
     } on DioException catch (e) {
-      throw Exception(_extractErrorMessage(e, 'Ошибка оформления выезда'));
+      throw ApiFailure.fromDio(e, _extractErrorMessage(e, 'Ошибка оформления выезда'));
     }
   }
 }

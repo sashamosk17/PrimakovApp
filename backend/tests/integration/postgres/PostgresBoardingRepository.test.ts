@@ -3,6 +3,8 @@
  * Каждый публичный метод вызывается на реальной БД. Без MIGRATION_TEST_DATABASE_URL тесты пропускаются.
  */
 import { randomUUID } from "crypto";
+import { readFileSync } from "fs";
+import path from "path";
 import { Pool } from "pg";
 import { PostgresBoardingRepository } from "../../../src/infrastructure/database/postgres/PostgresBoardingRepository";
 import { BoardingCheckIn, CheckInStatus } from "../../../src/domain/entities/BoardingCheckIn";
@@ -15,6 +17,7 @@ import { LeaveRequestFilter } from "../../../src/domain/repositories/IBoardingRe
 import { CampusPresence } from "../../../src/domain/value-objects/CampusZone";
 import { createTestDatabase, describeWithDb, PgTestDatabase, pgTestUrl } from "../helpers/pg";
 
+const MIGRATION_078 = path.join(__dirname, "../../../src/infrastructure/database/migrations/078_AddLeaveExpired.sql");
 const PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuuJ3J0k4mY9k1oWvQ6c0b3Qv8bS4vY5Zq";
 
 const SINCE = new Date("2026-10-01T04:00:00.000Z");
@@ -501,6 +504,53 @@ describeWithDb("PostgresBoardingRepository (Postgres)", () => {
       await expect(repo.getLeaveRequests({ limit: 100 })).resolves.toEqual([]);
       const { rows } = await db.pool.query("SELECT count(*)::int AS n FROM boarding_checkins");
       expect(rows[0].n).toBe(0);
+    });
+  });
+
+  describe("getStudentLeaveRequests (BE-306)", () => {
+    it("только заявки ученика, от новых к старым независимо от статуса, с лимитом", async () => {
+      const other = await insertUser(db.pool);
+      const oldPending = makeLeave(studentId, { createdAt: "2026-10-01T10:00:00Z" });
+      const rejected = makeLeave(studentId, { createdAt: "2026-10-01T11:00:00Z", status: "REJECTED" });
+      const approved = makeLeave(studentId, { createdAt: "2026-10-01T12:00:00Z", status: "APPROVED" });
+      const foreign = makeLeave(other, { createdAt: "2026-10-01T13:00:00Z" });
+      for (const leave of [oldPending, approved, rejected, foreign]) await insertLeave(db.pool, leave);
+
+      const all = await repo.getStudentLeaveRequests(studentId, 10);
+      expect(all).toEqual([approved, rejected, oldPending].map((leave) => ({ leave, expired: false })));
+      const limited = await repo.getStudentLeaveRequests(studentId, 1);
+      expect(limited.map(({ leave }) => leave.id)).toEqual([approved.id]);
+    });
+
+    it("закрытая системой остаётся expired после уведомления, отклонённая сотрудником — нет", async () => {
+      const late = makeLeave(studentId, { returnDate: "2026-10-03T14:00", createdAt: "2026-10-01T12:00:00Z" });
+      const refused = makeLeave(studentId, { createdAt: "2026-10-01T11:00:00Z" });
+      for (const leave of [late, refused]) await insertLeave(db.pool, leave);
+
+      await repo.updateLeaveRequestStatus(refused.id, "REJECTED", staffId, NOW);
+      await repo.closeEndedPendingLeaves(NOW, 100);
+      await repo.markDecisionsNotified([late.id, refused.id]);
+
+      const mine = await repo.getStudentLeaveRequests(studentId, 10);
+      expect(mine.map(({ leave, expired }) => [leave.id, leave.status, expired])).toEqual([
+        [late.id, "REJECTED", true],
+        [refused.id, "REJECTED", false],
+      ]);
+    });
+
+    it("миграция 078 находит прежние автоматические отказы по журналу и pending_notice", async () => {
+      const [audited, unnotified, byStaff] = [1, 2, 3].map(() => makeLeave(studentId, { status: "REJECTED" }));
+      for (const leave of [audited, unnotified, byStaff]) await insertLeave(db.pool, leave);
+      await db.pool.query("UPDATE weekend_leave_requests SET pending_notice = 'EXPIRED' WHERE id = $1", [unnotified.id]);
+      const audit = "INSERT INTO audit_logs (action, entity, entity_id, details) VALUES ('LEAVE_REQUEST_STATUS_CHANGED', 'BOARDING', $1, $2)";
+      await db.pool.query(audit, [audited.id, JSON.stringify({ to: "REJECTED", reason: "EXPIRED", source: "SYSTEM" })]);
+      await db.pool.query(audit, [byStaff.id, JSON.stringify({ to: "REJECTED" })]);
+
+      await db.pool.query(readFileSync(MIGRATION_078, "utf8"));
+
+      const mine = await repo.getStudentLeaveRequests(studentId, 10);
+      const expiredIds = mine.filter(({ expired }) => expired).map(({ leave }) => leave.id);
+      expect(expiredIds.sort()).toEqual([audited.id, unnotified.id].sort());
     });
   });
 

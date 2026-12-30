@@ -50,7 +50,8 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
     await ref.read(deadlineProvider.notifier).fetchDeadlines(userId);
   }
 
-  Future<void> _toggleDeadline(String deadlineId) async {
+  /// false — отметка не сохранилась.
+  Future<bool> _toggleDeadline(String deadlineId) async {
     final deadline = ref.read(allDeadlinesProvider).firstWhere((d) => d.id == deadlineId);
     final wasCompleted = deadline.status == DeadlineStatus.COMPLETED;
 
@@ -60,12 +61,22 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
       HapticFeedback.lightImpact();
     }
 
-    await ref.read(deadlineProvider.notifier).completeDeadline(deadlineId);
+    try {
+      await ref.read(deadlineProvider.notifier).completeDeadline(deadlineId);
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).translate('dlMarkFailed'))),
+        );
+      }
+      return false;
+    }
 
     // Запускаем конфетти только один раз при завершении (не при отмене)
     if (!wasCompleted && mounted) {
       _confettiController.play();
     }
+    return true;
   }
 
   @override
@@ -73,6 +84,8 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
     final pendingDeadlines = ref.watch(pendingDeadlinesProvider);
     final completedDeadlines = ref.watch(completedDeadlinesProvider);
     final isLoading = ref.watch(deadlineLoadingProvider);
+    final hasError = ref.watch(deadlineErrorProvider) != null;
+    final hasItems = pendingDeadlines.isNotEmpty || completedDeadlines.isNotEmpty;
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -152,7 +165,11 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
             ],
             body: isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : TabBarView(
+                : hasError && !hasItems
+                ? Center(child: SingleChildScrollView(child: _LoadError(onRetry: _loadDeadlines)))
+                : Column(children: [
+                  if (hasError) _LoadError(onRetry: _loadDeadlines),
+                  Expanded(child: TabBarView(
                     controller: _tabController,
                     children: [
                       // Предстоящие дедлайны
@@ -168,7 +185,8 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
                         onRefresh: _loadDeadlines,
                       ),
                     ],
-                  ),
+                  )),
+                ]),
           ),
 
           // Confetti overlay
@@ -226,10 +244,36 @@ class _DeadlineScreenState extends ConsumerState<DeadlineScreen> with SingleTick
   }
 }
 
+/// Сбой загрузки: без него пустой список выглядел бы как «дедлайнов нет» (FL-67).
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      child: Column(
+        children: [
+          Text(
+            loc.loadFailed,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+          ),
+          TextButton(onPressed: onRetry, child: Text(loc.retry)),
+        ],
+      ),
+    );
+  }
+}
+
 // Pending Deadlines Tab
 class _PendingDeadlinesTab extends StatelessWidget {
   final List<Deadline> deadlines;
-  final Function(String) onToggle;
+  final Future<bool> Function(String) onToggle;
   final Future<void> Function() onRefresh;
 
   const _PendingDeadlinesTab({
@@ -348,7 +392,7 @@ class _PendingDeadlinesTab extends StatelessWidget {
 // Animated wrapper for deadline card
 class _AnimatedDeadlineCard extends StatefulWidget {
   final Deadline deadline;
-  final VoidCallback onToggle;
+  final Future<bool> Function() onToggle;
 
   const _AnimatedDeadlineCard({
     Key? key,
@@ -388,11 +432,15 @@ class _AnimatedDeadlineCardState extends State<_AnimatedDeadlineCard> with Singl
     super.dispose();
   }
 
+  bool _busy = false;
+
   Future<void> _handleToggle() async {
-    if (widget.deadline.status == DeadlineStatus.PENDING) {
-      await _controller.forward();
-    }
-    widget.onToggle();
+    if (_busy) return;
+    _busy = true;
+    await _controller.forward();
+    // Удачная отметка убирает карточку из списка, при сбое её нужно вернуть
+    if (!await widget.onToggle() && mounted) await _controller.reverse();
+    _busy = false;
   }
 
   @override
@@ -413,7 +461,7 @@ class _AnimatedDeadlineCardState extends State<_AnimatedDeadlineCard> with Singl
 // Completed Deadlines Tab
 class _CompletedDeadlinesTab extends StatelessWidget {
   final List<Deadline> deadlines;
-  final Function(String) onToggle;
+  final Future<bool> Function(String) onToggle;
   final Future<void> Function() onRefresh;
 
   const _CompletedDeadlinesTab({

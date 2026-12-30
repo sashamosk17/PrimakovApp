@@ -1,6 +1,9 @@
 import '../../config/app_localizations.dart';
 import '../../widgets/self_check_in.dart';
 import 'dart:ui';
+import 'package:intl/intl.dart';
+import '../../config/school_time.dart';
+import 'boarding/my_leave_requests.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,8 +25,11 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
   void _showLeaveRequestModal(BuildContext context) {
     HapticFeedback.lightImpact();
     String transportType = 'SHUTTLE';
-    DateTime departureDate = DateTime.now().add(const Duration(days: 2));
-    DateTime returnDate = DateTime.now().add(const Duration(days: 4));
+    final (departureDate, returnDate) = nextWeekend();
+    final language = Localizations.localeOf(context).languageCode;
+    String shown(DateTime date) => DateFormat('EE, d MMM, HH:mm', language).format(date);
+    // Без смещения: сервер читает такое время как московское
+    String sent(DateTime date) => DateFormat('yyyy-MM-ddTHH:mm').format(date);
     bool guardianConfirmed = true;
 
     showModalBottomSheet(
@@ -141,7 +147,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Выезд:', style: TextStyle(fontSize: 11, color: textSecondary)),
-                          Text('Пятница, 17:30', style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, color: textPrimary)),
+                          Text(shown(departureDate), style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, color: textPrimary)),
                         ],
                       )),
                       const Icon(LucideIcons.arrowRight, size: 16, color: Colors.grey),
@@ -149,7 +155,7 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text('Возвращение:', style: TextStyle(fontSize: 11, color: textSecondary)),
-                          Text('Воскресенье, 21:00', textAlign: TextAlign.end, style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, color: textPrimary)),
+                          Text(shown(returnDate), textAlign: TextAlign.end, style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.bold, color: textPrimary)),
                         ],
                       )),
                     ],
@@ -190,14 +196,15 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                     ),
                     onPressed: () async {
                       Navigator.of(ctx).pop();
-                      final ok = await ref.read(boardingProvider.notifier).submitLeaveRequest(
-                        departureDate: departureDate.toIso8601String(),
-                        returnDate: returnDate.toIso8601String(),
+                      final result = await ref.read(myLeavesProvider.notifier).submit(
+                        departureDate: sent(departureDate),
+                        returnDate: sent(returnDate),
                         transportType: transportType,
                         guardianConfirmed: guardianConfirmed,
                       );
 
-                      if (ok && mounted) {
+                      if (!mounted) return;
+                      if (result == LeaveSubmitResult.sent) {
                         HapticFeedback.mediumImpact();
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -206,6 +213,11 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
                             behavior: SnackBarBehavior.floating,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
+                        );
+                      } else {
+                        final key = result == LeaveSubmitResult.conflict ? 'leaveConflict' : 'leaveNotSent';
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(AppLocalizations.of(context).translate(key)), behavior: SnackBarBehavior.floating),
                         );
                       }
                     },
@@ -275,7 +287,10 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
         child: RefreshIndicator(
           color: AppColors.primary,
           onRefresh: () async {
-            await ref.read(boardingProvider.notifier).loadStatus();
+            await Future.wait([
+              ref.read(boardingProvider.notifier).loadStatus(),
+              ref.read(myLeavesProvider.notifier).load(),
+            ]);
           },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -289,6 +304,10 @@ class _BoardingScreenState extends ConsumerState<BoardingScreen> {
               _buildLeavePassPromoCard(isDark, cardBg, textPrimary, textSecondary),
 
               const SizedBox(height: 24),
+
+              const MyLeaveRequests(),
+
+              const SizedBox(height: 16),
 
               // Status and History Section
               Text(

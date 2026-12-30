@@ -61,42 +61,38 @@ class DeadlineNotifier extends StateNotifier<DeadlineState> {
   Future<void> createDeadline(Deadline deadline) async {
     // Ошибку показывает сама форма: загруженный список остаётся верным
     final newDeadline = await _service.createDeadline(deadline);
-    state = state.copyWith(items: [...state.items, newDeadline]..sort(_byDueDate));
+    // Ошибка загрузки остаётся: без остальных дедлайнов список неполный
+    state = state.copyWith(items: [...state.items, newDeadline]..sort(_byDueDate), error: state.error);
   }
 
-  /// Меняет статус на противоположный показанному.
+  /// Меняет статус на противоположный показанному. При сбое бросает исключение, список остаётся прежним.
   Future<void> completeDeadline(String deadlineId) async {
     final current = state.items.where((deadline) => deadline.id == deadlineId).firstOrNull;
     if (current == null) return;
     final newStatus = current.status == DeadlineStatus.PENDING ? DeadlineStatus.COMPLETED : DeadlineStatus.PENDING;
-    try {
-      await _service.setStatus(deadlineId, newStatus);
-      
-      // Обновляем статус локально
-      final updatedItems = state.items.map((deadline) {
-        if (deadline.id == deadlineId) {
-          return Deadline(
-            id: deadline.id,
-            title: deadline.title,
-            description: deadline.description,
-            dueDate: deadline.dueDate,
-            userId: deadline.userId,
-            status: newStatus,
-            subject: deadline.subject,
-            createdAt: deadline.createdAt,
-            completedAt: newStatus == DeadlineStatus.COMPLETED 
-                ? DateTime.now().toIso8601String() 
-                : null,
-          );
-        }
-        return deadline;
-      }).toList();
-      
-      state = state.copyWith(items: updatedItems);
-    } catch (e) {
-      state = state.copyWith(error: uiError(e));
-      rethrow;
-    }
+    await _service.setStatus(deadlineId, newStatus);
+
+    // Обновляем статус локально
+    final updatedItems = state.items.map((deadline) {
+      if (deadline.id == deadlineId) {
+        return Deadline(
+          id: deadline.id,
+          title: deadline.title,
+          description: deadline.description,
+          dueDate: deadline.dueDate,
+          userId: deadline.userId,
+          status: newStatus,
+          subject: deadline.subject,
+          createdAt: deadline.createdAt,
+          completedAt: newStatus == DeadlineStatus.COMPLETED 
+              ? DateTime.now().toIso8601String() 
+              : null,
+        );
+      }
+      return deadline;
+    }).toList();
+    
+    state = state.copyWith(items: updatedItems, error: state.error);
   }
 
   void setDeadlines(List<Deadline> deadlines) {

@@ -550,6 +550,7 @@
 | `guardian_confirmed`| `BOOLEAN`| Нет | `DEFAULT false` | Подтверждение законного представителя |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявления |
 | `pending_notice` | `VARCHAR(10)` | Да | `CHECK in ('DECIDED', 'EXPIRED')` | Ученик ещё не уведомлён о решении: сотрудника или автоматическом. `NULL` — досылать нечего (BE-257) |
+| `expired` | `BOOLEAN` | Нет | `DEFAULT false` | Заявку закрыла система: до возвращения её не рассмотрели. В отличие от `pending_notice` не стирается (BE-306) |
 
 *Индексы*: `idx_weekend_leave_student ON (student_id)`, частичный `idx_weekend_leave_pending_created ON (created_at DESC, id) WHERE status = 'PENDING'` (страницы нерешённых заявок, BE-233), частичный `idx_weekend_leave_approved_return` по дню возвращения `WHERE status = 'APPROVED'` (выезды, которые ещё могут действовать, BE-253), частичный `idx_weekend_leave_pending_notice ON (id) WHERE pending_notice IS NOT NULL`.
 
@@ -677,4 +678,5 @@
 | `075` | `075_AddContactVisibility.sql` | BE-307: `users.show_phone` и `users.show_telegram`, у всех существующих учёток — `false`. |
 | `076` | `076_AddSurveyTargetsAndQuestionBank.sql` | BE-305: преподаватель, предмет и классы опроса СОП, пул вопросов с базовым набором из шести. Прежние опросы не меняются. |
 | `077` | `077_WidenLegacyLessonColumns.sql` | BE-301: на старой базе сервера `lessons.subject`, `room_number` и `room_building` были короче, чем принимает API (100/20/20 знаков); становятся 255/50/100, как в `002a`. На чистой базе ничего не меняет. |
+| `078` | `078_AddLeaveExpired.sql` | BE-306: колонка `weekend_leave_requests.expired`; прежние автоматические отказы отмечаются по `pending_notice` и журналу аудита. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

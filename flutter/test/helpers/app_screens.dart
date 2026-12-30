@@ -160,6 +160,12 @@ Object _data(String path) {
       }
     ];
   }
+  if (path == '/boarding/my-leave-requests') {
+    return [
+      for (final status in ['PENDING', 'EXPIRED', 'REJECTED', 'APPROVED'])
+        {'id': status, 'departureDate': '2026-12-25T17:30', 'returnDate': '2026-12-27T21:00', 'transportType': 'SHUTTLE', 'status': status, 'createdAt': '2026-12-20T10:00:00.000Z'}
+    ];
+  }
   if (path.startsWith('/boarding')) return {'recentCheckIns': <Object>[]};
   if (path.startsWith('/houses') || path.startsWith('/house')) return {'standings': <Object>[], 'recentTransactions': <Object>[]};
   if (path == '/users/me') return _user('STUDENT').toJson();

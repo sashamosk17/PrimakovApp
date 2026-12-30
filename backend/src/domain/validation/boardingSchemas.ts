@@ -60,6 +60,12 @@ export const leaveRequestsQuerySchema = z.object({
 });
 export type LeaveRequestsQuery = z.infer<typeof leaveRequestsQuerySchema>;
 
+/** Query `GET /boarding/my-leave-requests`. `.strict()`: чей список отдать, решает токен, а не параметр (BE-306). */
+export const myLeaveRequestsQuerySchema = z
+  .object({ limit: z.coerce.number().int().min(1).max(50).default(20) })
+  .strict();
+export type MyLeaveRequestsQuery = z.infer<typeof myLeaveRequestsQuerySchema>;
+
 /** `:id` заявки на выезд — UUID (z.guid: любой UUID, который примет Postgres). */
 export const leaveRequestIdParamsSchema = z.object({
   id: z.guid("Invalid leave request id"),
