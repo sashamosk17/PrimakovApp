@@ -3,7 +3,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:primakov_app/models/api_models.dart';
 import 'package:primakov_app/screens/main/profile/personal_data_card.dart';
 import 'package:primakov_app/screens/main/profile_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
