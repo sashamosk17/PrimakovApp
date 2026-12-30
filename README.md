@@ -142,7 +142,7 @@ flowchart TD
 | **State Management** | Flutter Riverpod | `^2.4.0` | Reactive state management and dependency injection |
 | **Networking** | Dio | `^5.3.0` | HTTP client with automatic JWT bearer interceptors |
 | **Offline Cache** | Hive & Shared Preferences | Latest | Fast NoSQL offline storage for schedules and user sessions |
-| **UI & Animations** | `flutter_animate`, `confetti` | Latest | Fluid transitions and completion micro-interactions |
+| **UI & Animations** | `confetti` | Latest | Fluid transitions and completion micro-interactions |
 | **Icons & Typography** | `lucide_icons`, Google Fonts | Latest | Primakov brand typography (Manrope & Inter) |
 
 ### Frontend (Web Admin Portal)
