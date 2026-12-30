@@ -116,55 +116,25 @@ class UINotifier extends StateNotifier<UIState> {
     state = state.copyWith(isLoading: isLoading);
   }
 
-  // Notification settings methods
-  Future<void> updateNotificationSettings(NotificationSettings settings) async {
+  /// Сохраняет настройки; false — сервер их не принял, и показаны прежние.
+  Future<bool> updateNotificationSettings(NotificationSettings settings) async {
+    final previous = state.notificationSettings;
+    state = state.copyWith(notificationSettings: settings);
     try {
-      state = state.copyWith(notificationSettings: settings);
+      await _userService?.updateNotificationSettings(settings);
+    } catch (err, stack) {
+      AppLog.failure('settings.sync', err, stack);
+      if (mounted) state = state.copyWith(notificationSettings: previous);
+      return false;
+    }
+    try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_notificationSettingsKey, jsonEncode(settings.toJson()));
-
-      if (_userService != null) {
-        try {
-          await _userService!.updateNotificationSettings(settings);
-        } catch (err, stack) {
-          AppLog.failure('settings.sync', err, stack);
-        }
-      }
-    } catch (e, stack) {
-      AppLog.failure('settings.save', e, stack);
+    } catch (err, stack) {
+      // Копия на устройстве нужна только до ответа сервера при следующем запуске
+      AppLog.failure('settings.save', err, stack);
     }
-  }
-
-  Future<void> togglePushNotifications() async {
-    final currentSettings = state.notificationSettings;
-    final newSettings = currentSettings.copyWith(
-      pushEnabled: !currentSettings.pushEnabled,
-    );
-    await updateNotificationSettings(newSettings);
-  }
-
-  Future<void> toggleDeadlineNotifications() async {
-    final currentSettings = state.notificationSettings;
-    final newSettings = currentSettings.copyWith(
-      deadlineNotifications: !currentSettings.deadlineNotifications,
-    );
-    await updateNotificationSettings(newSettings);
-  }
-
-  Future<void> toggleScheduleNotifications() async {
-    final currentSettings = state.notificationSettings;
-    final newSettings = currentSettings.copyWith(
-      scheduleNotifications: !currentSettings.scheduleNotifications,
-    );
-    await updateNotificationSettings(newSettings);
-  }
-
-  Future<void> toggleAnnouncementNotifications() async {
-    final currentSettings = state.notificationSettings;
-    final newSettings = currentSettings.copyWith(
-      announcementNotifications: !currentSettings.announcementNotifications,
-    );
-    await updateNotificationSettings(newSettings);
+    return true;
   }
 
   // Ensure settings are loaded before returning them

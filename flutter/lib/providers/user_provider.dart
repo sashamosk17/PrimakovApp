@@ -191,12 +191,6 @@ final sessionsProvider = StateNotifierProvider<SessionsNotifier, AsyncValue<List
   return SessionsNotifier(userService);
 });
 
-/// Academic statistics provider
-final userStatsProvider = FutureProvider<UserStats>((ref) async {
-  final userService = ref.watch(userServiceProvider);
-  return userService.getStats();
-});
-
 /// Directory search parameter class
 class DirectorySearchParams {
   final String? query;
