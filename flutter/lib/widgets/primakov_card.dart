@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../config/app_colors.dart';
 import '../config/app_spacing.dart';
 
 /// PrimakovCard - Bento Grid 2.0 Card Component
 /// Replaces default Material cards with an academic, minimalist aesthetic:
-/// - Diffused ambient shadow (no harsh drop shadows)
+/// - No shadow: the border separates the card from the page (FL-68)
 /// - Sub-pixel ghost border (6% black / 10% white)
 /// - Squircle 22px border radius
 /// - Smooth tap scale & haptic feedback
-/// - Optional staggered entry animation via flutter_animate
 class PrimakovCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -20,9 +18,6 @@ class PrimakovCard extends StatefulWidget {
   final Color? backgroundColor;
   final Color? borderColor;
   final double? borderRadius;
-  final bool hasShadow;
-  final bool animateEntrance;
-  final int animationDelayMs;
   final Gradient? gradient;
 
   const PrimakovCard({
@@ -35,9 +30,6 @@ class PrimakovCard extends StatefulWidget {
     this.backgroundColor,
     this.borderColor,
     this.borderRadius,
-    this.hasShadow = true,
-    this.animateEntrance = false,
-    this.animationDelayMs = 0,
     this.gradient,
   }) : super(key: key);
 
@@ -62,11 +54,7 @@ class _PrimakovCardState extends State<PrimakovCard> {
     final borderCol = widget.borderColor ??
         (isDark ? AppColors.darkGhostBorder : AppColors.ghostBorder);
 
-    final shadow = widget.hasShadow
-        ? (isDark ? AppColors.darkCardShadow : AppColors.cardShadow)
-        : null;
-
-    Widget cardContent = AnimatedScale(
+    return AnimatedScale(
       scale: _isPressed ? 0.985 : 1.0,
       duration: const Duration(milliseconds: 120),
       curve: Curves.easeOutCubic,
@@ -80,7 +68,6 @@ class _PrimakovCardState extends State<PrimakovCard> {
             color: borderCol,
             width: 1,
           ),
-          boxShadow: shadow,
         ),
         child: ClipRRect(
           borderRadius: radiusBorder,
@@ -125,15 +112,6 @@ class _PrimakovCardState extends State<PrimakovCard> {
         ),
       ),
     );
-
-    if (widget.animateEntrance) {
-      return cardContent
-          .animate(delay: Duration(milliseconds: widget.animationDelayMs))
-          .fadeIn(duration: 320.ms, curve: Curves.easeOutCubic)
-          .slideY(begin: 0.06, end: 0, duration: 320.ms, curve: Curves.easeOutCubic);
-    }
-
-    return cardContent;
   }
 }
 

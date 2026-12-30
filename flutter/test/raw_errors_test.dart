@@ -16,8 +16,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Exception'), findsNothing);
-    expect(find.text('Could not load data. Check your connection and try again.'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
+    // Заявки и история отметок загружаются отдельно, у каждой свой повтор (BE-306)
+    expect(find.text('Could not load data. Check your connection and try again.'), findsNWidgets(2));
+    expect(find.text('Retry'), findsNWidgets(2));
   });
 
   testWidgets('активные сессии', (tester) async {

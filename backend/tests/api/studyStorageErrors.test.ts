@@ -32,7 +32,7 @@ function createContext() {
   const users = withUuidIds(new MockUserRepository(), "users");
   const app = express();
   app.use(express.json());
-  app.use("/api/grades", gradeRoutes(grades));
+  app.use("/api/grades", gradeRoutes(grades, schedules, users));
   app.use("/api/admin", adminRoutes({
     userRepository: users, gradeRepository: grades,
     requestRepository: new MockRequestRepository(), ratingRepository: new MockRatingRepository(),

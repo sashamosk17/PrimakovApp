@@ -23,9 +23,11 @@ export interface TeacherResults {
   comments: Omit<SurveyComment, "teacherId">[];
 }
 
-export type SurveyResults = Pick<Survey, "id" | "title" | "titleEn" | "startsOn" | "endsOn" | "publishedAt" | "questions"> & {
+export type SurveyResults = Pick<Survey, "id" | "title" | "titleEn" | "startsOn" | "endsOn" | "publishedAt" | "questions" | "teacherName" | "subject" | "groups"> & {
   teachers: TeacherResults[];
 };
+/** Класс учителю не называем: в узком опросе он сужал бы круг авторов. */
+export type OwnSurveyResults = Omit<SurveyResults, "groups">;
 
 /** Результаты СОП (BE-296). До закрытия опроса их не видит никто: по приросту числа ответов угадывался бы автор. */
 export class SurveyResultsUseCase {
@@ -39,19 +41,20 @@ export class SurveyResultsUseCase {
   }
 
   /** Свои результаты учителя по открытым ему опросам; скрытых комментариев в них нет. */
-  async forTeacher(teacherId: string): Promise<Result<SurveyResults[]>> {
+  async forTeacher(teacherId: string): Promise<Result<OwnSurveyResults[]>> {
     const all = await this.surveys.getAll();
     if (all.isFailure) return storageFailure("Failed to get surveys", all.error);
-    const results: SurveyResults[] = [];
+    const results: OwnSurveyResults[] = [];
     for (const survey of all.value.filter(({ publishedAt }) => publishedAt !== null)) {
       const collected = await this.collect(survey, teacherId);
       if (collected.isFailure) return Result.fail(collected.error!);
       if (collected.value.teachers.length === 0) continue;
-      const teachers = collected.value.teachers.map((teacher) => ({
+      const { groups: _groups, ...own } = collected.value;
+      const teachers = own.teachers.map((teacher) => ({
         ...teacher,
         comments: teacher.comments.filter(({ isHidden }) => !isHidden),
       }));
-      results.push({ ...collected.value, teachers });
+      results.push({ ...own, teachers });
     }
     return Result.ok(results);
   }
@@ -74,7 +77,7 @@ export class SurveyResultsUseCase {
     ]);
     if (scores.isFailure) return storageFailure("Failed to get survey scores", scores.error);
     if (comments.isFailure) return storageFailure("Failed to get survey comments", comments.error);
-    const { id, title, titleEn, startsOn, endsOn, publishedAt, questions } = survey;
+    const { id, title, titleEn, startsOn, endsOn, publishedAt, questions, teacherName, subject, groups } = survey;
     const ids = [...new Set(scores.value.map((score) => score.teacherId))];
     const teachers = ids.map((key) =>
       teacherResults(
@@ -83,7 +86,7 @@ export class SurveyResultsUseCase {
         comments.value.filter((comment) => comment.teacherId === key)
       )
     );
-    return Result.ok({ id, title, titleEn, startsOn, endsOn, publishedAt, questions, teachers });
+    return Result.ok({ id, title, titleEn, startsOn, endsOn, publishedAt, questions, teacherName, subject, groups, teachers });
   }
 }
 
@@ -109,15 +112,20 @@ const TEXTS = {
     scores: "Оценки", comments: "Комментарии", few: "мало ответов", hidden: "скрыт", shown: "виден",
     scoresHeader: ["Учитель", "Анкет", "Вопрос", "Средняя", "Оценок", "Затруднились"],
     commentsHeader: ["Учитель", "Вопрос", "Комментарий", "Для учителя"],
+    survey: "Опрос", title: "Название", teacher: "Преподаватель", subject: "Предмет", audience: "Кому виден", dates: "Сроки",
+    allTeachers: "Все преподаватели класса", allSubjects: "Все предметы", allGroups: "Все классы",
   },
   en: {
     scores: "Scores", comments: "Comments", few: "too few answers", hidden: "hidden", shown: "visible",
     scoresHeader: ["Teacher", "Forms", "Question", "Average", "Ratings", "Not sure"],
     commentsHeader: ["Teacher", "Question", "Comment", "For the teacher"],
+    survey: "Survey", title: "Title", teacher: "Teacher", subject: "Subject", audience: "Visible to", dates: "Dates",
+    allTeachers: "All teachers of the class", allSubjects: "All subjects", allGroups: "All classes",
   },
 };
 
-function resultSheets({ teachers, questions }: SurveyResults, language: "ru" | "en"): SheetToWrite[] {
+function resultSheets(results: SurveyResults, language: "ru" | "en"): SheetToWrite[] {
+  const { teachers, questions, groups } = results;
   const texts = TEXTS[language];
   const label = ({ text, textEn }: { text: string; textEn: string | null }) => (language === "en" && textEn) || text;
   const nameOf = new Map(questions.map((question) => [question.id, label(question)]));
@@ -127,10 +135,10 @@ function resultSheets({ teachers, questions }: SurveyResults, language: "ru" | "
       columnWidths: [30, 8, 60, 16, 10, 14],
       rows: [
         texts.scoresHeader,
-        ...teachers.flatMap(({ teacherName, forms, isWithheld, questions: results }) =>
+        ...teachers.flatMap(({ teacherName, forms, isWithheld, questions: rows }) =>
           isWithheld
             ? [[teacherName, String(forms), "", texts.few, "", ""]]
-            : results.map((result) => [
+            : rows.map((result) => [
                 teacherName, String(forms), label(result), result.average?.toFixed(2) ?? texts.few, String(result.rated), String(result.unsure),
               ])
         ),
@@ -146,6 +154,17 @@ function resultSheets({ teachers, questions }: SurveyResults, language: "ru" | "
             teacherName, nameOf.get(questionId) ?? "", text, isHidden ? texts.hidden : texts.shown,
           ])
         ),
+      ],
+    },
+    {
+      name: texts.survey,
+      columnWidths: [20, 60],
+      rows: [
+        [texts.title, (language === "en" && results.titleEn) || results.title],
+        [texts.teacher, results.teacherName ?? texts.allTeachers],
+        [texts.subject, results.subject ?? texts.allSubjects],
+        [texts.audience, groups.join(", ") || texts.allGroups],
+        [texts.dates, [results.startsOn, results.endsOn].map((date) => date.split("-").reverse().join(".")).join(" – ")],
       ],
     },
   ];

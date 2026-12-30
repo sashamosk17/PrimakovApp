@@ -93,7 +93,7 @@ graph TD
 graph TD
     subgraph UI ["UI Layer (Виджеты и Экраны)"]
         Screen[Flutter Screens: HomeScreen, ScheduleScreen, DeadlinesScreen...]
-        Widgets[Atomic Widgets: LessonCard, DeadlineCard, GlassmorphicAppBar...]
+        Widgets[Atomic Widgets: PrimakovCard, ProfileAvatar, CustomDropdown...]
     end
 
     subgraph StateManagement ["State Management (Riverpod 2.x)"]
@@ -215,7 +215,7 @@ sequenceDiagram
     UC-->>API: Schedule DTO
     API-->>Svc: HTTP 200 { status: 'success', data: schedule }
     Svc-->>Prov: Schedule
-    Prov-->>App: State updated (TodayScheduleWidget renders cards)
+    Prov-->>App: State updated (HomeScreen renders cards)
     App-->>Student: Отображение уроков с аудиторией, временем и ДЗ
 ```
 

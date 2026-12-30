@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:primakov_app/models/grades.dart';
+import 'package:primakov_app/providers/grades_provider.dart';
 import 'package:primakov_app/screens/main/grades_screen.dart';
 
 import 'helpers/api_stub.dart';
@@ -52,11 +55,14 @@ Future<void> _tap(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-/// Коэффициент выбирается один раз и действует на следующие оценки.
-Future<void> _add(WidgetTester tester, int value, {int? weight}) async {
-  if (weight != null) await _tap(tester, 'weight-$weight');
-  await _tap(tester, 'add-grade-$value');
+/// Сначала оценка, потом коэффициент: он и добавляет оценку.
+Future<void> _add(WidgetTester tester, int value, {int weight = 1}) async {
+  await _tap(tester, 'grade-$value');
+  await _tap(tester, 'add-weight-$weight');
 }
+
+OutlinedButton _button(WidgetTester tester, String key) =>
+    tester.widget<OutlinedButton>(find.byKey(ValueKey(key)));
 
 String _textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data!;
@@ -84,17 +90,44 @@ void main() {
       });
     }
 
-    testWidgets('сначала коэффициент 1, выбранный остаётся для следующих',
-        (tester) async {
+    testWidgets('сначала оценка: коэффициент ждёт её выбора', (tester) async {
       await _open(tester);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('grade-5'))).dy,
+        lessThan(
+            tester.getTopLeft(find.byKey(const ValueKey('add-weight-1'))).dy),
+      );
+      expect(_button(tester, 'add-weight-2').onPressed, isNull);
 
-      await _add(tester, 4);
-      await _add(tester, 3, weight: 2);
-      await _add(tester, 2);
+      await _tap(tester, 'grade-4');
+      await _tap(tester, 'grade-3');
+      expect(find.byType(InputChip), findsNothing);
+      await _tap(tester, 'add-weight-2');
 
-      expect(find.text('4 × 1'), findsOneWidget);
       expect(find.text('3 × 2'), findsOneWidget);
-      expect(find.text('2 × 2'), findsOneWidget);
+      expect(_button(tester, 'add-weight-2').onPressed, isNull);
+    });
+
+    testWidgets('добавление отзывается вибрацией', (tester) async {
+      final haptics = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      await _open(tester);
+      await _tap(tester, 'grade-5');
+      haptics.clear();
+
+      await _tap(tester, 'add-weight-1');
+
+      expect(haptics, ['HapticFeedbackType.heavyImpact']);
     });
   });
 
@@ -133,6 +166,69 @@ void main() {
     expect(_textOf(tester, 'projected-mark'), '2');
   });
 
+  testWidgets('предмет без оценок виден и считается с нуля', (tester) async {
+    await pumpApp(tester, const GradesScreen(),
+        reply: (_) => jsonReply(200, {
+              'status': 'success',
+              'data': [_subject('Биология', [])],
+            }));
+    expect(find.text('Биология'), findsOneWidget);
+    expect(find.text('Оценок пока нет'), findsOneWidget);
+    expect(find.text('ср. 0.00'), findsNothing);
+
+    await tester.tap(find.text('Калькулятор'));
+    await tester.pumpAndSettle();
+    await _add(tester, 5, weight: 2);
+    expect(_textOf(tester, 'current-score'), '—');
+    expect(_textOf(tester, 'projected-score'), '5.00');
+  });
+
+  testWidgets('расчёт по предмету из конца списка показывает его чип',
+      (tester) async {
+    final names = [for (var i = 1; i <= 14; i++) 'Предмет номер $i'];
+    await pumpApp(tester, const GradesScreen(),
+        reply: (_) => jsonReply(200, {
+              'status': 'success',
+              'data': [for (final name in names) _subject(name, [])],
+            }));
+    final button = find.text('Расчёт оценки').last;
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    final chip = find.widgetWithText(ChoiceChip, names.last);
+    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+    expect(chip.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('открытие экрана запрашивает свежие оценки', (tester) async {
+    var values = [5];
+    await pumpApp(
+      tester,
+      Consumer(builder: (context, ref, _) {
+        ref.watch(gradesProvider);
+        return Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const GradesScreen())),
+            child: const Text('Открыть'),
+          ),
+        );
+      }),
+      reply: (_) => jsonReply(200, {
+        'status': 'success',
+        'data': [_subject('Физика', values)],
+      }),
+    );
+    values = [5, 2];
+
+    await tester.tap(find.text('Открыть'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ср. 3.50'), findsOneWidget);
+  });
+
   for (final lang in ['ru', 'en']) {
     for (final dark in [false, true]) {
       testWidgets('узкий экран, много оценок: $lang, тёмная тема $dark',
@@ -162,19 +258,22 @@ void main() {
     expect(texts.where((text) => text.contains(RegExp('[А-Яа-я]'))), isEmpty);
   });
 
-  testWidgets('скринридер слышит выбранный коэффициент и что удалит нажатие',
+  testWidgets('скринридер слышит выбранную оценку и что удалит нажатие',
       (tester) async {
     final semantics = tester.ensureSemantics();
     await _open(tester);
     await _add(tester, 4, weight: 2);
 
-    for (final weight in [1, 2, 3]) {
+    await _tap(tester, 'grade-5');
+    for (final value in [2, 3, 4, 5]) {
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Коэффициент $weight')),
-        isSemantics(isButton: true, isSelected: weight == 2),
-        reason: '$weight',
+        tester.getSemantics(find.bySemanticsLabel('Оценка $value')),
+        isSemantics(isButton: true, isSelected: value == 5),
+        reason: '$value',
       );
     }
+    expect(find.bySemanticsLabel('Добавить оценку 5, Коэффициент 3'),
+        findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('4 × 2, Удалить')), findsOneWidget);
     semantics.dispose();
   });

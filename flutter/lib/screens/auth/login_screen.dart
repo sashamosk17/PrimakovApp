@@ -190,15 +190,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         color:
                             isDark ? AppColors.darkSurfaceContainer : Colors.white,
                         borderRadius: BorderRadius.circular(12),
-                        boxShadow: isDark
-                            ? []
-                            : const [
-                                BoxShadow(
-                                  color: Color(0x08000000),
-                                  blurRadius: 10,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder),
                       ),
                       child: TextField(
                         controller: _emailController,
@@ -244,15 +239,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         color:
                             isDark ? AppColors.darkSurfaceContainer : Colors.white,
                         borderRadius: BorderRadius.circular(12),
-                        boxShadow: isDark
-                            ? []
-                            : const [
-                                BoxShadow(
-                                  color: Color(0x08000000),
-                                  blurRadius: 10,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder),
                       ),
                       child: TextField(
                         controller: _passwordController,

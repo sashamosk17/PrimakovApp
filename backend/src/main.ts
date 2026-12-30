@@ -297,7 +297,7 @@ async function startServer() {
     app.use("/api/campus", campusRoutes(indoorMapRepository, { demoMode }));
     app.use("/api/requests", requestRoutes(requestRepository, auditRepository));
     app.use("/api/canteen", canteenRoutes(canteenMenuRepository));
-    app.use("/api/grades", gradeRoutes(gradeRepository));
+    app.use("/api/grades", gradeRoutes(gradeRepository, scheduleRepository, userRepository));
     const surveyRepository = new PostgresSurveyRepository(pool);
     app.use("/api/surveys", surveyRoutes(surveyRepository));
     app.use("/api/statistics", statisticsRoutes(statisticsRepository, statisticsWriters));

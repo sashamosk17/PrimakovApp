@@ -21,8 +21,8 @@ function setup() {
   app.use("/api/deadlines", deadlineRoutes(repo));
   app.use(errorHandlerMiddleware);
   const token = signToken({ userId: OWNER, email: "o@primakov.school", role: "STUDENT", permissions: [] });
-  const post = (dueDate: unknown) =>
-    request(app).post("/api/deadlines").set("Authorization", `Bearer ${token}`).send({ title: "Эссе", dueDate });
+  const post = (dueDate: unknown, title = "Эссе") =>
+    request(app).post("/api/deadlines").set("Authorization", `Bearer ${token}`).send({ title, dueDate });
   return { repo, post };
 }
 
@@ -44,7 +44,29 @@ describe("POST /api/deadlines: dueDate (BE-150)", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data.dueDate).toBe(stored);
-    expect((await repo.getByUser(OWNER)).value[0].dueDate.toISOString()).toBe(stored);
+    expect((await repo.getByUser(OWNER)).value[0].dueDate?.toISOString()).toBe(stored);
+  });
+
+  it.each([
+    ["поле не передано", undefined],
+    ["null", null],
+  ])("201 без срока (BE-302): %s", async (_name, sent) => {
+    const { repo, post } = setup();
+
+    const res = await post(sent);
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.dueDate).toBeNull();
+    expect((await repo.getByUser(OWNER)).value[0].dueDate).toBeNull();
+  });
+
+  it("400: название из одних пробелов (BE-302)", async () => {
+    const { repo, post } = setup();
+
+    const res = await post(null, "   ");
+
+    expect(res.status).toBe(400);
+    expect((await repo.getByUser(OWNER)).value).toHaveLength(0);
   });
 
   it.each([
@@ -60,7 +82,7 @@ describe("POST /api/deadlines: dueDate (BE-150)", () => {
     ["позже границы", "2031-11-02T09:00:01Z"],
     ["пробелы", " 2026-11-10 "],
     ["число", 1793000000000],
-    ["нет значения", undefined],
+    ["пустая строка", ""],
   ])("400 VALIDATION_ERROR: %s", async (_name, sent) => {
     const { repo, post } = setup();
 

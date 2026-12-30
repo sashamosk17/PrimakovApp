@@ -196,14 +196,35 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
         ? profileAsync.whenData((profile) => profile.todayLessons)
         : ref.watch(userDayLessonsProvider((userId: userId, date: _dateKey)));
 
-    final rawBirthDate = user.birthDate ?? widget.initialUser.birthDate;
-    final rawPhone = user.phone ?? widget.initialUser.phone;
-    final rawTelegram = user.telegram ?? widget.initialUser.telegram;
-
-    // Сервер скрывает личные контакты чужих пользователей (VIS-01) — показываем только то, что пришло.
-    final effectiveBirthDate = _nonEmpty(rawBirthDate);
-    final effectivePhone = _nonEmpty(rawPhone);
-    final effectiveTelegram = _nonEmpty(rawTelegram);
+    // Только то, что прислал сервер (VIS-01, BE-307). Свой профиль он отдаёт целиком — скрытое убираем сами:
+    // экран показывает, каким его видят другие.
+    final isOwn = viewer?.id == userId;
+    final effectiveBirthDate = isOwn ? null : _nonEmpty(user.birthDate);
+    final effectivePhone = isOwn && !viewer!.showPhone ? null : _nonEmpty(user.phone);
+    final effectiveTelegram = isOwn && !viewer!.showTelegram ? null : _nonEmpty(user.telegram);
+    final contactButtons = [
+      if (effectivePhone != null)
+        _buildContactActionButton(
+          icon: LucideIcons.phone,
+          label: 'Звонок',
+          color: const Color(0xFF10B981),
+          onTap: () => _launchUrl('tel:$effectivePhone'),
+        ),
+      if (email.isNotEmpty)
+        _buildContactActionButton(
+          icon: LucideIcons.mail,
+          label: 'Почта',
+          color: const Color(0xFF3B82F6),
+          onTap: () => _launchUrl('mailto:$email'),
+        ),
+      if (effectiveTelegram != null)
+        _buildContactActionButton(
+          icon: LucideIcons.send,
+          label: 'Telegram',
+          color: const Color(0xFF0EA5E9),
+          onTap: () => _launchUrl('https://t.me/${effectiveTelegram.replaceAll('@', '')}'),
+        ),
+    ];
 
     final isBday = effectiveBirthDate != null && _isBirthdayToday(effectiveBirthDate);
     final ageStr = effectiveBirthDate != null ? _calculateAgeString(effectiveBirthDate) : '';
@@ -226,13 +247,6 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
               decoration: BoxDecoration(
                 color: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
                 borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(isDark ? 40 : 12),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               child: Column(
                 children: [
@@ -248,16 +262,6 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                             : (isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed),
                         width: 3,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (user.role == UserRole.TEACHER
-                                  ? const Color(0xFF7C3AED)
-                                  : AppColors.primaryRed)
-                              .withAlpha(50),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
                     ),
                     child: ClipOval(
                       child: UserAvatar(
@@ -270,7 +274,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
 
                   // Name
                   Text(
-                    '${user.lastName} ${user.firstName}',
+                    user.formalName,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 22,
@@ -339,13 +343,6 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                           colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
                         ),
                         borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.amber.withAlpha(40),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -370,43 +367,25 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
 
             const SizedBox(height: 20),
 
+            if (isOwn)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Text(
+                  AppLocalizations.of(context).translate('publicProfileNote'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ),
+
             // Quick Contact Buttons
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
                 children: [
-                  Expanded(
-                    child: _buildContactActionButton(
-                      icon: LucideIcons.phone,
-                      label: 'Звонок',
-                      color: const Color(0xFF10B981),
-                      onTap: effectivePhone != null
-                          ? () => _launchUrl('tel:$effectivePhone')
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildContactActionButton(
-                      icon: LucideIcons.mail,
-                      label: 'Почта',
-                      color: const Color(0xFF3B82F6),
-                      onTap: email.isNotEmpty
-                          ? () => _launchUrl('mailto:$email')
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildContactActionButton(
-                      icon: LucideIcons.send,
-                      label: 'Telegram',
-                      color: const Color(0xFF0EA5E9),
-                      onTap: effectiveTelegram != null
-                          ? () => _launchUrl('https://t.me/${effectiveTelegram.replaceAll('@', '')}')
-                          : null,
-                    ),
-                  ),
+                  for (final (index, button) in contactButtons.indexed) ...[
+                    if (index > 0) const SizedBox(width: 12),
+                    Expanded(child: button),
+                  ],
                 ],
               ),
             ),
@@ -457,30 +436,28 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
                       isDark: isDark,
                       onTap: email.isEmpty ? null : () => _copyToClipboard(email, 'Email'),
                     ),
-                    const Divider(height: 20),
 
-                    // Phone
-                    _buildInfoRow(
-                      icon: LucideIcons.smartphone,
-                      title: 'Телефон',
-                      value: effectivePhone ?? 'Не указан',
-                      isDark: isDark,
-                      onTap: effectivePhone != null
-                          ? () => _copyToClipboard(effectivePhone, 'Телефон')
-                          : null,
-                    ),
-                    const Divider(height: 20),
+                    if (effectivePhone != null) ...[
+                      const Divider(height: 20),
+                      _buildInfoRow(
+                        icon: LucideIcons.smartphone,
+                        title: 'Телефон',
+                        value: effectivePhone,
+                        isDark: isDark,
+                        onTap: () => _copyToClipboard(effectivePhone, 'Телефон'),
+                      ),
+                    ],
 
-                    // Telegram
-                    _buildInfoRow(
-                      icon: LucideIcons.messageSquare,
-                      title: 'Telegram',
-                      value: effectiveTelegram ?? 'Не указан',
-                      isDark: isDark,
-                      onTap: effectiveTelegram != null
-                          ? () => _copyToClipboard(effectiveTelegram, 'Telegram')
-                          : null,
-                    ),
+                    if (effectiveTelegram != null) ...[
+                      const Divider(height: 20),
+                      _buildInfoRow(
+                        icon: LucideIcons.messageSquare,
+                        title: 'Telegram',
+                        value: effectiveTelegram,
+                        isDark: isDark,
+                        onTap: () => _copyToClipboard(effectiveTelegram, 'Telegram'),
+                      ),
+                    ],
                     // Для сегодняшнего дня повтор есть у расписания: запрос один и тот же
                     if (!isToday && profileAsync.hasError) ...[
                       const SizedBox(height: 12),

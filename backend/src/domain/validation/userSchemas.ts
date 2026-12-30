@@ -82,6 +82,8 @@ export const updateProfileSchema = z
     birthDate: z.union([z.literal(""), birthDateSchema]).nullish(),
     phone: phoneSchema.nullish(),
     telegram: telegramSchema.nullish(),
+    showPhone: z.boolean().optional(),
+    showTelegram: z.boolean().optional(),
   })
   .strict();
 

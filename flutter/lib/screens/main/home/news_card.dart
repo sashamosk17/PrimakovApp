@@ -62,7 +62,6 @@ class _NewsCardState extends ConsumerState<NewsCard> {
         border: Border.all(
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: AnimatedSize(
         duration: const Duration(milliseconds: 320),

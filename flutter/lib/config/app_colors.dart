@@ -232,31 +232,7 @@ class AppColors {
   static const Color darkMediumGray = darkSurfaceContainerHighest;
   static const Color darkIconGray = darkOnSurfaceVariant;
 
-  // Premium Diffused Shadows (Apple HIG / Bento Grid 2.0)
-  static List<BoxShadow> get buttonShadow => [
-        const BoxShadow(
-          color: Color(0x1F8B0000), // 12% noble red
-          blurRadius: 18,
-          offset: Offset(0, 6),
-        ),
-      ];
-
-  static List<BoxShadow> get cardShadow => [
-        const BoxShadow(
-          color: Color(0x0A000000), // diffused 4% black
-          blurRadius: 24,
-          offset: Offset(0, 8),
-        ),
-      ];
-
-  static List<BoxShadow> get darkCardShadow => [
-        const BoxShadow(
-          color: Color(0x40000000), // diffused black
-          blurRadius: 24,
-          offset: Offset(0, 8),
-        ),
-      ];
-
+  // Тени — только у того, что лежит поверх экрана: нижняя панель, шторки, окна. Карточки и кнопки отделяет рамка или цвет
   static List<BoxShadow> get floatingShadow => [
         const BoxShadow(
           color: Color(0x14000000), // 8% diffused
@@ -270,14 +246,6 @@ class AppColors {
           color: Color(0x66000000), // 40% diffused deep
           blurRadius: 32,
           offset: Offset(0, 10),
-        ),
-      ];
-
-  static List<BoxShadow> get toggleShadow => [
-        const BoxShadow(
-          color: Color(0x0A000000),
-          blurRadius: 8,
-          offset: Offset(0, 2),
         ),
       ];
 }

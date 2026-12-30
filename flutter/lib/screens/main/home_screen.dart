@@ -33,14 +33,23 @@ import '../../providers/boarding_provider.dart';
 import '../../widgets/notification_bell_icon.dart';
 import 'notification_center_screen.dart';
 import '../../config/app_localizations.dart';
-import '../../widgets/appear.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'home/news_card.dart';
 import 'home/quote_card.dart';
 import '../../widgets/tap_target.dart';
-import '../../widgets/centered_sliver.dart';
 
 part 'home/cards.dart';
+
+/// С этой ширины плитки стоят в две колонки: каждая не уже, чем на телефоне 360 dp.
+const double _twoColumnsWidth = 720;
+const double _threeColumnsWidth = 1100;
+
+/// С 22:00 до 5:00 карточка дня напоминает о сне.
+const int _nightStartHour = 22;
+const int _nightEndHour = 5;
+
+String _tomorrow(DateTime now) =>
+    DateTime.utc(now.year, now.month, now.day + 1).toIso8601String().split('T').first;
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -50,6 +59,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// При повороте планшета карточка переходит в другую колонку, открытая новость остаётся.
+  late final _news = NewsCard(key: GlobalKey());
+
   @override
   void initState() {
     super.initState();
@@ -76,8 +88,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if(initial)return;
     ref.invalidate(quoteProvider);
     final date=ref.read(schoolDayProvider);
+    final now=schoolNow();
+    final tomorrow=_tomorrow(now);
     await Future.wait([
       ref.read(scheduleDayProvider(date).notifier).fetchSchedule(userId,date),
+      if(now.hour>=_nightStartHour)ref.read(scheduleDayProvider(tomorrow).notifier).fetchSchedule(userId,tomorrow),
       ref.read(canteenProvider.notifier).fetchTodayMenu(),
       if(role?.hasPersonalGrades ?? true)ref.read(gradesProvider.notifier).loadGrades(),
       if(canUseBoarding)ref.read(boardingProvider.notifier).loadStatus(),
@@ -101,6 +116,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final lesson = lessonAt(lessons, minute);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final width = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
+    final columns = width >= _threeColumnsWidth ? 3 : width >= _twoColumnsWidth ? 2 : 1;
+    final hasStories = ref.watch(allStoriesProvider).isNotEmpty;
+    final glance = _buildDynamicDayGlance(hasStudentFeatures, now, lesson);
+    final schedule = _ScheduleCard(lesson, minute);
+    final dayPair = IntrinsicHeight(child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasStudentFeatures) ...[
+          Expanded(child: _buildDeadlinesCard()),
+          const SizedBox(width: 14),
+        ],
+        const Expanded(child: _CafeteriaCard()),
+      ],
+    ));
+    final stories = [if (hasStories) _buildStoriesSection()];
+    final grades = [if (hasPersonalGrades) const _AcademicGpaCard()];
+    final boarding = [if (canUseBoarding && currentUser?.isBoarding == true) _buildBoardingHomeWidget()];
+    const quote = QuoteCard();
+    final wideColumns = columns == 2
+        ? [
+            [glance, ...boarding, schedule, dayPair],
+            [...stories, _news, ...grades, quote],
+          ]
+        : [
+            [glance, ...stories, ...boarding, ...grades],
+            [schedule, dayPair],
+            [_news, quote],
+          ];
+
     return Scaffold(
       backgroundColor: isDark ? AppColors.darkBackgroundPrimary : AppColors.backgroundPrimary,
       body: SafeArea(
@@ -109,87 +154,65 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           color: isDark ? AppColors.darkPrimaryRed : AppColors.primaryRed,
           child: CustomScrollView(
             slivers: [
-              // Top App Bar
-              CenteredSliver(
-                sliver: SliverToBoxAdapter(
-                  child: _buildTopAppBar(userName, userRole, currentUser, loc),
-                ),
+              SliverToBoxAdapter(
+                child: _buildTopAppBar(userName, userRole, currentUser, loc),
               ),
-
-              // Dynamic Day Glance (Contextual Card)
-              CenteredSliver(
-                sliver: SliverToBoxAdapter(
-                  child: _buildDynamicDayGlance(hasStudentFeatures, now, lesson),
-                ),
-              ),
-
-              // Stories Section
-              CenteredSliver(
-                sliver: SliverToBoxAdapter(
-                  child: _buildStoriesSection(),
-                ),
-              ),
-
-              // Bento Grid Content
-              CenteredSliver(
-                sliver: SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    children: [
-                      // Row 1: Schedule Hero Card (full width)
-                      Appear(delay: const Duration(milliseconds: 40), child: _ScheduleCard(lesson, minute)),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Row 2: Deadlines + Cafeteria (2-column Bento)
-                      Appear(delay: const Duration(milliseconds: 80), child: IntrinsicHeight(child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+              SliverToBoxAdapter(child: columns == 1
+                  ? Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+                          child: glance,
+                        ),
+                        // Лента историй на телефоне прокручивается от края до края экрана
+                        if (hasStories) Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: _buildStoriesSection(edge: AppSpacing.md),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
+                          child: _tileColumn([schedule, dayPair, ...grades, ...boarding, _news, quote]),
+                        ),
+                      ],
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (hasStudentFeatures) ...[
-                            Expanded(
-                              child: _buildDeadlinesCard(),
-                            ),
-                            const SizedBox(width: 14),
+                          for (final (index, tiles) in wideColumns.indexed) ...[
+                            if (index > 0) const SizedBox(width: AppSpacing.md),
+                            // Диктор и клавиатура проходят колонку целиком, а не строками через весь экран
+                            Expanded(child: FocusTraversalGroup(
+                              child: Semantics(
+                                container: true,
+                                explicitChildNodes: true,
+                                child: _tileColumn(tiles),
+                              ),
+                            )),
                           ],
-                          Expanded(
-                            child: const _CafeteriaCard(),
-                          ),
                         ],
-                      ))),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Row 2.5: Academic GPA Simulator Bento Card
-                      if (hasPersonalGrades) ...[
-                        Appear(delay: const Duration(milliseconds: 120), child: const _AcademicGpaCard()),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-
-                      // Optional Row: Boarding Life Widget (for boarding students)
-                      if (canUseBoarding && currentUser?.isBoarding == true) ...[
-                        Appear(delay: const Duration(milliseconds: 160), child: _buildBoardingHomeWidget()),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-
-                      // Row 3: News Carousel (full width)
-                      Appear(delay: const Duration(milliseconds: 200), child: _buildNewsCard()),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Row 4: Quote Card
-                      Appear(delay: const Duration(milliseconds: 240), child: const QuoteCard()),
-
-                      // Spacing for Floating Frosted BottomBar
-                      const SizedBox(height: 90),
-                    ],
-                  ),
-                ),
-                ),
+                      ),
+                    ),
               ),
+              // Место под плавающую нижнюю панель
+              const SliverToBoxAdapter(child: SizedBox(height: 90)),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _tileColumn(List<Widget> tiles) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, tile) in tiles.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpacing.md),
+            tile,
+          ],
+        ],
+      );
 
   String _roleLabel(UserRole role, AppLocalizations loc) {
     switch (role) {
@@ -234,15 +257,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: isDark ? const Color(0x33FFFFFF) : const Color(0x1A8B0000),
                 width: 1,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: isDark
-                      ? Colors.black.withOpacity(0.3)
-                      : AppColors.primary.withOpacity(0.18),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
             ),
             child: Center(
               child: Text(
@@ -330,7 +344,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     VoidCallback? onTap;
 
     final lessons = schedule?.lessons ?? [];
-    if (schedule == null && (daily.isLoading || daily.error != null)) {
+    final start = lesson == null ? null : _minutes(lesson.startTime);
+    // Первый урок ищем по времени: порядок в ответе сервера не гарантирован
+    final untilFirst = lesson != null && lesson == lessonAt(lessons, -1) ? start! - nowMinutes : null;
+    final isLateEvening = now.hour >= _nightStartHour && lesson == null;
+    final isBeforeDawn = now.hour < _nightEndHour && (lesson == null || (untilFirst ?? 0) >= 60);
+
+    if (isLateEvening || isBeforeDawn) {
+      badgeText = loc.translate('badgeNight');
+      badgeColor = isDark ? const Color(0xFF9FA8DA) : const Color(0xFF3F51B5);
+      badgeBg = isDark ? AppColors.darkPastelIndigo : AppColors.pastelIndigo;
+      icon = LucideIcons.moon;
+      headline = loc.translate('timeToSleep');
+      if (isLateEvening) {
+        final next = ref.watch(scheduleDayProvider(_tomorrow(now))).currentSchedule;
+        final first = next == null ? null : lessonAt(next.lessons, -1);
+        // Расписание на завтра не загрузилось: время не выдумываем
+        detail = next == null
+            ? ''
+            : first == null
+                ? loc.translate('noLessonsTomorrow')
+                : '${loc.translate('firstLessonTomorrowAt')} ${first.startTime}';
+      } else {
+        detail = lesson == null
+            ? (schedule == null ? '' : loc.noLessonsTodayTitle)
+            : '${loc.translate('firstLessonAt')} ${lesson.startTime}';
+      }
+      onTap = () {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (context) => const ScheduleScreen()),
+        );
+      };
+    } else if (schedule == null && (daily.isLoading || daily.error != null)) {
       headline = daily.isLoading ? loc.loading : loc.translate('dayUnavailable');
       detail = '';
     } else if (lessons.isEmpty && now.weekday == DateTime.sunday) {
@@ -358,17 +403,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         };
       }
     } else {
-      final start = lesson == null ? null : _minutes(lesson.startTime);
       final currentLesson = start != null && start <= nowMinutes ? lesson : null;
       final nextLesson = currentLesson == null ? lesson : null;
       final minutesUntilNext = start == null ? null : start - nowMinutes;
-      if (nextLesson != null && nextLesson == lessons.first) {
-        badgeText = loc.badgeSoon;
-        badgeColor = isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100);
-        badgeBg = isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber;
-        icon = LucideIcons.sun;
-        final mins = minutesUntilNext!;
-        headline = '${loc.translate('untilFirstLesson')} ${mins > 0 ? '$mins ${loc.translate('minutesShort')}' : loc.translate('lessThanMinute')}';
+      if (nextLesson != null && untilFirst != null) {
+        final isSoon = untilFirst < 60;
+        badgeText = isSoon ? loc.badgeSoon : loc.translate('badgeToday');
+        badgeColor = isSoon
+            ? (isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100))
+            : (isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32));
+        badgeBg = isSoon
+            ? (isDark ? AppColors.darkPastelAmber : AppColors.pastelAmber)
+            : (isDark ? AppColors.darkPastelGreen : AppColors.pastelGreen);
+        icon = isSoon ? LucideIcons.clock : LucideIcons.calendar;
+        headline = isSoon
+            ? '${loc.translate('untilFirstLesson')} $untilFirst ${loc.translate('minutesShort')}'
+            : '${loc.translate('firstLessonAt')} ${nextLesson.startTime}';
         detail = '${nextLesson.subject} • ${loc.room} ${nextLesson.room}';
         onTap = () {
           Navigator.of(context).push(
@@ -421,9 +471,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
-      child: Material(
+    return Material(
         color: isDark ? AppColors.darkSurfaceContainerHigh : Colors.white,
         borderRadius: BorderRadius.circular(AppSpacing.radiusXL),
         child: InkWell(
@@ -442,7 +490,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
                 width: 1.0,
               ),
-              boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
             ),
             child: Row(
               children: [
@@ -500,11 +547,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           letterSpacing: -0.4,
                           color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
+                      if (detail.isNotEmpty) const SizedBox(height: 2),
+                      if (detail.isNotEmpty) Text(
                         detail,
                         style: TextStyle(
                           fontFamily: 'Inter',
@@ -512,7 +559,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           fontWeight: FontWeight.w400,
                           color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
@@ -522,22 +569,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 
-  Widget _buildStoriesSection() {
-    final stories = ref.watch(allStoriesProvider);
+  Widget _buildStoriesSection({double edge = 0}) {
+    final displayStories = ref.watch(allStoriesProvider);
 
-    if (stories.isEmpty) return const SizedBox.shrink();
-    final displayStories = stories;
-
-    return Container(
+    return SizedBox(
       height: 114,
-      margin: const EdgeInsets.only(top: 8, bottom: 8),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: edge),
         itemCount: displayStories.length,
         itemBuilder: (context, index) {
           final story = displayStories[index];
@@ -585,15 +627,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: isViewed
                     ? (isDark ? AppColors.darkStoryViewed : AppColors.storyViewed)
                     : null,
-                boxShadow: isViewed
-                    ? null
-                    : [
-                        const BoxShadow(
-                          color: Color(0x33BA1A1A),
-                          blurRadius: 10,
-                          offset: Offset(0, 3),
-                        ),
-                      ],
               ),
               child: Container(
                 padding: const EdgeInsets.all(2),
@@ -695,7 +728,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder,
           width: 1,
         ),
-        boxShadow: isDark ? AppColors.darkCardShadow : AppColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -830,10 +862,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
 
 
-  Widget _buildNewsCard() {
-    return const NewsCard();
-  }
-
   Widget _buildBoardingHomeWidget() {
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -848,13 +876,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1565C0).withOpacity(0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       padding: const EdgeInsets.all(18),
       child: Column(

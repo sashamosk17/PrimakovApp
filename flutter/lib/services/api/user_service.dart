@@ -39,18 +39,9 @@ class UserService {
   }
 
   Future<List<Teacher>> getTeachers() async {
-    try {
-      final response = await _dio.get('/users/teachers');
-
-      if (response.data['status'] == 'success') {
-        final data = response.data['data'] as List;
-        return data.map((e) => Teacher.fromJson(e as Map<String, dynamic>)).toList();
-      }
-
-      return _defaultTeachers;
-    } catch (_) {
-      return _defaultTeachers;
-    }
+    final response = await _dio.get('/users/teachers');
+    final data = response.data['data'] as List;
+    return data.map((e) => Teacher.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   // НОВЫЙ: GET /api/users/me
@@ -79,6 +70,8 @@ class UserService {
     String? birthDate,
     String? phone,
     String? telegram,
+    bool? showPhone,
+    bool? showTelegram,
   }) async {
     try {
       final response = await _dio.put(
@@ -91,6 +84,8 @@ class UserService {
           if (birthDate != null) 'birthDate': birthDate,
           if (phone != null) 'phone': phone,
           if (telegram != null) 'telegram': telegram,
+          if (showPhone != null) 'showPhone': showPhone,
+          if (showTelegram != null) 'showTelegram': showTelegram,
         },
       );
 
@@ -135,23 +130,6 @@ class UserService {
       }
     } on DioException catch (e) {
       throw Exception('Failed to revoke session: ${e.message}');
-    }
-  }
-
-  // GET /api/users/me/stats
-  Future<UserStats> getStats() async {
-    try {
-      final response = await _dio.get('/users/me/stats');
-      final responseData = response.data as Map<String, dynamic>;
-
-      if (responseData['status'] == 'error') {
-        throw Exception(responseData['error']?['message'] ?? 'Failed to load stats');
-      }
-
-      final data = responseData['data'] as Map<String, dynamic>;
-      return UserStats.fromJson(data);
-    } on DioException catch (e) {
-      throw Exception('Failed to load stats: ${e.message}');
     }
   }
 
@@ -293,15 +271,4 @@ class UserService {
     if (body is Map<String, dynamic>) return _errorMessage(body, fallback);
     return e.message ?? fallback;
   }
-
-  static final List<Teacher> _defaultTeachers = [
-    Teacher(id: 'teacher-1', firstName: 'Анна', lastName: 'Смирнова', fullName: 'Смирнова Анна'),
-    Teacher(id: 'teacher-2', firstName: 'Дмитрий', lastName: 'Волков', fullName: 'Волков Дмитрий'),
-    Teacher(id: 'teacher-3', firstName: 'Елена', lastName: 'Соколова', fullName: 'Соколова Елена'),
-    Teacher(id: 'teacher-4', firstName: 'Михаил', lastName: 'Васильев', fullName: 'Васильев Михаил'),
-    Teacher(id: 'teacher-5', firstName: 'Ольга', lastName: 'Морозова', fullName: 'Морозова Ольга'),
-    Teacher(id: 'teacher-6', firstName: 'Сергей', lastName: 'Кузнецов', fullName: 'Кузнецов Сергей'),
-    Teacher(id: 'teacher-7', firstName: 'Татьяна', lastName: 'Павлова', fullName: 'Павлова Татьяна'),
-    Teacher(id: 'teacher-8', firstName: 'Игорь', lastName: 'Семенов', fullName: 'Семенов Игорь'),
-  ];
 }

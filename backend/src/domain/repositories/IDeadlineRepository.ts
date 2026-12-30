@@ -13,7 +13,7 @@ export interface LessonHomework {
   nextLesson?: { day: string; startTime: string };
 }
 
-export type HomeworkDeadline = Pick<Deadline, "title" | "description" | "dueDate"> & { subject: string };
+export type HomeworkDeadline = Pick<Deadline, "title" | "description"> & { dueDate: Date; subject: string };
 
 /** Каким должен быть дедлайн по ДЗ; null — дедлайна быть не должно. */
 export type HomeworkPlan = (homework: LessonHomework) => HomeworkDeadline | null;

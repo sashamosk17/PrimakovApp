@@ -4,6 +4,7 @@ import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { Viewer, applyContactVisibility, isPrivilegedViewer } from "./contactVisibility";
 import { canViewAnyScheduleOf, canViewHomework, canViewSubstitutionComment } from "../schedule/scheduleAccessPolicy";
+import { visibleName } from "./visibleName";
 import { storageFailure } from "../../shared/storageFailure";
 import { moscowDateKey } from "../../shared/utils/moscowTime";
 import { Lesson } from "../../domain/entities/Lesson";
@@ -39,6 +40,7 @@ export interface UserProfileDTO {
   email: string;
   firstName: string;
   lastName: string;
+  middleName?: string;
   fullName: string;
   role: Role;
   isActive: boolean;
@@ -77,7 +79,7 @@ export class GetUserProfileUseCase {
     private readonly scheduleRepository: IScheduleRepository
   ) {}
 
-  /** Профиль пользователя; личные контакты — только самому пользователю и администрации (VIS-01). */
+  /** Профиль пользователя; личные контакты — по правилам contactVisibility (VIS-01, BE-307). */
   public async execute(input: GetUserProfileInput): Promise<Result<UserProfileDTO>> {
     try {
       if (!input.targetUserId) {
@@ -111,7 +113,7 @@ export class GetUserProfileUseCase {
           if (lessonsResult.isSuccess) {
             todayLessons = lessonsResult.value.map((l) => ({
               ...toLessonProfile(l, input.viewer),
-              teacherName: l.teacherName || `${user.lastName} ${user.firstName}`,
+              teacherName: l.teacherName || user.fullName,
             }));
           }
         }
@@ -123,9 +125,7 @@ export class GetUserProfileUseCase {
       const profile: UserProfileDTO = {
         id: user.id,
         email: user.email.value,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        fullName: `${user.lastName} ${user.firstName}`,
+        ...visibleName(user, input.viewer),
         role: user.role,
         isActive: user.isActive,
         avatarUrl: user.avatarUrl,
@@ -139,7 +139,7 @@ export class GetUserProfileUseCase {
         todayLessons,
       };
 
-      return Result.ok(applyContactVisibility(profile, input.viewer, user.id) as UserProfileDTO);
+      return Result.ok(applyContactVisibility(profile, input.viewer, user));
     } catch (error) {
       return storageFailure("Error in GetUserProfileUseCase", error);
     }

@@ -22,7 +22,8 @@ import 'lesson_detail_screen.dart';
 import 'deadline_screen.dart';
 import '../canteen_menu_screen.dart';
 import '../../widgets/tap_target.dart';
-import '../../widgets/centered_sliver.dart';
+import 'schedule/rest_day_card.dart';
+import 'schedule/week_days.dart';
 
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({Key? key}) : super(key: key);
@@ -87,9 +88,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final monday = DateUtils.addDaysToDate(
-      _selectedDate, DateTime.monday - _selectedDate.weekday,
-    );
     final today = DateTime.parse(ref.watch(schoolDayProvider));
     final scheduleState = ref.watch(scheduleDayProvider(_dateKey));
     final schedule = scheduleState.currentSchedule;
@@ -100,60 +98,56 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final scaffoldBg = isDark ? AppColors.darkBackgroundPrimary : AppColors.backgroundPrimary;
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= scheduleWideWidth;
+    final hasLessons = schedule != null && schedule.lessons.isNotEmpty;
+    final sunday = _selectedDate.weekday == DateTime.sunday;
 
-    return Scaffold(
-      backgroundColor: scaffoldBg,
-      body: RefreshIndicator(
+    final barColor = isDark ? const Color(0xF50E1116) : const Color(0xF7F7F8FA);
+    final title = Text(
+      AppLocalizations.of(context).translate('schedule'),
+      style: TextStyle(
+        fontFamily: 'Manrope',
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.5,
+        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      ),
+    );
+    final actions = [
+      NotificationBellIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationCenterScreen()))),
+      IconButton(
+        tooltip: AppLocalizations.of(context).translate('pickDate'),
+        icon: Icon(LucideIcons.calendar, color: primaryColor, size: 22),
+        onPressed: _pickDate,
+      ),
+      const SizedBox(width: 8),
+    ];
+    void selectDay(DateTime date) => setState(() => _selection = date);
+
+    final day = RefreshIndicator(
         onRefresh: _loadData,
         color: primaryColor,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            // Glassmorphic App Bar
-            SliverAppBar(
-              floating: true,
-              pinned: false,
-              backgroundColor: isDark
-                  ? const Color(0xF50E1116)
-                  : const Color(0xF7F7F8FA),
-              elevation: 0,
-              title: Text(
-                AppLocalizations.of(context).translate('schedule'),
-                style: TextStyle(
-                  fontFamily: 'Manrope',
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                ),
-              ),
-              actions: [
-                NotificationBellIcon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationCenterScreen()))),
-                IconButton(
-                  tooltip: AppLocalizations.of(context).translate('pickDate'),
-                  icon: Icon(LucideIcons.calendar, color: primaryColor, size: 22),
-                  onPressed: _pickDate,
-                ),
-                const SizedBox(width: 8),
-              ],
-            ),
+            if (!wide)
+              SliverAppBar(floating: true, backgroundColor: barColor, elevation: 0, title: title, actions: actions),
 
             // Offline Cache Badge
             if (scheduleState.isFromCache)
-              CenteredSliver(
-                sliver: SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: SoftOfflineBadge(
-                      lastUpdated: scheduleState.lastCachedAt,
-                      onRefresh: _loadData,
-                    ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: SoftOfflineBadge(
+                    lastUpdated: scheduleState.lastCachedAt,
+                    onRefresh: _loadData,
                   ),
                 ),
               ),
 
             // Date Header
-            CenteredSliver(sliver: SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
                 child: Row(
@@ -166,7 +160,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         fontSize: 11,
                       ),
                     )),
-                    Container(
+                    if (hasLessons || !sunday) Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: isDark ? AppColors.darkSurfaceContainerHighest : AppColors.surfaceContainerLow,
@@ -185,107 +179,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   ],
                 ),
               ),
-            )),
+            ),
 
-            // Interactive Week Days Selector
-            CenteredSliver(sliver: SliverToBoxAdapter(
-              child: Container(
-                height: 84,
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: 6,
-                  itemBuilder: (context, index) {
-                    final date = DateUtils.addDaysToDate(monday, index);
-                    final isSelected = DateUtils.isSameDay(date, _selectedDate);
-                    final isToday = DateUtils.isSameDay(date, today);
-
-                    return TapTarget(
-                      label: DateFormat('EEEE, d MMMM', Localizations.localeOf(context).languageCode).format(date),
-                      selected: isSelected,
-                      fill: true,
-                      radius: 18,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _selection = date;
-                        });
-                      },
-                      child: Container(
-                        width: 58,
-                        margin: const EdgeInsets.only(right: 10),
-                        decoration: BoxDecoration(
-                          gradient: isSelected
-                              ? (isDark ? null : AppColors.primaryGradient)
-                              : null,
-                          color: isSelected
-                              ? (isDark ? AppColors.darkPrimaryContainer : null)
-                              : (isDark ? AppColors.darkBackgroundSecondary : Colors.white),
-                          borderRadius: BorderRadius.circular(18),
-                          border: isToday && !isSelected
-                              ? Border.all(color: primaryColor, width: 1.5)
-                              : Border.all(
-                                  color: isSelected
-                                      ? Colors.transparent
-                                      : (isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder),
-                                  width: 1,
-                                ),
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: primaryColor.withOpacity(0.25),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ]
-                              : (isDark ? AppColors.darkCardShadow : AppColors.cardShadow),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              DateFormat('EEE', Localizations.localeOf(context).languageCode).format(date).toUpperCase(),
-                              style: TextStyle(
-                                fontFamily: 'Manrope',
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: isSelected
-                                    ? Colors.white.withOpacity(0.85)
-                                    : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              '${date.day}',
-                              style: TextStyle(
-                                fontFamily: 'Manrope',
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.4,
-                                color: isSelected
-                                    ? Colors.white
-                                    : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
-                              ),
-                            ),
-                            if (isToday)
-                              Container(
-                                margin: const EdgeInsets.only(top: 4),
-                                width: 5,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isSelected ? Colors.white : primaryColor,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            )),
+            if (!wide)
+              SliverToBoxAdapter(child: WeekStrip(selected: _selectedDate, today: today, onSelect: selectDay)),
 
             // Content
             if (scheduleLoading && schedule == null)
@@ -326,7 +223,14 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   ),
                 ),
               )
-            else if (schedule == null || schedule.lessons.isEmpty)
+            else if (!hasLessons && sunday)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+                  child: RestDayCard(showDeadlines: ref.watch(authProvider).userRole?.hasStudentFeatures ?? true),
+                ),
+              )
+            else if (!hasLessons)
               SliverFillRemaining(
                 child: Center(
                   child: Column(
@@ -360,7 +264,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 ),
               )
             else
-              CenteredSliver(sliver: SliverPadding(
+              SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
@@ -407,10 +311,35 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     childCount: schedule.lessons.length,
                   ),
                 ),
-              )),
+              ),
           ],
         ),
-      ),
+    );
+
+    return Scaffold(
+      backgroundColor: scaffoldBg,
+      appBar: wide ? AppBar(backgroundColor: barColor, elevation: 0, title: title, actions: actions) : null,
+      body: !wide
+          ? day
+          : SafeArea(
+              top: false,
+              bottom: false,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: width >= 1100 ? 316 : 256,
+                    child: FocusTraversalGroup(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 0, 90),
+                        child: WeekColumn(selected: _selectedDate, today: today, onSelect: selectDay),
+                      ),
+                    ),
+                  ),
+                  Expanded(child: FocusTraversalGroup(child: day)),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -601,15 +530,6 @@ class _LessonCard extends StatelessWidget {
                   : (isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder),
               width: isActive ? 1.5 : 1.0,
             ),
-            boxShadow: isActive
-                ? [
-                    BoxShadow(
-                      color: primaryColor.withOpacity(0.12),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : (isDark ? AppColors.darkCardShadow : AppColors.cardShadow),
           ),
           child: Row(
             children: [
@@ -695,13 +615,6 @@ class _LessonCard extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: primaryColor,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: primaryColor.withOpacity(0.6),
-                                        blurRadius: 4,
-                                        spreadRadius: 1,
-                                      ),
-                                    ],
                                   ),
                                 ),
                                 const SizedBox(width: 4),
@@ -739,7 +652,7 @@ class _LessonCard extends StatelessWidget {
                                 size: 12,
                               ),
                               const SizedBox(width: 4),
-                              Text(
+                              Flexible(child: Text(
                                 '${_floorLabel(context, lesson.room)}${AppLocalizations.of(context).translate('timetableRoom')} ${lesson.room}',
                                 style: TextStyle(
                                   fontFamily: 'Inter',
@@ -747,7 +660,7 @@ class _LessonCard extends StatelessWidget {
                                   fontWeight: FontWeight.w600,
                                   color: textSecondary,
                                 ),
-                              ),
+                              )),
                             ],
                           ),
                         ),

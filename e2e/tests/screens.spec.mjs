@@ -47,6 +47,10 @@ for (const role of ['STUDENT', 'TEACHER', 'STAFF']) {
       if (width === 320) continue;
       await app.tab('Сервисы');
       for (const name of SERVICES) {
+        // scrollTo идёт только вниз, поэтому каждую плитку ищем с начала списка
+        await app.page.mouse.move(195, 500);
+        await app.page.mouse.wheel(0, -3000);
+        await app.page.waitForTimeout(250);
         const opened = await app.scrollTo(new RegExp(`^${name}(?!\\s+Вкладка)`), { steps: 4 }).then(() => app.tap(new RegExp(`^${name}(?!\\s+Вкладка)`))).then(() => true, () => false);
         if (!opened) {
           save({ client: 'app', role, screen: name, hidden: true });

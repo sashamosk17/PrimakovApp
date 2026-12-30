@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:primakov_app/config/app_localizations.dart';
-import 'package:primakov_app/main.dart';
 import 'package:primakov_app/screens/auth/login_screen.dart';
 import 'package:primakov_app/screens/canteen_menu_screen.dart';
 import 'package:primakov_app/screens/requests/requests_screen.dart';
@@ -34,12 +33,7 @@ void main() {
     });
 
     for (final role in ['STUDENT', 'STAFF']) {
-      testWidgets('на ПК главная и расписание не растянуты: $role', (tester) async {
-        await pumpApp(tester, const MainNavigator(), role: role, width: 1440);
-        final home = tester.getRect(find.byType(InkWell).at(1));
-        expect(home.left, greaterThan(300));
-        expect(home.right, lessThan(1140));
-
+      testWidgets('на ПК уроки справа от столбца дней: $role', (tester) async {
         await pumpApp(tester, const ScheduleScreen(), role: role, width: 1440);
         final lesson = tester.getRect(find.text(subject).first);
         expect(lesson.left, greaterThan(340));
@@ -51,14 +45,13 @@ void main() {
 
       await pumpApp(tester, const ServicesScreen(), width: 320);
       // Подпись плитки занимает одну или две строки, поэтому в ряду заголовки чуть смещены
-      expect(top('Заявки'), closeTo(top('Столовая'), 30));
-      expect(top('Расписание'), greaterThan(top('Заявки') + 100));
-      await tester.scrollUntilVisible(find.text('Успеваемость'), 200, scrollable: find.byType(Scrollable).last);
+      expect(top('Успеваемость'), closeTo(top('Расписание'), 30));
+      expect(top('Анкеты'), greaterThan(top('Успеваемость') + 100));
       expect(tester.getSize(find.text('Успеваемость')).height, lessThan(30));
       await tester.pumpWidget(const SizedBox());
 
       await pumpApp(tester, const ServicesScreen(), width: 1440);
-      expect(top('Расписание'), closeTo(top('Заявки'), 30));
+      expect(top('Анкеты'), closeTo(top('Успеваемость'), 30));
     });
   });
 
@@ -142,9 +135,9 @@ void main() {
 
     testWidgets('рейтинг: у звёзд есть имя', (tester) async {
       await pumpApp(tester, const TeacherRatingsScreen());
-      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.enterText(find.byType(TextField), 'петрова');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Петрова Анна').last);
+      await tester.tap(find.text('Петрова Анна'));
       await tester.pumpAndSettle();
 
       expect(find.byTooltip('Оценка 3 из 5'), findsOneWidget);

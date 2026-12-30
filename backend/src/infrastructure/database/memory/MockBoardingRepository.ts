@@ -10,6 +10,7 @@ import {
   LeaveDecision,
   LeaveDecisionOutcome,
   LeaveRequestFilter,
+  StudentLeave,
 } from "../../../domain/repositories/IBoardingRepository";
 import { BoardingDeparture, DepartureFilter, NewDepartureMark } from "../../../domain/entities/BoardingDeparture";
 import { moscowDateKey, moscowWallTime } from "../../../shared/utils/moscowTime";
@@ -19,6 +20,7 @@ export class MockBoardingRepository implements IBoardingRepository {
   private leaveRequests: WeekendLeaveRequest[] = [];
   /** id заявки → решила ли её система. */
   private unnotified = new Map<string, boolean>();
+  private expired = new Set<string>();
   /** Новые первыми. */
   private departures: BoardingDeparture[] = [];
   private boarders = new Map<string, { name: string; groupName: string }>();
@@ -76,6 +78,14 @@ export class MockBoardingRepository implements IBoardingRepository {
       .slice(0, limit);
   }
 
+  async getStudentLeaveRequests(studentId: string, limit: number): Promise<StudentLeave[]> {
+    return this.leaveRequests
+      .filter((r) => r.studentId === studentId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((leave) => ({ leave, expired: this.expired.has(leave.id) }));
+  }
+
   /** Имён мок не хранит: тесты подставляют их сами. */
   async getStudentNames(_studentIds: string[]): Promise<Map<string, string>> {
     return new Map();
@@ -108,6 +118,7 @@ export class MockBoardingRepository implements IBoardingRepository {
     for (const leave of ended) {
       leave.status = "REJECTED";
       this.unnotified.set(leave.id, true);
+      this.expired.add(leave.id);
     }
     return { closedIds: ended.map((leave) => leave.id), skippedIds: [] };
   }
@@ -191,6 +202,7 @@ export class MockBoardingRepository implements IBoardingRepository {
     this.checkIns = [];
     this.leaveRequests = [];
     this.unnotified.clear();
+    this.expired.clear();
   }
 }
 

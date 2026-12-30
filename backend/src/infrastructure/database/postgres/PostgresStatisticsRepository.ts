@@ -101,7 +101,7 @@ export class PostgresStatisticsRepository implements IStatisticsRepository {
             WHERE s.date BETWEEN $1::date AND LEAST($2::date, $3::date)
               AND ($4::text IS NULL OR s.group_id = $4) AND ($5::text IS NULL OR l.subject = $5)
             GROUP BY l.teacher_id)
-         SELECT u.id AS "teacherId", concat_ws(' ', u.last_name, u.first_name) AS "teacherName",
+         SELECT u.id AS "teacherId", concat_ws(' ', u.last_name, u.first_name, u.middle_name) AS "teacherName",
                 (SELECT count(*)::int FROM user_activity_days a WHERE a.user_id = u.id AND a.day BETWEEN $1::date AND $2::date) AS "activeDays",
                 COALESCE(t.lessons, 0) AS lessons, COALESCE(t.with_homework, 0) AS "withHomework"
            FROM users u LEFT JOIN taught t ON t.teacher_id = u.id

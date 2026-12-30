@@ -41,6 +41,15 @@ class SessionGrades extends GradesService {
   }
 }
 
+class _SwitchableGrades extends MockSuccessGradesService {
+  _SwitchableGrades(super.mockSummaries);
+  bool isOffline = false;
+
+  @override
+  Future<List<SubjectGradeSummary>> getMyGrades({String? period}) =>
+      isOffline ? Future.error(Exception('offline')) : super.getMyGrades();
+}
+
 void main() {
   late Directory tempDir;
   late OfflineCacheService cacheService;
@@ -199,6 +208,26 @@ void main() {
       expect(notifier.state.value?.length, 1);
       expect(notifier.state.value?[0].subjectName, 'Алгебра');
       expect(notifier.isServedFromCache, isTrue);
+    });
+
+    test('обновление не прячет показанные оценки и помечает их при сбое',
+        () async {
+      final service = _SwitchableGrades([sampleSummary]);
+      final notifier = GradesNotifier(service, cacheService, 'A');
+      await notifier.loadGrades();
+      final states = <AsyncValue<List<SubjectGradeSummary>>>[];
+      notifier.addListener(states.add, fireImmediately: false);
+
+      service.isOffline = true;
+      await notifier.loadGrades();
+
+      expect(states.every((state) => state.hasValue), isTrue);
+      expect(notifier.isServedFromCache, isTrue);
+      expect(notifier.lastUpdated, isNotNull);
+
+      service.isOffline = false;
+      await notifier.loadGrades();
+      expect(notifier.isServedFromCache, isFalse);
     });
 
     test('G1 empty response replaces earlier grades in every period', () async {

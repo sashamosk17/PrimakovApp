@@ -31,7 +31,6 @@ void main() {
       expect(locRu.translate('untilLessonEnd'), 'До конца урока');
       expect(locRu.translate('minutesShort'), 'мин');
       expect(locRu.translate('nextLesson'), 'Следующий урок');
-      expect(locRu.translate('emailBoundMsg'), 'Корпоративная почта привязана к аккаунту');
     });
 
     test('English dictionary provides correct translations', () {
@@ -60,7 +59,6 @@ void main() {
       expect(locEn.translate('untilLessonEnd'), 'Until lesson end');
       expect(locEn.translate('minutesShort'), 'min');
       expect(locEn.translate('nextLesson'), 'Next Lesson');
-      expect(locEn.translate('emailBoundMsg'), 'Corporate email is linked to your account');
     });
 
     test('Fallback to Russian when key is missing or locale is default', () {

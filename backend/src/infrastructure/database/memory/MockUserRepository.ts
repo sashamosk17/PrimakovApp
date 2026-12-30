@@ -288,6 +288,9 @@ export class MockUserRepository implements IUserRepository {
       undefined,
       changes.isBoarding
     );
+    if (changes.showPhone !== undefined) stored.showPhone = changes.showPhone;
+    if (changes.showTelegram !== undefined) stored.showTelegram = changes.showTelegram;
+    if (changes.middleName !== undefined) stored.middleName = changes.middleName || undefined;
     if (changes.avatarUrl !== undefined) stored.avatarUrl = changes.avatarUrl || undefined;
     return Result.ok(stored);
   }
@@ -320,12 +323,13 @@ export class MockUserRepository implements IUserRepository {
       filtered = filtered.filter((u) => u.groupName === filter.groupName);
     }
     if (filter?.search) {
-      // Как ILIKE в Postgres: только эти три поля, каждое отдельно; % и _ — буквально.
+      // Как ILIKE в Postgres: каждое поле отдельно, отчество — только у сотрудников; % и _ — буквально.
       const q = filter.search.toLowerCase();
       filtered = filtered.filter(
         (u) =>
           u.firstName.toLowerCase().includes(q) ||
           u.lastName.toLowerCase().includes(q) ||
+          (u.role !== "STUDENT" && !!u.middleName?.toLowerCase().includes(q)) ||
           u.email.value.toLowerCase().includes(q)
       );
     }

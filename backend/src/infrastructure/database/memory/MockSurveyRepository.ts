@@ -1,6 +1,6 @@
-import { Survey } from "../../../domain/entities/Survey";
+import { BankQuestion, Survey } from "../../../domain/entities/Survey";
 import {
-  ISurveyRepository, SURVEY_ALREADY_SUBMITTED, SurveyAnswer, SurveyComment, SurveyScore, SurveyTeacher,
+  ISurveyRepository, SURVEY_ALREADY_SUBMITTED, SurveyAnswer, SurveyComment, SurveyScore, SurveyTeacher, SurveyTeaching,
 } from "../../../domain/repositories/ISurveyRepository";
 import { Result } from "../../../shared/Result";
 
@@ -10,9 +10,13 @@ export class MockSurveyRepository implements ISurveyRepository {
   private surveys: Survey[] = [];
   private completions: { surveyId: string; teacherId: string; studentId: string }[] = [];
   private answers: StoredAnswer[] = [];
+  private questions: BankQuestion[] = [];
 
-  /** `teachers` — учителя по id ученика. */
-  constructor(private readonly teachers: Record<string, SurveyTeacher[]> = {}) {}
+  /** `teachers` — учителя по id ученика, `school.groups` — класс по id ученика, `school.teaching` — расписание. */
+  constructor(
+    private readonly teachers: Record<string, SurveyTeacher[]> = {},
+    private readonly school: { groups?: Record<string, string>; teaching?: SurveyTeaching[] } = {}
+  ) {}
 
   async getAll(): Promise<Result<(Survey & { forms: number })[]>> {
     return Result.ok(
@@ -47,6 +51,45 @@ export class MockSurveyRepository implements ISurveyRepository {
 
   async getTeachersOf(studentId: string): Promise<Result<SurveyTeacher[]>> {
     return Result.ok(this.teachers[studentId] ?? []);
+  }
+
+  async getGroupOf(studentId: string): Promise<Result<string | null>> {
+    return Result.ok(this.school.groups?.[studentId] ?? null);
+  }
+
+  async findTeacher(id: string): Promise<Result<{ id: string; name: string } | null>> {
+    const found = this.school.teaching?.find(({ teacherId }) => teacherId === id);
+    return Result.ok(found ? { id, name: found.teacherName } : null);
+  }
+
+  async getTeaching(): Promise<Result<SurveyTeaching[]>> {
+    return Result.ok(this.school.teaching ?? []);
+  }
+
+  async getGroups(): Promise<Result<{ name: string; students: number }[]>> {
+    const names = Object.values(this.school.groups ?? {});
+    return Result.ok([...new Set(names)].map((name) => ({ name, students: names.filter((other) => other === name).length })));
+  }
+
+  async getQuestions(): Promise<Result<BankQuestion[]>> {
+    return Result.ok(this.questions);
+  }
+
+  async addQuestion(question: BankQuestion): Promise<Result<void>> {
+    this.questions = [...this.questions, question];
+    return Result.ok();
+  }
+
+  async updateQuestion(question: BankQuestion): Promise<Result<boolean>> {
+    const exists = this.questions.some(({ id }) => id === question.id);
+    this.questions = this.questions.map((old) => (old.id === question.id ? question : old));
+    return Result.ok(exists);
+  }
+
+  async deleteQuestion(id: string): Promise<Result<boolean>> {
+    const before = this.questions.length;
+    this.questions = this.questions.filter((question) => question.id !== id);
+    return Result.ok(this.questions.length < before);
   }
 
   async getCompletedTeacherIds(surveyId: string, studentId: string): Promise<Result<string[]>> {

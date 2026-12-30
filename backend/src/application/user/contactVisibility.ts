@@ -6,7 +6,17 @@ export interface Viewer {
   role: Role;
 }
 
-/** Поля, которые видят только сам пользователь и администрация (VIS-01, docs/features.md §3.5). */
+/** Чьи данные запрашивают и что он разрешил показывать (BE-307). */
+export interface ContactOwner {
+  id: string;
+  showPhone: boolean;
+  showTelegram: boolean;
+}
+
+/**
+ * Поля, которые всегда видят сам пользователь и администрация (VIS-01, docs/features.md §3.5).
+ * Остальным вошедшим — только телефон и Telegram, и лишь если владелец их открыл (BE-307).
+ */
 export interface PrivateContactFields {
   birthDate?: string;
   phone?: string;
@@ -27,15 +37,19 @@ export function canSeePrivateContacts(viewer: Viewer, targetUserId: string): boo
   return viewer.userId === targetUserId || isPrivilegedViewer(viewer);
 }
 
-/** Возвращает копию без личных контактов, если зрителю они не положены. */
+/** Возвращает копию без личных контактов, которые зрителю не положены. */
 export function applyContactVisibility<T extends PrivateContactFields>(
   dto: T,
   viewer: Viewer,
-  targetUserId: string
-): T | Omit<T, keyof PrivateContactFields> {
-  if (canSeePrivateContacts(viewer, targetUserId)) {
+  owner: ContactOwner
+): Omit<T, keyof PrivateContactFields> & PrivateContactFields {
+  if (canSeePrivateContacts(viewer, owner.id)) {
     return dto;
   }
-  const { birthDate: _b, phone: _p, telegram: _t, vkId: _v, isBirthdayToday: _bd, ...publicFields } = dto;
-  return publicFields;
+  const { birthDate: _b, phone, telegram, vkId: _v, isBirthdayToday: _bd, ...publicFields } = dto;
+  return {
+    ...publicFields,
+    ...(owner.showPhone && { phone }),
+    ...(owner.showTelegram && { telegram }),
+  };
 }

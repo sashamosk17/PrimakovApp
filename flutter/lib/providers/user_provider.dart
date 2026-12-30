@@ -77,6 +77,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     String? birthDate,
     String? phone,
     String? telegram,
+    bool? showPhone,
+    bool? showTelegram,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -88,6 +90,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
         birthDate: birthDate,
         phone: phone,
         telegram: telegram,
+        showPhone: showPhone,
+        showTelegram: showTelegram,
       );
       
       final effectiveUser = updatedUser.copyWith(
@@ -189,12 +193,6 @@ class SessionsNotifier extends StateNotifier<AsyncValue<List<UserSession>>> {
 final sessionsProvider = StateNotifierProvider<SessionsNotifier, AsyncValue<List<UserSession>>>((ref) {
   final userService = ref.watch(userServiceProvider);
   return SessionsNotifier(userService);
-});
-
-/// Academic statistics provider
-final userStatsProvider = FutureProvider<UserStats>((ref) async {
-  final userService = ref.watch(userServiceProvider);
-  return userService.getStats();
 });
 
 /// Directory search parameter class

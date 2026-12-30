@@ -41,6 +41,8 @@ class SurveyResultsScreen extends ConsumerWidget {
         onRefresh: () async => ref.invalidate(mySurveyResultsProvider),
         builder: (survey) => [
           Text(survey.titleFor(lang), style: heading.copyWith(fontSize: 18)),
+          if (survey.subject case final subject?)
+            Text(subject, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: colors.text)),
           Text('${date.format(survey.startsOn)} – ${date.format(survey.endsOn)} · ${t('surveyForms')}: ${survey.forms}', style: hint),
           if (survey.isWithheld)
             PrimakovCard(child: Text(t('surveyWithheld'), style: hint))

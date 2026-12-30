@@ -53,12 +53,15 @@ const UPDATE_COLUMNS: Record<keyof UserChanges, string> = {
   email: "email",
   firstName: "first_name",
   lastName: "last_name",
+  middleName: "middle_name",
   role: "role",
   isActive: "is_active",
   groupName: "group_name",
   birthDate: "birth_date",
   phone: "phone",
   telegram: "telegram",
+  showPhone: "show_phone",
+  showTelegram: "show_telegram",
   avatarUrl: "avatar_url",
   twoFactorEnabled: "two_factor_enabled",
   isBoarding: "is_boarding",
@@ -66,8 +69,8 @@ const UPDATE_COLUMNS: Record<keyof UserChanges, string> = {
 
 /** Столбцы, которые читает mapRowToUser. */
 const USER_COLUMN_NAMES = [
-  "id", "email", "password_hash", "first_name", "last_name", "role", "group_name", "is_boarding",
-  "birth_date", "phone", "telegram",
+  "id", "email", "password_hash", "first_name", "last_name", "middle_name", "role", "group_name", "is_boarding",
+  "birth_date", "phone", "telegram", "show_phone", "show_telegram",
   "must_change_password", "password_changed_at", "temp_password_expires_at",
   "is_active", "vk_id", "avatar_url", "two_factor_enabled", "created_at", "updated_at",
 ];
@@ -199,6 +202,7 @@ export class PostgresUserRepository implements IUserRepository {
               vk_id = $9,
               avatar_url = $10,
               two_factor_enabled = $11,
+              middle_name = $12,
               updated_at = NOW()
           WHERE id = $1 AND deleted_at IS NULL
         `;
@@ -215,14 +219,15 @@ export class PostgresUserRepository implements IUserRepository {
           user.vkId || null,
           user.avatarUrl || null,
           user.twoFactorEnabled ?? false,
+          user.middleName || null,
         ]);
         if (updated.rowCount === 0) return Result.fail(USER_NOT_FOUND);
       } else {
         // Insert new user
         const insertQuery = `
           INSERT INTO users (id, email, password_hash, first_name, last_name, role, group_name, birth_date, phone, telegram, is_active, vk_id, avatar_url, two_factor_enabled, created_at, updated_at,
-                             must_change_password, password_changed_at, temp_password_expires_at, is_boarding)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                             must_change_password, password_changed_at, temp_password_expires_at, is_boarding, middle_name)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
         `;
 
         await this.pool.query(insertQuery, [
@@ -246,6 +251,7 @@ export class PostgresUserRepository implements IUserRepository {
           user.passwordChangedAt ?? null,
           user.tempPasswordExpiresAt ?? null,
           user.isBoarding,
+          user.middleName || null,
         ]);
       }
 
@@ -421,7 +427,9 @@ export class PostgresUserRepository implements IUserRepository {
       }
 
       if (filter?.search) {
-        conditions.push(`(first_name ILIKE $${paramIndex} OR last_name ILIKE $${paramIndex} OR email ILIKE $${paramIndex})`);
+        // Отчество ученика видит только администрация, поэтому по нему ищутся лишь сотрудники (BE-304)
+        conditions.push(`(first_name ILIKE $${paramIndex} OR last_name ILIKE $${paramIndex} OR email ILIKE $${paramIndex}
+          OR (role <> 'STUDENT' AND middle_name ILIKE $${paramIndex}))`);
         // % и _ из запроса ищутся буквально: экранируем их и сам \ (escape-символ LIKE по умолчанию).
         params.push(`%${filter.search.replace(/[\\%_]/g, "\\$&")}%`);
         paramIndex++;
@@ -467,7 +475,7 @@ export class PostgresUserRepository implements IUserRepository {
   async delete(id: string, expectedRole?: Role): Promise<Result<void>> {
     return this.changeGuarded({
       id,
-      sql: `UPDATE users SET deleted_at = NOW(), is_active = false, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+      sql: `UPDATE users SET deleted_at = NOW(), is_active = false, middle_name = NULL, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
       params: [id],
       canRemoveSuperadmin: true,
       failureMessage: "Failed to delete user",
@@ -569,7 +577,10 @@ export class PostgresUserRepository implements IUserRepository {
       undefined,
       row.is_boarding ?? false
     );
+    user.middleName = row.middle_name || undefined;
     user.avatarOmitted = row.avatar_omitted ?? false;
+    user.showPhone = row.show_phone;
+    user.showTelegram = row.show_telegram;
     user.mustChangePassword = row.must_change_password ?? false;
     user.passwordChangedAt = row.password_changed_at ? new Date(row.password_changed_at) : undefined;
     user.tempPasswordExpiresAt = row.temp_password_expires_at ? new Date(row.temp_password_expires_at) : undefined;

@@ -1,5 +1,6 @@
-/** BE-295, BE-296: правила СОП. Опрос идёт 20–27.12.2026. */
-import { ManageSurveysUseCase, SURVEY_ENDS_IN_PAST, SURVEY_NOT_CLOSED, SURVEY_STARTED } from "../../src/application/survey/ManageSurveysUseCase";
+/** BE-295, BE-296, BE-305: правила СОП. Опрос идёт 20–27.12.2026. */
+import { ManageSurveysUseCase, SURVEY_ENDS_IN_PAST, SURVEY_NOT_CLOSED, SURVEY_STARTED, SURVEY_TARGET_INVALID } from "../../src/application/survey/ManageSurveysUseCase";
+import { ManageSurveyQuestionsUseCase, SURVEY_QUESTION_NOT_FOUND } from "../../src/application/survey/ManageSurveyQuestionsUseCase";
 import { SurveyResultsUseCase } from "../../src/application/survey/SurveyResultsUseCase";
 import { INVALID_ANSWERS, NOT_MY_TEACHER, SURVEY_NOT_OPEN, TakeSurveyUseCase } from "../../src/application/survey/TakeSurveyUseCase";
 import { SURVEY_ALREADY_SUBMITTED } from "../../src/domain/repositories/ISurveyRepository";
@@ -10,7 +11,7 @@ const BEFORE = new Date("2026-12-19T20:00:00Z");
 const OPEN = new Date("2026-12-27T20:59:00Z");
 const CLOSED = new Date("2026-12-27T21:01:00Z");
 const INPUT: SurveyInput = {
-  title: "Осень", titleEn: "Autumn", startsOn: "2026-12-20", endsOn: "2026-12-27",
+  title: "Осень", titleEn: "Autumn", startsOn: "2026-12-20", endsOn: "2026-12-27", teacherId: null, subject: null, groups: [],
   questions: [
     { kind: "RATING", text: "Ясность требований", textEn: "Clear requirements" },
     { kind: "RATING", text: "Ясность объяснения", textEn: null },
@@ -22,7 +23,14 @@ const PHYS = { id: "phys", name: "Смирнов Олег", subjects: ["Физи
 const STUDENTS = ["s1", "s2", "s3", "s4", "s5", "s6"];
 
 async function setup() {
-  const repo = new MockSurveyRepository(Object.fromEntries(STUDENTS.map((id) => [id, [MATH, PHYS]])));
+  const repo = new MockSurveyRepository(Object.fromEntries(STUDENTS.map((id) => [id, [MATH, PHYS]])), {
+    groups: { s1: "10-А", s2: "10-А", s3: "10-А", s4: "10-А", s5: "10-А", s6: "9-Б" },
+    teaching: [
+      { teacherId: "math", teacherName: MATH.name, subject: "Геометрия", groups: ["10-А"] },
+      { teacherId: "math", teacherName: MATH.name, subject: "Алгебра", groups: ["9-Б", "10-А"] },
+      { teacherId: "phys", teacherName: PHYS.name, subject: "Физика", groups: ["10-А"] },
+    ],
+  });
   const manage = new ManageSurveysUseCase(repo);
   const take = new TakeSurveyUseCase(repo);
   const results = new SurveyResultsUseCase(repo);
@@ -123,5 +131,100 @@ describe("Управление опросом", () => {
     expect((await manage.update(survey.id, { ...INPUT, title: "Зима" }, BEFORE)).value.title).toBe("Зима");
     expect((await manage.update(survey.id, INPUT, OPEN)).error).toBe(SURVEY_STARTED);
     expect((await manage.create(INPUT, CLOSED)).error).toBe(SURVEY_ENDS_IN_PAST);
+  });
+});
+
+describe("Опрос об одном преподавателе (BE-305)", () => {
+  const TARGETED: SurveyInput = { ...INPUT, teacherId: "math", subject: "Алгебра", groups: ["10-А"] };
+  const RATED = (questions: { id: string; kind: string }[], rating = 5) =>
+    questions.filter(({ kind }) => kind === "RATING").map(({ id }) => ({ questionId: id, rating }));
+
+  it("для выбора — преподаватели с предметами и классами из расписания и число учеников в классах", async () => {
+    const { manage } = await setup();
+    expect((await manage.options(BEFORE)).value).toEqual({
+      teachers: [
+        { id: "math", name: MATH.name, subjects: [{ name: "Геометрия", groups: ["10-А"] }, { name: "Алгебра", groups: ["9-Б", "10-А"] }] },
+        { id: "phys", name: PHYS.name, subjects: [{ name: "Физика", groups: ["10-А"] }] },
+      ],
+      groups: [{ name: "9-Б", students: 1 }, { name: "10-А", students: 5 }],
+    });
+  });
+
+  it("анкету видит только выбранный класс: одна карточка с выбранным предметом", async () => {
+    const { manage, take, survey } = await setup();
+    await manage.remove(survey.id);
+    const created = (await manage.create(TARGETED, BEFORE)).value;
+    expect(created).toMatchObject({ teacherId: "math", teacherName: MATH.name, subject: "Алгебра", groups: ["10-А"] });
+    const [open] = (await take.listOpen("s1", OPEN)).value;
+    expect(open).toMatchObject({ subject: "Алгебра", teachers: [{ id: "math", name: MATH.name, subjects: ["Алгебра"], isCompleted: false }] });
+    expect((await take.listOpen("s6", OPEN)).value).toEqual([]);
+    expect((await take.listOpen("no-class", OPEN)).value).toEqual([]);
+  });
+
+  it("чужой класс и другой преподаватель — отказ сервера, вторая анкета — тоже", async () => {
+    const { manage, take } = await setup();
+    const { id, questions } = (await manage.create(TARGETED, BEFORE)).value;
+    const send = (student: string, teacherId = "math") => take.submit(id, student, { teacherId, answers: RATED(questions) }, OPEN);
+    expect((await send("s6")).error).toBe(NOT_MY_TEACHER);
+    expect((await send("no-class")).error).toBe(NOT_MY_TEACHER);
+    expect((await send("s1", "phys")).error).toBe(NOT_MY_TEACHER);
+    expect((await send("s1")).isSuccess).toBe(true);
+    expect((await send("s1")).error).toBe(SURVEY_ALREADY_SUBMITTED);
+  });
+
+  it("опрос обо всех преподавателях можно показать отдельным классам", async () => {
+    const { manage, take, survey } = await setup();
+    await manage.remove(survey.id);
+    const { id, questions } = (await manage.create({ ...INPUT, groups: ["9-Б"] }, BEFORE)).value;
+    expect((await take.listOpen("s1", OPEN)).value).toEqual([]);
+    expect((await take.listOpen("s6", OPEN)).value[0].teachers).toHaveLength(2);
+    expect((await take.submit(id, "s1", { teacherId: "math", answers: RATED(questions) }, OPEN)).error).toBe(NOT_MY_TEACHER);
+  });
+
+  it.each([
+    { ...TARGETED, subject: "Физика" },
+    { ...TARGETED, teacherId: "stranger" },
+    { ...TARGETED, subject: "Геометрия", groups: ["9-Б", "10-А"] },
+    { ...INPUT, groups: ["12-Я"] },
+  ])("предмет и классы, которых у преподавателя нет, не принимаются (%#)", async (input) => {
+    expect((await (await setup()).manage.create(input, BEFORE)).error).toBe(SURVEY_TARGET_INVALID);
+  });
+
+  it("узкий класс не раскрывает авторов: порог прежний, а учителю класс не называется", async () => {
+    const { manage, take, results } = await setup();
+    const { id, questions } = (await manage.create(TARGETED, BEFORE)).value;
+    const send = (student: string) => take.submit(id, student, { teacherId: "math", answers: RATED(questions, 3) }, OPEN);
+    for (const student of STUDENTS.slice(0, 4)) await send(student);
+    expect((await results.forAdmin(id, CLOSED)).value.teachers).toMatchObject([{ forms: 4, isWithheld: true, questions: [], comments: [] }]);
+    await send("s5");
+    await manage.publish(id, CLOSED);
+    const [mine] = (await results.forTeacher("math")).value;
+    expect(mine).toMatchObject({ subject: "Алгебра", teachers: [{ forms: 5, isWithheld: false }] });
+    expect(JSON.stringify(mine)).not.toContain("10-А");
+  });
+
+  it("в Excel указаны преподаватель, предмет, классы и сроки", async () => {
+    const { manage, results } = await setup();
+    const { id } = (await manage.create(TARGETED, BEFORE)).value;
+    const sheets = (await results.exportSheets(id, "ru", CLOSED)).value;
+    expect(sheets.map(({ name }) => name)).toEqual(["Оценки", "Комментарии", "Опрос"]);
+    expect(sheets[2].rows).toEqual([
+      ["Название", "Осень"], ["Преподаватель", MATH.name], ["Предмет", "Алгебра"], ["Кому виден", "10-А"], ["Сроки", "20.12.2026 – 27.12.2026"],
+    ]);
+  });
+});
+
+describe("Пул вопросов (BE-305)", () => {
+  it("вопрос добавляется, правится и убирается, созданный опрос не меняется", async () => {
+    const { repo, manage, survey } = await setup();
+    const pool = new ManageSurveyQuestionsUseCase(repo);
+    const input = { kind: "RATING" as const, text: "Темп урока", textEn: null, isDefault: true };
+    const { id } = (await pool.create(input)).value;
+    expect((await pool.update(id, { ...input, text: "Темп удобный", isDefault: false })).isSuccess).toBe(true);
+    expect((await pool.list()).value).toEqual([{ id, ...input, text: "Темп удобный", isDefault: false }]);
+    expect((await pool.remove(id)).isSuccess).toBe(true);
+    expect((await pool.remove(id)).error).toBe(SURVEY_QUESTION_NOT_FOUND);
+    expect((await pool.update(id, input)).error).toBe(SURVEY_QUESTION_NOT_FOUND);
+    expect((await manage.list(OPEN)).value[0].questions).toEqual(survey.questions);
   });
 });

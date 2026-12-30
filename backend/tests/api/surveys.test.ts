@@ -1,4 +1,4 @@
-/** BE-295, BE-296: роли, проверка ввода, коды ошибок и анонимность ответов СОП. */
+/** BE-295, BE-296, BE-305: роли, проверка ввода, коды ошибок и анонимность ответов СОП. */
 import express from "express";
 import request from "supertest";
 import { MockAuditRepository } from "../../src/infrastructure/database/memory/MockAuditRepository";
@@ -25,7 +25,10 @@ const survey = {
 
 function setup() {
   const students = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`s${i}`, [{ id: TEACHER, name: "Соколова Анна", subjects: ["Алгебра"] }]]));
-  const surveys = new MockSurveyRepository(students);
+  const surveys = new MockSurveyRepository(students, {
+    groups: { s0: "10-А", s1: "9-Б" },
+    teaching: [{ teacherId: TEACHER, teacherName: "Соколова Анна", subject: "Алгебра", groups: ["10-А"] }],
+  });
   const auditRepository = new MockAuditRepository();
   const app = express();
   app.use(express.json());
@@ -102,6 +105,12 @@ describe("СОП", () => {
     { ...survey, questions: [] },
     { ...survey, questions: [{ kind: "TEXT", text: "Только текст" }] },
     { ...survey, publishedAt: "2026-01-01" },
+    { ...survey, teacherId: TEACHER },
+    { ...survey, subject: "Алгебра", groups: ["10-А"] },
+    { ...survey, teacherId: TEACHER, subject: "Алгебра", groups: [] },
+    { ...survey, teacherId: "не id", subject: "Алгебра", groups: ["10-А"] },
+    { ...survey, teacherId: OTHER, subject: "Алгебра", groups: ["10-А"] },
+    { ...survey, teacherName: "Другое имя" },
   ])("неверный опрос — 400 (%#)", async (body) => {
     expect((await setup().admin("post", "", body)).status).toBe(400);
   });
@@ -130,5 +139,46 @@ describe("СОП", () => {
       expect(await status("get", `/api/admin/surveys/${OTHER}/results/export`, role)).toBe(403);
     }
     expect(await status("get", "/api/surveys/open")).toBe(401);
+    for (const path of ["/api/admin/surveys/options", "/api/admin/surveys/questions"]) {
+      for (const role of ["STUDENT", "TEACHER", "STAFF"] as Role[]) expect(await status("get", path, role)).toBe(403);
+      expect(await status("get", path)).toBe(401);
+    }
+    expect(await status("post", "/api/admin/surveys/questions", "TEACHER")).toBe(403);
+  });
+
+  it("опрос об одном преподавателе: видит и заполняет только выбранный класс", async () => {
+    const { app, admin, submit } = setup();
+    expect((await admin("get", "/options")).body.data.teachers).toEqual([
+      { id: TEACHER, name: "Соколова Анна", subjects: [{ name: "Алгебра", groups: ["10-А"] }] },
+    ]);
+    const target = { teacherId: TEACHER, subject: "Алгебра", groups: ["10-А"] };
+    const created = await admin("post", "", { ...survey, ...target, groups: ["10-А", "10-А"] });
+    expect(created.body.data).toMatchObject({ ...target, teacherName: "Соколова Анна" });
+    at("2026-12-21T09:00:00Z");
+    const { id, questions: [rating] } = created.body.data;
+    const open = async (student: string) => (await request(app).get("/api/surveys/open").set(as("STUDENT", student))).body.data;
+    expect(await open("s0")).toMatchObject([{ id, subject: "Алгебра", teachers: [{ id: TEACHER }] }]);
+    expect(await open("s1")).toEqual([]);
+    const body = { teacherId: TEACHER, answers: [{ questionId: rating.id, rating: 4 }] };
+    expect((await submit("s1", id, body)).body.error.code).toBe("NOT_MY_TEACHER");
+    // Класс — из учётки, а не из тела запроса
+    expect((await submit("s1", id, { ...body, group: "10-А" })).status).toBe(400);
+    expect((await submit("s0", id, body)).status).toBe(201);
+  });
+
+  it("пул вопросов: добавление, правка, удаление, проверка ввода", async () => {
+    const { admin } = setup();
+    const question = { kind: "RATING", text: "Темп", textEn: "", isDefault: true };
+    const created = await admin("post", "/questions", question);
+    expect([created.status, created.body.data]).toEqual([201, { ...question, textEn: null, id: expect.any(String) }]);
+    const path = `/questions/${created.body.data.id}`;
+    expect((await admin("put", path, { ...question, text: "Темп урока" })).body.data.text).toBe("Темп урока");
+    expect((await admin("get", "/questions")).body.data).toHaveLength(1);
+    for (const bad of [{ ...question, text: " " }, { ...question, kind: "YESNO" }, { ...question, id: OTHER }, { kind: "TEXT", text: "Без признака" }]) {
+      expect((await admin("post", "/questions", bad)).status).toBe(400);
+    }
+    expect((await admin("put", "/questions/1", question)).status).toBe(400);
+    expect((await admin("delete", path)).status).toBe(200);
+    expect((await admin("delete", path)).body.error.code).toBe("SURVEY_QUESTION_NOT_FOUND");
   });
 });

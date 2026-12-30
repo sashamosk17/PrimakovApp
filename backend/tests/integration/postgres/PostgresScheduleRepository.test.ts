@@ -132,7 +132,7 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
         floor: 4,
         hasHomework: true,
         homeworkDescription: "§12, задачи 1–3",
-        teacherName: "Мария Иванова",
+        teacherName: "Иванова Мария",
       });
       expect(physics.timeSlot.startTime).toBe("10:00");
       expect(physics.timeSlot.endTime).toBe("10:45");
@@ -421,7 +421,7 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
 
       expect(query).toHaveBeenCalledTimes(1);
       expect(result.value.map((l) => l.subject)).toEqual(["Алгебра", "Физика"]);
-      expect(result.value[1]).toMatchObject({ teacherId, teacherName: "Мария Иванова", hasHomework: true, homeworkDescription: "§12" });
+      expect(result.value[1]).toMatchObject({ teacherId, teacherName: "Иванова Мария", hasHomework: true, homeworkDescription: "§12" });
     });
 
     it("учитель без уроков и не-UUID id — пустой список", async () => {
@@ -468,6 +468,32 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
       silenceErrors();
       jest.spyOn(db.pool, "query").mockRejectedValueOnce(new Error("connection lost") as never);
       await expect(repo.getRoomLessons({ building: "ZR", number: "777" }, "2026-11-02", "2026-11-04")).resolves.toMatchObject({ isFailure: true });
+    });
+  });
+
+  describe("getGroupSubjects (FL-75)", () => {
+    const subjects = async (groupId: string) => (await repo.getGroupSubjects(groupId, "2026-09-01", "2027-08-31")).value;
+
+    it("предметы класса без повторов; границы дат включены, запись класса не важна", async () => {
+      await saveOk(makeSchedule("10-А", "2026-09-01", [makeLesson(teacherId, { subject: "Физика" })]));
+      await saveOk(makeSchedule("10а", "2027-08-31", [
+        makeLesson(teacherId, { subject: "Физика" }), makeLesson(teacherId, { subject: "Химия", start: "10:00", end: "10:45" }),
+      ]));
+      await saveOk(makeSchedule("10-А", "2026-08-31", [makeLesson(teacherId, { subject: "Прошлый год" })]));
+      await saveOk(makeSchedule("11-А", "2026-10-01", [makeLesson(teacherId, { subject: "Чужой класс" })]));
+
+      expect((await subjects("10А")).sort()).toEqual(["Физика", "Химия"]);
+    });
+
+    it("класс без букв и цифр ни с чем не совпадает", async () => {
+      await saveOk(makeSchedule("—", "2026-10-01", [makeLesson(teacherId)]));
+      expect(await subjects("-")).toEqual([]);
+    });
+
+    it("сбой БД — отказ, а не пустой список", async () => {
+      silenceErrors();
+      jest.spyOn(db.pool, "query").mockImplementation(() => Promise.reject(new Error("db down")));
+      expect((await repo.getGroupSubjects("10А", "2026-09-01", "2027-08-31")).isFailure).toBe(true);
     });
   });
 

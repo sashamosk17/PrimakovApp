@@ -1,4 +1,5 @@
 import { schoolDate } from "../../api/snapshot";
+import { formalName } from "./names";
 import { csvRow } from "./contracts";
 import { UserAvatar } from "./UserAvatar";
 import { Icon } from "../../components/ui/Icon";
@@ -74,9 +75,9 @@ export const UsersView: React.FC<UsersViewProps> = ({
   }, [users, selectedClass]);
 
   const exportCsv = () => {
-    const headers = "id,firstName,lastName,email,role,groupName,isActive\n";
+    const headers = "id,firstName,lastName,middleName,email,role,groupName,isActive\n";
     const rows = displayedUsers.map(u => csvRow([
-      u.id, u.firstName, u.lastName, u.email, u.role, u.groupName ?? "", u.isActive,
+      u.id, u.firstName, u.lastName, u.middleName ?? "", u.email, u.role, u.groupName ?? "", u.isActive,
     ])).join("\r\n");
     const blob = new Blob([headers + rows], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -242,7 +243,7 @@ export const UsersView: React.FC<UsersViewProps> = ({
                           <UserAvatar user={u} />
                           <div>
                             <p className="font-bold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
-                              <span>{u.firstName} {u.lastName}</span>
+                              <span>{formalName(u)}</span>
                               <Icon className="text-xs text-slate-400" name="open_in_new" />
                             </p>
                             <p className="text-[10px] text-slate-400 font-mono">

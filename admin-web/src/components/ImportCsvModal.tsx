@@ -37,7 +37,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
       const cells = (line: string) => line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
       const header = cells(lines[0]).map((h) => h.toLowerCase());
       const col = (name: string) => header.indexOf(name.toLowerCase());
-      const [emailCol, firstNameCol, lastNameCol, roleCol] = ["email", "firstName", "lastName", "role"].map(col);
+      const [emailCol, firstNameCol, lastNameCol, middleNameCol, roleCol] = ["email", "firstName", "lastName", "middleName", "role"].map(col);
       if (emailCol < 0 || firstNameCol < 0 || lastNameCol < 0) {
         throw new Error(language === "en" ? "Header must contain email, firstName, lastName" : "Заголовок должен содержать email, firstName, lastName");
       }
@@ -51,6 +51,8 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
           email: row[emailCol],
           firstName: row[firstNameCol],
           lastName: row[lastNameCol],
+          // Колонка необязательна: старые файлы без неё читаются как раньше
+          ...(row[middleNameCol] && { middleName: row[middleNameCol] }),
           role: roleCol >= 0 && row[roleCol] ? row[roleCol].toUpperCase() : "STUDENT",
         }));
       if (users.length === 0) {
@@ -79,7 +81,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
         </div>
 
         <p className="text-xs text-secondary mb-4 leading-relaxed">
-          {language === "en" ? "Paste rows in CSV format:" : "Вставьте строки в формате:"} <code className="bg-slate-100 px-1 py-0.5 rounded text-primary">email,firstName,lastName,role</code>
+          {language === "en" ? "Paste rows in CSV format:" : "Вставьте строки в формате:"} <code className="bg-slate-100 px-1 py-0.5 rounded text-primary">email,firstName,lastName,middleName,role</code>
         </p>
 
         {error && (

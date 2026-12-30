@@ -6,7 +6,7 @@ function makeDeadline(overrides: Partial<{
   id: string;
   title: string;
   description: string;
-  dueDate: Date;
+  dueDate: Date | null;
   userId: string;
   status: DeadlineStatus;
   subject: string;
@@ -15,7 +15,7 @@ function makeDeadline(overrides: Partial<{
     overrides.id ?? "deadline-1",
     overrides.title ?? "Тестовый дедлайн",
     overrides.description ?? "Описание",
-    overrides.dueDate ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // через 7 дней
+    overrides.dueDate !== undefined ? overrides.dueDate : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // через 7 дней
     overrides.userId ?? "user-1",
     overrides.status ?? DeadlineStatus.PENDING,
     new Date(),
@@ -26,6 +26,16 @@ function makeDeadline(overrides: Partial<{
 }
 
 describe("Deadline Entity", () => {
+  it("без срока не просрочен, дней до срока нет, срок можно назначить (BE-302)", () => {
+    const deadline = makeDeadline({ dueDate: null });
+    const dueDate = new Date("2026-11-10T15:00:00Z");
+
+    expect(deadline.isOverdue()).toBe(false);
+    expect(deadline.getDaysLeft()).toBeNull();
+    expect(deadline.extend(dueDate).isSuccess).toBe(true);
+    expect(deadline.dueDate).toEqual(dueDate);
+  });
+
   describe("complete()", () => {
     it("должен изменить статус на COMPLETED", () => {
       const deadline = makeDeadline();
@@ -151,7 +161,7 @@ describe("Deadline Entity", () => {
   describe("extend()", () => {
     it("должен перенести дедлайн на более позднюю дату", () => {
       const deadline = makeDeadline();
-      const originalDue = deadline.dueDate;
+      const originalDue = deadline.dueDate!;
       const newDate = new Date(originalDue.getTime() + 3 * 24 * 60 * 60 * 1000);
 
       const result = deadline.extend(newDate);
@@ -162,7 +172,7 @@ describe("Deadline Entity", () => {
 
     it("должен вернуть ошибку если новая дата раньше текущей", () => {
       const deadline = makeDeadline();
-      const earlierDate = new Date(deadline.dueDate.getTime() - 1000);
+      const earlierDate = new Date(deadline.dueDate!.getTime() - 1000);
 
       const result = deadline.extend(earlierDate);
 
@@ -172,7 +182,7 @@ describe("Deadline Entity", () => {
 
     it("должен вернуть ошибку если новая дата равна текущей", () => {
       const deadline = makeDeadline();
-      const sameDue = new Date(deadline.dueDate.getTime());
+      const sameDue = new Date(deadline.dueDate!.getTime());
 
       const result = deadline.extend(sameDue);
 

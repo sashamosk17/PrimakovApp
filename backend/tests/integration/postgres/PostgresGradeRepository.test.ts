@@ -629,14 +629,14 @@ describeWithDb("PostgresGradeRepository и PostgresSubjectRepository (Postgres)"
             teacherId: otherTeacher,
             subjectId: algebra.id,
             createdAt: expect.any(Date),
-            teacherName: "Олег Смирнов",
+            teacherName: "Смирнов Олег",
             subjectName: "Алгебра",
           },
           {
             teacherId,
             subjectId: physics.id,
             createdAt: expect.any(Date),
-            teacherName: "Мария Иванова",
+            teacherName: "Иванова Мария",
             subjectName: "Физика",
           },
         ]);

@@ -1,4 +1,4 @@
-/// BE-295, BE-296: анкеты ученика и результаты учителя.
+/// BE-295, BE-296, BE-305: анкеты ученика и результаты учителя.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -22,6 +22,12 @@ Map<String, Object?> _survey({bool done = false}) => {
         {'id': 't1', 'name': 'Соколова Анна', 'subjects': ['Алгебра', 'Геометрия'], 'isCompleted': true},
         {'id': 't2', 'name': 'Смирнов Олег', 'subjects': ['Физика'], 'isCompleted': done},
       ],
+    };
+
+/// Опрос об одном преподавателе и предмете.
+Map<String, Object?> _targeted({String title = 'Оценка преподавания'}) => {
+      'id': 's2', 'title': title, 'titleEn': 'Teaching survey', 'endsOn': '2027-01-13', 'subject': 'Алгебра', 'questions': _questions,
+      'teachers': [{'id': 't1', 'name': 'Соколова Анна', 'subjects': ['Алгебра'], 'isCompleted': false}],
     };
 
 Map<String, Object?> _results(Map<String, Object?> teacher) => {
@@ -76,6 +82,32 @@ void main() {
     });
     expect(find.text('Анкета отправлена'), findsNWidgets(2));
     expect(find.text('Заполнить'), findsNothing);
+  });
+
+  testWidgets('в списке и в шапке анкеты видно, кого и по какому предмету оценивают', (tester) async {
+    ApiStub.install((_) => jsonReply(200, {'status': 'success', 'data': [_targeted(), _targeted(title: 'Зимний семестр')]}));
+    await _pump(tester, const SurveysScreen());
+    await tester.pumpAndSettle();
+    expect(find.text('Соколова Анна'), findsNWidgets(2));
+    expect(find.text('Алгебра'), findsNWidgets(2));
+    expect(find.text('До 13 января включительно'), findsOneWidget);
+    expect(find.text('Зимний семестр · До 13 января включительно'), findsOneWidget);
+    expect(find.textContaining('Ответы анонимные'), findsOneWidget);
+
+    await tester.tap(find.text('Соколова Анна').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Вы оцениваете'), findsOneWidget);
+    expect(find.text('Соколова Анна'), findsOneWidget);
+    expect(find.text('Алгебра'), findsOneWidget);
+  });
+
+  testWidgets('опрос обо всех преподавателях: заголовок опроса и предметы на месте', (tester) async {
+    ApiStub.install((_) => jsonReply(200, {'status': 'success', 'data': [_survey()]}));
+    await _pump(tester, const SurveysScreen());
+    await tester.pumpAndSettle();
+    expect(find.text('Декабрь'), findsOneWidget);
+    expect(find.text('До 30 декабря включительно'), findsOneWidget);
+    expect(find.text('Алгебра, Геометрия'), findsOneWidget);
   });
 
   testWidgets('без ответа на вопрос с оценкой запрос не уходит', (tester) async {

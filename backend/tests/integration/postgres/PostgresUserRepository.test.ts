@@ -550,6 +550,19 @@ describeWithDb("PostgresUserRepository (Postgres)", () => {
       expect((await repo.update(user.id, { isBoarding: false })).value.isBoarding).toBe(false);
     });
 
+    it("видимость контактов: по умолчанию выключена, меняется отдельно, save её не трогает (BE-307)", async () => {
+      const user = makeUser("share@primakov.school");
+      await saveAll(user);
+      expect((await repo.findById(user.id)).value).toMatchObject({ showPhone: false, showTelegram: false });
+
+      expect((await repo.update(user.id, { showPhone: true })).value).toMatchObject({ showPhone: true, showTelegram: false });
+      await repo.update(user.id, { phone: "+7 999 000-00-00" });
+      await saveAll(user);
+
+      expect((await repo.findById(user.id)).value).toMatchObject({ showPhone: true, showTelegram: false });
+      expect((await repo.findAll()).value!.users[0]).toMatchObject({ showPhone: true, showTelegram: false });
+    });
+
     it("пишет каждое поле в свой столбец, пустая строка очищает поле", async () => {
       const user = makeUser("all@primakov.school");
       await saveAll(user);

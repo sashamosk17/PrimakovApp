@@ -31,7 +31,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
                completed_at, created_at, updated_at
         FROM deadlines
         WHERE user_id = $1
-        ORDER BY due_date ASC
+        ORDER BY due_date ASC NULLS LAST, created_at, id
       `;
 
       const result = await this.pool.query(query, [userId]);
@@ -251,7 +251,7 @@ export class PostgresDeadlineRepository implements IDeadlineRepository {
       row.id,
       row.title,
       row.description,
-      new Date(row.due_date),
+      row.due_date ? new Date(row.due_date) : null,
       row.user_id,
       row.status as DeadlineStatus,
       new Date(row.created_at),

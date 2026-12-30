@@ -97,6 +97,8 @@ void main() {
 
   testWidgets('плитка «Заявки» открывает сразу форму', (tester) async {
     await pumpApp(tester, const ServicesScreen(), reply: _Server().reply);
+    await tester.scrollUntilVisible(find.text('Заявки'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Заявки'));
     await tester.pumpAndSettle();
 

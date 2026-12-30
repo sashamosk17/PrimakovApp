@@ -30,7 +30,20 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
   late GpaSimulator _simulator = GpaSimulator(
     summary: widget.initialSubject ?? widget.allSummaries.first,
   );
-  int _weight = _weights.first;
+
+  /// Выбранная оценка: её добавляет нажатие на коэффициент.
+  int? _grade;
+  final _initialChipKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    // Предмет из конца списка: его чип за краем строки
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _initialChipKey.currentContext;
+      if (chip != null) Scrollable.ensureVisible(chip, alignment: 0.5);
+    });
+  }
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
   Color get _textPrimary =>
@@ -45,18 +58,27 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
 
   void _selectSubject(SubjectGradeSummary subject) {
     HapticFeedback.selectionClick();
-    setState(() => _simulator = GpaSimulator(summary: subject));
+    setState(() {
+      _simulator = GpaSimulator(summary: subject);
+      _grade = null;
+    });
   }
 
-  void _addGrade(int value) {
-    HapticFeedback.lightImpact();
-    setState(
-      () => _simulator.addHypotheticalGrade(
+  void _selectGrade(int value) {
+    HapticFeedback.selectionClick();
+    setState(() => _grade = value);
+  }
+
+  void _addGrade(int value, int weight) {
+    HapticFeedback.heavyImpact();
+    setState(() {
+      _simulator.addHypotheticalGrade(
         value: value,
-        weight: _weight.toDouble(),
-        label: '$value × $_weight',
-      ),
-    );
+        weight: weight.toDouble(),
+        label: '$value × $weight',
+      );
+      _grade = null;
+    });
   }
 
   void _removeGrade(int index) {
@@ -97,13 +119,13 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
               ],
               _buildResult(),
               const SizedBox(height: 18),
-              _buildCaption('gradeWeight'),
+              _buildCaption('chooseGrade'),
               const SizedBox(height: 8),
-              _buildWeights(),
+              _buildGrades(),
               const SizedBox(height: 16),
-              _buildCaption('addGrade'),
+              _buildCaption('tapGradeWeight'),
               const SizedBox(height: 8),
-              _buildGradeButtons(),
+              _buildWeightButtons(),
               if (_simulator.hypotheticalGrades.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildCaption('addedGrades'),
@@ -181,6 +203,9 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
           children: [
             for (final subject in widget.allSummaries)
               Padding(
+                key: subject == (widget.initialSubject ?? widget.allSummaries.first)
+                    ? _initialChipKey
+                    : null,
                 padding: const EdgeInsets.only(right: 6),
                 child: _buildSubjectChip(subject),
               ),
@@ -283,32 +308,31 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
         ),
       );
 
-  Widget _buildWeights() => _buildButtonRow([
-        for (final weight in _weights)
+  Widget _buildGrades() => _buildButtonRow([
+        for (final value in _values)
           _buildButton(
-            key: 'weight-$weight',
-            text: '$weight',
-            semantics: '${_tr('gradeWeight')} $weight',
-            color: _accent,
-            isSelected: weight == _weight,
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              setState(() => _weight = weight);
-            },
+            key: 'grade-$value',
+            text: '$value',
+            semantics: '${_tr('gradeValue')} $value',
+            isSelected: value == _grade,
+            onPressed: () => _selectGrade(value),
           ),
       ]);
 
-  Widget _buildGradeButtons() => _buildButtonRow([
-        for (final value in _values)
-          _buildButton(
-            key: 'add-grade-$value',
-            text: '$value',
-            semantics:
-                '${_tr('addGrade')} $value, ${_tr('gradeWeight')} $_weight',
-            color: _gradeColor(value),
-            onPressed: () => _addGrade(value),
-          ),
-      ]);
+  Widget _buildWeightButtons() {
+    final grade = _grade;
+    return _buildButtonRow([
+      for (final weight in _weights)
+        _buildButton(
+          key: 'add-weight-$weight',
+          text: '$weight',
+          semantics: grade == null
+              ? '${_tr('gradeWeight')} $weight'
+              : '${_tr('addGrade')} $grade, ${_tr('gradeWeight')} $weight',
+          onPressed: grade == null ? null : () => _addGrade(grade, weight),
+        ),
+    ]);
+  }
 
   Widget _buildButtonRow(List<Widget> buttons) => Row(
         children: [
@@ -324,11 +348,11 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
     required String key,
     required String text,
     required String semantics,
-    required Color color,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
     bool? isSelected,
   }) {
     final isFilled = isSelected ?? false;
+    final color = onPressed == null ? _textSecondary : _accent;
     return MergeSemantics(
       child: Semantics(
         selected: isSelected,
@@ -340,6 +364,7 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
             padding: EdgeInsets.zero,
             backgroundColor: isFilled ? color : color.withValues(alpha: 0.12),
             foregroundColor: isFilled ? _onAccent : _textPrimary,
+            disabledForegroundColor: _textSecondary,
             side: BorderSide(color: color),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -386,11 +411,4 @@ class _GradeCalculatorSheetState extends State<GradeCalculatorSheet> {
             ),
         ],
       );
-
-  static Color _gradeColor(int value) => switch (value) {
-        5 => AppColors.success,
-        4 => const Color(0xFF1E88E5),
-        3 => const Color(0xFFF57C00),
-        _ => AppColors.error,
-      };
 }

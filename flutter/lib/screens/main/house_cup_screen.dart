@@ -440,13 +440,6 @@ class _HouseCupScreenState extends ConsumerState<HouseCupScreen>
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: config.color.withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               alignment: Alignment.topCenter,
               padding: const EdgeInsets.only(top: 8),
@@ -493,13 +486,6 @@ class _HouseCupScreenState extends ConsumerState<HouseCupScreen>
             color: cardBg,
             borderRadius: BorderRadius.circular(AppSpacing.radiusTile),
             border: Border.all(color: config.color.withOpacity(0.25)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.2 : 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
           child: Row(
             children: [

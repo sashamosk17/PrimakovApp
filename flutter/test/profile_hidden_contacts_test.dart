@@ -48,6 +48,8 @@ void main() {
     expect(find.textContaining('@maria.sokolova'), findsNothing);
     expect(find.textContaining('12.04.2010'), findsNothing);
     expect(find.text('Дата рождения'), findsNothing);
-    expect(find.text('Не указан'), findsNWidgets(2)); // телефон и Telegram
+    for (final label in ['Телефон', 'Telegram', 'Звонок', 'Не указан']) {
+      expect(find.text(label), findsNothing);
+    }
   });
 }

@@ -40,6 +40,12 @@ export interface UnnotifiedDecision {
   expired: boolean;
 }
 
+/** Заявка для её автора; `expired` — отклонила система, а не сотрудник (BE-306). */
+export interface StudentLeave {
+  leave: WeekendLeaveRequest;
+  expired: boolean;
+}
+
 export interface LeaveRequestFilter {
   studentId?: string;
   status?: LeaveStatus;
@@ -61,6 +67,8 @@ export interface IBoardingRepository {
   createLeaveRequest(request: WeekendLeaveRequest): Promise<LeaveCreationOutcome>;
   /** Сначала PENDING, затем решённые; внутри — от новых к старым, поэтому лимит срезает решённые первыми. */
   getLeaveRequests(filter: LeaveRequestFilter): Promise<WeekendLeaveRequest[]>;
+  /** Заявки одного ученика от новых к старым, независимо от статуса (BE-306). */
+  getStudentLeaveRequests(studentId: string, limit: number): Promise<StudentLeave[]>;
   /** id ученика → «Фамилия Имя»; удалённых и неизвестных в ответе нет (BE-258). */
   getStudentNames(studentIds: string[]): Promise<Map<string, string>>;
   findLeaveRequestsByIds(ids: string[]): Promise<WeekendLeaveRequest[]>;

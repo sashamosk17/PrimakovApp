@@ -86,13 +86,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             decoration: BoxDecoration(
               color: isDark ? AppColors.darkBackgroundSecondary : Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withAlpha(isDark ? 30 : 8),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border(bottom: BorderSide(color: isDark ? AppColors.darkSubtleBorder : AppColors.subtleBorder)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -320,13 +314,6 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
           color:
               isDark ? AppColors.darkBorderSecondary : const Color(0xFFE2E8F0),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(isDark ? 20 : 6),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -367,7 +354,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
           children: [
             Expanded(
               child: Text(
-                '${user.lastName} ${user.firstName}',
+                user.formalName,
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,

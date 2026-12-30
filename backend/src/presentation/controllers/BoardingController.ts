@@ -3,7 +3,7 @@ import { AuthenticatedRequest } from "../types";
 import { IBoardingRepository } from "../../domain/repositories/IBoardingRepository";
 import { IAuditRepository } from "../../domain/repositories/IAuditRepository";
 import { CampusZone } from "../../domain/value-objects/CampusZone";
-import { LeaveRequestsQuery } from "../../domain/validation/boardingSchemas";
+import { LeaveRequestsQuery, MyLeaveRequestsQuery } from "../../domain/validation/boardingSchemas";
 import { BoardingCheckInUseCase } from "../../application/boarding/BoardingCheckInUseCase";
 import { GetStudentBoardingStatusUseCase } from "../../application/boarding/GetStudentBoardingStatusUseCase";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../../application/boarding/CreateWeekendLeaveRequestUseCase";
 import { BoardingHours } from "../../application/boarding/curfewClock";
 import { GetBoardingRosterUseCase } from "../../application/boarding/GetBoardingRosterUseCase";
+import { GetMyLeaveRequestsUseCase } from "../../application/boarding/GetMyLeaveRequestsUseCase";
 import { GetLeaveRequestsUseCase } from "../../application/boarding/GetLeaveRequestsUseCase";
 import {
   UpdateLeaveRequestStatusUseCase,
@@ -125,6 +126,22 @@ export class BoardingController {
     return res.json({
       status: "success",
       data: result.value.toJSON(),
+    });
+  };
+
+  getMyLeaveRequests = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    // Разобрано validateQuery(myLeaveRequestsQuerySchema) в роуте
+    const { limit } = req.query as unknown as MyLeaveRequestsQuery;
+    const useCase = new GetMyLeaveRequestsUseCase(this.boardingRepository);
+    const result = await useCase.execute({ studentId: req.user!.userId, limit });
+
+    if (result.isFailure) {
+      return respondWithError(res, next, result.error);
+    }
+
+    return res.json({
+      status: "success",
+      data: result.value,
     });
   };
 

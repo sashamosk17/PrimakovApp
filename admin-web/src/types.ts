@@ -5,6 +5,7 @@ export interface User {
   email: string;
   firstName: string;
   lastName: string;
+  middleName?: string | null;
   role: Role;
   isActive: boolean;
   avatarUrl?: string;
@@ -357,6 +358,20 @@ export interface SurveyQuestionInput {
   textEn: string | null;
 }
 export type SurveyQuestion = SurveyQuestionInput & { id: string };
+/** Вопрос пула; isDefault — входит в заготовку нового опроса. */
+export type BankQuestionInput = SurveyQuestionInput & { isDefault: boolean };
+export type BankQuestion = BankQuestionInput & { id: string };
+
+/** Из расписания: предметы преподавателя и классы, где он их ведёт. */
+export interface SurveyTeacherOption {
+  id: string;
+  name: string;
+  subjects: { name: string; groups: string[] }[];
+}
+export interface SurveyOptions {
+  teachers: SurveyTeacherOption[];
+  groups: { name: string; students: number }[];
+}
 
 export interface SurveyInput {
   title: string;
@@ -364,11 +379,17 @@ export interface SurveyInput {
   /** Первый и последний день по Москве, YYYY-MM-DD. */
   startsOn: string;
   endsOn: string;
+  /** null — анкета на каждого преподавателя класса. */
+  teacherId: string | null;
+  subject: string | null;
+  /** Классы, которым виден опрос; пусто — всем. */
+  groups: string[];
   questions: SurveyQuestionInput[];
 }
 
 export interface Survey extends Omit<SurveyInput, "questions"> {
   id: string;
+  teacherName: string | null;
   status: "SCHEDULED" | "OPEN" | "CLOSED";
   publishedAt: string | null;
   /** Сколько анкет заполнено. */
@@ -387,6 +408,6 @@ export interface TeacherSurveyResults {
   comments: { id: string; questionId: string; text: string; isHidden: boolean }[];
 }
 
-export type SurveyResults = Pick<Survey, "id" | "title" | "titleEn" | "startsOn" | "endsOn" | "publishedAt" | "questions"> & {
+export type SurveyResults = Pick<Survey, "id" | "title" | "titleEn" | "startsOn" | "endsOn" | "publishedAt" | "questions" | "teacherName" | "subject" | "groups"> & {
   teachers: TeacherSurveyResults[];
 };

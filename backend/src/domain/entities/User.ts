@@ -13,6 +13,11 @@ export class User {
   public tempPasswordExpiresAt?: Date;
   /** Фото есть, но не прочитано: списки его не загружают (BE-254). Такую учётку нельзя передавать в save. */
   public avatarOmitted = false;
+  /** Владелец открыл телефон и Telegram другим вошедшим пользователям (BE-307). */
+  public showPhone = false;
+  public showTelegram = false;
+  /** Отчество, если есть (BE-304). */
+  public middleName?: string;
 
   constructor(
     public readonly id: string,
@@ -37,6 +42,11 @@ export class User {
     public roomNumber?: string
   ) {
     this.updatedAt = updatedAt ?? createdAt;
+  }
+
+  /** «Фамилия Имя Отчество». */
+  public get fullName(): string {
+    return [this.lastName, this.firstName, this.middleName].filter(Boolean).join(" ");
   }
 
   public get hasAvatar(): boolean {
@@ -117,6 +127,7 @@ export class User {
 
   public softDelete(): void {
     this.deletedAt = new Date();
+    this.middleName = undefined;
     this.isActive = false;
     this.updatedAt = new Date();
   }
@@ -132,6 +143,7 @@ export class User {
       email: this.email.value,
       firstName: this.firstName,
       lastName: this.lastName,
+      middleName: this.middleName || null,
       role: this.role,
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.updatedAt.toISOString(),
@@ -145,6 +157,8 @@ export class User {
       birthDate: this.birthDate || null,
       phone: this.phone || null,
       telegram: this.telegram || null,
+      showPhone: this.showPhone,
+      showTelegram: this.showTelegram,
       house: this.house || null,
       isBoarding: this.isBoarding ?? false,
       roomNumber: this.roomNumber || null,

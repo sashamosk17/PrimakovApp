@@ -48,7 +48,7 @@ export class DeadlineController {
         randomUUID(),
         title,
         description ?? "", // необязательно в Zod, колонка NOT NULL (BE-134)
-        dueDate,
+        dueDate ?? null,
         userId,
         DeadlineStatus.PENDING,
         new Date(),

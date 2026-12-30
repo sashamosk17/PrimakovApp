@@ -414,15 +414,17 @@
 | Файл | Описание и ответственность |
 | :--- | :--- |
 | `auth/login_screen.dart` | Экран входа с валидацией, переключателем видимости пароля, кнопкой входа и подсказкой, что аккаунт выдаёт гимназия. |
-| `main/home_screen.dart` | Главный дашборд Bento Grid: лента Stories, карточка успеваемости, Лига Домов, расписание, баланс, дедлайны. |
+| `main/home_screen.dart` | Главный дашборд Bento Grid: лента Stories, карточка успеваемости, Лига Домов, расписание, баланс, дедлайны, статус дня. Тесты статуса — `flutter/test/home_day_status_test.dart`. |
 | `main/home/news_card.dart` | Карточка «Новости гимназии» на главной: листание нажатием и свайпом, лист с полной новостью. Тесты — `flutter/test/news_card_test.dart`. |
 | `main/home/quote_card.dart` | Карточка «Мысль дня» на главной; без цитаты скрыта. Тесты — `flutter/test/quote_card_test.dart`. | `QuoteCard` |
 | `main/schedule_screen.dart` | Календарное расписание уроков с временными слотами, аудиториями и ДЗ. |
+| `main/schedule/week_days.dart` | Дни недели в расписании: лента на телефоне, столбец на планшете. |
+| `main/schedule/rest_day_card.dart` | Воскресенье без уроков: фраза и ссылка на дедлайны. |
 | `main/lesson_detail_screen.dart` | Экран урока: время, кабинет, преподаватель, задание; маршрут до кабинета, его расписание, отзыв об учителе. |
 | `main/deadline_screen.dart` | Трекер дедлайнов с вкладками статусов и конфетти при завершении задачи. |
-| `main/add_deadline_screen.dart` | Форма создания дедлайна с выбором даты сдачи через пикер. |
+| `main/add_deadline_screen.dart` | Форма нового дедлайна (шторка): обязательно только название; дата, время, предмет с подсказками и описание — по желанию. |
 | `main/story_viewer_screen.dart` | Полноэкранный плеер сторис (Instagram/Telegram style) с кликабельной пилюлей-ссылкой, переходом свайпом и нажатием, закрытием свайпом вниз, паузой по удержанию и музыкой истории. |
-| `main/services_screen.dart` | Плиточный каталог сервисов гимназии (Успеваемость, Дома, Пансион, Меню, Заявки, Рейтинги, Справочник). |
+| `main/services_screen.dart` | Каталог сервисов гимназии: плитки по разделам «Учёба», «Жизнь в школе», «Обращения и новости» с учётом роли, поиск людей. Тесты — `flutter/test/services_groups_test.dart`. |
 | `main/profile_screen.dart` | Профиль учащегося: роль, класс, Дом, переход к настройкам, редактированию и выходу. |
 | `main/edit_profile_screen.dart` | Форма изменения имени и фамилии. |
 | `main/change_password_screen.dart`| Смена пароля; режим обязательной смены временного пароля (ACC-01). |
@@ -449,18 +451,11 @@
 
 | Файл | Описание и визуальная роль |
 | :--- | :--- |
-| `glassmorphic_app_bar.dart` | Аппбар с эффектом матового стекла (BackdropFilter blur). |
 | `lesson_card.dart` | Карточка урока: время, предмет, чип кабинета, индикатор наличия ДЗ. |
-| `deadline_card.dart` | Карточка задания со сроком сдачи, предметом и интерактивным чекбоксом. |
-| `story_card.dart` | Круглая ячейка истории с градиентной окантовкой статуса просмотра. |
-| `today_schedule_widget.dart` | Компактный виджет текущего/ближайшего урока для главной страницы. |
-| `upcoming_deadlines_widget.dart` | Виджет горящих дедлайнов с таймером оставшегося времени. |
 | `notification_bell_icon.dart` | Иконка колокольчика с динамическим счетчиком непрочитанных пушей. |
 | `soft_offline_badge.dart` | Бейдж мягкого офлайн-режима со статусом синхронизации и временем кэша. |
 | `custom_button.dart` | Фирменная кнопка гимназии с анимацией клика и индикатором загрузки. |
-| `custom_text_field.dart` | Стилизованное поле ввода с валидацией и переключателем видимости пароля. |
 | `custom_dropdown.dart` | Выпадающее меню выбора категорий и аудиторий. |
-| `priority_toggle.dart` | Сегментированный переключатель приоритета заявок (LOW/MEDIUM/HIGH/URGENT). |
 
 ---
 
@@ -528,3 +523,18 @@
 | `ui_routes.md` | Маршруты пользователей, связки «панель ↔ приложение» и находки проверки в браузере. |
 | `../e2e/` | Сценарии Playwright: `tests/links.spec.mjs` (связки), `tests/map.spec.mjs` (карта и планы), `tests/screens.spec.mjs` (обход экранов), `app-server.mjs` (раздаёт приложение и пересылает API). |
 | `DEPLOYMENT_GUIDE.md` | Руководство по серверному развертыванию на VPS `152.234.214.123` через Docker Compose. |
+
+## Добавлено 2026-12-30 (FL-74…FL-78, BE-304…BE-307)
+
+| Файл | Назначение |
+| --- | --- |
+| `backend/src/application/boarding/GetMyLeaveRequestsUseCase.ts` | Заявки ученика на выезд со статусами |
+| `backend/src/application/survey/ManageSurveyQuestionsUseCase.ts` | Пул вопросов для опросов |
+| `backend/src/application/user/visibleName.ts` | Кому видно отчество |
+| `admin-web/src/features/survey/QuestionPoolDialog.tsx` | Окно пула вопросов |
+| `admin-web/src/features/survey/SurveyDetails.tsx` | По кому, по какому предмету и кому виден опрос |
+| `admin-web/src/features/survey/TeacherPicker.tsx`, `teacherSearch.ts` | Выбор преподавателя по первым буквам |
+| `admin-web/src/features/users/names.ts` | Сборка ФИО |
+| `flutter/lib/screens/main/boarding/my_leave_requests.dart` | Блок «Мои заявки» в пансионе |
+| `flutter/lib/screens/main/profile/` | Части профиля: сводка дедлайнов, личные данные, видимость контактов, шторка уведомлений |
+| `flutter/lib/widgets/suggestion_list.dart`, `teacher_picker.dart` | Подсказки под полем ввода и выбор учителя |

@@ -19,7 +19,7 @@
 
 ### 2.1. Таблица `users` (Пользователи)
 Основная таблица учетных записей учащихся, преподавателей и администраторов гимназии.
-Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`, `051_RemoveExternalAvatars.sql`.
+Миграции: `001_CreateUsersTable.sql`, `001a_AddGroupNameToUsers.sql`, `008_AddDeletedAtToUsers.sql`, `018_AddAvatarAndTwoFactorToUsers.sql`, `025_AddUserProfileFields.sql`, `051_RemoveExternalAvatars.sql`, `074_AddUserMiddleName.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -31,6 +31,7 @@
 | `temp_password_expires_at` | `TIMESTAMPTZ` | Да | — | Срок действия временного пароля (7 дней с выдачи) |
 | `first_name` | `VARCHAR(100)` | Нет | — | Имя пользователя |
 | `last_name` | `VARCHAR(100)` | Нет | — | Фамилия пользователя |
+| `middle_name` | `VARCHAR(100)` | Да | `NULL` | Отчество (BE-304); при мягком удалении стирается сразу |
 | `role` | `VARCHAR(20)` | Нет | `CHECK in ('STUDENT', 'TEACHER', 'STAFF', 'ADMIN', 'SUPERADMIN')` (`STAFF` — миграция `035`; на томе из `init.sql` — enum `user_role`) | Роль в системе для RBAC |
 | `group_name` | `VARCHAR(50)` | Да | `NULL` | Название учебного класса (например, `10A`), только для учеников |
 | `is_active` | `BOOLEAN` | Нет | `DEFAULT true` | Флаг активности учетной записи |
@@ -39,6 +40,7 @@
 | `birth_date` | `DATE` | Да | `NULL` | Дата рождения пользователя (для именинников и возраста) |
 | `phone` | `VARCHAR(50)` | Да | `NULL` | Контактный номер телефона |
 | `telegram` | `VARCHAR(100)` | Да | `NULL` | Telegram username (@username) для быстрой связи |
+| `show_phone`, `show_telegram` | `BOOLEAN` | Нет | `DEFAULT false` | Показывать ли телефон и Telegram другим вошедшим пользователям; меняет только владелец (BE-307) |
 | `two_factor_enabled` | `BOOLEAN` | Нет | `DEFAULT false` | Флаг двухфакторной аутентификации |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время регистрации |
 | `updated_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Дата и время последнего обновления профиля |
@@ -85,7 +87,7 @@
 
 ### 2.3. Таблица `lessons` (Уроки / Занятия)
 Конкретные уроки, входящие в расписание дня.
-Миграции: `002a_CreateLessonsTable.sql`, `015_AddHomeworkDescriptionToLessons.sql`, `038_AddLessonTeacherForeignKey.sql`.
+Миграции: `002a_CreateLessonsTable.sql`, `015_AddHomeworkDescriptionToLessons.sql`, `038_AddLessonTeacherForeignKey.sql`, `077_WidenLegacyLessonColumns.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -109,7 +111,7 @@
 
 ### 2.4. Таблица `deadlines` (Дедлайны по заданиям)
 Индивидуальный трекер учебных задач учащегося.
-Миграции: `003_CreateDeadlinesTable.sql`, `054_AddDeadlineSourceLesson.sql`.
+Миграции: `003_CreateDeadlinesTable.sql`, `054_AddDeadlineSourceLesson.sql`, `073_AllowDeadlinesWithoutDueDate.sql`.
 
 | Столбец | Тип данных | Nullable | Ограничения / Default | Описание |
 | :--- | :--- | :---: | :--- | :--- |
@@ -118,7 +120,7 @@
 | `title` | `VARCHAR(255)`| Нет | — | Заголовок учебного задания |
 | `description` | `TEXT` | Да | — | Детали и критерии сдачи |
 | `subject` | `VARCHAR(100)`| Да | — | Привязка к школьному предмету |
-| `due_date` | `TIMESTAMPTZ` | Нет | — | Дедлайн (дата и время сдачи) |
+| `due_date` | `TIMESTAMPTZ` | Да | — | Дата и время сдачи; `NULL` — без срока (BE-302) |
 | `status` | `VARCHAR(20)` | Нет | `CHECK in ('PENDING', 'COMPLETED', 'OVERDUE')` | Текущий статус выполнения |
 | `completed_at`| `TIMESTAMPTZ` | Да | `NULL` | Момент фактической отметки выполнения |
 | `source_lesson_id` | `UUID` | Да | `REFERENCES lessons(id) ON DELETE SET NULL` | Урок, из ДЗ которого создан дедлайн (BE-153); `NULL` — создан вручную или урок удалён |
@@ -361,9 +363,10 @@
 - `menu_preset_items` — его блюда: `preset_id`, `day` (1 — понедельник), `meal_type`, `dish_id`, `display_order`.
 - `canteen_weeks` — чем заполнена неделя: `week_start` (понедельник, уникален), `preset_id`, `is_customized` (изменена вручную). Недели с меню, но без строки здесь, составлены до появления календаря и считаются изменёнными вручную. Приложение читает только `canteen_menu` и `menu_items`.
 
-#### Таблицы `surveys`, `survey_questions`, `survey_completions`, `survey_answers` (СОП, BE-295, BE-296)
-- `surveys` — опрос: `title`, `title_en`, `starts_on`, `ends_on`, `published_at` (когда результаты открыты учителям).
+#### Таблицы `surveys`, `survey_questions`, `survey_completions`, `survey_answers`, `survey_question_bank` (СОП, BE-295, BE-296, BE-305)
+- `surveys` — опрос: `title`, `title_en`, `starts_on`, `ends_on`, `published_at` (когда результаты открыты учителям), `teacher_id` и `subject` (оба пусты — опрос обо всех преподавателях класса), `groups` (классы, которым виден опрос; пусто — всем). При удалении учётки преподавателя его опросы удаляются вместе с ответами.
 - `survey_questions` — вопросы опроса: `position`, `kind` (`RATING` или `TEXT`), `text`, `text_en`.
+- `survey_question_bank` — пул вопросов: `position` (порядок добавления), `kind`, `text`, `text_en`, `is_default` (входит в заготовку). С `survey_questions` не связан: вопросы копируются.
 - `survey_completions` — факт прохождения: ключ `(survey_id, teacher_id, student_id)`. Времени нет намеренно.
 - `survey_answers` — ответы: `question_id`, `teacher_id`, `rating` (пусто — «затрудняюсь ответить»), `comment`, `is_hidden`. Ученика, времени и номера анкеты нет намеренно.
 
@@ -486,16 +489,16 @@
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор оценки; при импорте МЭШ — хеш содержания (`importedGradeId.ts`), поэтому повторный импорт не создаёт дублей (BE-148); импорт удаляет оценки, которых больше нет в ведомости (BE-204) |
 | `student_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Гимназист |
-| `subject_id` | `UUID` | Да | `REFERENCES subjects(id) ON DELETE SET NULL` | Привязка к предмету из справочника |
-| `subject_name`| `VARCHAR(150)`| Нет | — | Название дисциплины (для отчетов МЭШ) |
-| `value` | `INTEGER` | Нет | `CHECK (value BETWEEN 2 AND 5)` | Балл оценки (от 2 до 5) |
-| `weight` | `NUMERIC(3,2)`| Нет | `DEFAULT 1.0` | Весовой коэффициент (1 — ДЗ, 1.5 — проверочная, 2 — контрольная) |
-| `date` | `DATE` | Нет | — | Дата выставления оценки |
-| `period` | `VARCHAR(50)` | Нет | — | Учебный период (например, `1 триместр`, `2 триместр`) |
+| `subject_id` | `VARCHAR(255)` | Нет | — | Ключ предмета из его названия; со справочником `subjects` не связан |
+| `subject_name`| `VARCHAR(255)`| Нет | — | Название дисциплины (для отчетов МЭШ) |
+| `value` | `NUMERIC(3,1)` | Нет | `CHECK (value BETWEEN 2 AND 5)` | Балл оценки (от 2 до 5) |
+| `weight` | `NUMERIC(3,1)`| Нет | `DEFAULT 1.0`, `CHECK (weight > 0)` | Весовой коэффициент (1 — ДЗ, 1.5 — проверочная, 2 — контрольная) |
+| `date` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Дата оценки; при импорте — время импорта |
+| `period` | `VARCHAR(100)` | Нет | — | Учебный период (например, `1 триместр`, `2 триместр`) |
 | `topic` | `VARCHAR(255)`| Да | — | Тема проверочной/контрольной работы |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фиксации в системе |
 
-*Индексы*: `idx_grades_student_period ON (student_id, period)`, `idx_grades_subject ON (subject_name)`.
+*Индексы*: `idx_grades_student_period ON (student_id, period)`, `idx_grades_subject ON (subject_id)`.
 
 ---
 
@@ -548,6 +551,7 @@
 | `guardian_confirmed`| `BOOLEAN`| Нет | `DEFAULT false` | Подтверждение законного представителя |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявления |
 | `pending_notice` | `VARCHAR(10)` | Да | `CHECK in ('DECIDED', 'EXPIRED')` | Ученик ещё не уведомлён о решении: сотрудника или автоматическом. `NULL` — досылать нечего (BE-257) |
+| `expired` | `BOOLEAN` | Нет | `DEFAULT false` | Заявку закрыла система: до возвращения её не рассмотрели. В отличие от `pending_notice` не стирается (BE-306) |
 
 *Индексы*: `idx_weekend_leave_student ON (student_id)`, частичный `idx_weekend_leave_pending_created ON (created_at DESC, id) WHERE status = 'PENDING'` (страницы нерешённых заявок, BE-233), частичный `idx_weekend_leave_approved_return` по дню возвращения `WHERE status = 'APPROVED'` (выезды, которые ещё могут действовать, BE-253), частичный `idx_weekend_leave_pending_notice ON (id) WHERE pending_notice IS NOT NULL`.
 
@@ -670,4 +674,10 @@
 | `069` | `069_CreateMenuPresets.sql` | BE-291, BE-292: готовые меню и сведения о неделях календаря. |
 | `070` | `070_CreateTeachingSurveys.sql` | BE-295, BE-296: опросы СОП, вопросы, факт прохождения и анонимные ответы. |
 | `071` | `071_CreateUserActivityDays.sql` | BE-297: дни с заходом пользователей; начальные строки — из последней активности существующих сессий. |
+| `072` | `072_AlignCanteenMealType.sql` | BE-300: на старой базе сервера `canteen_menu.meal_type` был ENUM; становится `VARCHAR(20)` с CHECK, как в `009`. На чистой базе ничего не меняет. |
+| `073` | `073_AllowDeadlinesWithoutDueDate.sql` | BE-302: `deadlines.due_date` может быть `NULL` — дедлайн без срока. Существующие строки не меняются. |
+| `075` | `075_AddContactVisibility.sql` | BE-307: `users.show_phone` и `users.show_telegram`, у всех существующих учёток — `false`. |
+| `076` | `076_AddSurveyTargetsAndQuestionBank.sql` | BE-305: преподаватель, предмет и классы опроса СОП, пул вопросов с базовым набором из шести. Прежние опросы не меняются. |
+| `077` | `077_WidenLegacyLessonColumns.sql` | BE-301: на старой базе сервера `lessons.subject`, `room_number` и `room_building` были короче, чем принимает API (100/20/20 знаков); становятся 255/50/100, как в `002a`. На чистой базе ничего не меняет. |
+| `078` | `078_AddLeaveExpired.sql` | BE-306: колонка `weekend_leave_requests.expired`; прежние автоматические отказы отмечаются по `pending_notice` и журналу аудита. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

@@ -1,4 +1,5 @@
 import { schoolDate } from "../api/snapshot";
+import { formalName } from "../features/users/names";
 import { HomeworkModal } from "../components/HomeworkModal";
 import { Icon } from "../components/ui/Icon";
 import React, { useId, useState, useMemo, useCallback } from "react";
@@ -199,7 +200,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     // Пустой teacherId — учётка учителя окончательно удалена
     if (!teacherId) return t("schedule.noTeacher");
     const teacher = teachers.find((u) => u.id === teacherId) || allUsers?.find((u) => u.id === teacherId);
-    return teacher ? `${teacher.lastName} ${teacher.firstName}` : teacherId;
+    return teacher ? formalName(teacher) : teacherId;
   };
 
   // Helper: List of students matching the search and/or class filter
@@ -915,7 +916,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   <option value="">{pickTeacher}</option>
                   {teachers.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.lastName} {t.firstName} — {t.email}
+                      {formalName(t)} — {t.email}
                     </option>
                   ))}
                 </select>
@@ -1555,7 +1556,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <option value="">{pickTeacher}</option>
                 {teachers.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.lastName} {t.firstName} ({t.email})
+                    {formalName(t)} ({t.email})
                   </option>
                 ))}
               </select>
@@ -1703,7 +1704,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     const isAccredited = accreditedTeachersForSubject.includes(t.id);
                     return (
                       <option key={t.id} value={t.id}>
-                        {t.lastName} {t.firstName} {isAccredited ? "★ Аккредитован" : ""} ({t.email})
+                        {formalName(t)} {isAccredited ? "★ Аккредитован" : ""} ({t.email})
                       </option>
                     );
                   })}
@@ -1948,7 +1949,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     .filter((t) => t.id !== selectedLessonForSub.lesson.teacherId)
                     .map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.lastName} {t.firstName} ({t.email})
+                        {formalName(t)} ({t.email})
                       </option>
                     ))}
                 </select>

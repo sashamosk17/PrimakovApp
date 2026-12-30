@@ -10,6 +10,9 @@ class User {
   final String email;
   final String firstName;
   final String lastName;
+
+  /// Отчество. Чужого ученика сервер его не отдаёт (BE-304).
+  final String? middleName;
   final UserRole role;
   final bool isActive;
   final String? vkId;
@@ -22,6 +25,10 @@ class User {
   final String? birthDate;
   final String? phone;
   final String? telegram;
+
+  /// Видят ли другие телефон и Telegram; сервер отдаёт это только самому пользователю (BE-307).
+  final bool showPhone;
+  final bool showTelegram;
   final bool isBirthdayToday;
   final String? house;
   final bool isBoarding;
@@ -34,6 +41,7 @@ class User {
     required this.email,
     required this.firstName,
     required this.lastName,
+    this.middleName,
     required this.role,
     required this.isActive,
     this.vkId,
@@ -44,6 +52,8 @@ class User {
     this.birthDate,
     this.phone,
     this.telegram,
+    this.showPhone = false,
+    this.showTelegram = false,
     this.isBirthdayToday = false,
     this.house,
     this.isBoarding = false,
@@ -58,6 +68,7 @@ class User {
       email: json['email'] as String? ?? '',
       firstName: json['firstName'] as String? ?? '',
       lastName: json['lastName'] as String? ?? '',
+      middleName: json['middleName'] as String?,
       role: roleVal,
       isActive: json['isActive'] as bool? ?? true,
       vkId: json['vkId'] as String?,
@@ -68,6 +79,8 @@ class User {
       birthDate: json['birthDate'] as String?,
       phone: json['phone'] as String?,
       telegram: json['telegram'] as String?,
+      showPhone: json['showPhone'] as bool? ?? false,
+      showTelegram: json['showTelegram'] as bool? ?? false,
       isBirthdayToday: json['isBirthdayToday'] as bool? ?? false,
       house: json['house'] as String?,
       isBoarding: json['isBoarding'] as bool? ?? false,
@@ -80,6 +93,7 @@ class User {
     'email': email,
     'firstName': firstName,
     'lastName': lastName,
+    'middleName': middleName,
     'role': role.name,
     'isActive': isActive,
     'vkId': vkId,
@@ -90,6 +104,8 @@ class User {
     'birthDate': birthDate,
     'phone': phone,
     'telegram': telegram,
+    'showPhone': showPhone,
+    'showTelegram': showTelegram,
     'isBirthdayToday': isBirthdayToday,
     'house': house,
     'isBoarding': isBoarding,
@@ -101,6 +117,7 @@ class User {
     String? email,
     String? firstName,
     String? lastName,
+    String? middleName,
     UserRole? role,
     bool? isActive,
     String? vkId,
@@ -111,6 +128,8 @@ class User {
     String? birthDate,
     String? phone,
     String? telegram,
+    bool? showPhone,
+    bool? showTelegram,
     bool? isBirthdayToday,
     String? house,
     bool? isBoarding,
@@ -121,6 +140,7 @@ class User {
       email: email ?? this.email,
       firstName: firstName ?? this.firstName,
       lastName: lastName ?? this.lastName,
+      middleName: middleName ?? this.middleName,
       role: role ?? this.role,
       isActive: isActive ?? this.isActive,
       vkId: vkId ?? this.vkId,
@@ -131,6 +151,8 @@ class User {
       birthDate: birthDate ?? this.birthDate,
       phone: phone ?? this.phone,
       telegram: telegram ?? this.telegram,
+      showPhone: showPhone ?? this.showPhone,
+      showTelegram: showTelegram ?? this.showTelegram,
       isBirthdayToday: isBirthdayToday ?? this.isBirthdayToday,
       house: house ?? this.house,
       isBoarding: isBoarding ?? this.isBoarding,
@@ -139,6 +161,9 @@ class User {
   }
 
   String get fullName => '$firstName $lastName'.trim();
+
+  /// «Фамилия Имя Отчество» — в списках и там, где называют преподавателя.
+  String get formalName => [lastName, firstName, middleName ?? ''].where((part) => part.isNotEmpty).join(' ');
 }
 
 enum UserRole {
@@ -314,7 +339,8 @@ class Deadline {
   final String id;
   final String title;
   final String description;
-  final String dueDate;
+  /// null — без срока.
+  final String? dueDate;
   final String userId;
   final DeadlineStatus status;
   final String? subject;
@@ -325,7 +351,7 @@ class Deadline {
     required this.id,
     required this.title,
     required this.description,
-    required this.dueDate,
+    this.dueDate,
     required this.userId,
     required this.status,
     this.subject,
@@ -333,15 +359,18 @@ class Deadline {
     this.completedAt,
   });
 
-  /// Срок по местному времени: сервер отдаёт его в UTC.
-  DateTime get dueAt => DateTime.parse(dueDate).toLocal();
+  /// Срок по местному времени: сервер отдаёт его в UTC. null — без срока.
+  DateTime? get dueAt => switch (dueDate) {
+        final date? => DateTime.parse(date).toLocal(),
+        null => null,
+      };
 
   factory Deadline.fromJson(Map<String, dynamic> json) {
     return Deadline(
       id: json['id'] as String,
       title: json['title'] as String,
       description: json['description'] as String,
-      dueDate: json['dueDate'] as String,
+      dueDate: json['dueDate'] as String?,
       userId: json['userId'] as String,
       status: DeadlineStatus.values.byName(json['status'] as String? ?? 'PENDING'),
       subject: json['subject'] as String?,

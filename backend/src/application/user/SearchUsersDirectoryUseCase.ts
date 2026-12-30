@@ -2,6 +2,7 @@ import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { Result } from "../../shared/Result";
 import { Role } from "../../shared/types";
 import { Viewer, applyContactVisibility } from "./contactVisibility";
+import { visibleName } from "./visibleName";
 import { storageFailure } from "../../shared/storageFailure";
 
 export const DIRECTORY_DEFAULT_LIMIT = 50;
@@ -27,6 +28,7 @@ export interface DirectoryUserDTO {
   email: string;
   firstName: string;
   lastName: string;
+  middleName?: string;
   fullName: string;
   role: Role;
   groupName?: string;
@@ -91,9 +93,7 @@ export class SearchUsersDirectoryUseCase {
         const dto: DirectoryUserDTO = {
           id: u.id,
           email: u.email.value,
-          firstName: u.firstName,
-          lastName: u.lastName,
-          fullName: `${u.lastName} ${u.firstName}`,
+          ...visibleName(u, input.viewer),
           role: u.role,
           groupName: u.groupName,
           hasAvatar: u.hasAvatar,
@@ -103,7 +103,7 @@ export class SearchUsersDirectoryUseCase {
           isActive: u.isActive,
           isBirthdayToday,
         };
-        return applyContactVisibility(dto, input.viewer, u.id) as DirectoryUserDTO;
+        return applyContactVisibility(dto, input.viewer, u);
       });
 
       return Result.ok({

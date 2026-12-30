@@ -68,6 +68,10 @@ describe("describeAudit", () => {
     expect(route("CREATE_GRADE", "GRADE", "/grades/import")).toBe("Импорт оценок");
     expect(route("CREATE_CAMPUS_MAP", "CAMPUS_MAP", `/campus/versions/${ID}/publish`)).toBe("Публикация плана карты");
     expect(route("CREATE_CANTEEN", "CANTEEN", "/canteen/copy-week")).toBe("Копирование недели меню");
+    expect(route("CREATE_SURVEY", "SURVEY", "/surveys/questions")).toBe("Добавление вопроса СОП в пул");
+    expect(route("UPDATE_SURVEY", "SURVEY", `/surveys/questions/${ID}`)).toBe("Изменение вопроса СОП в пуле");
+    expect(route("DELETE_SURVEY", "SURVEY", `/surveys/questions/${ID}`)).toBe("Удаление вопроса СОП из пула");
+    expect(route("DELETE_SURVEY", "SURVEY", `/surveys/${ID}`)).toBe("Удаление опроса СОП");
   });
 
   it("не показывает ID: для пропавшей записи пишет, что её нет", () => {
