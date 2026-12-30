@@ -7,6 +7,9 @@ export interface SurveyQuestion {
   textEn: string | null;
 }
 
+/** Вопрос из пула; isDefault — входит в заготовку нового опроса. */
+export type BankQuestion = SurveyQuestion & { isDefault: boolean };
+
 export interface Survey {
   id: string;
   title: string;
@@ -16,6 +19,12 @@ export interface Survey {
   endsOn: string;
   /** Результаты открыты учителям. */
   publishedAt: Date | null;
+  /** Опрос об одном преподавателе и предмете; null — анкета на каждого преподавателя класса. */
+  teacherId: string | null;
+  teacherName: string | null;
+  subject: string | null;
+  /** Классы, которым виден опрос; пусто — всем. */
+  groups: string[];
   questions: SurveyQuestion[];
 }
 

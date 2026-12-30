@@ -58,6 +58,7 @@ const DELETE_ACTIONS: Array<[RegExp, Pair]> = [
   [/\/canteen\/items\/[^/]+$/, ["Удаление блюда", "Dish deletion"]],
   [/\/canteen\/presets\/[^/]+$/, ["Удаление готового меню", "Menu preset deletion"]],
   [/\/canteen\/dishes\/[^/]+$/, ["Удаление блюда из списка", "Dish removal from the list"]],
+  [/\/surveys\/questions\/[^/]+$/, ["Удаление вопроса СОП из пула", "Teaching survey question removal"]],
 ];
 
 /** POST, которые не создание: определяются по концу пути запроса. */
@@ -71,6 +72,8 @@ const ROUTE_ACTIONS: Array<[RegExp, Pair]> = [
   [/\/campus\/import$/, ["Загрузка плана карты", "Map plan upload"]],
   [/\/surveys\/[^/]+\/publish$/, ["Открытие результатов СОП учителям", "Teaching survey results release"]],
   [/\/surveys\/[^/]+\/comments\/[^/]+$/, ["Скрытие или показ комментария СОП", "Teaching survey comment visibility"]],
+  [/\/surveys\/questions$/, ["Добавление вопроса СОП в пул", "Teaching survey question creation"]],
+  [/\/surveys\/questions\/[^/]+$/, ["Изменение вопроса СОП в пуле", "Teaching survey question update"]],
   [/\/publish$/, ["Публикация плана карты", "Map plan publication"]],
   [/\/rollback$/, ["Откат плана карты", "Map plan rollback"]],
   [/\/canteen\/dishes$/, ["Добавление блюда", "Dish creation"]],
@@ -113,7 +116,7 @@ const FILTER_LABELS: Record<string, Pair> = {
   CREATE_SCHEDULE: ["Добавление в расписание", "Schedule additions"],
   CREATE_CAMPUS_MAP: ["Загрузка, публикация и откат плана карты", "Map plan upload, publication and rollback"],
   CREATE_CANTEEN: ["Столовая: добавление, расстановка и импорт меню", "Canteen: menu additions, assignment and import"],
-  CREATE_SURVEY: ["Создание опроса СОП и открытие результатов", "Teaching survey creation and results release"],
+  CREATE_SURVEY: ["Создание опросов и вопросов СОП, открытие результатов", "Teaching survey and question creation, results release"],
   DELETE_CANTEEN: ["Удаление из меню столовой", "Canteen menu deletion"],
   DELETE_SCHEDULE: ["Удаление из расписания", "Schedule deletion"],
 };
