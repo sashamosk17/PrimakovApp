@@ -78,8 +78,18 @@ class _SurveyFormScreenState extends ConsumerState<SurveyFormScreen> {
     final lang = Localizations.localeOf(context).languageCode;
     final hint = TextStyle(fontSize: 13, color: colors.secondary);
     return SurveyScaffold(
-      title: widget.teacher.name,
+      title: _text('surveyTitle'),
       body: SurveyColumn(children: [
+        PrimakovCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
+            Text(_text('surveyAbout'), style: hint),
+            Text(widget.teacher.name,
+                style: TextStyle(fontFamily: 'Manrope', fontSize: 20, fontWeight: FontWeight.w700, color: colors.text)),
+            Text(widget.teacher.subjects.join(', '),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: colors.text)),
+          ]),
+        ),
+        Text(_text('surveyAnonymous'), style: hint),
         Text(_text('surveyScale'), style: hint),
         for (final question in widget.survey.questions)
           PrimakovCard(
