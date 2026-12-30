@@ -1,4 +1,4 @@
-/** BE-295, BE-296: SQL СОП и анонимность на настоящем Postgres. */
+/** BE-295, BE-296, BE-305: SQL СОП и анонимность на настоящем Postgres. */
 import { randomUUID } from "crypto";
 import { Survey } from "../../../src/domain/entities/Survey";
 import { SURVEY_ALREADY_SUBMITTED } from "../../../src/domain/repositories/ISurveyRepository";
@@ -20,6 +20,7 @@ describeWithDb("PostgresSurveyRepository (Postgres)", () => {
     teacher = await addUser("TEACHER", null, "Соколова");
     survey = {
       id: randomUUID(), title: "Осень", titleEn: null, startsOn: "2026-12-20", endsOn: "2026-12-27", publishedAt: null,
+      teacherId: null, teacherName: null, subject: null, groups: [],
       questions: [
         { id: randomUUID(), kind: "RATING", text: "Ясность", textEn: "Clarity" },
         { id: randomUUID(), kind: "TEXT", text: "Что изменить?", textEn: null },
@@ -133,5 +134,58 @@ describeWithDb("PostgresSurveyRepository (Postgres)", () => {
     await submit(student, 5);
     await db.pool.query("DELETE FROM users WHERE id = $1", [student]);
     expect((await repo.getScores(survey.id)).value[0].answers).toBe(1);
+  });
+
+  it("опрос об одном преподавателе хранит предмет и классы, правка возвращает его ко всем", async () => {
+    const questions = survey.questions.map((question) => ({ ...question, id: randomUUID() }));
+    const targeted = { ...survey, id: randomUUID(), questions, teacherId: teacher, teacherName: "Соколова Анна", subject: "Алгебра", groups: ["10-А", "10-Б"] };
+    expect((await repo.save(targeted)).isSuccess).toBe(true);
+    expect((await repo.findById(targeted.id)).value).toEqual(targeted);
+    const all = { ...targeted, teacherId: null, teacherName: null, subject: null, groups: [] };
+    await repo.save(all);
+    expect((await repo.findById(targeted.id)).value).toEqual(all);
+    await expect(db.pool.query("UPDATE surveys SET teacher_id = $1 WHERE id = $2", [teacher, targeted.id])).rejects.toThrow("surveys_target_check");
+  });
+
+  it("предметы и классы преподавателей — из расписания, без замен и заблокированных", async () => {
+    const blocked = await addUser("TEACHER", null, "Блок");
+    await db.pool.query("UPDATE users SET is_active = false WHERE id = $1", [blocked]);
+    await addLesson("10-Б", "2026-12-01", teacher, "Алгебра");
+    await addLesson("10-А", "2026-12-01", teacher, "Алгебра");
+    await addLesson("10-А", "2026-12-02", teacher, "Алгебра");
+    await addLesson("10-А", "2026-12-03", teacher, "Геометрия");
+    await addLesson("11-А", "2026-12-03", teacher, "Алгебра", "Замена");
+    await addLesson("9-А", "2026-06-01", teacher, "Алгебра");
+    await addLesson("10-А", "2026-12-04", blocked, "Химия");
+    const base = { teacherId: teacher, teacherName: "Соколова Анна" };
+    expect((await repo.getTeaching("2026-11-01", "2026-12-27")).value).toEqual([
+      { ...base, subject: "Алгебра", groups: ["10-А", "10-Б"] }, { ...base, subject: "Геометрия", groups: ["10-А"] },
+    ]);
+    expect((await repo.findTeacher(teacher)).value).toEqual({ id: teacher, name: "Соколова Анна" });
+    expect((await repo.findTeacher(blocked)).value).toBeNull();
+  });
+
+  it("классы считаются по действующим ученикам", async () => {
+    const student = await addUser("STUDENT", "10-А");
+    const gone = await addUser("STUDENT", "10-А");
+    await db.pool.query("UPDATE users SET is_active = false WHERE id = $1", [gone]);
+    const noClass = await addUser("STUDENT", null);
+    expect((await repo.getGroups()).value).toEqual([{ name: "10-А", students: 1 }]);
+    expect((await repo.getGroupOf(student)).value).toBe("10-А");
+    expect((await repo.getGroupOf(noClass)).value).toBeNull();
+    expect((await repo.getGroupOf(teacher)).value).toBeNull();
+  });
+
+  it("пул вопросов хранит порядок добавления; правка и удаление не трогают опрос", async () => {
+    const first = { id: randomUUID(), kind: "RATING" as const, text: "Ясность", textEn: "Clarity", isDefault: true };
+    const second = { id: randomUUID(), kind: "TEXT" as const, text: "Что изменить?", textEn: null, isDefault: false };
+    await repo.addQuestion(first);
+    await repo.addQuestion(second);
+    expect((await repo.updateQuestion({ ...first, text: "Темп", isDefault: false })).value).toBe(true);
+    expect((await repo.getQuestions()).value).toEqual([{ ...first, text: "Темп", isDefault: false }, second]);
+    expect((await repo.deleteQuestion(first.id)).value).toBe(true);
+    expect((await repo.deleteQuestion(first.id)).value).toBe(false);
+    expect((await repo.updateQuestion(first)).value).toBe(false);
+    expect((await repo.findById(survey.id)).value).toEqual(survey);
   });
 });

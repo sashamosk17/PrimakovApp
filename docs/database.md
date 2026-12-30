@@ -362,9 +362,10 @@
 - `menu_preset_items` — его блюда: `preset_id`, `day` (1 — понедельник), `meal_type`, `dish_id`, `display_order`.
 - `canteen_weeks` — чем заполнена неделя: `week_start` (понедельник, уникален), `preset_id`, `is_customized` (изменена вручную). Недели с меню, но без строки здесь, составлены до появления календаря и считаются изменёнными вручную. Приложение читает только `canteen_menu` и `menu_items`.
 
-#### Таблицы `surveys`, `survey_questions`, `survey_completions`, `survey_answers` (СОП, BE-295, BE-296)
-- `surveys` — опрос: `title`, `title_en`, `starts_on`, `ends_on`, `published_at` (когда результаты открыты учителям).
+#### Таблицы `surveys`, `survey_questions`, `survey_completions`, `survey_answers`, `survey_question_bank` (СОП, BE-295, BE-296, BE-305)
+- `surveys` — опрос: `title`, `title_en`, `starts_on`, `ends_on`, `published_at` (когда результаты открыты учителям), `teacher_id` и `subject` (оба пусты — опрос обо всех преподавателях класса), `groups` (классы, которым виден опрос; пусто — всем). При удалении учётки преподавателя его опросы удаляются вместе с ответами.
 - `survey_questions` — вопросы опроса: `position`, `kind` (`RATING` или `TEXT`), `text`, `text_en`.
+- `survey_question_bank` — пул вопросов: `position` (порядок добавления), `kind`, `text`, `text_en`, `is_default` (входит в заготовку). С `survey_questions` не связан: вопросы копируются.
 - `survey_completions` — факт прохождения: ключ `(survey_id, teacher_id, student_id)`. Времени нет намеренно.
 - `survey_answers` — ответы: `question_id`, `teacher_id`, `rating` (пусто — «затрудняюсь ответить»), `comment`, `is_hidden`. Ученика, времени и номера анкеты нет намеренно.
 
@@ -674,5 +675,6 @@
 | `072` | `072_AlignCanteenMealType.sql` | BE-300: на старой базе сервера `canteen_menu.meal_type` был ENUM; становится `VARCHAR(20)` с CHECK, как в `009`. На чистой базе ничего не меняет. |
 | `073` | `073_AllowDeadlinesWithoutDueDate.sql` | BE-302: `deadlines.due_date` может быть `NULL` — дедлайн без срока. Существующие строки не меняются. |
 | `075` | `075_AddContactVisibility.sql` | BE-307: `users.show_phone` и `users.show_telegram`, у всех существующих учёток — `false`. |
+| `076` | `076_AddSurveyTargetsAndQuestionBank.sql` | BE-305: преподаватель, предмет и классы опроса СОП, пул вопросов с базовым набором из шести. Прежние опросы не меняются. |
 | `077` | `077_WidenLegacyLessonColumns.sql` | BE-301: на старой базе сервера `lessons.subject`, `room_number` и `room_building` были короче, чем принимает API (100/20/20 знаков); становятся 255/50/100, как в `002a`. На чистой базе ничего не меняет. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

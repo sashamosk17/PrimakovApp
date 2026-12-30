@@ -3,19 +3,17 @@ import { ISurveyRepository, SURVEY_ALREADY_SUBMITTED, SurveyAnswer, SurveyTeache
 import { Result } from "../../shared/Result";
 import { repositoryFailure, storageFailure } from "../../shared/storageFailure";
 import { addDaysToDateKey, moscowDateKey } from "../../shared/utils/moscowTime";
-import { findSurvey } from "./ManageSurveysUseCase";
+import { findSurvey, LOOKBACK_DAYS } from "./ManageSurveysUseCase";
 
 export const SURVEY_NOT_OPEN = "The survey is not open";
 export const NOT_MY_TEACHER = "This teacher does not teach your class";
 export const INVALID_ANSWERS = "Answer every question of the survey once";
-/** Учитель попадает в анкету по урокам за это время до начала опроса и до его конца. */
-const LOOKBACK_DAYS = 120;
 
-export interface OpenSurvey extends Pick<Survey, "id" | "title" | "titleEn" | "endsOn" | "questions"> {
+export interface OpenSurvey extends Pick<Survey, "id" | "title" | "titleEn" | "endsOn" | "subject" | "questions"> {
   teachers: (SurveyTeacher & { isCompleted: boolean })[];
 }
 
-/** Анкеты ученика: по одной на каждого учителя его класса (BE-295). */
+/** Анкеты ученика: по одной на каждого учителя его класса (BE-295) или на выбранного преподавателя (BE-305). */
 export class TakeSurveyUseCase {
   constructor(private readonly surveys: ISurveyRepository) {}
 
@@ -23,15 +21,19 @@ export class TakeSurveyUseCase {
     const all = await this.surveys.getAll();
     if (all.isFailure) return storageFailure("Failed to get surveys", all.error);
 
+    const group = await this.groupOf(studentId);
+    if (group.isFailure) return Result.fail(group.error!);
+
     const open: OpenSurvey[] = [];
-    for (const survey of all.value.filter((item) => surveyStatus(item, moscowDateKey(now)) === "OPEN")) {
+    for (const survey of all.value.filter((item) => surveyStatus(item, moscowDateKey(now)) === "OPEN" && isFor(item, group.value))) {
       const teachers = await this.teachersFor(survey, studentId);
       if (teachers.isFailure) return Result.fail(teachers.error!);
+      if (survey.teacherId && teachers.value.length === 0) continue;
       const completed = await this.surveys.getCompletedTeacherIds(survey.id, studentId);
       if (completed.isFailure) return storageFailure("Failed to get completed forms", completed.error);
-      const { id, title, titleEn, endsOn, questions } = survey;
+      const { id, title, titleEn, endsOn, subject, questions } = survey;
       open.push({
-        id, title, titleEn, endsOn, questions,
+        id, title, titleEn, endsOn, subject, questions,
         teachers: teachers.value.map((teacher) => ({ ...teacher, isCompleted: completed.value.includes(teacher.id) })),
       });
     }
@@ -46,6 +48,9 @@ export class TakeSurveyUseCase {
     if (surveyStatus(survey.value, moscowDateKey(now)) !== "OPEN") return Result.fail(SURVEY_NOT_OPEN);
     if (!answersFit(survey.value, form.answers)) return Result.fail(INVALID_ANSWERS);
 
+    const group = await this.groupOf(studentId);
+    if (group.isFailure) return Result.fail(group.error!);
+    if (!isFor(survey.value, group.value)) return Result.fail(NOT_MY_TEACHER);
     const teachers = await this.teachersFor(survey.value, studentId);
     if (teachers.isFailure) return Result.fail(teachers.error!);
     if (!teachers.value.some(({ id }) => id === form.teacherId)) return Result.fail(NOT_MY_TEACHER);
@@ -55,11 +60,24 @@ export class TakeSurveyUseCase {
     return result.isFailure ? repositoryFailure("Failed to submit survey form", result.error, [SURVEY_ALREADY_SUBMITTED]) : result;
   }
 
-  private async teachersFor({ startsOn, endsOn }: Survey, studentId: string): Promise<Result<SurveyTeacher[]>> {
+  private async groupOf(studentId: string): Promise<Result<string | null>> {
+    const result = await this.surveys.getGroupOf(studentId);
+    return result.isFailure ? storageFailure("Failed to get class of student", result.error) : result;
+  }
+
+  private async teachersFor({ teacherId, subject, startsOn, endsOn }: Survey, studentId: string): Promise<Result<SurveyTeacher[]>> {
+    if (teacherId && subject) {
+      const teacher = await this.surveys.findTeacher(teacherId);
+      if (teacher.isFailure) return storageFailure("Failed to get teacher", teacher.error);
+      return Result.ok(teacher.value ? [{ ...teacher.value, subjects: [subject] }] : []);
+    }
     const result = await this.surveys.getTeachersOf(studentId, addDaysToDateKey(startsOn, -LOOKBACK_DAYS), endsOn);
     return result.isFailure ? storageFailure("Failed to get teachers of student", result.error) : result;
   }
 }
+
+/** Опрос без списка классов виден всем. */
+const isFor = ({ groups }: Survey, group: string | null) => groups.length === 0 || (group !== null && groups.includes(group));
 
 /** Все вопросы с оценкой отвечены, каждый вопрос не больше одного раза, вид ответа совпадает с вопросом. */
 function answersFit({ questions }: Survey, answers: SurveyAnswer[]): boolean {

@@ -3,7 +3,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import type { Survey, SurveyResults, TeacherSurveyResults } from "../../types";
 import { ALERT, PRIMARY, SECONDARY } from "../../components/ui/styles";
 import { surveyError, type SurveyApi } from "./api";
-import { localText, period } from "./format";
+import { audience, localText, period, targetName, targetSubject } from "./format";
 
 type Props = { api: SurveyApi; survey: Survey; onBack: () => void; onPublished: () => void };
 
@@ -40,6 +40,7 @@ export function SurveyResultsPage({ api, survey, onBack, onPublished }: Props) {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h3 className="text-3xl font-extrabold text-on-surface font-display tracking-tight">{localText(survey.title, survey.titleEn, language)}</h3>
+          <p className="text-sm font-medium text-slate-700 mt-1">{targetName(survey, t)} · {targetSubject(survey, t)} · {audience(survey, t)}</p>
           <p className="text-xs text-secondary mt-1">
             {period(survey)} · {t(results?.publishedAt ? "surveys.publishedHint" : "surveys.notPublishedHint")}
           </p>

@@ -1,22 +1,29 @@
 import { Pool, PoolClient } from "pg";
-import { Survey } from "../../../domain/entities/Survey";
+import { BankQuestion, Survey } from "../../../domain/entities/Survey";
 import {
-  ISurveyRepository, SURVEY_ALREADY_SUBMITTED, SurveyAnswer, SurveyComment, SurveyScore, SurveyTeacher,
+  ISurveyRepository, SURVEY_ALREADY_SUBMITTED, SurveyAnswer, SurveyComment, SurveyScore, SurveyTeacher, SurveyTeaching,
 } from "../../../domain/repositories/ISurveyRepository";
 import { Result } from "../../../shared/Result";
 import { describeError } from "../../../shared/describeError";
 import { isUniqueViolation } from "./pgErrors";
 
+/** Имя преподавателя собирается только здесь; таблица users — под псевдонимом `t`. */
+const TEACHER_NAME = "concat_ws(' ', t.last_name, t.first_name)";
+const ACTIVE_TEACHER = "t.role = 'TEACHER' AND t.is_active AND t.deleted_at IS NULL";
+
 const SELECT_SURVEY = `
   SELECT s.id, s.title, s.title_en, s.starts_on::text AS starts_on, s.ends_on::text AS ends_on, s.published_at,
+         s.teacher_id, s.subject, s.groups, CASE WHEN t.id IS NOT NULL THEN ${TEACHER_NAME} END AS teacher_name,
          (SELECT count(*)::int FROM survey_completions c WHERE c.survey_id = s.id) AS forms,
          COALESCE((SELECT json_agg(json_build_object('id', q.id, 'kind', q.kind, 'text', q.text, 'textEn', q.text_en) ORDER BY q.position)
                      FROM survey_questions q WHERE q.survey_id = s.id), '[]') AS questions
-    FROM surveys s`;
+    FROM surveys s
+    LEFT JOIN users t ON t.id = s.teacher_id`;
 
 const toSurvey = (row: Record<string, any>): Survey & { forms: number } => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
   id: row.id, title: row.title, titleEn: row.title_en, startsOn: row.starts_on, endsOn: row.ends_on,
-  publishedAt: row.published_at, questions: row.questions, forms: row.forms,
+  publishedAt: row.published_at, teacherId: row.teacher_id, teacherName: row.teacher_name, subject: row.subject, groups: row.groups,
+  questions: row.questions, forms: row.forms,
 });
 
 export class PostgresSurveyRepository implements ISurveyRepository {
@@ -37,13 +44,14 @@ export class PostgresSurveyRepository implements ISurveyRepository {
     });
   }
 
-  save({ id, title, titleEn, startsOn, endsOn, questions }: Survey): Promise<Result<void>> {
+  save({ id, title, titleEn, startsOn, endsOn, teacherId, subject, groups, questions }: Survey): Promise<Result<void>> {
     return this.transaction("save survey", async (client) => {
       await client.query(
-        `INSERT INTO surveys (id, title, title_en, starts_on, ends_on) VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO surveys (id, title, title_en, starts_on, ends_on, teacher_id, subject, groups) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, title_en = EXCLUDED.title_en,
-           starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on`,
-        [id, title, titleEn, startsOn, endsOn]
+           starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on,
+           teacher_id = EXCLUDED.teacher_id, subject = EXCLUDED.subject, groups = EXCLUDED.groups`,
+        [id, title, titleEn, startsOn, endsOn, teacherId, subject, groups]
       );
       await client.query("DELETE FROM survey_questions WHERE survey_id = $1", [id]);
       await client.query(
@@ -68,11 +76,11 @@ export class PostgresSurveyRepository implements ISurveyRepository {
   getTeachersOf(studentId: string, from: string, to: string): Promise<Result<SurveyTeacher[]>> {
     return this.run("get teachers of student", async () => {
       const { rows } = await this.pool.query(
-        `SELECT t.id, concat_ws(' ', t.last_name, t.first_name) AS name, array_agg(DISTINCT l.subject ORDER BY l.subject) AS subjects
+        `SELECT t.id, ${TEACHER_NAME} AS name, array_agg(DISTINCT l.subject ORDER BY l.subject) AS subjects
            FROM users student
            JOIN schedules s ON s.group_id = student.group_name AND s.date BETWEEN $2::date AND $3::date
            JOIN lessons l ON l.schedule_id = s.id AND l.substitution_comment IS NULL
-           JOIN users t ON t.id = l.teacher_id AND t.role = 'TEACHER' AND t.is_active AND t.deleted_at IS NULL
+           JOIN users t ON t.id = l.teacher_id AND ${ACTIVE_TEACHER}
           WHERE student.id = $1
           GROUP BY t.id
           ORDER BY name, t.id`,
@@ -80,6 +88,76 @@ export class PostgresSurveyRepository implements ISurveyRepository {
       );
       return rows;
     });
+  }
+
+  getGroupOf(studentId: string): Promise<Result<string | null>> {
+    return this.run("get class of student", async () => {
+      const { rows } = await this.pool.query("SELECT group_name FROM users WHERE id = $1 AND role = 'STUDENT'", [studentId]);
+      return rows[0]?.group_name ?? null;
+    });
+  }
+
+  findTeacher(id: string): Promise<Result<Pick<SurveyTeacher, "id" | "name"> | null>> {
+    return this.run("get teacher", async () => {
+      const { rows } = await this.pool.query(`SELECT t.id, ${TEACHER_NAME} AS name FROM users t WHERE t.id = $1 AND ${ACTIVE_TEACHER}`, [id]);
+      return rows[0] ?? null;
+    });
+  }
+
+  getTeaching(from: string, to: string): Promise<Result<SurveyTeaching[]>> {
+    return this.run("get teaching", async () => {
+      const { rows } = await this.pool.query(
+        `SELECT t.id AS "teacherId", ${TEACHER_NAME} AS "teacherName", l.subject, array_agg(DISTINCT s.group_id ORDER BY s.group_id)::text[] AS groups
+           FROM schedules s
+           JOIN lessons l ON l.schedule_id = s.id AND l.substitution_comment IS NULL
+           JOIN users t ON t.id = l.teacher_id AND ${ACTIVE_TEACHER}
+          WHERE s.date BETWEEN $1::date AND $2::date
+          GROUP BY t.id, l.subject
+          ORDER BY "teacherName", t.id, l.subject`,
+        [from, to]
+      );
+      return rows;
+    });
+  }
+
+  getGroups(): Promise<Result<{ name: string; students: number }[]>> {
+    return this.run("get classes", async () =>
+      (await this.pool.query(
+        `SELECT group_name AS name, count(*)::int AS students FROM users
+          WHERE role = 'STUDENT' AND is_active AND deleted_at IS NULL AND group_name <> ''
+          GROUP BY group_name ORDER BY group_name`
+      )).rows
+    );
+  }
+
+  getQuestions(): Promise<Result<BankQuestion[]>> {
+    return this.run("get survey questions", async () =>
+      (await this.pool.query(
+        'SELECT id, kind, text, text_en AS "textEn", is_default AS "isDefault" FROM survey_question_bank ORDER BY position'
+      )).rows
+    );
+  }
+
+  addQuestion({ id, kind, text, textEn, isDefault }: BankQuestion): Promise<Result<void>> {
+    return this.run("add survey question", async () => {
+      await this.pool.query("INSERT INTO survey_question_bank (id, kind, text, text_en, is_default) VALUES ($1, $2, $3, $4, $5)", [
+        id, kind, text, textEn, isDefault,
+      ]);
+    });
+  }
+
+  updateQuestion({ id, kind, text, textEn, isDefault }: BankQuestion): Promise<Result<boolean>> {
+    return this.run("update survey question", async () =>
+      !!(await this.pool.query("UPDATE survey_question_bank SET kind = $2, text = $3, text_en = $4, is_default = $5 WHERE id = $1", [
+        id, kind, text, textEn, isDefault,
+      ])).rowCount
+    );
+  }
+
+  deleteQuestion(id: string): Promise<Result<boolean>> {
+    return this.run("delete survey question", async () =>
+      !!(await this.pool.query("DELETE FROM survey_question_bank WHERE id = $1", [id])).rowCount
+    );
   }
 
   getCompletedTeacherIds(surveyId: string, studentId: string): Promise<Result<string[]>> {
@@ -124,7 +202,7 @@ export class PostgresSurveyRepository implements ISurveyRepository {
   getScores(surveyId: string, teacherId?: string): Promise<Result<SurveyScore[]>> {
     return this.run("get survey scores", async () => {
       const { rows } = await this.pool.query(
-        `SELECT t.id AS "teacherId", concat_ws(' ', t.last_name, t.first_name) AS "teacherName", q.id AS "questionId",
+        `SELECT t.id AS "teacherId", ${TEACHER_NAME} AS "teacherName", q.id AS "questionId",
                 count(*)::int AS answers, count(a.rating)::int AS rated, avg(a.rating)::float8 AS average
            FROM survey_questions q
            JOIN survey_answers a ON a.question_id = q.id

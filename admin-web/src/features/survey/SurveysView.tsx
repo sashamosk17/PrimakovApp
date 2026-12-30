@@ -5,7 +5,8 @@ import type { Survey } from "../../types";
 import { ALERT, PRIMARY, SECONDARY } from "../../components/ui/styles";
 import { surveyApi, surveyError } from "./api";
 import { createDemoApi } from "./demoApi";
-import { localText, period } from "./format";
+import { audience, localText, period, targetName, targetSubject } from "./format";
+import { QuestionPoolDialog } from "./QuestionPoolDialog";
 import { SurveyDialog } from "./SurveyDialog";
 import { SurveyResultsPage } from "./SurveyResultsPage";
 
@@ -15,7 +16,7 @@ const STATUS_STYLES: Record<Survey["status"], string> = {
   CLOSED: "bg-blue-50 text-blue-700",
 };
 
-/** СОП: опросы, их сроки и результаты (BE-295, BE-296). */
+/** СОП: опросы, их сроки и результаты (BE-295, BE-296, BE-305). */
 export function SurveysView({ isDemoMode }: { isDemoMode: boolean }) {
   const { t, language } = useLanguage();
   const [api] = useState(() => (isDemoMode ? createDemoApi() : surveyApi));
@@ -23,6 +24,7 @@ export function SurveysView({ isDemoMode }: { isDemoMode: boolean }) {
   const [error, setError] = useState("");
   /** "new" — новый опрос. */
   const [edited, setEdited] = useState<Survey | "new">();
+  const [isPoolOpen, setIsPoolOpen] = useState(false);
   const [opened, setOpened] = useState<Survey>();
 
   const load = useCallback(async () => {
@@ -59,7 +61,10 @@ export function SurveysView({ isDemoMode }: { isDemoMode: boolean }) {
           </h3>
           <p className="text-xs text-secondary mt-1">{t("surveys.subtitle")}</p>
         </div>
-        <button type="button" onClick={() => setEdited("new")} className={PRIMARY}>{t("surveys.add")}</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setIsPoolOpen(true)} className={SECONDARY}>{t("surveys.pool")}</button>
+          <button type="button" onClick={() => setEdited("new")} className={PRIMARY}>{t("surveys.add")}</button>
+        </div>
       </div>
       {error && (
         <div role="alert" className={`${ALERT} flex flex-wrap items-center justify-between gap-2`}>
@@ -74,11 +79,13 @@ export function SurveysView({ isDemoMode }: { isDemoMode: boolean }) {
           <li key={survey.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-3xl border border-slate-200 bg-white">
             <div className="min-w-0">
               <h4 className="flex flex-wrap items-center gap-2 font-bold font-display text-slate-800 break-words">
-                {localText(survey.title, survey.titleEn, language)}
+                {targetName(survey, t)}
                 <span className={`px-2.5 py-1 rounded-full text-[11px] ${STATUS_STYLES[survey.status]}`}>{t(`surveys.status.${survey.status}`)}</span>
               </h4>
-              <p className="mt-1.5 text-xs text-slate-600">
-                {period(survey)} · {survey.status === "SCHEDULED"
+              <p className="mt-1 text-sm font-medium text-slate-700 break-words">{targetSubject(survey, t)}</p>
+              <p className="mt-1.5 text-xs text-slate-600 break-words">{audience(survey, t)} · {period(survey)}</p>
+              <p className="mt-0.5 text-xs text-slate-600 break-words">
+                {localText(survey.title, survey.titleEn, language)} · {survey.status === "SCHEDULED"
                   ? `${t("surveys.questions")}: ${survey.questions.length}`
                   : `${t("surveys.forms")}: ${survey.forms}`}
                 {survey.status === "CLOSED" && ` · ${t(survey.publishedAt ? "surveys.published" : "surveys.notPublished")}`}
@@ -96,8 +103,9 @@ export function SurveysView({ isDemoMode }: { isDemoMode: boolean }) {
           </li>
         ))}
       </ul>
+      {isPoolOpen && <QuestionPoolDialog api={api} onClose={() => setIsPoolOpen(false)} />}
       {edited && (
-        <SurveyDialog survey={edited === "new" ? undefined : edited} onClose={() => setEdited(undefined)}
+        <SurveyDialog api={api} survey={edited === "new" ? undefined : edited} onClose={() => setEdited(undefined)}
           onSave={async input => {
             await api.save(edited === "new" ? undefined : edited.id, input);
             await load();

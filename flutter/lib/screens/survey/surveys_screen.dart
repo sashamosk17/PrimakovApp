@@ -9,7 +9,7 @@ import '../../widgets/primakov_card.dart';
 import 'survey_form_screen.dart';
 import 'survey_scaffold.dart';
 
-/// Анкеты ученика: по одной на каждого учителя, который у него ведёт.
+/// Анкеты ученика: по одной на каждого учителя, который у него ведёт, или на выбранного администрацией.
 class SurveysScreen extends ConsumerWidget {
   const SurveysScreen({super.key});
 
@@ -24,11 +24,13 @@ class SurveysScreen extends ConsumerWidget {
         items: ref.watch(openSurveysProvider),
         empty: t('surveyNone'),
         onRefresh: () async => ref.invalidate(openSurveysProvider),
-        builder: (survey) => [
+        header: Text(t('surveyAnonymous'), style: TextStyle(fontSize: 14, height: 1.4, color: colors.secondary)),
+        builder: (survey) => survey.subject != null ? [
+          for (final teacher in survey.teachers) _TeacherCard(survey: survey, teacher: teacher, hint: _hint(survey, t, lang)),
+        ] : [
           Text(survey.titleFor(lang),
               style: TextStyle(fontFamily: 'Manrope', fontSize: 18, fontWeight: FontWeight.w700, color: colors.text)),
-          Text(t('surveyIntro').replaceFirst('{date}', DateFormat('d MMMM', lang).format(survey.endsOn)),
-              style: TextStyle(fontSize: 14, height: 1.4, color: colors.secondary)),
+          Text(_until(survey, t, lang), style: TextStyle(fontSize: 14, height: 1.4, color: colors.secondary)),
           if (survey.teachers.isEmpty) Text(t('surveyNoTeachers'), style: TextStyle(color: colors.secondary)),
           for (final teacher in survey.teachers) _TeacherCard(survey: survey, teacher: teacher),
         ],
@@ -37,11 +39,21 @@ class SurveysScreen extends ConsumerWidget {
   }
 }
 
+String _until(OpenSurvey survey, String Function(String) t, String lang) =>
+    t('surveyUntil').replaceFirst('{date}', DateFormat('d MMMM', lang).format(survey.endsOn));
+
+/// Название по умолчанию повторяет заголовок экрана, поэтому показываем только своё.
+String _hint(OpenSurvey survey, String Function(String) t, String lang) {
+  final title = survey.titleFor(lang);
+  return [if (title != t('surveyTitle')) title, _until(survey, t, lang)].join(' · ');
+}
+
 class _TeacherCard extends StatelessWidget {
-  const _TeacherCard({required this.survey, required this.teacher});
+  const _TeacherCard({required this.survey, required this.teacher, this.hint});
 
   final OpenSurvey survey;
   final SurveyTeacher teacher;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +70,8 @@ class _TeacherCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(teacher.name,
                 style: TextStyle(fontFamily: 'Manrope', fontSize: 16, fontWeight: FontWeight.w700, color: colors.text)),
-            Text(teacher.subjects.join(', '), style: TextStyle(fontSize: 13, color: colors.secondary)),
+            Text(teacher.subjects.join(', '), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: colors.text)),
+            if (hint case final hint?) Text(hint, style: TextStyle(fontSize: 13, color: colors.secondary)),
             const SizedBox(height: 6),
             Text(t(done ? 'surveySent' : 'surveyFill'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: done ? colors.secondary : colors.primary)),

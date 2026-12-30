@@ -336,13 +336,13 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `GET` | `/api/statistics/teaching?from=&to=&groupId=&subject=` | Teacher | `{ options: { groups, subjects }, rows: [{ groupId, subject, lessons, withHomework }] }` — только уроки учителя из токена по сегодняшний день. Чужой класс в фильтре даёт пустой список, `teacherId` в запросе → `400` |
 | `GET` | `/api/statistics/teaching/export?…&format=&lang=` | Teacher | Та же выборка: `xlsx` или `pdf` |
 
-### 2.4a. Модуль СОП: оценка преподавания (`/api/surveys`, BE-295, BE-296)
+### 2.4a. Модуль СОП: оценка преподавания (`/api/surveys`, BE-295, BE-296, BE-305)
 
 | Метод | Путь | Доступ | Описание |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/surveys/open` | Student | Идущие опросы: вопросы и `teachers[]` (`id`, `name`, `subjects`, `isCompleted`) — кто ведёт уроки в классе ученика по расписанию за 120 дней до начала опроса и до его конца, без замен |
-| `POST` | `/api/surveys/:id/forms` | Student | `{ teacherId, answers: [{ questionId, rating: 1…5 или null } или { questionId, comment }] }`; `null` — «затрудняюсь ответить». На каждый вопрос с оценкой нужен ответ → иначе `400 INVALID_ANSWERS`; чужой учитель → `403 NOT_MY_TEACHER`; повтор → `409 SURVEY_ALREADY_SUBMITTED`; опрос не идёт → `409 SURVEY_NOT_OPEN` |
-| `GET` | `/api/surveys/my-results` | Teacher | Свои результаты по опросам, которые администрация открыла; без скрытых комментариев |
+| `GET` | `/api/surveys/open` | Student | Идущие опросы: вопросы и `teachers[]` (`id`, `name`, `subjects`, `isCompleted`) — кто ведёт уроки в классе ученика по расписанию за 120 дней до начала опроса и до его конца, без замен. Опрос об одном преподавателе (BE-305): `subject` заполнен, в `teachers[]` он один с этим предметом. Опрос для выбранных классов остальным ученикам не отдаётся |
+| `POST` | `/api/surveys/:id/forms` | Student | `{ teacherId, answers: [{ questionId, rating: 1…5 или null } или { questionId, comment }] }`; `null` — «затрудняюсь ответить». На каждый вопрос с оценкой нужен ответ → иначе `400 INVALID_ANSWERS`; чужой учитель или класс, которому опрос не показан, → `403 NOT_MY_TEACHER` (класс берётся из учётки); повтор → `409 SURVEY_ALREADY_SUBMITTED`; опрос не идёт → `409 SURVEY_NOT_OPEN` |
+| `GET` | `/api/surveys/my-results` | Teacher | Свои результаты по опросам, которые администрация открыла; без скрытых комментариев; есть `teacherName` и `subject` опроса, списка классов нет: он сужал бы круг авторов |
 
 Отправка анкеты не пишется в журнал аудита. СОП не заменяет рейтинг: рейтинг — отзыв в любое время, его видит только администрация, СОП — анонимный опрос с датами.
 
@@ -623,10 +623,13 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/admin/canteen/weeks/assign` | Да (Admin, Staff) | `{ from, to, presetIds, overwrite? }`: готовые меню по кругу на каждую неделю периода. Недели, изменённые вручную, пропускаются без `overwrite: true`, но место в очереди занимают. Ответ `{ filled, skipped }` |
 | `GET`, `POST` | `/api/admin/canteen/import/template`, `/import/preview`, `/import` | Да (Admin, Staff) | Импорт меню по общему правилу импорта. Блюда добавляются к уже составленному меню, неделя становится изменённой вручную. У строки с незнакомым блюдом `note: "new_dish"`: оно попадает в список только при подтверждении. Дубль — та же дата, приём пищи и блюдо (BE-293) |
 | `POST` | `/api/deadlines/check-alerts` | Да (Admin/Worker) | Принудительный триггер воркера проверки дедлайнов (пуши за 24ч и 2ч) |
-| `GET`, `POST` | `/api/admin/surveys` | Да (Admin) | Опросы СОП с вопросами, `status` (`SCHEDULED`, `OPEN`, `CLOSED` по московской дате) и числом анкет `forms`. Тело: `{ title, titleEn?, startsOn, endsOn, questions: [{ kind: RATING или TEXT, text, textEn? }] }`, до 30 вопросов, хотя бы один `RATING`; последний день в прошлом → `400 SURVEY_ENDS_IN_PAST` (BE-295) |
+| `GET`, `POST` | `/api/admin/surveys` | Да (Admin) | Опросы СОП с вопросами, `status` (`SCHEDULED`, `OPEN`, `CLOSED` по московской дате) и числом анкет `forms`. Тело: `{ title, titleEn?, startsOn, endsOn, teacherId?, subject?, groups?, questions: [{ kind: RATING или TEXT, text, textEn? }] }`, до 30 вопросов, хотя бы один `RATING`; последний день в прошлом → `400 SURVEY_ENDS_IN_PAST` (BE-295). `teacherId` и `subject` задаются вместе и требуют хотя бы одного класса в `groups`; без них опрос идёт обо всех преподавателях, пустой `groups` — для всех классов. Класса нет или преподаватель не ведёт в нём предмет по расписанию → `400 SURVEY_TARGET_INVALID`. В ответе есть `teacherName` (BE-305) |
+| `GET` | `/api/admin/surveys/options` | Да (Admin) | Выбор для нового опроса: `teachers[]` (`id`, `name`, `subjects[]` с `name` и `groups`) по урокам за 120 дней назад и 14 вперёд без замен; `groups[]` (`name`, `students`) (BE-305) |
+| `GET`, `POST` | `/api/admin/surveys/questions` | Да (Admin) | Пул вопросов: `{ kind, text, textEn?, isDefault }`; `isDefault` — входит в заготовку нового опроса. В опрос вопросы копируются, правка пула созданные опросы не меняет (BE-305) |
+| `PUT`, `DELETE` | `/api/admin/surveys/questions/:id` | Да (Admin) | Правка и удаление вопроса пула; нет вопроса → `404 SURVEY_QUESTION_NOT_FOUND` |
 | `PUT`, `DELETE` | `/api/admin/surveys/:id` | Да (Admin) | Правка только до начала, иначе `409 SURVEY_STARTED`. Удаление стирает и ответы |
 | `GET` | `/api/admin/surveys/:id/results` | Да (Admin) | Результаты по учителям; до закрытия опроса → `409 SURVEY_NOT_CLOSED`. Меньше 5 анкет — `isWithheld: true` без оценок и комментариев; меньше 5 оценок у вопроса — `average: null` (BE-296) |
-| `GET` | `/api/admin/surveys/:id/results/export?lang=` | Да (Admin) | То же в Excel, листы «Оценки» и «Комментарии» |
+| `GET` | `/api/admin/surveys/:id/results/export?lang=` | Да (Admin) | То же в Excel, листы «Оценки», «Комментарии» и «Опрос» (преподаватель, предмет, классы, сроки) |
 | `POST` | `/api/admin/surveys/:id/publish` | Да (Admin) | Открывает результаты учителям, только после закрытия опроса |
 | `PATCH` | `/api/admin/surveys/:id/comments/:commentId` | Да (Admin) | `{ isHidden }`: скрытый комментарий учителю не отдаётся |
 | `GET` | `/api/admin/announcements` | Да (Admin) | Все объявления, включая истёкшие: `data[]` с `publishedAt`, `audienceRoles`, `audienceClasses`, `expiresOn`, `expired`; рядом `classes` — классы, где есть ученики (BE-275) |

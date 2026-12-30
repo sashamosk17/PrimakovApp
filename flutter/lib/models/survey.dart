@@ -38,10 +38,10 @@ class SurveyTeacher {
   final bool isCompleted;
 }
 
-/// Открытый опрос: по анкете на каждого учителя класса.
+/// Открытый опрос: по анкете на каждого учителя класса или, если задан [subject], на одного выбранного.
 class OpenSurvey {
   const OpenSurvey({
-    required this.id, required this.title, this.titleEn, required this.endsOn, required this.questions, required this.teachers,
+    required this.id, required this.title, this.titleEn, required this.endsOn, this.subject, required this.questions, required this.teachers,
   });
 
   factory OpenSurvey.fromJson(Map<String, dynamic> json) => OpenSurvey(
@@ -49,6 +49,7 @@ class OpenSurvey {
         title: json['title'] as String,
         titleEn: json['titleEn'] as String?,
         endsOn: DateTime.parse(json['endsOn'] as String),
+        subject: json['subject'] as String?,
         questions: _list(json['questions'], SurveyQuestion.fromJson),
         teachers: _list(json['teachers'], SurveyTeacher.fromJson),
       );
@@ -57,6 +58,7 @@ class OpenSurvey {
   final String title;
   final String? titleEn;
   final DateTime endsOn;
+  final String? subject;
   final List<SurveyQuestion> questions;
   final List<SurveyTeacher> teachers;
 
@@ -84,7 +86,7 @@ class SurveyQuestionResult {
 /// Результаты учителя по одному опросу.
 class MySurveyResults {
   const MySurveyResults({
-    required this.id, required this.title, this.titleEn, required this.startsOn, required this.endsOn, required this.forms,
+    required this.id, required this.title, this.titleEn, this.subject, required this.startsOn, required this.endsOn, required this.forms,
     required this.isWithheld, required this.results, required this.openQuestions, required this.comments,
   });
 
@@ -98,6 +100,7 @@ class MySurveyResults {
       id: json['id'] as String,
       title: json['title'] as String,
       titleEn: json['titleEn'] as String?,
+      subject: json['subject'] as String?,
       startsOn: DateTime.parse(json['startsOn'] as String),
       endsOn: DateTime.parse(json['endsOn'] as String),
       forms: mine['forms'] as int,
@@ -111,6 +114,9 @@ class MySurveyResults {
   final String id;
   final String title;
   final String? titleEn;
+
+  /// null — опрос обо всех предметах учителя.
+  final String? subject;
   final DateTime startsOn;
   final DateTime endsOn;
   final int forms;

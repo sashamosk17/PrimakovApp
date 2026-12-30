@@ -1,4 +1,4 @@
-import { Survey } from "../entities/Survey";
+import { BankQuestion, Survey } from "../entities/Survey";
 import { Result } from "../../shared/Result";
 
 export const SURVEY_ALREADY_SUBMITTED = "The form for this teacher is already submitted";
@@ -7,6 +7,14 @@ export interface SurveyTeacher {
   id: string;
   name: string;
   subjects: string[];
+}
+
+/** Предмет преподавателя и классы, где он его ведёт. */
+export interface SurveyTeaching {
+  teacherId: string;
+  teacherName: string;
+  subject: string;
+  groups: string[];
 }
 
 /** `rating: null` — «затрудняюсь ответить»; пустых комментариев нет. */
@@ -42,6 +50,20 @@ export interface ISurveyRepository {
   publish(id: string, at: Date): Promise<Result<void>>;
   /** Кто ведёт уроки в классе ученика с `from` по `to`; замены не считаются. */
   getTeachersOf(studentId: string, from: string, to: string): Promise<Result<SurveyTeacher[]>>;
+  /** Класс действующего ученика; null — класса нет. */
+  getGroupOf(studentId: string): Promise<Result<string | null>>;
+  /** null — преподавателя нет или он заблокирован. */
+  findTeacher(id: string): Promise<Result<Pick<SurveyTeacher, "id" | "name"> | null>>;
+  /** Уроки расписания с `from` по `to` без замен, по имени преподавателя и предмету. */
+  getTeaching(from: string, to: string): Promise<Result<SurveyTeaching[]>>;
+  /** Классы и число действующих учеников. */
+  getGroups(): Promise<Result<{ name: string; students: number }[]>>;
+  /** Пул вопросов в порядке добавления. */
+  getQuestions(): Promise<Result<BankQuestion[]>>;
+  addQuestion(question: BankQuestion): Promise<Result<void>>;
+  /** false — вопроса нет. */
+  updateQuestion(question: BankQuestion): Promise<Result<boolean>>;
+  deleteQuestion(id: string): Promise<Result<boolean>>;
   getCompletedTeacherIds(surveyId: string, studentId: string): Promise<Result<string[]>>;
   /** Записывает ответы и отдельно факт прохождения так, чтобы их нельзя было сопоставить. SURVEY_ALREADY_SUBMITTED. */
   submit(form: { surveyId: string; teacherId: string; studentId: string; answers: SurveyAnswer[] }): Promise<Result<void>>;

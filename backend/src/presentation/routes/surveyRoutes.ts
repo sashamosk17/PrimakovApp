@@ -2,7 +2,8 @@ import { Router } from "express";
 import type { ISurveyRepository } from "../../domain/repositories/ISurveyRepository";
 import type { ISpreadsheet } from "../../domain/spreadsheet/ISpreadsheet";
 import {
-  hideCommentSchema, surveyCommentParamsSchema, surveyExportQuerySchema, surveyFormSchema, surveyIdParamsSchema, surveySchema,
+  hideCommentSchema, surveyCommentParamsSchema, surveyExportQuerySchema, surveyFormSchema, surveyIdParamsSchema,
+  surveyQuestionIdParamsSchema, surveyQuestionSchema, surveySchema,
 } from "../../domain/validation/surveySchemas";
 import { SurveyController } from "../controllers/SurveyController";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -28,6 +29,12 @@ export function addSurveyAdminRoutes(router: Router, surveys: ISurveyRepository,
   const controller = new SurveyController(surveys);
   const surveyId = validateParams(surveyIdParamsSchema);
   router.get("/surveys", asyncHandler(controller.list));
+  router.get("/surveys/options", asyncHandler(controller.options));
+  const questionId = validateParams(surveyQuestionIdParamsSchema);
+  router.get("/surveys/questions", asyncHandler(controller.listQuestions));
+  router.post("/surveys/questions", validate(surveyQuestionSchema), asyncHandler(controller.createQuestion));
+  router.put("/surveys/questions/:id", questionId, validate(surveyQuestionSchema), asyncHandler(controller.updateQuestion));
+  router.delete("/surveys/questions/:id", questionId, asyncHandler(controller.removeQuestion));
   router.post("/surveys", validate(surveySchema), asyncHandler(controller.create));
   router.put("/surveys/:id", surveyId, validate(surveySchema), asyncHandler(controller.update));
   router.delete("/surveys/:id", surveyId, asyncHandler(controller.remove));

@@ -129,7 +129,11 @@ Object _data(String path) {
           {'id': 't1', 'name': 'Петрова Анна', 'subjects': ['Физика'], 'isCompleted': true},
           {'id': 't2', 'name': 'Соколова Мария', 'subjects': ['Алгебра', 'Геометрия'], 'isCompleted': false},
         ],
-      }
+      },
+      {
+        'id': 's2', 'title': 'Оценка преподавания', 'endsOn': '2027-01-13', 'subject': 'Геометрия', 'questions': <Object>[],
+        'teachers': [{'id': 't2', 'name': 'Соколова Мария', 'subjects': ['Геометрия'], 'isCompleted': false}],
+      },
     ];
   }
   if (path == '/statistics/teaching') {

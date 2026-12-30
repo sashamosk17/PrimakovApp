@@ -1,6 +1,8 @@
 import type { SurveyQuestionInput } from "../../types";
 
-/** Базовый набор по образцу СОП Вышки; администратор правит его в диалоге. */
+export const DEFAULT_TITLE = { ru: "Оценка преподавания", en: "Teaching survey" };
+
+/** Начальный пул демо-режима; на сервере его заполняет миграция 076. */
 export const defaultQuestions = (): SurveyQuestionInput[] => [
   { kind: "RATING", text: "Учитель понятно объясняет, чего ждёт от учеников и как ставит оценки", textEn: "The teacher makes the requirements and grading clear" },
   { kind: "RATING", text: "Учитель ясно и последовательно объясняет материал", textEn: "The teacher explains the material clearly and in order" },

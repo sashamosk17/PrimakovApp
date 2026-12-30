@@ -47,12 +47,15 @@ class SurveyScaffold extends StatelessWidget {
 
 /// Список с сервера: загрузка, ошибка с повтором, пустое состояние, обновление жестом.
 class SurveyList<T> extends StatelessWidget {
-  const SurveyList({super.key, required this.items, required this.empty, required this.onRefresh, required this.builder});
+  const SurveyList({super.key, required this.items, required this.empty, required this.onRefresh, required this.builder, this.header});
 
   final AsyncValue<List<T>> items;
   final String empty;
   final Future<void> Function() onRefresh;
   final List<Widget> Function(T item) builder;
+
+  /// Над непустым списком.
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +74,7 @@ class SurveyList<T> extends StatelessWidget {
           skipLoadingOnRefresh: false,
           loading: () => const [Padding(padding: EdgeInsets.all(64), child: Center(child: CircularProgressIndicator()))],
           error: (error, _) => [message(errorText(context, uiError(error)), canRetry: true)],
-          data: (data) => data.isEmpty ? [message(empty)] : [for (final item in data) ...builder(item)],
+          data: (data) => data.isEmpty ? [message(empty)] : [if (header case final header?) header, for (final item in data) ...builder(item)],
         ),
       ),
     );
