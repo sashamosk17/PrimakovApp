@@ -26,6 +26,7 @@ import 'profile/deadlines_summary.dart';
 import 'profile/notification_settings_sheet.dart';
 import 'profile/personal_data_card.dart';
 import 'profile/profile_section.dart';
+import 'profile/public_profile_card.dart';
 import 'user_profile_detail_screen.dart';
 import '../../widgets/tap_target.dart';
 
@@ -839,15 +840,10 @@ class _ProfileScreenContentState extends ConsumerState<_ProfileScreenContent> {
                       _showFloatingSnackBar(loc.translate('emailCopied'));
                     },
                   ),
-                  ProfileSection(
-                    children: [
-                      ProfileNavRow(
-                        icon: LucideIcons.badgeCheck,
-                        title: loc.publicProfile,
-                        subtitle: loc.translate('publicProfileSubtitle'),
-                        onTap: () => _openPublicProfile(currentUser),
-                      ),
-                    ],
+                  PublicProfileCard(
+                    user: currentUser,
+                    onPreview: () => _openPublicProfile(currentUser),
+                    onError: () => _showFloatingSnackBar(loc.translate('settingNotSaved'), isError: true),
                   ),
                   ProfileSection(
                     children: [

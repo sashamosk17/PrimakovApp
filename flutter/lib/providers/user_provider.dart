@@ -77,6 +77,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     String? birthDate,
     String? phone,
     String? telegram,
+    bool? showPhone,
+    bool? showTelegram,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -88,6 +90,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
         birthDate: birthDate,
         phone: phone,
         telegram: telegram,
+        showPhone: showPhone,
+        showTelegram: showTelegram,
       );
       
       final effectiveUser = updatedUser.copyWith(

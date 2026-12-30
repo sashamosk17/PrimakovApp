@@ -79,6 +79,8 @@ class UserService {
     String? birthDate,
     String? phone,
     String? telegram,
+    bool? showPhone,
+    bool? showTelegram,
   }) async {
     try {
       final response = await _dio.put(
@@ -91,6 +93,8 @@ class UserService {
           if (birthDate != null) 'birthDate': birthDate,
           if (phone != null) 'phone': phone,
           if (telegram != null) 'telegram': telegram,
+          if (showPhone != null) 'showPhone': showPhone,
+          if (showTelegram != null) 'showTelegram': showTelegram,
         },
       );
 
