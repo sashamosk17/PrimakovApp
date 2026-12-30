@@ -471,6 +471,32 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
     });
   });
 
+  describe("getGroupSubjects (FL-75)", () => {
+    const subjects = async (groupId: string) => (await repo.getGroupSubjects(groupId, "2026-09-01", "2027-08-31")).value;
+
+    it("предметы класса без повторов; границы дат включены, запись класса не важна", async () => {
+      await saveOk(makeSchedule("10-А", "2026-09-01", [makeLesson(teacherId, { subject: "Физика" })]));
+      await saveOk(makeSchedule("10а", "2027-08-31", [
+        makeLesson(teacherId, { subject: "Физика" }), makeLesson(teacherId, { subject: "Химия", start: "10:00", end: "10:45" }),
+      ]));
+      await saveOk(makeSchedule("10-А", "2026-08-31", [makeLesson(teacherId, { subject: "Прошлый год" })]));
+      await saveOk(makeSchedule("11-А", "2026-10-01", [makeLesson(teacherId, { subject: "Чужой класс" })]));
+
+      expect((await subjects("10А")).sort()).toEqual(["Физика", "Химия"]);
+    });
+
+    it("класс без букв и цифр ни с чем не совпадает", async () => {
+      await saveOk(makeSchedule("—", "2026-10-01", [makeLesson(teacherId)]));
+      expect(await subjects("-")).toEqual([]);
+    });
+
+    it("сбой БД — отказ, а не пустой список", async () => {
+      silenceErrors();
+      jest.spyOn(db.pool, "query").mockImplementation(() => Promise.reject(new Error("db down")));
+      expect((await repo.getGroupSubjects("10А", "2026-09-01", "2027-08-31")).isFailure).toBe(true);
+    });
+  });
+
   describe("getAll", () => {
     it("возвращает все расписания от поздних к ранним с уроками", async () => {
       const first = makeSchedule("10А", "2026-10-01", [makeLesson(teacherId)]);

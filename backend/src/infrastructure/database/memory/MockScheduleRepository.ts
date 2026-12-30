@@ -14,6 +14,7 @@ import { Schedule } from "../../../domain/entities/Schedule";
 import { Lesson } from "../../../domain/entities/Lesson";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
+import { normalizeName } from "../normalizedName";
 
 // Маппинг userId → groupId
 const USER_GROUP_MAP: Record<string, string> = {
@@ -241,6 +242,14 @@ export class MockScheduleRepository implements IScheduleRepository {
       .filter(({ lesson }) => lesson.room.building === room.building && lesson.room.number === room.number)
       .sort((a, b) => a.date.localeCompare(b.date) || a.lesson.timeSlot.startTime.localeCompare(b.lesson.timeSlot.startTime) || a.groupId.localeCompare(b.groupId));
     return Result.ok({ scheduledDates: [...new Set(schedules.map(({ date }) => date))].sort(), lessons });
+  }
+
+  async getGroupSubjects(groupId: string, from: string, to: string): Promise<Result<string[]>> {
+    const group = normalizeName(groupId);
+    const subjects = this.schedules
+      .filter((s) => group && normalizeName(s.groupId) === group && utcDateKey(s.date) >= from && utcDateKey(s.date) <= to)
+      .flatMap((s) => s.lessons.map((lesson) => lesson.subject));
+    return Result.ok([...new Set(subjects)]);
   }
 
   async findById(id: string): Promise<Schedule | undefined> {

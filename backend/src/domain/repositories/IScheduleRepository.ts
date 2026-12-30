@@ -34,6 +34,8 @@ export interface IScheduleRepository {
   getLessonsByTeacher(teacherId: string, date: Date): Promise<Result<Lesson[]>>;
   /** Занятия в кабинете с `from` по `to` включительно; `groupId` — только этого класса. */
   getRoomLessons(room: RoomRef, from: string, to: string, groupId?: string): Promise<Result<RoomLessons>>;
+  /** Предметы уроков класса с `from` по `to` включительно (YYYY-MM-DD), без повторов; `10-А` и `10а` — один класс. */
+  getGroupSubjects(groupId: string, from: string, to: string): Promise<Result<string[]>>;
   /** Сбой хранилища — исключение, а не undefined. */
   findById(id: string): Promise<Schedule | undefined>;
   /** Создаёт расписание, а если у класса на этот день оно уже есть — возвращает существующее. Атомарно (BE-171). */

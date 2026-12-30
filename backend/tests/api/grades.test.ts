@@ -5,6 +5,7 @@ import { MockRequestRepository } from "../../src/infrastructure/database/memory/
 import { MockRatingRepository } from "../../src/infrastructure/database/memory/MockRatingRepository";
 import { gradeRoutes } from "../../src/presentation/routes/gradeRoutes";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
+import { MockScheduleRepository } from "../../src/infrastructure/database/memory/MockScheduleRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { errorHandlerMiddleware } from "../../src/presentation/middleware/errorHandlerMiddleware";
 import { signToken } from "../../src/shared/utils/jwt";
@@ -48,7 +49,7 @@ function createApp() {
 
   const app = express();
   app.use(express.json());
-  app.use("/api/grades", gradeRoutes(gradeRepo));
+  app.use("/api/grades", gradeRoutes(gradeRepo, new MockScheduleRepository(), userRepo));
   app.use("/api/admin", adminRoutes({
     userRepository: userRepo, gradeRepository: gradeRepo,
     requestRepository: new MockRequestRepository(), ratingRepository: new MockRatingRepository(),

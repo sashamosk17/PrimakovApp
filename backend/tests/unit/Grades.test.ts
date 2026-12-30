@@ -3,6 +3,7 @@ import { SubjectGradeSummary } from "../../src/domain/entities/SubjectGradeSumma
 import { AdminImportMeshGradesUseCase } from "../../src/application/grades/AdminImportMeshGradesUseCase";
 import { GetStudentGradesUseCase } from "../../src/application/grades/GetStudentGradesUseCase";
 import { MockGradeRepository } from "../../src/infrastructure/database/memory/MockGradeRepository";
+import { MockScheduleRepository } from "../../src/infrastructure/database/memory/MockScheduleRepository";
 import { MockUserRepository } from "../../src/infrastructure/database/memory/MockUserRepository";
 import { User } from "../../src/domain/entities/User";
 import { Email } from "../../src/domain/value-objects/Email";
@@ -115,7 +116,7 @@ describe("Grades Domain and Use Cases", () => {
       const g2 = new Grade("g-2", testStudent.id, "sub-1", "Геометрия", 4, 1, "2026-10-02", "1 триместр");
       await gradeRepository.saveBatch([g1, g2]);
 
-      const useCase = new GetStudentGradesUseCase(gradeRepository);
+      const useCase = new GetStudentGradesUseCase(gradeRepository, new MockScheduleRepository(), userRepository);
       const result = await useCase.execute({ studentId: testStudent.id, period: "1 триместр" });
 
       expect(result.isSuccess).toBe(true);

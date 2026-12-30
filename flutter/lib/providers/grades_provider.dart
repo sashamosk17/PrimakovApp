@@ -44,31 +44,35 @@ class GradesNotifier
 
   Future<void> _load(String targetPeriod) async {
     final owner = userId;
-    _cached.remove(targetPeriod);
     if (owner == null || owner.isEmpty) {
       state = const AsyncValue.data([]);
       return;
     }
-    _publish(targetPeriod, const AsyncValue.loading());
-    List<SubjectGradeSummary>? cached;
-    try {
-      cached = await _cacheService?.getCachedGrades(owner, targetPeriod);
-    } catch (_) {
-      // A local storage failure must not block the network request.
-    }
-    if (!mounted) return;
-    if (cached != null) {
-      _cached[targetPeriod] =
-          _cacheService?.getGradesLastUpdated(owner, targetPeriod);
-      _publish(targetPeriod, AsyncValue.data(cached));
+    // Уже показанные оценки остаются на экране, пока идёт обновление
+    var shown = _results[targetPeriod]?.asData?.value;
+    if (shown != null) {
+      _publish(targetPeriod, AsyncValue.data(shown));
+    } else {
+      _publish(targetPeriod, const AsyncValue.loading());
+      try {
+        shown = await _cacheService?.getCachedGrades(owner, targetPeriod);
+      } catch (_) {
+        // A local storage failure must not block the network request.
+      }
+      if (!mounted) return;
+      if (shown != null) _publishStale(owner, targetPeriod, shown);
     }
 
     final List<SubjectGradeSummary> fresh;
     try {
       fresh = await _service.getMyGrades(period: targetPeriod);
     } catch (error, stack) {
-      if (mounted && cached == null)
+      if (!mounted) return;
+      if (shown == null) {
         _publish(targetPeriod, AsyncValue.error(error, stack));
+      } else {
+        _publishStale(owner, targetPeriod, shown);
+      }
       return;
     }
     if (!mounted) return;
@@ -79,6 +83,16 @@ class GradesNotifier
     } catch (_) {
       // Keep the confirmed response visible even if Hive is unavailable.
     }
+  }
+
+  /// Оценки не подтверждены сервером: экран показывает отметку «офлайн» и дату.
+  void _publishStale(
+    String owner,
+    String period,
+    List<SubjectGradeSummary> grades,
+  ) {
+    _cached[period] = _cacheService?.getGradesLastUpdated(owner, period);
+    _publish(period, AsyncValue.data(grades));
   }
 
   double get overallGpa {

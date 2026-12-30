@@ -26,6 +26,15 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
   final List<String> _periods = ['1 триместр', '2 триместр', '3 триместр', 'Итог'];
 
   @override
+  void initState() {
+    super.initState();
+    // Оценки могли импортировать после входа в приложение: при открытии сверяемся с сервером
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(gradesProvider.notifier).loadGrades();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -139,7 +148,11 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
               ],
 
               // Bento Header: Overall Academic GPA Summary Card
-              _buildOverallGpaCard(isDark, notifier.overallGpa),
+              _buildOverallGpaCard(
+                isDark,
+                notifier.overallGpa,
+                canCalculate: gradesAsync.asData?.value.isNotEmpty == true,
+              ),
 
               const SizedBox(height: 16),
 
@@ -242,7 +255,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
     );
   }
 
-  Widget _buildOverallGpaCard(bool isDark, double gpa) {
+  Widget _buildOverallGpaCard(bool isDark, double gpa, {required bool canCalculate}) {
     String status = gpa > 0 ? 'Хорошист' : 'Нет данных';
     Color badgeColor = const Color(0xFF1E88E5);
     if (gpa >= 4.75) {
@@ -352,7 +365,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                 ],
               )),
               InkWell(
-                onTap: gpa > 0 ? () => _openGpaSimulator() : null,
+                onTap: canCalculate ? () => _openGpaSimulator() : null,
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 48),
@@ -520,7 +533,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                   ),
                 ),
               ),
-              Row(
+              if (summary.grades.isNotEmpty) Row(
                 children: [
                   // Average score pill
                   Container(
@@ -568,7 +581,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           // Grade Chips with Weight Superscript
           if (summary.grades.isEmpty)
             Text(
-              'Нет текущих оценок',
+              AppLocalizations.of(context).translate('noSubjectGrades'),
               style: TextStyle(fontFamily: 'Manrope', fontSize: 12, color: textSecondary),
             )
           else

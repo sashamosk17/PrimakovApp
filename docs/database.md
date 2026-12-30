@@ -486,16 +486,16 @@
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | Нет | `PRIMARY KEY DEFAULT gen_random_uuid()` | Идентификатор оценки; при импорте МЭШ — хеш содержания (`importedGradeId.ts`), поэтому повторный импорт не создаёт дублей (BE-148); импорт удаляет оценки, которых больше нет в ведомости (BE-204) |
 | `student_id` | `UUID` | Нет | `REFERENCES users(id) ON DELETE CASCADE` | Гимназист |
-| `subject_id` | `UUID` | Да | `REFERENCES subjects(id) ON DELETE SET NULL` | Привязка к предмету из справочника |
-| `subject_name`| `VARCHAR(150)`| Нет | — | Название дисциплины (для отчетов МЭШ) |
-| `value` | `INTEGER` | Нет | `CHECK (value BETWEEN 2 AND 5)` | Балл оценки (от 2 до 5) |
-| `weight` | `NUMERIC(3,2)`| Нет | `DEFAULT 1.0` | Весовой коэффициент (1 — ДЗ, 1.5 — проверочная, 2 — контрольная) |
-| `date` | `DATE` | Нет | — | Дата выставления оценки |
-| `period` | `VARCHAR(50)` | Нет | — | Учебный период (например, `1 триместр`, `2 триместр`) |
+| `subject_id` | `VARCHAR(255)` | Нет | — | Ключ предмета из его названия; со справочником `subjects` не связан |
+| `subject_name`| `VARCHAR(255)`| Нет | — | Название дисциплины (для отчетов МЭШ) |
+| `value` | `NUMERIC(3,1)` | Нет | `CHECK (value BETWEEN 2 AND 5)` | Балл оценки (от 2 до 5) |
+| `weight` | `NUMERIC(3,1)`| Нет | `DEFAULT 1.0`, `CHECK (weight > 0)` | Весовой коэффициент (1 — ДЗ, 1.5 — проверочная, 2 — контрольная) |
+| `date` | `TIMESTAMPTZ` | Нет | `DEFAULT NOW()` | Дата оценки; при импорте — время импорта |
+| `period` | `VARCHAR(100)` | Нет | — | Учебный период (например, `1 триместр`, `2 триместр`) |
 | `topic` | `VARCHAR(255)`| Да | — | Тема проверочной/контрольной работы |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время фиксации в системе |
 
-*Индексы*: `idx_grades_student_period ON (student_id, period)`, `idx_grades_subject ON (subject_name)`.
+*Индексы*: `idx_grades_student_period ON (student_id, period)`, `idx_grades_subject ON (subject_id)`.
 
 ---
 

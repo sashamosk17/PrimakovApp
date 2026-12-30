@@ -22,6 +22,7 @@ import { Result } from "../../../shared/Result";
 import { TimeSlot } from "../../../domain/value-objects/TimeSlot";
 import { Room } from "../../../domain/value-objects/Room";
 import { formatDateColumn } from "./PostgresUserRepository";
+import { normalizedNameSql } from "../normalizedName";
 import { inTransaction } from "./inTransaction";
 import { isUuid } from "../../../shared/utils/isUuid";
 import { describeError } from "../../../shared/describeError";
@@ -167,6 +168,24 @@ export class PostgresScheduleRepository implements IScheduleRepository {
     } catch (error) {
       console.error("Error getting room lessons:", describeError(error));
       return Result.fail("Failed to get room lessons");
+    }
+  }
+
+  async getGroupSubjects(groupId: string, from: string, to: string): Promise<Result<string[]>> {
+    try {
+      const { rows } = await this.pool.query<{ subject: string }>(
+        `SELECT DISTINCT l.subject
+           FROM schedules s
+           JOIN lessons l ON l.schedule_id = s.id
+          WHERE s.date BETWEEN $2 AND $3
+            AND ${normalizedNameSql("s.group_id")} = ${normalizedNameSql("$1::text")}
+            AND ${normalizedNameSql("$1::text")} <> ''`,
+        [groupId, from, to]
+      );
+      return Result.ok(rows.map((row) => row.subject));
+    } catch (error) {
+      console.error("Error getting group subjects:", describeError(error));
+      return Result.fail("Failed to get group subjects");
     }
   }
 
