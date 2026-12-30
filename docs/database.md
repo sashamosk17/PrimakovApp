@@ -548,6 +548,7 @@
 | `guardian_confirmed`| `BOOLEAN`| Нет | `DEFAULT false` | Подтверждение законного представителя |
 | `created_at` | `TIMESTAMPTZ` | Нет | `DEFAULT CURRENT_TIMESTAMP` | Время подачи заявления |
 | `pending_notice` | `VARCHAR(10)` | Да | `CHECK in ('DECIDED', 'EXPIRED')` | Ученик ещё не уведомлён о решении: сотрудника или автоматическом. `NULL` — досылать нечего (BE-257) |
+| `expired` | `BOOLEAN` | Нет | `DEFAULT false` | Заявку закрыла система: до возвращения её не рассмотрели. В отличие от `pending_notice` не стирается (BE-306) |
 
 *Индексы*: `idx_weekend_leave_student ON (student_id)`, частичный `idx_weekend_leave_pending_created ON (created_at DESC, id) WHERE status = 'PENDING'` (страницы нерешённых заявок, BE-233), частичный `idx_weekend_leave_approved_return` по дню возвращения `WHERE status = 'APPROVED'` (выезды, которые ещё могут действовать, BE-253), частичный `idx_weekend_leave_pending_notice ON (id) WHERE pending_notice IS NOT NULL`.
 
@@ -672,4 +673,5 @@
 | `071` | `071_CreateUserActivityDays.sql` | BE-297: дни с заходом пользователей; начальные строки — из последней активности существующих сессий. |
 | `072` | `072_AlignCanteenMealType.sql` | BE-300: на старой базе сервера `canteen_menu.meal_type` был ENUM; становится `VARCHAR(20)` с CHECK, как в `009`. На чистой базе ничего не меняет. |
 | `073` | `073_AllowDeadlinesWithoutDueDate.sql` | BE-302: `deadlines.due_date` может быть `NULL` — дедлайн без срока. Существующие строки не меняются. |
+| `078` | `078_AddLeaveExpired.sql` | BE-306: колонка `weekend_leave_requests.expired`; прежние автоматические отказы отмечаются по `pending_notice` и журналу аудита. |
 | `033` | `033_DisableDemoPasswords.sql` | BE-06: у учёток с демо-хешем из `007`/`023` пароль заменяется значением, не совпадающим ни с одним паролем; `password_changed_at = NOW()` отзывает токены. Сменённые пароли не меняются. |

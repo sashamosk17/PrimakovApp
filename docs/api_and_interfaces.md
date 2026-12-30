@@ -765,6 +765,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | `POST` | `/api/boarding/check-in` | Да (Student) | Отметка присутствия в пансионе с заметкой; координаты необязательны и не сохраняются |
 | `GET` | `/api/boarding/my-status` | Да (любая роль, только свои данные) | Текущий статус присутствия гимназиста, последняя отметка и активный пропуск на выезд |
 | `POST` | `/api/boarding/leave-request` | Да (Student) | Подача заявления на выезд на выходные (даты, транспорт, подтверждение родителей) |
+| `GET` | `/api/boarding/my-leave-requests` | Да (Student, только свои) | Свои заявления на выезд, новые сверху (`?limit=`, BE-306) |
 | `GET` | `/api/boarding/admin/roster` | Да (Staff/Admin) | Сводная ведомость присутствия гимназистов пансиона с фильтром по статусам (какие отметки засчитываются — ниже) |
 | `GET` | `/api/boarding/admin/leave-requests` | Да (Staff/Admin) | Заявления на выезд: `PENDING` с непрошедшим возвращением и решённые за период (`?status=&days=&limit=`, BE-81, BE-183) |
 | `PATCH`| `/api/boarding/admin/leave-requests/:id/status` | Да (Staff/Admin) | Утверждение (`APPROVED`) или отклонение (`REJECTED`) заявления на выезд |
@@ -778,6 +779,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | :--- | :--- |
 | `POST /check-in` | `notes` — строка до 500 символов; `latitude` — число −90…90; `longitude` — число −180…180. Все необязательны, допускают `null` (так шлёт мобильный клиент). |
 | `POST /leave-request` | `departureDate`, `returnDate` — обязательные строки до 50 символов (как `VARCHAR(50)` в БД) в формате ISO 8601: `YYYY-MM-DD` или дата со временем (час 00–23, BE-207), без смещения — московское время; `returnDate` позже `departureDate` (дата без времени — до конца дня); возвращение в будущем, выезд не позже чем через 180 дней, длительность не больше 100 дней (BE-206) и не меньше часа, а если выезд уже начался — не меньше часа от момента подачи (BE-232); `transportType` — `SHUTTLE` / `PARENTS` / `INDEPENDENT`; `guardianConfirmed` — boolean, необязателен. |
+| `GET /my-leave-requests` (query) | `limit` — целое 1…50, по умолчанию 20. Любой другой параметр, в том числе `studentId`, → 400. |
 | `GET /admin/leave-requests` (query) | `status` — `PENDING` / `APPROVED` / `REJECTED`, необязателен; `days` — целое 1…365, по умолчанию 30; `limit` — целое 1…100, по умолчанию 100. |
 | `PATCH /admin/leave-requests/:id/status` | `:id` — UUID (иначе 400); тело — только `status`: `APPROVED` или `REJECTED`. |
 | `POST /admin/departures` | `studentId` — UUID, `departed` — boolean. Время и автора задаёт сервер, лишние поля → 400. |
@@ -786,6 +788,8 @@ Middleware смонтирован на `/api` до всех роутов (кро
 Каждое заявление содержит `studentName` («Фамилия Имя»); у удалённой учётки поля нет (BE-258).
 
 `GET /admin/leave-requests` не отдаёт всю историю перемещений учеников (BE-81): `days` ограничивает решённые заявления по дате подачи (`createdAt`), `PENDING` отдаются независимо от даты подачи, но без `status` в запросе — только пока не прошла дата возвращения (дата без времени — до конца дня по Москве, BE-183); с `?status=PENDING` видны и просроченные, пока их не закроет воркер (BE-219). Порядок — сначала `PENDING`, затем решённые, внутри от новых к старым, поэтому `limit` срезает решённые первыми. Тест — `backend/tests/api/leaveRequestsFilter.test.ts`.
+
+`GET /my-leave-requests` (BE-306) берёт ученика только из токена и отдаёт `id`, `departureDate`, `returnDate`, `transportType`, `status`, `createdAt`; кто принял решение, не сообщается. `status` — `PENDING`, `APPROVED`, `REJECTED` (отклонил сотрудник) или `EXPIRED`: до возвращения заявление никто не рассмотрел. `EXPIRED` виден сразу после срока, не дожидаясь воркера; в БД и в ответах персоналу такое заявление остаётся `REJECTED` (до закрытия — `PENDING`). Тест — `backend/tests/api/myLeaveRequests.test.ts`.
 
 Выезд раньше сегодняшнего дня по МСК → `400`. Пересечение по времени с другим заявлением ученика в статусе `PENDING` или `APPROVED`, в том числе при параллельной отправке, → `409`; отклонённые не учитываются, встык — можно (BE-154, `backend/tests/api/leaveRequestDates.test.ts`). Больше 5 непросроченных `PENDING` у ученика → `409 LEAVE_PENDING_LIMIT`; больше 30 запросов записи в минуту от одного пользователя → `429` (BE-206, BE-232, `backend/tests/api/leaveRequestLimits.test.ts`).
 
@@ -849,6 +853,7 @@ Middleware смонтирован на `/api` до всех роутов (кро
 | Заявки | удаление заявки | маршрута нет | маршрута нет | маршрута нет | маршрута нет | BE-24b |
 | Пансион | `GET /api/boarding/admin/roster`, `GET /api/boarding/admin/leave-requests`, `PATCH /api/boarding/admin/leave-requests/:id/status`, `GET`/`POST /api/boarding/admin/departures[/export]` | 403 | 403 | 200 | 200 | BE-24a, BE-83, BE-285 |
 | Пансион (ученик) | `POST /api/boarding/check-in`, `POST /api/boarding/leave-request` | 200 | 403 | 403 | 403 | BE-78 |
+| Пансион (свои заявления) | `GET /api/boarding/my-leave-requests` | 200 | 403 | 403 | 403 | BE-306 |
 | Расписание (чтение) | `GET /api/schedule/user/:userId/:date`, `GET /api/schedule/:groupId[/:date]` | своё и учителей / 403 | 200 | 200, уроки без ДЗ | 200 | BE-24e, BE-96 |
 | Объявления (чтение) | `GET /api/announcements`, `GET /api/announcements/category/:category` | 200 | 200 | 200 | 200 | BE-24e |
 | Расписание, объявления (изменение) | только `/api/admin/schedules*`, `/api/admin/announcements*`; в `/api/schedule` и `/api/announcements` мутирующих маршрутов нет (404) | 403 | 403 | 403 | 200 | BE-24e |

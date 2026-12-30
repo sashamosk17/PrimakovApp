@@ -16,6 +16,7 @@ import {
   LeaveDecision,
   LeaveDecisionOutcome,
   LeaveRequestFilter,
+  StudentLeave,
 } from "../../../domain/repositories/IBoardingRepository";
 import { BoardingDeparture, DepartureFilter, NewDepartureMark } from "../../../domain/entities/BoardingDeparture";
 import { moscowDateKey, moscowWallTime, utcDateKey } from "../../../shared/utils/moscowTime";
@@ -214,6 +215,18 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     }
   }
 
+  async getStudentLeaveRequests(studentId: string, limit: number): Promise<StudentLeave[]> {
+    const { rows } = await this.pool.query(
+      `SELECT id, student_id, departure_date, return_date, transport_type, status, guardian_confirmed, created_at, expired
+       FROM weekend_leave_requests
+       WHERE student_id = $1
+       ORDER BY created_at DESC, id
+       LIMIT $2`,
+      [studentId, limit]
+    );
+    return rows.map((row) => ({ leave: this.mapRowToLeave(row), expired: row.expired }));
+  }
+
   async getStudentNames(studentIds: string[]): Promise<Map<string, string>> {
     if (studentIds.length === 0) return new Map();
     const { rows } = await this.pool.query<{ id: string; name: string }>(
@@ -263,7 +276,7 @@ export class PostgresBoardingRepository implements IBoardingRepository {
     if (ended.length === 0) return { closedIds: [], skippedIds: [] };
     // SKIP LOCKED: заявку, которую прямо сейчас решает сотрудник или другой экземпляр, не ждём и не затираем
     const res = await this.pool.query<{ id: string }>(
-      `UPDATE weekend_leave_requests SET status = 'REJECTED', pending_notice = 'EXPIRED'
+      `UPDATE weekend_leave_requests SET status = 'REJECTED', pending_notice = 'EXPIRED', expired = true
        WHERE id IN (
          SELECT id FROM weekend_leave_requests
          WHERE id = ANY($1::uuid[]) AND status = 'PENDING'
