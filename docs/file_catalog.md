@@ -451,16 +451,10 @@
 
 | Файл | Описание и визуальная роль |
 | :--- | :--- |
-| `glassmorphic_app_bar.dart` | Аппбар с эффектом матового стекла (BackdropFilter blur). |
 | `lesson_card.dart` | Карточка урока: время, предмет, чип кабинета, индикатор наличия ДЗ. |
-| `deadline_card.dart` | Карточка задания со сроком сдачи, предметом и интерактивным чекбоксом. |
-| `story_card.dart` | Круглая ячейка истории с градиентной окантовкой статуса просмотра. |
-| `today_schedule_widget.dart` | Компактный виджет текущего/ближайшего урока для главной страницы. |
-| `upcoming_deadlines_widget.dart` | Виджет горящих дедлайнов с таймером оставшегося времени. |
 | `notification_bell_icon.dart` | Иконка колокольчика с динамическим счетчиком непрочитанных пушей. |
 | `soft_offline_badge.dart` | Бейдж мягкого офлайн-режима со статусом синхронизации и временем кэша. |
 | `custom_button.dart` | Фирменная кнопка гимназии с анимацией клика и индикатором загрузки. |
-| `custom_text_field.dart` | Стилизованное поле ввода с валидацией и переключателем видимости пароля. |
 | `custom_dropdown.dart` | Выпадающее меню выбора категорий и аудиторий. |
 
 ---
@@ -529,3 +523,18 @@
 | `ui_routes.md` | Маршруты пользователей, связки «панель ↔ приложение» и находки проверки в браузере. |
 | `../e2e/` | Сценарии Playwright: `tests/links.spec.mjs` (связки), `tests/map.spec.mjs` (карта и планы), `tests/screens.spec.mjs` (обход экранов), `app-server.mjs` (раздаёт приложение и пересылает API). |
 | `DEPLOYMENT_GUIDE.md` | Руководство по серверному развертыванию на VPS `152.234.214.123` через Docker Compose. |
+
+## Добавлено 2026-12-30 (FL-74…FL-78, BE-304…BE-307)
+
+| Файл | Назначение |
+| --- | --- |
+| `backend/src/application/boarding/GetMyLeaveRequestsUseCase.ts` | Заявки ученика на выезд со статусами |
+| `backend/src/application/survey/ManageSurveyQuestionsUseCase.ts` | Пул вопросов для опросов |
+| `backend/src/application/user/visibleName.ts` | Кому видно отчество |
+| `admin-web/src/features/survey/QuestionPoolDialog.tsx` | Окно пула вопросов |
+| `admin-web/src/features/survey/SurveyDetails.tsx` | По кому, по какому предмету и кому виден опрос |
+| `admin-web/src/features/survey/TeacherPicker.tsx`, `teacherSearch.ts` | Выбор преподавателя по первым буквам |
+| `admin-web/src/features/users/names.ts` | Сборка ФИО |
+| `flutter/lib/screens/main/boarding/my_leave_requests.dart` | Блок «Мои заявки» в пансионе |
+| `flutter/lib/screens/main/profile/` | Части профиля: сводка дедлайнов, личные данные, видимость контактов, шторка уведомлений |
+| `flutter/lib/widgets/suggestion_list.dart`, `teacher_picker.dart` | Подсказки под полем ввода и выбор учителя |
