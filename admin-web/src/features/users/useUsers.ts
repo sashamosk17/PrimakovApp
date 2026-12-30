@@ -43,7 +43,7 @@ export function useUsers(active: boolean, isDemoMode: boolean) {
   function filter(role?: Role) { setCurrentPage(1); setSelectedRole(role); }
   const visible = isDemoMode ? users.filter(user =>
     (!selectedRole || user.role === selectedRole) &&
-    [user.firstName, user.lastName, user.email].some(s => s.toLowerCase().includes(searchQuery.toLowerCase()))
+    [user.firstName, user.lastName, user.middleName ?? "", user.email].some(s => s.toLowerCase().includes(searchQuery.toLowerCase()))
   ) : users;
   return {users: visible, setUsers, totalUsers: isDemoMode ? visible.length : totalUsers, setTotalUsers,
     currentPage, totalPages, selectedRole, searchQuery, search, filter, setCurrentPage,

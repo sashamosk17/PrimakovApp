@@ -24,6 +24,7 @@ export interface UserChanges {
   email?: string;
   firstName?: string;
   lastName?: string;
+  middleName?: string | null;
   role?: Role;
   isActive?: boolean;
   groupName?: string | null;
@@ -108,7 +109,7 @@ export interface IUserRepository {
    */
   purgeDeletedBefore(cutoff: Date): Promise<Result<number>>;
   findAll?(filter?: UserFilter): Promise<Result<PaginatedUsers>>;
-  /** Мягкое удаление. Последний активный SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
+  /** Мягкое удаление; отчество стирается сразу. Последний активный SUPERADMIN — Result.fail(LAST_SUPERADMIN). */
   delete(id: string, expectedRole?: Role): Promise<Result<void>>;
   countByRole?(): Promise<Result<Record<Role, number>>>;
 }

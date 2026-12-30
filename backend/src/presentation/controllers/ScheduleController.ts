@@ -30,15 +30,12 @@ async function serializeSchedule(schedule: Schedule | null, userRepository: IUse
   // Получаем всех учителей для уроков
   // Пустой teacherId — урок без учителя (учётка стёрта, BE-69)
   const teacherIds = [...new Set(schedule.lessons.map(l => l.teacherId).filter(Boolean))];
-  const teachersMap = new Map<string, { firstName: string; lastName: string }>();
+  const teachersMap = new Map<string, string>();
 
   for (const teacherId of teacherIds) {
     const result = await userRepository.findById(teacherId);
     if (result.isSuccess && result.value) {
-      teachersMap.set(teacherId, {
-        firstName: result.value.firstName,
-        lastName: result.value.lastName,
-      });
+      teachersMap.set(teacherId, result.value.fullName);
     }
   }
 
@@ -49,13 +46,12 @@ async function serializeSchedule(schedule: Schedule | null, userRepository: IUse
     groupId: schedule.groupId,
     date: schedule.date.toISOString().split("T")[0],
     lessons: schedule.lessons.map((lesson) => {
-      const teacher = teachersMap.get(lesson.teacherId);
       const roomId = roomIdOf(lesson.room);
       return {
         id: lesson.id,
         subject: lesson.subject,
         teacherId: lesson.teacherId,
-        teacherName: teacher ? `${teacher.firstName} ${teacher.lastName}` : undefined,
+        teacherName: teachersMap.get(lesson.teacherId),
         startTime: lesson.timeSlot.startTime,
         endTime: lesson.timeSlot.endTime,
         room: lesson.room.number,

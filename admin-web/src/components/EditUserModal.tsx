@@ -22,6 +22,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
   const fieldId = useId();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [middleName, setMiddleName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("STUDENT");
   const [groupName, setGroupName] = useState("");
@@ -37,6 +38,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
     if (user) {
       setFirstName(user.firstName || "");
       setLastName(user.lastName || "");
+      setMiddleName(user.middleName || "");
       setEmail(user.email || "");
       setRole(user.role || "STUDENT");
       setGroupName(user.groupName || "");
@@ -63,6 +65,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
       const payload: any = {
         firstName,
         lastName,
+        middleName: middleName.trim() || null,
         email,
         role,
         groupName: role === "STUDENT" ? groupName : undefined,
@@ -136,6 +139,20 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor={`${fieldId}-middle`} className="block font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">
+              {t("modals.middleName")}
+            </label>
+            <input
+              id={`${fieldId}-middle`}
+              type="text"
+              maxLength={100}
+              value={middleName}
+              onChange={(e) => setMiddleName(e.target.value)}
+              className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+            />
           </div>
 
           <div>

@@ -68,7 +68,7 @@ export class PostgresSurveyRepository implements ISurveyRepository {
   getTeachersOf(studentId: string, from: string, to: string): Promise<Result<SurveyTeacher[]>> {
     return this.run("get teachers of student", async () => {
       const { rows } = await this.pool.query(
-        `SELECT t.id, concat_ws(' ', t.last_name, t.first_name) AS name, array_agg(DISTINCT l.subject ORDER BY l.subject) AS subjects
+        `SELECT t.id, concat_ws(' ', t.last_name, t.first_name, t.middle_name) AS name, array_agg(DISTINCT l.subject ORDER BY l.subject) AS subjects
            FROM users student
            JOIN schedules s ON s.group_id = student.group_name AND s.date BETWEEN $2::date AND $3::date
            JOIN lessons l ON l.schedule_id = s.id AND l.substitution_comment IS NULL
@@ -124,7 +124,7 @@ export class PostgresSurveyRepository implements ISurveyRepository {
   getScores(surveyId: string, teacherId?: string): Promise<Result<SurveyScore[]>> {
     return this.run("get survey scores", async () => {
       const { rows } = await this.pool.query(
-        `SELECT t.id AS "teacherId", concat_ws(' ', t.last_name, t.first_name) AS "teacherName", q.id AS "questionId",
+        `SELECT t.id AS "teacherId", concat_ws(' ', t.last_name, t.first_name, t.middle_name) AS "teacherName", q.id AS "questionId",
                 count(*)::int AS answers, count(a.rating)::int AS rated, avg(a.rating)::float8 AS average
            FROM survey_questions q
            JOIN survey_answers a ON a.question_id = q.id

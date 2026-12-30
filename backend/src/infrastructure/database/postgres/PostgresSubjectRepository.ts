@@ -162,7 +162,7 @@ export class PostgresSubjectRepository implements ISubjectRepository {
       const query = `
         SELECT ts.teacher_id, ts.subject_id, ts.created_at,
                s.name as subject_name,
-               CONCAT(u.first_name, ' ', u.last_name) as teacher_name
+               CONCAT_WS(' ', u.last_name, u.first_name, u.middle_name) as teacher_name
         FROM teacher_subjects ts
         JOIN subjects s ON s.id = ts.subject_id
         LEFT JOIN users u ON u.id = ts.teacher_id

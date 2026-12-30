@@ -661,7 +661,7 @@ class _UserResultCard extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '${user.lastName} ${user.firstName}',
+                user.formalName,
                 style: TextStyle(
                   fontFamily: 'Manrope',
                   color: textPrimary,

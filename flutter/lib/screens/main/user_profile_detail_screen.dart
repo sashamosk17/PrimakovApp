@@ -253,7 +253,7 @@ class _UserProfileDetailScreenState extends ConsumerState<UserProfileDetailScree
 
                   // Name
                   Text(
-                    '${user.lastName} ${user.firstName}',
+                    user.formalName,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 22,

@@ -10,6 +10,9 @@ class User {
   final String email;
   final String firstName;
   final String lastName;
+
+  /// Отчество. Чужого ученика сервер его не отдаёт (BE-304).
+  final String? middleName;
   final UserRole role;
   final bool isActive;
   final String? vkId;
@@ -34,6 +37,7 @@ class User {
     required this.email,
     required this.firstName,
     required this.lastName,
+    this.middleName,
     required this.role,
     required this.isActive,
     this.vkId,
@@ -58,6 +62,7 @@ class User {
       email: json['email'] as String? ?? '',
       firstName: json['firstName'] as String? ?? '',
       lastName: json['lastName'] as String? ?? '',
+      middleName: json['middleName'] as String?,
       role: roleVal,
       isActive: json['isActive'] as bool? ?? true,
       vkId: json['vkId'] as String?,
@@ -80,6 +85,7 @@ class User {
     'email': email,
     'firstName': firstName,
     'lastName': lastName,
+    'middleName': middleName,
     'role': role.name,
     'isActive': isActive,
     'vkId': vkId,
@@ -101,6 +107,7 @@ class User {
     String? email,
     String? firstName,
     String? lastName,
+    String? middleName,
     UserRole? role,
     bool? isActive,
     String? vkId,
@@ -121,6 +128,7 @@ class User {
       email: email ?? this.email,
       firstName: firstName ?? this.firstName,
       lastName: lastName ?? this.lastName,
+      middleName: middleName ?? this.middleName,
       role: role ?? this.role,
       isActive: isActive ?? this.isActive,
       vkId: vkId ?? this.vkId,
@@ -139,6 +147,9 @@ class User {
   }
 
   String get fullName => '$firstName $lastName'.trim();
+
+  /// «Фамилия Имя Отчество» — в списках и там, где называют преподавателя.
+  String get formalName => [lastName, firstName, middleName ?? ''].where((part) => part.isNotEmpty).join(' ');
 }
 
 enum UserRole {

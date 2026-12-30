@@ -11,6 +11,7 @@ interface AddUserModalProps {
   onSubmit: (data: {
     firstName: string;
     lastName: string;
+    middleName?: string;
     email: string;
     role: Role;
     isBoarding?: boolean;
@@ -24,6 +25,7 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
   const { t, language } = useLanguage();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [middleName, setMiddleName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("STUDENT");
   const [isBoarding, setIsBoarding] = useState(false);
@@ -35,7 +37,7 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
     setError(null);
     setLoading(true);
     try {
-      await onSubmit({ firstName, lastName, email, role, ...(role === "STUDENT" && { isBoarding }) });
+      await onSubmit({ firstName, lastName, ...(middleName.trim() && { middleName: middleName.trim() }), email, role, ...(role === "STUDENT" && { isBoarding }) });
       onClose();
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || err?.message || (language === "en" ? "Creation error" : "Ошибка создания"));
@@ -89,6 +91,17 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
               />
             </Field>
           </div>
+
+          <Field label={t("modals.middleName")}>
+            <input
+              type="text"
+              maxLength={100}
+              value={middleName}
+              onChange={(e) => setMiddleName(e.target.value)}
+              placeholder={language === "en" ? "James" : "Андреевич"}
+              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+          </Field>
 
           <Field label={t("modals.email")}>
             <input

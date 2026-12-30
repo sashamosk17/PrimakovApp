@@ -117,14 +117,15 @@ class LessonDetailScreen extends ConsumerWidget {
 
   void _open(BuildContext context, Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
-  /// До загрузки профиля известно только имя; сервер отдаёт его как «Имя Фамилия».
+  /// До загрузки профиля известно только имя; сервер отдаёт его как «Фамилия Имя Отчество».
   User get _teacher {
     final names = (lesson.teacherName ?? '').trim().split(' ');
     return User(
       id: lesson.teacherId,
       email: '',
-      firstName: names.first,
-      lastName: names.skip(1).join(' '),
+      lastName: names.first,
+      firstName: names.skip(1).firstOrNull ?? '',
+      middleName: names.length > 2 ? names.skip(2).join(' ') : null,
       role: UserRole.TEACHER,
       isActive: true,
     );

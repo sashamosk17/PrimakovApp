@@ -132,7 +132,7 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
         floor: 4,
         hasHomework: true,
         homeworkDescription: "§12, задачи 1–3",
-        teacherName: "Мария Иванова",
+        teacherName: "Иванова Мария",
       });
       expect(physics.timeSlot.startTime).toBe("10:00");
       expect(physics.timeSlot.endTime).toBe("10:45");
@@ -421,7 +421,7 @@ describeWithDb("PostgresScheduleRepository (Postgres)", () => {
 
       expect(query).toHaveBeenCalledTimes(1);
       expect(result.value.map((l) => l.subject)).toEqual(["Алгебра", "Физика"]);
-      expect(result.value[1]).toMatchObject({ teacherId, teacherName: "Мария Иванова", hasHomework: true, homeworkDescription: "§12" });
+      expect(result.value[1]).toMatchObject({ teacherId, teacherName: "Иванова Мария", hasHomework: true, homeworkDescription: "§12" });
     });
 
     it("учитель без уроков и не-UUID id — пустой список", async () => {

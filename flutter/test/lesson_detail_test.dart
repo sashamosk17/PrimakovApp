@@ -22,7 +22,7 @@ void main() {
     'floor': 2,
     'roomId': 'c205',
     'teacherId': 't1',
-    'teacherName': 'Анна Петрова',
+    'teacherName': 'Петрова Анна',
     'hasHomework': true,
     'homeworkDescription': 'Параграф 12',
   };
@@ -91,7 +91,7 @@ void main() {
     expect(find.textContaining('2 марта'), findsOneWidget);
     expect(find.text('Кабинет 205'), findsOneWidget);
     expect(find.text('2 этаж'), findsOneWidget);
-    expect(find.text('Анна Петрова'), findsOneWidget);
+    expect(find.text('Петрова Анна'), findsOneWidget);
     expect(find.text('Параграф 12'), findsOneWidget);
     expect(find.text('Напомнить за 10 минут'), findsNothing);
     expect(find.text('Есть домашнее задание'), findsNothing);
@@ -137,7 +137,7 @@ void main() {
   testWidgets('преподаватель: профиль с уроками дня урока, дни листаются, «Сегодня» возвращает', (tester) async {
     await withClock(Clock.fixed(monday), () async {
       await open(tester);
-      await tester.tap(find.text('Анна Петрова'));
+      await tester.tap(find.text('Петрова Анна'));
       await settle(tester);
       expect(find.byType(UserProfileDetailScreen), findsOneWidget);
       expect(find.text('Профиль преподавателя'), findsOneWidget);
@@ -162,7 +162,7 @@ void main() {
     await withClock(Clock.fixed(monday), () async {
       broken = {'2027-03-02'};
       await open(tester);
-      await tester.tap(find.text('Анна Петрова'));
+      await tester.tap(find.text('Петрова Анна'));
       await settle(tester);
       expect(find.textContaining('Каб.'), findsNothing);
       broken = {};
@@ -177,7 +177,7 @@ void main() {
     await withClock(Clock.fixed(monday), () async {
       broken = {'profile'};
       await open(tester);
-      await tester.tap(find.text('Анна Петрова'));
+      await tester.tap(find.text('Петрова Анна'));
       await settle(tester);
       expect(find.textContaining('Каб. 302'), findsOneWidget);
       expect(find.text('petrova@primakov.school'), findsNothing);
@@ -192,7 +192,7 @@ void main() {
   testWidgets('профиль открыт заново: данные запрошены заново, а не взяты из памяти', (tester) async {
     await open(tester);
     for (var i = 1; i <= 2; i++) {
-      await tester.tap(find.text('Анна Петрова'));
+      await tester.tap(find.text('Петрова Анна'));
       await settle(tester);
       expect(requests.where((o) => o.path == '/users/t1/profile' && o.queryParameters.isEmpty), hasLength(i));
       await tester.binding.handlePopRoute();

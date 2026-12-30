@@ -238,11 +238,12 @@ export class AdminController {
   createUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       // Поля выбираются явно: пароль из тела не принимается — его генерирует сервер (ACC-01)
-      const { email, firstName, lastName, role, isActive, isBoarding } = req.body;
+      const { email, firstName, lastName, middleName, role, isActive, isBoarding } = req.body;
       const result = await this.createUserUseCase.execute({
         email,
         firstName,
         lastName,
+        middleName,
         role,
         isActive,
         isBoarding,
@@ -297,12 +298,13 @@ export class AdminController {
   updateUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { firstName, lastName, email, role, groupName, isActive, isBoarding, birthDate, phone, telegram } = req.body;
+      const { firstName, lastName, middleName, email, role, groupName, isActive, isBoarding, birthDate, phone, telegram } = req.body;
 
       const result = await this.updateUserUseCase.execute({
         userId: id,
         firstName,
         lastName,
+        middleName,
         email,
         role,
         groupName,
@@ -326,6 +328,7 @@ export class AdminController {
           email: u.email.value,
           firstName: u.firstName,
           lastName: u.lastName,
+          middleName: u.middleName ?? null,
           role: u.role,
           groupName: u.groupName,
           isActive: u.isActive,

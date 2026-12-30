@@ -1,11 +1,20 @@
 import { z } from "zod";
 import { birthDateSchema, phoneSchema, roleSchema, telegramSchema } from "./userSchemas";
 
+/** Отчество необязательно: `null` и `""` означают, что его нет (BE-304). */
+const middleNameSchema = z
+  .string()
+  .trim()
+  .max(100)
+  .transform((value) => value || null)
+  .nullish();
+
 /** Учётка, выдаваемая администрацией. Пароль не принимается — временный генерирует сервер (ACC-01). */
 export const createUserSchema = z.object({
   email: z.string().email().max(254),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
+  middleName: middleNameSchema,
   role: roleSchema,
   isActive: z.boolean().optional(),
   isBoarding: z.boolean().optional(),
@@ -36,6 +45,7 @@ export const updateUserSchema = z
     email: z.string().email().max(254).optional(),
     firstName: z.string().min(1).max(100).optional(),
     lastName: z.string().min(1).max(100).optional(),
+    middleName: middleNameSchema,
     role: roleSchema.optional(),
     groupName: z.string().max(50).optional(),
     isActive: z.boolean().optional(),

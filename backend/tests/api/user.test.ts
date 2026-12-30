@@ -69,7 +69,7 @@ describe("GET /api/users/teachers", () => {
     expect(Array.isArray(res.body.data)).toBe(true);
     expect(res.body.data.length).toBeGreaterThan(0);
     expect(res.body.data[0]).toHaveProperty("fullName");
-    expect(Object.keys(res.body.data[0]).sort()).toEqual(["firstName", "fullName", "id", "lastName"]);
+    expect(Object.keys(res.body.data[0]).sort()).toEqual(["firstName", "fullName", "id", "lastName", "middleName"]);
   });
 });
 

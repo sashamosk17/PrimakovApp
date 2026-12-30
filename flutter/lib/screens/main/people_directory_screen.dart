@@ -354,7 +354,7 @@ class _PeopleDirectoryScreenState extends ConsumerState<PeopleDirectoryScreen> {
           children: [
             Expanded(
               child: Text(
-                '${user.lastName} ${user.firstName}',
+                user.formalName,
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
