@@ -164,6 +164,7 @@ class AppLocalizations {
       'dlDetailsHint': 'Детали, ссылки, требования',
       'dlSaved': 'Дедлайн добавлен',
       'dlFailed': 'Не удалось сохранить. Проверьте связь и попробуйте ещё раз.',
+      'dlMarkFailed': 'Отметка не сохранилась. Проверьте связь и попробуйте ещё раз.',
 
       // Canteen
       'canteen': 'Столовая',
@@ -815,6 +816,7 @@ class AppLocalizations {
       'dlDetailsHint': 'Details, links, requirements',
       'dlSaved': 'Deadline added',
       'dlFailed': 'Could not save. Check your connection and try again.',
+      'dlMarkFailed': 'The change was not saved. Check your connection and try again.',
 
       // Canteen
       'canteen': 'Canteen',
